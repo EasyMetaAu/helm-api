@@ -219,7 +219,7 @@
 {#snippet quotaTrack(pct: number, label: string, resetsAtMs: number | null | undefined)}
   {@const countdown = resetIn(resetsAtMs)}
   <!-- Same block sizing as the main providers list: stacked when narrow, side by side when wide. -->
-  <div class="w-full table-mode:w-60">
+  <div class="w-full table-mode:w-52">
     <div class="flex items-center justify-between gap-1 text-xs text-ink-muted">
       <span>{label}</span>
       <span class="shrink-0 tabular-nums" title={Number.isFinite(pct) ? `${pct}%` : undefined}
