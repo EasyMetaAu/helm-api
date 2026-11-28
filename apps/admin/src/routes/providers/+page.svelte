@@ -1543,18 +1543,18 @@
             <tr>
               <th class="px-3 py-2">{@render sortHeader('name')}</th>
               <th
-                class="w-px whitespace-nowrap px-3 py-2 text-right"
+                class="w-px whitespace-nowrap px-2 py-2 text-right"
                 title={$t('Tokens, cost and requests')}>{@render sortHeader('used', 'right')}</th
               >
               <th class="px-3 py-2">{@render sortHeader('remaining')}</th>
               <th
-                class="w-px whitespace-nowrap px-3 py-2 text-center"
+                class="w-px whitespace-nowrap px-2 py-2 text-center"
                 title={$t(
                   'Lower numbers are used first; accounts with the same number share traffic. In lanes with “Mix accounts by priority” on, accounts from every provider in the lane share this order; elsewhere it applies within each pool.',
                 )}>{@render sortHeader('priority')}</th
               >
-              <th class="w-px whitespace-nowrap px-3 py-2">{$t('Enabled')}</th>
-              <th class="w-px whitespace-nowrap px-3 py-2">{$t('Options')}</th>
+              <th class="w-px whitespace-nowrap px-2 py-2">{$t('Enabled')}</th>
+              <th class="w-px whitespace-nowrap px-2 py-2">{$t('Options')}</th>
               <th class="w-px px-3 py-2"><span class="sr-only">{$t('Actions')}</span></th>
             </tr>
           </thead>
@@ -1594,7 +1594,7 @@
                 <td
                   data-label={$t('Account')}
                   data-testid="provider-account-cell"
-                  class="table-mode:w-56 table-mode:max-w-56 table-mode:whitespace-normal 2xl:table-mode:w-72 2xl:table-mode:max-w-72"
+                  class="table-mode:w-52 table-mode:max-w-52 table-mode:whitespace-normal 2xl:table-mode:w-72 2xl:table-mode:max-w-72"
                 >
                   {#if row.href}
                     <a
@@ -1663,7 +1663,7 @@
                 <td
                   data-label={$t('Usage')}
                   data-testid="provider-used-cell"
-                  class="table-mode:w-px table-mode:whitespace-nowrap table-mode:text-right"
+                  class="table-mode:w-px table-mode:whitespace-nowrap table-mode:px-2 table-mode:text-right"
                 >
                   {#if row.tokens > 0 || row.requests > 0 || (row.costUsd ?? 0) > 0}
                     <div class="tabular-nums text-ink-body">
@@ -1699,9 +1699,7 @@
                   {:else}
                     <div class="flex w-full flex-wrap gap-x-6 gap-y-2">
                       {#each row.windows as w (w.key)}
-                        <div
-                          class="w-full table-mode:w-60"
-                        >
+                        <div class="w-full table-mode:w-52">
                           <div class="flex items-baseline justify-between gap-2 text-xs">
                             <span class="truncate text-ink-muted">{w.label}</span>
                             <span class="shrink-0 font-medium tabular-nums text-ink-body"
@@ -1721,7 +1719,7 @@
                       {/each}
                       {#if row.balances.length > 0}
                         <dl
-                          class="grid w-full grid-cols-[auto_1fr] content-start gap-x-2 gap-y-0.5 text-xs table-mode:w-60"
+                          class="grid w-full grid-cols-[auto_1fr] content-start gap-x-2 gap-y-0.5 text-xs table-mode:w-52"
                         >
                           {#each row.balances as b (b.label)}
                             <dt class="text-ink-muted">{b.label}</dt>
@@ -1742,12 +1740,12 @@
                 <td
                   data-label={$t('Priority')}
                   data-testid="provider-priority-cell"
-                  class="table-mode:w-px table-mode:text-center"
+                  class="table-mode:w-px table-mode:px-2 table-mode:text-center"
                 >
                   {#if row.oauth}
                     {@const { provider, account } = row.oauth}
                     <input
-                      class="input-sm w-14 text-center tabular-nums"
+                      class="input-sm w-12 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                       type="number"
                       min="0"
                       step="1"
@@ -1761,7 +1759,7 @@
                     {@const { pool, account } = row.key}
                     {#if account}
                       <input
-                        class="input-sm w-14 text-center tabular-nums"
+                        class="input-sm w-12 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                         type="number"
                         min="0"
                         max="1000"
@@ -1785,7 +1783,7 @@
                 <td
                   data-label={$t('Enabled')}
                   data-testid="provider-enabled-cell"
-                  class="table-mode:w-px"
+                  class="table-mode:w-px table-mode:px-2"
                 >
                   {#if row.oauth}
                     {@const { provider, account } = row.oauth}
@@ -1815,7 +1813,7 @@
                 <td
                   data-label={$t('Options')}
                   data-testid="provider-options-cell"
-                  class="table-mode:w-px"
+                  class="table-mode:w-px table-mode:px-2"
                 >
                   {#if row.oauth}
                     {@const { provider, account } = row.oauth}
@@ -1848,7 +1846,7 @@
                         patch: (v: boolean) => ({ allowSpendRemainingCredits: v }),
                       },
                     ]}
-                    <div class="flex items-center gap-1.5">
+                    <div class="flex items-center gap-1">
                       {#each options as option, i (i)}
                         {#if option}
                           <button
@@ -1899,7 +1897,7 @@
                       {/if}
                       <button
                         type="button"
-                        class="btn-secondary"
+                        class="btn-secondary px-2.5"
                         onclick={() =>
                           (testing = {
                             providerId: provider.id,
@@ -1908,22 +1906,22 @@
                             models: account.models.filter((model) => mediaBadge(model) === null),
                           })}>{$t('Test')}</button
                       >
+                      <button
+                        type="button"
+                        class="btn-secondary px-2.5"
+                        onclick={() =>
+                          (managing = {
+                            providerId: provider.id,
+                            providerName: provider.name,
+                            account: account.account,
+                          })}>{$t('Manage')}</button
+                      >
                       <details data-testid="provider-actions" class="menu">
                         <summary class="menu-trigger" use:tooltip={$t('More actions')}>
                           <span aria-hidden="true">⋯</span>
                           <span class="sr-only">{$t('More actions')}</span>
                         </summary>
                         <div class="menu-panel w-56">
-                          <button
-                            type="button"
-                            class="menu-item"
-                            onclick={() =>
-                              (managing = {
-                                providerId: provider.id,
-                                providerName: provider.name,
-                                account: account.account,
-                              })}>{$t('Manage')}</button
-                          >
                           {#if usageLimit?.retryable && isCodex}
                             <button
                               type="button"
@@ -1993,9 +1991,14 @@
                       {#if account}
                         <button
                           type="button"
-                          class="btn-secondary"
+                          class="btn-secondary px-2.5"
                           disabled={!keyManager?.canTest(pool, account)}
                           onclick={() => keyManager?.openTest(pool, account)}>{$t('Test')}</button
+                        >
+                        <button
+                          type="button"
+                          class="btn-secondary px-2.5"
+                          onclick={() => keyManager?.edit(pool.id, account)}>{$t('Manage')}</button
                         >
                       {:else}
                         <button
@@ -2012,12 +2015,6 @@
                           ></summary
                         >
                         <div class="menu-panel w-64">
-                          {#if account}<button
-                              type="button"
-                              class="menu-item"
-                              onclick={() => keyManager?.edit(pool.id, account)}
-                              >{$t('Manage')}</button
-                            >{/if}
                           <button
                             type="button"
                             class="menu-item"

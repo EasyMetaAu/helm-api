@@ -1105,7 +1105,9 @@ describe('providers page', () => {
     expect(within(row).getByRole('button', { name: 'Test' })).toBeVisible();
     const menu = within(row).getByTestId('provider-actions');
     expect(menu.tagName).toBe('DETAILS');
-    expect(within(menu).getByRole('button', { name: 'Manage' })).toBeInTheDocument();
+    // Manage sits next to Test, not inside the menu.
+    expect(within(row).getByRole('button', { name: 'Manage' })).toBeVisible();
+    expect(within(menu).queryByRole('button', { name: 'Manage' })).not.toBeInTheDocument();
     expect(within(menu).getByRole('button', { name: /disconnect/i })).toBeInTheDocument();
   });
 

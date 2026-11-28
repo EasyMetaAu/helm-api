@@ -122,7 +122,6 @@ test("managed provider UI creates, proxies, edits and removes a real gateway con
     await expect(page.getByRole("dialog")).toHaveCount(0);
     const api = page.getByRole("region", { name: "Providers", exact: true });
     const row = api.getByRole("row").filter({ hasText: "Kimi · 主账号" });
-    await row.locator("summary.menu-trigger").click();
     await row.getByRole("button", { name: "Manage", exact: true }).click();
     await page.getByRole("dialog").getByLabel("Priority", { exact: true }).fill("10");
     await expectBorderToken(page.getByRole("group", { name: "Account proxy", exact: true }));
@@ -165,7 +164,6 @@ test("managed provider UI creates, proxies, edits and removes a real gateway con
     await expectBorderToken(
       page.getByRole("region", { name: "Providers", exact: true }).locator("table").locator(".."),
     );
-    await row.locator("summary.menu-trigger").click();
     await row.getByRole("button", { name: "Manage", exact: true }).click();
     await page.getByRole("dialog").getByText("Connection settings", { exact: true }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Configure", exact: true }).click();
