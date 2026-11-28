@@ -218,7 +218,8 @@
 
 {#snippet quotaTrack(pct: number, label: string, resetsAtMs: number | null | undefined)}
   {@const countdown = resetIn(resetsAtMs)}
-  <div>
+  <!-- Same block sizing as the main providers list: stacked when narrow, side by side when wide. -->
+  <div class="w-full table-mode:w-60">
     <div class="flex items-center justify-between gap-1 text-xs text-ink-muted">
       <span>{label}</span>
       <span class="shrink-0 tabular-nums" title={Number.isFinite(pct) ? `${pct}%` : undefined}
@@ -391,7 +392,7 @@
                      timestamps and amounts live in Details. -->
                   <td data-label={$t('Quota')}>
                     {#if quota && (quota.windows.length > 0 || spendUsed != null)}
-                      <div class="flex w-full flex-col gap-1.5 table-mode:w-48">
+                      <div class="flex w-full flex-wrap gap-x-6 gap-y-2">
                         {#each quota.windows as window (`${window.limitId ?? ''}/${window.key}`)}
                           {@render quotaTrack(
                             window.usedPercent,

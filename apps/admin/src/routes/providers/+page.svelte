@@ -1542,19 +1542,20 @@
           <thead class="table-head">
             <tr>
               <th class="px-3 py-2">{@render sortHeader('name')}</th>
-              <th class="px-3 py-2">{@render sortHeader('remaining')}</th>
-              <th class="px-3 py-2 text-right" title={$t('Tokens, cost and requests')}
-                >{@render sortHeader('used', 'right')}</th
-              >
               <th
-                class="px-3 py-2 text-center"
+                class="w-px whitespace-nowrap px-3 py-2 text-right"
+                title={$t('Tokens, cost and requests')}>{@render sortHeader('used', 'right')}</th
+              >
+              <th class="px-3 py-2">{@render sortHeader('remaining')}</th>
+              <th
+                class="w-px whitespace-nowrap px-3 py-2 text-center"
                 title={$t(
                   'Lower numbers are used first; accounts with the same number share traffic. In lanes with “Mix accounts by priority” on, accounts from every provider in the lane share this order; elsewhere it applies within each pool.',
                 )}>{@render sortHeader('priority')}</th
               >
-              <th class="whitespace-nowrap px-3 py-2">{$t('Enabled')}</th>
-              <th class="whitespace-nowrap px-3 py-2">{$t('Options')}</th>
-              <th class="px-3 py-2"><span class="sr-only">{$t('Actions')}</span></th>
+              <th class="w-px whitespace-nowrap px-3 py-2">{$t('Enabled')}</th>
+              <th class="w-px whitespace-nowrap px-3 py-2">{$t('Options')}</th>
+              <th class="w-px px-3 py-2"><span class="sr-only">{$t('Actions')}</span></th>
             </tr>
           </thead>
           <tbody>
@@ -1659,62 +1660,10 @@
                   {/if}
                 </td>
 
-                <!-- Quota and balance: every window with its own bar, then every
-                     balance-like fact (credits, reset credits, monthly limit…). -->
-                <td
-                  data-label={$t('Quota and balance')}
-                  data-testid="provider-quota-cell"
-                  class="table-mode:whitespace-normal"
-                >
-                  {#if row.windows.length === 0 && row.balances.length === 0}
-                    <span class="text-ink-muted">—</span>
-                  {:else}
-                    <div class="flex w-full flex-col gap-1.5 table-mode:w-48">
-                      {#each row.windows as w (w.key)}
-                        <div>
-                          <div class="flex items-baseline justify-between gap-2 text-xs">
-                            <span class="truncate text-ink-muted">{w.label}</span>
-                            <span class="shrink-0 font-medium tabular-nums text-ink-body"
-                              >{$t('{n}% left', { n: Math.round(100 - w.used) })}</span
-                            >
-                          </div>
-                          <div class="progress-track mt-0.5">
-                            <div
-                              class={`progress-bar ${barColor(w.used)}`}
-                              style={`width:${Math.min(100, Math.max(2, w.used))}%`}
-                            ></div>
-                          </div>
-                          {#if w.resetText}
-                            <div class="text-[11px] text-ink-muted">{w.resetText}</div>
-                          {/if}
-                        </div>
-                      {/each}
-                      {#if row.balances.length > 0}
-                        <dl
-                          class="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-xs"
-                          class:border-t={row.windows.length > 0}
-                          class:border-slate-100={row.windows.length > 0}
-                          class:pt-1.5={row.windows.length > 0}
-                        >
-                          {#each row.balances as b (b.label)}
-                            <dt class="text-ink-muted">{b.label}</dt>
-                            <dd
-                              class="min-w-0 break-words text-right tabular-nums text-ink-body"
-                              data-testid={b.testid}
-                            >
-                              {b.value}
-                            </dd>
-                          {/each}
-                        </dl>
-                      {/if}
-                    </div>
-                  {/if}
-                </td>
-
                 <td
                   data-label={$t('Usage')}
                   data-testid="provider-used-cell"
-                  class="table-mode:text-right"
+                  class="table-mode:w-px table-mode:whitespace-nowrap table-mode:text-right"
                 >
                   {#if row.tokens > 0 || row.requests > 0 || (row.costUsd ?? 0) > 0}
                     <div class="tabular-nums text-ink-body">
@@ -1738,11 +1687,62 @@
                   {/if}
                 </td>
 
+                <!-- Quota and balance: every window with its own bar, then every
+                     balance-like fact (credits, reset credits, monthly limit…). -->
+                <td
+                  data-label={$t('Quota and balance')}
+                  data-testid="provider-quota-cell"
+                  class="table-mode:whitespace-normal"
+                >
+                  {#if row.windows.length === 0 && row.balances.length === 0}
+                    <span class="text-ink-muted">—</span>
+                  {:else}
+                    <div class="flex w-full flex-wrap gap-x-6 gap-y-2">
+                      {#each row.windows as w (w.key)}
+                        <div
+                          class="w-full table-mode:w-60"
+                        >
+                          <div class="flex items-baseline justify-between gap-2 text-xs">
+                            <span class="truncate text-ink-muted">{w.label}</span>
+                            <span class="shrink-0 font-medium tabular-nums text-ink-body"
+                              >{$t('{n}% left', { n: Math.round(100 - w.used) })}</span
+                            >
+                          </div>
+                          <div class="progress-track mt-0.5">
+                            <div
+                              class={`progress-bar ${barColor(w.used)}`}
+                              style={`width:${Math.min(100, Math.max(2, w.used))}%`}
+                            ></div>
+                          </div>
+                          {#if w.resetText}
+                            <div class="text-[11px] text-ink-muted">{w.resetText}</div>
+                          {/if}
+                        </div>
+                      {/each}
+                      {#if row.balances.length > 0}
+                        <dl
+                          class="grid w-full grid-cols-[auto_1fr] content-start gap-x-2 gap-y-0.5 text-xs table-mode:w-60"
+                        >
+                          {#each row.balances as b (b.label)}
+                            <dt class="text-ink-muted">{b.label}</dt>
+                            <dd
+                              class="min-w-0 break-words text-right tabular-nums text-ink-body"
+                              data-testid={b.testid}
+                            >
+                              {b.value}
+                            </dd>
+                          {/each}
+                        </dl>
+                      {/if}
+                    </div>
+                  {/if}
+                </td>
+
                 <!-- Priority: lower numbers are used first. Edited in place. -->
                 <td
                   data-label={$t('Priority')}
                   data-testid="provider-priority-cell"
-                  class="table-mode:text-center"
+                  class="table-mode:w-px table-mode:text-center"
                 >
                   {#if row.oauth}
                     {@const { provider, account } = row.oauth}
@@ -1782,7 +1782,11 @@
                 </td>
 
                 <!-- Enabled: whether the gateway may route to this account. -->
-                <td data-label={$t('Enabled')} data-testid="provider-enabled-cell">
+                <td
+                  data-label={$t('Enabled')}
+                  data-testid="provider-enabled-cell"
+                  class="table-mode:w-px"
+                >
                   {#if row.oauth}
                     {@const { provider, account } = row.oauth}
                     <Switch
@@ -1808,7 +1812,11 @@
                 </td>
 
                 <!-- Options: fixed slots (fast / auto-reset / use credits) so every row lines up. -->
-                <td data-label={$t('Options')} data-testid="provider-options-cell">
+                <td
+                  data-label={$t('Options')}
+                  data-testid="provider-options-cell"
+                  class="table-mode:w-px"
+                >
                   {#if row.oauth}
                     {@const { provider, account } = row.oauth}
                     {@const options = [

@@ -1090,8 +1090,8 @@ describe('providers page', () => {
       screen.getAllByRole('columnheader').map((h) => h.textContent?.replace(/[↑↓]/g, '').trim()),
     ).toEqual([
       'Account',
-      'Quota and balance',
       'Usage',
+      'Quota and balance',
       'Priority',
       'Enabled',
       'Options',
