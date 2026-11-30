@@ -5,7 +5,6 @@
   let keyManager = $state<ReturnType<typeof ApiKeyPools>>();
   let connections = $state<ManagedProviderView[]>([]);
   let keyPools = $state<ApiKeyPoolView[]>([]);
-  let upstreamUsageVisible = $state(false);
   import ApiKeyPools from '$lib/components/ApiKeyPools.svelte';
   import { onDestroy, onMount, untrack } from 'svelte';
   import { goto, invalidateAll, replaceState } from '$app/navigation';
@@ -1404,6 +1403,8 @@
     </button>
   {/snippet}
 
+  <UpstreamProviderUsage />
+
   <section class="flex flex-col gap-3" aria-label={$t('Providers')}>
     <header class="flex flex-wrap items-center gap-2">
       <input
@@ -2088,11 +2089,6 @@
       </div>
     {/if}
   </section>
-
-  <details hidden={!upstreamUsageVisible}>
-    <summary class="w-fit cursor-pointer text-sm text-ink-muted">{$t('Upstream usage')}</summary
-    ><UpstreamProviderUsage onvisibility={(visible) => (upstreamUsageVisible = visible)} />
-  </details>
 
   {#if confirming}
     <Modal

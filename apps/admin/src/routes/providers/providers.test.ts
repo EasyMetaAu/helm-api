@@ -134,13 +134,15 @@ function renderPage(
 }
 
 describe('providers page', () => {
-  it('hides the upstream usage disclosure when no upstream is configured', async () => {
-    const { container } = renderPage();
-    await waitFor(() => expect(fetch).toHaveBeenCalled());
-    const summary = [...container.querySelectorAll('summary')].find(
-      (element) => element.textContent?.trim() === 'Upstream usage',
+  it('omits upstream usage when no upstream is configured', async () => {
+    renderPage();
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        expect.stringContaining('/admin/api/upstream/provider-usage?'),
+        expect.anything(),
+      ),
     );
-    expect(summary).not.toBeVisible();
+    expect(screen.queryByText('Upstream usage')).not.toBeInTheDocument();
   });
   afterEach(() => vi.unstubAllGlobals());
   beforeEach(() => {
