@@ -5025,7 +5025,8 @@ export async function* readResponsesSSERaw(
     let remaining = detectionBuffer + text;
     let consumed = 0;
     while (true) {
-      const boundary = nextSSEFrameBoundary(remaining);
+      const searchStart = consumed === 0 ? Math.max(0, previousTailLength - 3) : 0;
+      const boundary = nextSSEFrameBoundary(remaining, searchStart);
       if (!boundary) break;
       const frameEnd = boundary.index + boundary.length;
       const event = parseResponsesSSEFrame(remaining.slice(0, boundary.index));

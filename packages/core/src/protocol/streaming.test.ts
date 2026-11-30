@@ -190,6 +190,25 @@ describe("readSSE — generic SSE splitter", () => {
 });
 
 describe("SSE frame boundaries", () => {
+  it("preserves LF, CR and CRLF framing when resuming after every possible split", () => {
+    for (const first of ["\r", "\n", "\r\n"]) {
+      for (const second of ["\r", "\n", "\r\n"]) {
+        const text = `data: ok${first}${second}data: next`;
+        const expected = nextSSEFrameBoundary(text);
+        for (let split = 0; split <= text.length; split++) {
+          if (nextSSEFrameBoundary(text.slice(0, split)) !== null) continue;
+          expect(nextSSEFrameBoundary(text, Math.max(0, split - 3))).toEqual(expected);
+        }
+      }
+    }
+  });
+
+  it("can start searching at an offset and returns absolute frame boundaries", () => {
+    const text = "a\n\nb\r\n\r\n";
+    expect(nextSSEFrameBoundary(text, 3)).toEqual({ index: 4, length: 4 });
+    expect(nextSSEFrameBoundary(text, text.length)).toBeNull();
+  });
+
   it("does not consume a partial CRLF delimiter and supports mixed legal line endings", () => {
     expect(nextSSEFrameBoundary("data: one\r\n\r")).toBeNull();
     expect(splitCompleteSSEFrames("data: one\r\n\r\ndata: two\n\r\n")).toEqual({

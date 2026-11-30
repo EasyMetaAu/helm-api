@@ -48,7 +48,7 @@ export interface SSEFrameBoundary {
  * Waiting for both line endings avoids accepting a CRLF separator split across
  * chunks as complete, while raw relays retain the exact upstream bytes.
  */
-export function nextSSEFrameBoundary(buffer: string): SSEFrameBoundary | null {
+export function nextSSEFrameBoundary(buffer: string, start = 0): SSEFrameBoundary | null {
   const lineEndingLengthAt = (index: number): number | null => {
     const char = buffer[index];
     if (char === "\n") return 1;
@@ -57,7 +57,12 @@ export function nextSSEFrameBoundary(buffer: string): SSEFrameBoundary | null {
     if (next === undefined) return null;
     return next === "\n" ? 2 : 1;
   };
-  for (let index = 0; index < buffer.length; index += 1) {
+  // A delimiter spans at most four characters. On append, callers can revisit
+  // only the last three characters of an already searched, incomplete frame.
+  const endings = /[\r\n]/g;
+  endings.lastIndex = start;
+  for (let match = endings.exec(buffer); match !== null; match = endings.exec(buffer)) {
+    const index = match.index;
     const firstLength = lineEndingLengthAt(index);
     if (firstLength === null) return null;
     if (firstLength === 0) continue;
@@ -178,8 +183,9 @@ export async function* readSSE(
       if (done) break;
       resize(Buffer.byteLength(buffer) + value.byteLength);
       // `stream: true` keeps multibyte chars split across chunks intact.
+      const searchStart = Math.max(0, buffer.length - 3);
       buffer += decoder.decode(value, { stream: true });
-      let boundary = nextSSEFrameBoundary(buffer);
+      let boundary = nextSSEFrameBoundary(buffer, searchStart);
       while (boundary !== null) {
         const block = buffer.slice(0, boundary.index);
         buffer = buffer.slice(boundary.index + boundary.length);
