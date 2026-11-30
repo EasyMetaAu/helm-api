@@ -440,8 +440,9 @@ export async function* guardPreOutputFailure(
       // to frame complete SSE events (split on the blank-line terminator).
       buffered.push(chunk);
       bufferedBytes = nextBufferedBytes;
+      const searchStart = Math.max(0, sse.length - 3);
       sse += chunk;
-      let boundary = nextSSEFrameBoundary(sse);
+      let boundary = nextSSEFrameBoundary(sse, searchStart);
       while (boundary !== null) {
         const data = extractData(sse.slice(0, boundary.index));
         sse = sse.slice(boundary.index + boundary.length);

@@ -602,8 +602,9 @@ export async function* splitSSEFrames(
   try {
     for await (const piece of raw) {
       resize(Buffer.byteLength(buffer) + Buffer.byteLength(piece));
+      const searchStart = Math.max(0, buffer.length - 3);
       buffer += piece;
-      let sep = nextSSEFrameBoundary(buffer);
+      let sep = nextSSEFrameBoundary(buffer, searchStart);
       while (sep !== null) {
         const rawFrame = buffer.slice(0, sep.index + sep.length);
         assertNativeSSEFrameFits(rawFrame, maxFrameBytes);
