@@ -151,11 +151,11 @@ test("upstream usage renders quota and history without account mutations", async
     });
   });
   await page.goto("/admin/providers");
-  await page
-    .locator("summary")
-    .filter({ hasText: /^Upstream usage$/ })
-    .click();
   const section = page.getByRole("region", { name: "Upstream usage" });
+  const local = page.getByRole("region", { name: "Providers", exact: true });
+  await expect(section).toBeVisible();
+  await expect(local).toBeVisible();
+  await expect(section.locator("~ section").and(local)).toHaveCount(1);
   await expect(section.getByText("74%", { exact: true })).toBeVisible();
   await expect(section.getByText("https://upstream.example", { exact: true })).toBeVisible();
   await expect(section.getByRole("button")).toHaveCount(1);
