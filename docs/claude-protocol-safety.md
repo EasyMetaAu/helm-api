@@ -193,3 +193,9 @@ Helm 可能把请求路由到第三方 relay，因此仍保留凭证/租户隔�
 - 主请求（319197076）、流式发送（319246017）和普通 count_tokens（317281924）在检查窗口中保持既有结构。新 beta `subagent-review-2026-11-17` 用于独立 safeguard 请求和能力探测；Helm 不自行生成。SDK SSE 发出和累积（311466817、311469608）保留文本、引用、工具 JSON、thinking、signature 和含 encrypted_content 的 compaction。
 - 新增条件 metadata.user_id.cd（312033125）包含客户端派生的关联值；本次保持已有客户端 metadata 透传契约，不生成该字段，不将其用于认证，不改变账户身份校验和受保护字段覆盖顺序。cc_project 新增远程会话条件属于客户端归因行为。压缩开关及 oat02 token 后缀不要求扩大 Helm 的请求头或凭证信任范围。
 - 有限静态审查未发现本次必须修改的协议实现，不代表全部动态客户端行为一致；真实上游验收另行记录。
+
+## 2026-12-01 · Claude Code 2.1.333 发布核验
+
+对 2.1.332 和 2.1.333 的官方 Darwin arm64 npm 包分别校验了 SHA512 integrity，并核对旧二进制 SHA256 与已审查记录一致。新版二进制 SHA256 为 `f6e6e83714cb7d73c65e2235e1df6a008f44e4668b3cfecc1dea9631c8159d12`，内嵌 SDK 版本为 `0.128.0`（可读 JavaScript 字节偏移 318999994）。两个制品均只作静态读取。
+
+同口径提取引号内以 `X-`、`x-` 或 `Anthropic-`、`anthropic-` 开头的字段名，限字母、数字、连字符与下划线，转小写后去重，得到 382 → 386 项。十个已审查头均保留。四项新增字段继续按未知头过滤，包括可能关联会话的 `x-cc-thread-turn`。两版均含文本、引用、工具 JSON、thinking、signature 与 compaction 增量事件名。官方发布说明为达到支出上限的网关 429 增加了错误详情；保留已有 HTTP 限流处理。本次核验覆盖上述字段、事件名和 Helm 转发边界，未执行新 CLI 或使用订阅账号实测。[官方发行说明](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21333)
