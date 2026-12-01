@@ -1,6 +1,6 @@
 import { ArkImageGenerationResponseSchema, type MediaPricing } from "@helm/shared";
 import { describe, expect, it } from "vitest";
-import { priceArkImage, priceQwenImage } from "./image-accounting.js";
+import { priceArkImage, priceMiniMaxImage, priceQwenImage } from "./image-accounting.js";
 
 const flash = "doubao-seedream-5-0-flash-260915";
 const pro = "doubao-seedream-5-0-pro-260628";
@@ -159,4 +159,21 @@ describe("native image pricing", () => {
     });
     expect(priceArkImage(proCard, {}, ark(flash, [base]))).toBeNull();
   });
+});
+
+it("prices MiniMax image token partitions and leaves inconsistent usage unknown", () => {
+  const model = "MiniMax-H3-Image";
+  const rate = card(model, [
+    { direction: "input", unit: "million_tokens", price: 2.3, conditions: {} },
+    { direction: "input_image", unit: "million_tokens", price: 1.5, conditions: {} },
+    { direction: "output", unit: "million_tokens", price: 3.8, conditions: {} },
+  ]);
+  const usage = {
+    input_tokens: 1000,
+    output_tokens: 300,
+    input_tokens_details: { text_tokens: 800, image_tokens: 200 },
+  };
+  expect(priceMiniMaxImage(rate, model, { usage })?.amount).toBeCloseTo(0.00328, 8);
+  expect(priceMiniMaxImage(rate, model, { usage: { ...usage, input_tokens: 999 } })).toBeNull();
+  expect(priceMiniMaxImage(rate, model, {})).toBeNull();
 });

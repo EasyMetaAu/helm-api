@@ -364,6 +364,9 @@ export {
   type ImageGenerationResponse,
   ImageGenerationResponseSchema,
   ImageUsageSchema,
+  isMiniMaxImageModel,
+  MiniMaxImageEditSchema,
+  MiniMaxImageGenerationSchema,
 } from "./request/images-schema.js";
 export {
   type InteractionInputBlock,

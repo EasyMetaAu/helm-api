@@ -2,6 +2,7 @@ import { appendFile, cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createSqliteDb, hashKey, SqliteKeyStore } from "@helm/core";
+import { ManagedProviderViewSchema } from "@helm/shared";
 import { expect, it, vi } from "vitest";
 import { z } from "zod";
 import { buildServer, type ServerHandle } from "./server.js";
@@ -107,6 +108,10 @@ it("integrates native images/video/ASR/speech with ownership and restart boundar
     for (const [key, value] of Object.entries({
       ALI_TEST_KEY: "fixture-ali",
       MM_TEST_KEY: "fixture-mm",
+      HELM_ADMIN_USER: "fixture",
+      HELM_ADMIN_PASSWORD: "fixture-password",
+      MINIMAX_API_KEY: "",
+      HELM_PROVIDER_BASE_URL: "",
       HELM_DATA_DIR: dir,
       HELM_SIGNALS_DISABLED: "1",
       HELM_OAUTH_ENC_KEY: "11".repeat(32),
@@ -119,8 +124,18 @@ it("integrates native images/video/ASR/speech with ownership and restart boundar
         const req = new Request(input, init);
         const path = new URL(req.url).pathname;
         const body = req.method === "POST" ? ((await req.json()) as Record<string, unknown>) : {};
+        if (new URL(req.url).origin === "https://minimax.fixture.test") {
+          expect(req.headers.get("Authorization")).toBe("Bearer saved-minimax-key");
+          expect([
+            "/v1/chat/completions",
+            "/v1/images/generations",
+            "/v1/images/edits",
+            "/v1/t2a_v2",
+            "/v2/video_generation",
+          ]).toContain(path);
+        }
         calls.push({ path, body });
-        if (path.endsWith("images/generations"))
+        if (path.startsWith("/v1/images/") || path.endsWith("images/generations"))
           return Response.json({ data: [{ url: "https://cdn.example/image.png" }] });
         if (path.endsWith("chat/completions"))
           return Response.json({
@@ -180,6 +195,91 @@ it("integrates native images/video/ASR/speech with ownership and restart boundar
         },
         body: JSON.stringify(body),
       }) as Promise<Response>;
+    // Take over the shipped provider with an encrypted key. No env credential is available.
+    const adminHeaders = {
+      authorization: `Basic ${Buffer.from("fixture:fixture-password").toString("base64")}`,
+      "content-type": "application/json",
+    };
+    const listing = await server.app.request("/admin/api/providers", { headers: adminHeaders });
+    const mm = z
+      .object({ providers: ManagedProviderViewSchema.array() })
+      .parse(await listing.json())
+      .providers.find((p) => p.id === "minimax");
+    if (!mm) throw new Error("Missing shipped MiniMax provider");
+    const saved = await server.app.request("/admin/api/providers", {
+      method: "POST",
+      headers: adminHeaders,
+      body: JSON.stringify({
+        provider: {
+          id: mm.id,
+          label: "MiniMax",
+          type: mm.type,
+          base_url: "https://minimax.fixture.test",
+          media_account_id: mm.media_account_id,
+          models: mm.models,
+        },
+        key: "saved-minimax-key",
+        accountName: "Fixture",
+      }),
+    });
+    expect(saved.status, await saved.text()).toBe(200);
+    for (const [path, body] of [
+      [
+        "/v1/chat/completions",
+        { model: "minimax-text", messages: [{ role: "user", content: "Hello" }] },
+      ],
+      ["/v1/images/generations", { model: "minimax-image", prompt: "a bird" }],
+      [
+        "/v1/images/edits",
+        {
+          model: "minimax-image",
+          prompt: "add snow",
+          images: [{ image_url: "https://example.test/ref.png" }],
+        },
+      ],
+      [
+        "/v1/audio/speech",
+        { model: "minimax-speech", input: "你好", voice: "Chinese (Mandarin)_Warm_Bestie" },
+      ],
+      [
+        "/v1/videos/generations",
+        {
+          model: "minimax-video",
+          content: [{ type: "text", text: "bird" }],
+          duration: 4,
+          resolution: "768P",
+          ratio: "16:9",
+        },
+      ],
+    ] as const) {
+      const r = await post(path, body);
+      expect(r.status, await r.text()).toBe(200);
+    }
+    expect(calls.splice(0).map((c) => [c.path, c.body.model])).toEqual([
+      ["/v1/chat/completions", "MiniMax-M3.1-Flash"],
+      ["/v1/images/generations", "MiniMax-H3-Image"],
+      ["/v1/images/edits", "MiniMax-H3-Image"],
+      ["/v1/t2a_v2", "speech-2.8-hd"],
+      ["/v2/video_generation", "MiniMax-H3"],
+    ]);
+    for (const [path, body, key] of [
+      ["/v1/images/generations", { model: "minimax-image", prompt: "bird", stream: true }, "owner"],
+      ["/v1/images/generations", { model: "minimax-image", prompt: "bird" }, "spend"],
+      ["/v1/images/generations", { model: "minimax-image", prompt: "bird" }, "restricted"],
+      [
+        "/v1/images/edits",
+        { model: "minimax-image", prompt: "bird", images: [{ file_id: "unknown" }] },
+        "owner",
+      ],
+      [
+        "/v1/chat/completions",
+        { model: "minimax-speech", messages: [{ role: "user", content: "Hello" }] },
+        "owner",
+      ],
+    ] as const) {
+      expect((await post(path, body, key)).status).toBeGreaterThanOrEqual(400);
+    }
+    expect(calls).toHaveLength(0);
     const video = { model: "test-video", input: { prompt: "bird" } };
     for (const key of ["spend", "restricted"]) {
       const response = await post("/v1/videos/generations", video, key);

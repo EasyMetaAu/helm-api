@@ -1,6 +1,8 @@
 # Runtime limits + rate limiting. Rate limiting is OFF by default (zero friction).
 # Env overrides: HELM_MAX_REQUEST_BYTES, HELM_REQUEST_TIMEOUT_MS, HELM_RATE_LIMIT_ENABLED.
 request_timeout_ms: 60000
+# MiniMax H3 can spend 600 seconds rendering before returning synchronous Images JSON.
+image_request_timeout_ms: 660000
 rate_limit:
   enabled: false
   default:

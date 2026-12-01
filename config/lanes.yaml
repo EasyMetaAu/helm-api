@@ -419,6 +419,14 @@ grok-imagine-video-1.5-preview:
     require_json: false
     require_vision: false
 
+minimax-text:
+  primary: minimax/MiniMax-M3.1-Flash
+  fallback: []
+
+minimax-image:
+  primary: minimax/MiniMax-H3-Image
+  fallback: []
+
 minimax-speech:
   primary: minimax/speech-2.8-hd
   fallback: []

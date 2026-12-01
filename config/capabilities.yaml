@@ -1226,6 +1226,40 @@ bailian/cosyvoice-v3.5-flash:
   maxOutputTokens: null
   outputAudio: true
 
+minimax/MiniMax-M3.1-Flash:
+  supportsTools: true
+  supportsForcedToolChoice: false
+  jsonOutput: none
+  supportsVision: true
+  modalities: [video]
+  supportsStreaming: true
+  maxContextTokens: 1000000
+  maxOutputTokens: null
+  reasoningEffort:
+    openaiReasoning: { supported: true, levels: [low, medium, high, xhigh, max] }
+  requestCompatibility:
+    openaiChat:
+      maxTokensField: max_completion_tokens
+      unsupportedSamplingParameters: [temperature, top_p]
+
+minimax/MiniMax-H3-Image:
+  supportsTools: false
+  jsonOutput: none
+  supportsVision: false
+  supportsStreaming: false
+  maxContextTokens: 0
+  maxOutputTokens: null
+  outputImage: true
+
+minimax/MiniMax-H3-Image-Highspeed:
+  supportsTools: false
+  jsonOutput: none
+  supportsVision: false
+  supportsStreaming: false
+  maxContextTokens: 0
+  maxOutputTokens: null
+  outputImage: true
+
 minimax/MiniMax-H3:
   supportsTools: false
   jsonOutput: none

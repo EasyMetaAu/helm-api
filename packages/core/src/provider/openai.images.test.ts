@@ -432,3 +432,18 @@ describe("createOpenAIClient.videoRetrieve", () => {
     expect(fetch).toHaveBeenCalledOnce();
   });
 });
+
+it("uses the image request deadline for both billable image operations", async () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async (_url, init) => {
+    await new Promise((resolve) => setTimeout(resolve, 35));
+    init?.signal?.throwIfAborted();
+    return jsonResponse({ data: [{ url: "https://example.test/output" }] });
+  });
+  const client = createOpenAIClient({ config: { ...CONFIG, timeoutMs: 10 }, fetch });
+  const options = { imageRequestTimeoutMs: 1000 };
+  await Promise.all([
+    client.imageGeneration!({ model: "image", prompt: "cat" }, options),
+    client.imageEdit!({ kind: "json", body: { model: "image" } }, options),
+  ]);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});

@@ -4,14 +4,18 @@
 
 ## 配置和启用
 
-`config/providers.yaml` 已提供两个可选 provider，分别引用 `BAILIAN_API_KEY`、`MINIMAX_API_KEY`。未设置凭证时不创建客户端。密钥仅由运行环境注入。
+`config/providers.yaml` 已提供两个可选 provider，分别引用 `BAILIAN_API_KEY`、`MINIMAX_API_KEY`。未设置凭证时不创建客户端。后台接管后使用已加密保存的 API Key。
 
 - `bailian-media` 的 `base_url` 必须以 `/api/v1` 结尾。同一 origin 的 `/compatible-mode/v1` 用于千问图片与短 ASR，`wss://<origin>/api-ws/v1/inference` 用于语音。
-- `minimax-media` 使用 HTTPS origin，例如 `https://api.minimax.io`。视频为 v2；语音为 `/v1/t2a_v2` 和 `/ws/v1/t2a_v2_bidi`。
+- `minimax-media` 使用 HTTPS origin，例如 `https://api.minimax.io`。文本和图片通过同一 origin 的 OpenAI 兼容接口调用，视频使用 v2 接口，语音使用 `/v1/t2a_v2` 和 `/ws/v1/t2a_v2_bidi`。
 - 为 `media_account_id` 设置稳定的内部账户标识；不同账户不可复用该标识。配置没有验证该账户已开通某模型。工作空间专属域名是否开放原生 `/api/v1`、WebSocket 仍需账户实测，不能由 Chat 兼容域名推断。
 - 任务绑定账户标识、endpoint 和凭证指纹。修改其中任一项后旧任务查询返回 409；在证明账户一致前不自动迁移任务。
 
-默认 lane：`qwen-image`、`wan-video`、`minimax-video`、`bailian-speech`、`minimax-speech`、`transcription-short`、`transcription-file`、`transcription-fun-asr`、`transcription-paraformer`。给调用 Key 授权对应 lane；使用具体 alias/wire model 另需 `allow_custom_model`。不要把短 ASR 混入普通聊天 lane。
+默认 lane：`qwen-image`、`wan-video`、`minimax-text`、`minimax-image`、`minimax-video`、`bailian-speech`、`minimax-speech`、`transcription-short`、`transcription-file`、`transcription-fun-asr`、`transcription-paraformer`。给调用 Key 授权对应 lane；使用具体 alias/wire model 另需 `allow_custom_model`。不要把短 ASR 混入普通聊天 lane。
+
+MiniMax 的文本 lane 默认使用 `MiniMax-M3.1-Flash`，图片 lane 使用 `MiniMax-H3-Image`，另可选择 `MiniMax-H3-Image-Highspeed`。已经在后台接管 MiniMax 的实例，需要在原连接中添加对应的模型关联，例如将 `minimax/MiniMax-H3-Image` 映射到 `MiniMax-H3-Image`，沿用原账号的密钥、代理和模型权限。国内与国际账号分别使用其对应的服务地址和价目表，默认配置采用国际公开价。
+
+图片生成和编辑返回同步 JSON。编辑支持 JSON 中的 `images[].image_url`，或 multipart 的 `image`、`image[]` 文件。生成耗时最长可达 600 秒；需要等待完整结果时，默认配置为这两个图片入口单独留出 660 秒（`runtime.image_request_timeout_ms`），反向代理和调用方也需留出相应时间。旧配置省略此项时沿用 `request_timeout_ms`。客户端超时后上游仍可能完成并计费。图片金额按上游返回的文本输入、图片输入和输出 token 分项估算；配置金额硬上限的 Helm Key 在发出图片请求前返回 422。账户套餐、优惠及最终结算金额以 MiniMax 为准。[文本](https://platform.minimax.io/docs/api-reference/text-openai-api) · [图片生成](https://platform.minimax.io/docs/api-reference/image-generation-h3-generations) · [图片编辑](https://platform.minimax.io/docs/api-reference/image-generation-h3-edits)
 
 文件识别模型清单：
 
@@ -31,6 +35,8 @@ Fun-ASR 与 Paraformer 的[接口说明、完整请求及词级时间戳示例](
 
 | 接口 | 示例 body |
 |---|---|
+| `POST /v1/chat/completions` | `{"model":"minimax-text","messages":[{"role":"user","content":"你好"}]}` |
+| `POST /v1/images/generations`（MiniMax） | `{"model":"minimax-image","prompt":"雪地里的一只小鸟"}` |
 | `POST /v1/images/generations` | `{"model":"qwen-image","prompt":"一只小鸟","size":"1024x1024"}` |
 | `POST /v1/videos/generations`（万相） | `{"model":"wan-video","input":{"prompt":"小鸟飞过湖面"},"parameters":{"duration":5,"resolution":"720P"}}` |
 | 同接口（MiniMax） | `{"model":"minimax-video","content":[{"type":"text","text":"小鸟飞过湖面"}],"duration":4,"resolution":"768P","ratio":"16:9"}` |

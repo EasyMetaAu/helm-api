@@ -6,6 +6,7 @@ import { HelmHttpError } from "./error-handler.js";
 
 export interface LimitsConfig {
   requestTimeoutMs: number;
+  imageRequestTimeoutMs?: number;
 }
 
 export interface RequestTimeoutState {
@@ -35,10 +36,16 @@ export function timeout(cfg: LimitsConfig): MiddlewareHandler<AppEnv> {
       timedOut: false,
     };
     c.set("request_timeout", state);
+    const isImageWrite =
+      c.req.method === "POST" &&
+      (c.req.path === "/v1/images/generations" || c.req.path === "/v1/images/edits");
+    const deadlineMs = isImageWrite
+      ? (cfg.imageRequestTimeoutMs ?? cfg.requestTimeoutMs)
+      : cfg.requestTimeoutMs;
     const timer = setTimeout(() => {
       state.timedOut = true;
       controller.abort(REQUEST_TIMEOUT_REASON);
-    }, cfg.requestTimeoutMs);
+    }, deadlineMs);
     try {
       await Promise.race([
         next(),

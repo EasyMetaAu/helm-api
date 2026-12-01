@@ -7,6 +7,7 @@ import {
   type ImageEditInput,
   type NativeImageCost,
   priceArkImage,
+  priceMiniMaxImage,
   priceQwenImage,
 } from "@helm/core";
 import {
@@ -18,7 +19,10 @@ import {
   GrokImagineImageGenerationRequestSchema,
   ImageEditRequestSchema,
   ImageGenerationRequestSchema,
+  isMiniMaxImageModel,
   type MediaPricing,
+  MiniMaxImageEditSchema,
+  MiniMaxImageGenerationSchema,
 } from "@helm/shared";
 import type { Context, Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
@@ -59,6 +63,7 @@ import {
 // upstream wire call stays in core.
 
 export interface ImagesRouteDeps {
+  imageRequestTimeoutMs?: number;
   rateLimiter?: GeminiRateLimiterPort;
   concurrencyGate?: ConcurrencyGatePort;
   /** Machine-derived request-body budget shared by every AI ingress surface. */
@@ -162,6 +167,30 @@ function mapGeminiToImages(native: Record<string, unknown>): Record<string, unkn
     data,
     usage: usageBody.usage,
   };
+}
+
+// Multipart uses strings for options and repeated image fields for reference files.
+// Validate the options without copying file contents into JSON or capture.
+function miniMaxEditOptions(input: ImageEditInput) {
+  if (input.kind === "json") return input.body;
+  const images: { image_url: string }[] = [];
+  const options: Record<string, unknown> = { images };
+  for (const field of input.fields) {
+    if ((field.name === "image" || field.name === "image[]") && typeof field.value !== "string") {
+      images.push({ image_url: field.value.byteLength > 0 ? "multipart" : "" });
+    } else if (Object.hasOwn(options, field.name)) {
+      return null;
+    } else if (
+      typeof field.value === "string" &&
+      ["n", "output_compression"].includes(field.name)
+    ) {
+      options[field.name] = /^\d+$/.test(field.value) ? Number(field.value) : field.value;
+    } else {
+      options[field.name] =
+        field.name === "stream" && field.value === "false" ? false : field.value;
+    }
+  }
+  return options;
 }
 
 export function registerImagesRoute(app: Hono<AppEnv>, deps: ImagesRouteDeps): void {
@@ -379,11 +408,13 @@ export function registerImagesRoute(app: Hono<AppEnv>, deps: ImagesRouteDeps): v
         );
       }
     } else {
-      // Keep legacy bare non-Ark image models available to standard keys. Ark
-      // wire IDs and aliases are concrete selection, regardless of their spelling.
+      // Dedicated Ark and MiniMax wire IDs require the same permission as their aliases.
       const concreteSelection =
         model.includes("/") ||
-        chain.targets.some((target) => isArkImageModel(target.providerModel));
+        chain.targets.some(
+          (target) =>
+            isArkImageModel(target.providerModel) || isMiniMaxImageModel(target.providerModel),
+        );
       if (concreteSelection && !customAllowed) {
         return errorJson(
           c,
@@ -418,6 +449,18 @@ export function registerImagesRoute(app: Hono<AppEnv>, deps: ImagesRouteDeps): v
           "Resolved Ark model does not support this image operation",
           "unsupported_operation",
         );
+      }
+      if (isMiniMaxImageModel(target.providerModel)) {
+        const options = editInput ? miniMaxEditOptions(editInput) : generationBody;
+        const schema = editing ? MiniMaxImageEditSchema : MiniMaxImageGenerationSchema;
+        const parsed = schema.safeParse({ ...options, model: target.providerModel });
+        if (!parsed.success)
+          return errorJson(
+            c,
+            400,
+            "invalid_request_error",
+            parsed.error.issues[0]?.message ?? "Invalid MiniMax image request",
+          );
       }
       if (!editing && generationBody !== null) {
         const arkImage = isArkImageModel(target.providerModel);
@@ -504,7 +547,13 @@ export function registerImagesRoute(app: Hono<AppEnv>, deps: ImagesRouteDeps): v
     const spendCapped = (identity.caps?.budget?.spendUsd ?? 0) > 0;
     // Ark list-price accounting happens after generation. Spend-capped requests
     // still require a reservation before a paid create.
-    if (spendCapped && permittedTargets.some((target) => isArkImageModel(target.providerModel))) {
+    if (
+      spendCapped &&
+      permittedTargets.some(
+        (target) =>
+          isArkImageModel(target.providerModel) || isMiniMaxImageModel(target.providerModel),
+      )
+    ) {
       return errorJson(
         c,
         422,
@@ -605,6 +654,7 @@ export function registerImagesRoute(app: Hono<AppEnv>, deps: ImagesRouteDeps): v
           return await target.client.imageEdit(providerInput, {
             signal: requestSignal(c),
             clientUserAgent: c.req.header("user-agent"),
+            imageRequestTimeoutMs: deps.imageRequestTimeoutMs,
             captureUpstream,
             onAccountSelected,
           });
@@ -625,6 +675,7 @@ export function registerImagesRoute(app: Hono<AppEnv>, deps: ImagesRouteDeps): v
           {
             signal: requestSignal(c),
             clientUserAgent: c.req.header("user-agent"),
+            imageRequestTimeoutMs: deps.imageRequestTimeoutMs,
             captureUpstream,
             onAccountSelected,
           },
@@ -659,6 +710,12 @@ export function registerImagesRoute(app: Hono<AppEnv>, deps: ImagesRouteDeps): v
             validated.data,
           );
         }
+      } else if (isMiniMaxImageModel(target.providerModel)) {
+        mediaCost = priceMiniMaxImage(
+          deps.mediaPricing?.(target.alias),
+          target.providerModel,
+          upstream,
+        );
       } else if (generationBody !== null && target.providerModel === "qwen-image-3.0-pro") {
         mediaCost = priceQwenImage(deps.mediaPricing?.(target.alias), generationBody, upstream);
       }
@@ -669,7 +726,11 @@ export function registerImagesRoute(app: Hono<AppEnv>, deps: ImagesRouteDeps): v
       return {
         clientBody: upstream,
         usage,
-        cost: mediaCost ? mediaCost.cost_usd : ark ? null : deps.costOf(target.alias, upstream),
+        cost: mediaCost
+          ? mediaCost.cost_usd
+          : ark || isMiniMaxImageModel(target.providerModel)
+            ? null
+            : deps.costOf(target.alias, upstream),
         mediaCost: mediaCost ?? undefined,
         upstreamRequestJson,
         servingAccount: captured.servingAccount ?? attempted.servingAccount,

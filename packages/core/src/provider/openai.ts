@@ -143,6 +143,8 @@ export type NativeProtocolProfile =
 // (model patched to the resolved upstream id). Fires once per fetch attempt (idempotent
 // across connection / 401 retries — same body). MUST NOT throw (capture is fail-open).
 export interface ProviderCallOptions {
+  /** Operator deadline for synchronous Images API operations. */
+  imageRequestTimeoutMs?: number;
   /** Trusted cooperative account scheduler; never forwarded on the wire. */
   accountPriorityCursor?: import("./account-priority.js").AccountPriorityCursor;
   /** Pre-dispatch durable request ID for providers that query client-assigned tasks. */
@@ -214,6 +216,8 @@ export interface ProviderClient {
   transcriptionRetrieve?(id: string, opts?: ProviderCallOptions): Promise<Record<string, unknown>>;
   /** Dedicated media transport: never eligible for conversational execution. */
   mediaOnly?: boolean;
+  /** Mixed providers restrict conversational dispatch to their configured text models. */
+  chatModels?: ReadonlySet<string>;
   nativeProtocolProfile?: NativeProtocolProfile;
   /** Native Responses is preserved by default. Providers with known incompatible
    * input items (such as xAI subscription) explicitly set false. */
@@ -845,9 +849,10 @@ export function createOpenAIClient(deps: OpenAIClientDeps): ProviderClient {
     body: () => NonNullable<RequestInit["body"]>;
     headers: () => Promise<Record<string, string>>;
     signal?: AbortSignal;
+    timeoutMs?: number;
   }): Promise<Response> {
     try {
-      const t = withTimeout(timeoutMs, options.signal);
+      const t = withTimeout(options.timeoutMs ?? timeoutMs, options.signal);
       try {
         return await doFetch(await options.url(), {
           method: "POST",
@@ -1004,6 +1009,7 @@ export function createOpenAIClient(deps: OpenAIClientDeps): ProviderClient {
       opts?.captureUpstream?.(bodyText);
       const res = await mediaWriteRequest({
         url: imagesUrl,
+        timeoutMs: opts?.imageRequestTimeoutMs,
         body: () => bodyText,
         headers: () => imageHeaders(opts),
         signal: opts?.signal,
@@ -1038,6 +1044,7 @@ export function createOpenAIClient(deps: OpenAIClientDeps): ProviderClient {
       };
       const res = await mediaWriteRequest({
         url: imageEditsUrl,
+        timeoutMs: opts?.imageRequestTimeoutMs,
         body,
         headers: () => imageHeaders(opts, req.kind === "multipart"),
         signal: opts?.signal,

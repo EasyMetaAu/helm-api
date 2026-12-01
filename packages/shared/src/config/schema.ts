@@ -400,6 +400,7 @@ export const RoutingSignalFeedbackConfigSchema = z
 export const RuntimeConfigSchema = z.object({
   outbound_privacy: z.enum(["off", "mask", "block"]).default("off"),
   request_timeout_ms: z.number().int().positive().default(60_000),
+  image_request_timeout_ms: z.number().int().positive().max(2_147_483_647).optional(),
   // SSE keep-alive heartbeat (ms). While a STREAMING response idles between upstream
   // chunks, emit an SSE comment (`:\n\n` — ignored by every compliant SSE parser) at
   // this cadence so a front proxy / client idle-timeout does not sever a long but
