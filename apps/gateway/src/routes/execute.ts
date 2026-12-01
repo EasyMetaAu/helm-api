@@ -1777,6 +1777,7 @@ export function createExecute(deps: ExecuteAdapterDeps) {
       // native conversational protocol (for example Gemini inlineData).
       if (
         provider.mediaOnly === true ||
+        (provider.chatModels !== undefined && !provider.chatModels.has(providerModel)) ||
         caps?.outputThreeD === true ||
         caps?.outputVideo === true ||
         (alias.startsWith("xai/") && caps?.outputImage === true)

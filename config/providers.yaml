@@ -458,6 +458,12 @@ providers:
     api_key_env: MINIMAX_API_KEY
     media_account_id: minimax-default
     models:
+      - alias: minimax/MiniMax-M3.1-Flash
+        provider_model: MiniMax-M3.1-Flash
+      - alias: minimax/MiniMax-H3-Image
+        provider_model: MiniMax-H3-Image
+      - alias: minimax/MiniMax-H3-Image-Highspeed
+        provider_model: MiniMax-H3-Image-Highspeed
       - alias: minimax/MiniMax-H3
         provider_model: MiniMax-H3
       - alias: minimax/MiniMax-H3-Max

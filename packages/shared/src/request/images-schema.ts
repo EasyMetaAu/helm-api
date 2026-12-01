@@ -84,3 +84,38 @@ export type GrokImagineImageGenerationRequest = z.infer<
 >;
 export type ImageEditRequest = z.infer<typeof ImageEditRequestSchema>;
 export type ImageGenerationResponse = z.infer<typeof ImageGenerationResponseSchema>;
+
+export function isMiniMaxImageModel(model: string): boolean {
+  return model === "MiniMax-H3-Image" || model === "MiniMax-H3-Image-Highspeed";
+}
+
+// Both H3 endpoints support SSE upstream. Helm's Images route consumes one JSON
+// response, so stream:true must be rejected before a non-idempotent create.
+const miniMaxOptions = {
+  prompt: z.string().refine((value) => {
+    const length = Array.from(value.trim()).length;
+    return length > 0 && length <= 32_000;
+  }, "MiniMax requires a prompt of 1–32000 characters"),
+  n: z.number().int().min(1).max(10).optional(),
+  size: z.string().optional(),
+  aspect_ratio: z.string().optional(),
+  area: z.enum(["1K", "2K", "4K"]).optional(),
+  output_format: z.enum(["png", "jpeg", "jpg", "webp"]).optional(),
+  response_format: z.enum(["url", "b64_json"]).optional(),
+  output_compression: z.number().int().min(0).max(100).optional(),
+  stream: z.literal(false).optional(),
+  model: z.enum(["MiniMax-H3-Image", "MiniMax-H3-Image-Highspeed"]),
+};
+
+export const MiniMaxImageGenerationSchema = z.strictObject({
+  ...miniMaxOptions,
+  disable_prompt_enhanced: z.boolean().optional(),
+});
+
+export const MiniMaxImageEditSchema = z.strictObject({
+  ...miniMaxOptions,
+  images: z
+    .array(z.strictObject({ image_url: z.string().min(1) }))
+    .min(1)
+    .max(16),
+});

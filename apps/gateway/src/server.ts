@@ -176,6 +176,7 @@ import {
   ErrorClassSchema,
   evaluateClientPolicy,
   isInternalProvider,
+  isMiniMaxImageModel,
   isNativePassthroughCarrier,
   isOAuthPreset,
   makeHelmError,
@@ -1874,6 +1875,10 @@ export function guardResponsesConnector(
   };
 }
 
+function miniMaxChatModel(model: string): boolean {
+  return model === "MiniMax-M3.1-Flash" || model === "MiniMax-M3";
+}
+
 function createProviderClient(
   p: ProviderConfigShared,
   base: { baseUrl: string; timeoutMs: number },
@@ -1954,13 +1959,37 @@ function createProviderClient(
     url.protocol = "wss:";
     url.pathname = p.type === "bailian-media" ? "/api-ws/v1/inference" : "/ws/v1/t2a_v2_bidi";
     const transport = { url: url.toString(), connect: createSpeechSocketConnector(proxy) };
+    if (p.type === "minimax-media") {
+      const compatible = createOpenAIClient({
+        config: { ...deps.config, baseUrl: new URL("/v1", base.baseUrl).href },
+        fetch: providerFetch,
+      });
+      const chatModels = new Set(p.models.map((m) => m.provider_model).filter(miniMaxChatModel));
+      function requireChat(model: unknown) {
+        if (typeof model !== "string" || !chatModels.has(model))
+          throw new Error("Provider requires a dedicated media endpoint");
+      }
+      return {
+        ...createMiniMaxVideoClient(deps),
+        ...createMiniMaxSpeechClient(deps, { ...transport, profile: "minimax-bidi" }),
+        imageGeneration: compatible.imageGeneration,
+        imageEdit: compatible.imageEdit,
+        chatModels,
+        mediaOnly: chatModels.size === 0,
+        async chatCompletion(req, opts) {
+          requireChat(req.model);
+          return compatible.chatCompletion(req, opts);
+        },
+        chatCompletionStream(req, opts) {
+          requireChat(req.model);
+          return compatible.chatCompletionStream(req, opts);
+        },
+      };
+    }
     return {
-      ...(p.type === "bailian-media"
-        ? { ...createBailianMediaClient(deps), shortAsr: createBailianAsrClient(deps) }
-        : createMiniMaxVideoClient(deps)),
-      ...(p.type === "bailian-media"
-        ? createBailianSpeechClient(deps, transport)
-        : createMiniMaxSpeechClient(deps, { ...transport, profile: "minimax-bidi" })),
+      ...createBailianMediaClient(deps),
+      shortAsr: createBailianAsrClient(deps),
+      ...createBailianSpeechClient(deps, transport),
       mediaOnly: true,
       async chatCompletion() {
         throw new Error("Provider requires a dedicated media endpoint");
@@ -2314,20 +2343,19 @@ export async function testStaticProviderKey(
 ): Promise<{ warning?: string }> {
   if (provider.oauth) throw new Error("only static API-key providers can be tested here");
   if (
-    [
-      "ark",
-      "bailian-media",
-      "minimax-media",
-      "openai-audio",
-      "deepgram",
-      "doubao-speech",
-      "whisperx-asr",
-    ].includes(provider.type)
+    ["ark", "bailian-media", "openai-audio", "deepgram", "doubao-speech", "whisperx-asr"].includes(
+      provider.type,
+    ) ||
+    (provider.type === "minimax-media" &&
+      !provider.models.some((m) => miniMaxChatModel(m.provider_model)))
   )
-    throw new Error("Ark media models do not support chat connectivity tests");
+    throw new Error("Dedicated media models do not support chat connectivity tests");
   const apiKey = rawApiKey.trim();
   const model = (
-    provider.models.find((m) => !MEDIA_ONLY_MODEL.test(m.provider_model)) ?? provider.models[0]
+    provider.type === "minimax-media"
+      ? provider.models.find((m) => miniMaxChatModel(m.provider_model))
+      : (provider.models.find((m) => !MEDIA_ONLY_MODEL.test(m.provider_model)) ??
+        provider.models[0])
   )?.provider_model;
   if (!model) throw new Error(`provider ${provider.name} has no model configured for testing`);
   const client = createProviderClient(
@@ -3603,7 +3631,8 @@ export async function buildServer(
               { apiKey },
               account?.proxy ?? undefined,
             );
-            if (client.mediaOnly) return null;
+            if (client.mediaOnly || (client.chatModels && !client.chatModels.has(model)))
+              return null;
             return account
               ? accountClient(client, account, async () => {
                   await syncManagedProviders();
@@ -3627,7 +3656,6 @@ export async function buildServer(
       const mediaOnly = [
         "ark",
         "bailian-media",
-        "minimax-media",
         "doubao-speech",
         "openai-audio",
         "deepgram",
@@ -3639,7 +3667,11 @@ export async function buildServer(
             ...pool.testableModels,
             ...p.models
               .map((m) => m.provider_model)
-              .filter((m) => !/image|realtime|audio|live|tts|whisper|transcri/i.test(m)),
+              .filter((m) =>
+                p.type === "minimax-media"
+                  ? miniMaxChatModel(m)
+                  : !/image|realtime|audio|live|tts|whisper|transcri/i.test(m),
+              ),
           ]),
         ];
       if (!pool.accounts) continue;
@@ -5847,7 +5879,11 @@ export async function buildServer(
     },
     mediaPricing: (alias) => {
       const target = registry.resolve(alias);
-      if (target.ok && providerClients.get(target.value.providerName)?.mediaOnly) {
+      if (
+        target.ok &&
+        (providerClients.get(target.value.providerName)?.mediaOnly ||
+          isMiniMaxImageModel(target.value.providerModel))
+      ) {
         return catalog.get(alias)?.pricing.media;
       }
       return undefined;

@@ -32,6 +32,8 @@ const expected = {
   "bailian/qwen-audio-3.0-tts-plus": [1.4],
   "bailian/cosyvoice-v3.5-plus": [1.5],
   "bailian/cosyvoice-v3.5-flash": [0.8],
+  "minimax/MiniMax-H3-Image": [2.3, 1.5, 3.8],
+  "minimax/MiniMax-H3-Image-Highspeed": [2.3, 3, 7.6],
   "minimax/MiniMax-H3": [0.08, 0.13, 0.08, 0.13, 0.04, 0],
   "minimax/MiniMax-H3-Max": [0.05, 0.08, 0.0553, 0.143, 0.074, 0],
   "minimax/speech-2.8-hd": [100],
@@ -59,14 +61,22 @@ describe("native media model pricing configuration", () => {
     const models = providers
       .filter((p) => ["ark", "bailian-media", "minimax-media"].includes(p.type))
       .flatMap((p) => p.models);
-    expect(models.map((m) => m.alias).sort()).toEqual(Object.keys(expected).sort());
-    for (const model of models) {
+    const text = models.find((m) => m.provider_model === "MiniMax-M3.1-Flash");
+    expect(text && catalog.get(text.alias)?.pricing).toMatchObject({
+      inputPerMTokUsd: 0.15,
+      outputPerMTokUsd: 0.6,
+      cacheReadPerMTokUsd: 0.015,
+    });
+    const media = models.filter((m) => m !== text);
+    expect(media.map((m) => m.alias).sort()).toEqual(Object.keys(expected).sort());
+    for (const model of media) {
       const pricing = catalog.get(model.alias)?.pricing;
       expect(pricing?.media, model.alias).toMatchObject({
         providerModel: model.provider_model,
         currency: model.alias.startsWith("minimax/") ? "USD" : "CNY",
-        verifiedOn:
-          model.alias === "ark/seedance-2.5-flash"
+        verifiedOn: model.provider_model.startsWith("MiniMax-H3-Image")
+          ? "2026-12-01"
+          : model.alias === "ark/seedance-2.5-flash"
             ? "2026-11-27"
             : updatedCards.has(model.alias)
               ? "2026-11-20"

@@ -18,7 +18,12 @@ export {
   hashKey,
   KEY_PREFIX,
 } from "./auth/keygen.js";
-export { type NativeImageCost, priceArkImage, priceQwenImage } from "./budget/image-accounting.js";
+export {
+  type NativeImageCost,
+  priceArkImage,
+  priceMiniMaxImage,
+  priceQwenImage,
+} from "./budget/image-accounting.js";
 export {
   activeDims,
   type BudgetCaps,

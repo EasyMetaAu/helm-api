@@ -214,6 +214,8 @@ export interface ProviderClient {
   transcriptionRetrieve?(id: string, opts?: ProviderCallOptions): Promise<Record<string, unknown>>;
   /** Dedicated media transport: never eligible for conversational execution. */
   mediaOnly?: boolean;
+  /** Mixed providers restrict conversational dispatch to their configured text models. */
+  chatModels?: ReadonlySet<string>;
   nativeProtocolProfile?: NativeProtocolProfile;
   /** Native Responses is preserved by default. Providers with known incompatible
    * input items (such as xAI subscription) explicitly set false. */

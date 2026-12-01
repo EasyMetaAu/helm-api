@@ -5,6 +5,7 @@ import {
   type MediaPriceRate,
   type MediaPricing,
 } from "@helm/shared";
+import { z } from "zod";
 
 export type NativeImageCost = NonNullable<DecisionRecord["media_cost"]>;
 
@@ -164,4 +165,35 @@ export function priceQwenImage(
   return inputImages === null
     ? null
     : imageCostInCurrencies(card, qwenImageCost(card, inputImages, response));
+}
+
+const tokenCount = z.number().int().nonnegative();
+const miniMaxUsage = z.object({
+  usage: z.object({
+    input_tokens: tokenCount,
+    output_tokens: tokenCount,
+    input_tokens_details: z.object({ text_tokens: tokenCount, image_tokens: tokenCount }),
+  }),
+});
+
+export function priceMiniMaxImage(
+  card: MediaPricing | undefined,
+  model: string,
+  response: unknown,
+): NativeImageCost | null {
+  if (!card || card.providerModel !== model) return null;
+  const parsed = miniMaxUsage.safeParse(response);
+  if (!parsed.success) return null;
+  const { input_tokens, input_tokens_details, output_tokens } = parsed.data.usage;
+  const { text_tokens, image_tokens } = input_tokens_details;
+  if (text_tokens + image_tokens !== input_tokens) return null;
+  const text = imageRate(card, "input", "million_tokens", unconditional);
+  const image = imageRate(card, "input_image", "million_tokens", unconditional);
+  const output = imageRate(card, "output", "million_tokens", unconditional);
+  if (!text || !image || !output) return null;
+  return imageCostInCurrencies(
+    card,
+    (text_tokens * text.price + image_tokens * image.price + output_tokens * output.price) /
+      1_000_000,
+  );
 }
