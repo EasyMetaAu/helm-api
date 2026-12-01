@@ -240,9 +240,10 @@ curl http://localhost:8080/v1/chat/completions \
 | `POST /v1/responses` | OpenAI Responses | ✅ |
 | `POST /v1/realtime/calls` · `POST /v1/live` | OpenAI Realtime Voice (V1/V2 · V3) | ✅ WebRTC + WebSocket sideband |
 | `POST /v1beta/models/{model}:generateContent` | Google Gemini | ✅ (via `:streamGenerateContent`; auth via `x-goog-api-key`) |
-| `POST /v1/images/generations` | OpenAI Images API ([image generation](#image-generation)) | — (image model/lane, any key) |
-| `POST /v1/images/edits` | OpenAI Images API (JSON or multipart edits) | — (image model/lane, any key) |
-| `POST /v1/videos/generations` · `GET /v1/videos/{request_id}` | Grok Imagine video start / poll ([SuperGrok OAuth](#experimental-supergrokx-premium-oauth)) | — (asynchronous, any key) |
+| `POST /v1/images/generations` | OpenAI Images API ([image generation](#image-generation)) | — (authorized image model or lane) |
+| `POST /v1/images/edits` | OpenAI Images API (JSON or multipart edits) | — (authorized image model or lane) |
+| `POST /v1/videos/generations` · `GET /v1/videos/{request_id}` | Video generation and polling, including MiniMax H3 and Grok Imagine | Asynchronous task |
+| `POST /v1/audio/speech` · `WS /v1/audio/tts` | Speech synthesis, including MiniMax | Audio stream or bidirectional WebSocket |
 | `GET /v1/tts/voices` · `POST /v1/tts` | xAI / SuperGrok OAuth TTS ([TTS API](docs/15-tts-api.md)) | — (read-only voices; audio response) |
 | `POST /v1beta/interactions` | Gemini Interactions API ([image generation](#image-generation)) | — (image model/lane, any key) |
 
@@ -262,9 +263,22 @@ curl http://localhost:8080/v1/chat/completions \
 > out-of-lane text model requires a **custom-model** key (`allow_custom_model`).
 > Lanes are operator config (`lanes.yaml` + dashboard).
 
+### MiniMax text, images, speech and video
+
+From v0.30.111, one MiniMax connection serves all four model lanes. Save the upstream key in Admin → Providers, or set `MINIMAX_API_KEY` for a headless deployment. Applications authenticate to Helm with their own Helm key. Grant that key the lanes it needs.
+
+| Capability | Request `model` | Helm endpoint |
+|---|---|---|
+| Chat | `minimax-text` | `POST /v1/chat/completions` |
+| Generate or edit images | `minimax-image` | `POST /v1/images/generations` or `POST /v1/images/edits` |
+| Synthesize speech | `minimax-speech` | `POST /v1/audio/speech` |
+| Generate video | `minimax-video` | `POST /v1/videos/generations`, then `GET /v1/videos/{request_id}` |
+
+If Admin already manages the connection, add the new model associations there. The guide lists the model IDs, request examples and limits. [MiniMax integration guide](docs/native-media.md)
+
 ### Image generation
 
-Image requests name either an exact image model or an image **lane** — see [Image provider lanes](#image-provider-lanes) below. They skip text classification, and **any valid key** works (no `allow_custom_model` needed; cost is bounded by the key's budget / rate limit). Operator-configured models: `gpt-image-2` (OpenAI), `gemini-3.1-flash-image` / `gemini-3-pro-image` (Google "Nano Banana"). Every call is metered per image (output tokens × the model's image rate) and appears in the dashboard like any other request. Three entrypoints — match the one your SDK speaks:
+Image requests skip text classification. Name an image lane available to your key or an authorized concrete model. Direct MiniMax image model IDs require `allow_custom_model`. Helm records the usage reported by the upstream provider and applies the model’s price card. Choose the entry point supported by your SDK.
 
 **1. OpenAI Images API** — `POST /v1/images/generations` (Bearer auth), `{ "created", "data": [{ "b64_json" }], "usage" }`:
 

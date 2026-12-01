@@ -1,4 +1,4 @@
-# 阿里百炼与 MiniMax 媒体接口
+# MiniMax 四类生成接口与阿里百炼媒体接口
 
 本集成使用已有 OpenAI Node SDK 调用千问 Images 兼容 API。视频、文件识别与语音使用官方原生 HTTP/WebSocket 协议；没有 Python 服务、第三方模型代理或整套 SDK 重写。
 
@@ -38,6 +38,7 @@ Fun-ASR 与 Paraformer 的[接口说明、完整请求及词级时间戳示例](
 | `POST /v1/chat/completions` | `{"model":"minimax-text","messages":[{"role":"user","content":"你好"}]}` |
 | `POST /v1/images/generations`（MiniMax） | `{"model":"minimax-image","prompt":"雪地里的一只小鸟"}` |
 | `POST /v1/images/generations` | `{"model":"qwen-image","prompt":"一只小鸟","size":"1024x1024"}` |
+| `POST /v1/images/edits`（MiniMax） | `{"model":"minimax-image","prompt":"把背景改为雪地","images":[{"image_url":"https://your-cdn.example/bird.jpg"}]}` |
 | `POST /v1/videos/generations`（万相） | `{"model":"wan-video","input":{"prompt":"小鸟飞过湖面"},"parameters":{"duration":5,"resolution":"720P"}}` |
 | 同接口（MiniMax） | `{"model":"minimax-video","content":[{"type":"text","text":"小鸟飞过湖面"}],"duration":4,"resolution":"768P","ratio":"16:9"}` |
 | `POST /v1/audio/speech` | `{"model":"minimax-speech","input":"你好","voice":"<该模型已开通音色>","response_format":"mp3"}` |
@@ -77,6 +78,6 @@ Fun-ASR 与 Paraformer 的[接口说明、完整请求及词级时间戳示例](
 
 ## 费用与验收边界
 
-当前原生媒体 USD 定价没有可靠配置，费用保留 `null`。有 spend cap 的 Key 在发请求前拒绝；请求次数、并发、模型权限继续执行。普通日志只含结构化状态/usage，不含密钥或输入正文。成功后的辅助记账失败会记录错误，不丢弃已付费产物。
+MiniMax 图片根据文本输入、参考图输入和图片输出 token 估价。上游用量不全或缺少适用费率时，金额记为 `null`。设置美元硬上限的 Key 调用 MiniMax 图片时，网关在付费请求发出前返回 422。其他媒体入口按各自的预留、结算规则执行；请求次数、并发和模型权限仍按 Key 检查。各模型的计费单位见[媒体价目](media-pricing.md)。普通日志只含结构化状态/usage，不含密钥或输入正文。成功后的辅助记账失败会记录错误，不丢弃已付费产物。
 
 离线 HTTP/WS fixture 测试验证协议与边界；不能证明账户已开通模型、音色可用或实际扣费正确。真实付费验收需要单独明确模型、次数、输入、价格范围；本次代码合并不等于生产部署或真实模型验收。

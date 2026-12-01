@@ -24,7 +24,7 @@ holder view only their own usage, requests, connection instructions, and memory.
 
 G4 speech adapters, timestamps and spend reservations: [integration contract and remaining dependencies](g4-speech-media.md).
 
-Bailian / MiniMax media: [integration guide](native-media.md), [reviewed plan](media-provider-integration-plan.md), [task status](media-provider-task-tracker.md).
+For MiniMax text, image generation and editing, speech synthesis, video jobs, and Bailian media, see the [integration guide and request examples](native-media.md). The October rollout is documented in the [historical plan](media-provider-integration-plan.md) and [task record](media-provider-task-tracker.md).
 
 Recorded-file ASR: [Fun-ASR / Paraformer API reference](recorded-file-asr.md), including hotwords, word timestamps, provider configuration and audio-second usage.
 

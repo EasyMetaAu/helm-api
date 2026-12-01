@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "versions": {
-    "grok": "1.0.92",
-    "claude": "2.1.332",
+    "grok": "1.0.97",
+    "claude": "2.1.333",
     "codex": "0.172.0"
   },
   "sources": {

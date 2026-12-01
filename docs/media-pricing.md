@@ -58,14 +58,19 @@ Seed3D 的 Token 换算与每文件价格是同一笔费用的两种表示，不
 
 ## MiniMax 国际直连：美元
 
-官方来源：[视频与语音价格](https://platform.minimax.io/docs/pricing/overview)。
+官方来源：[文本、图片、视频和语音价格](https://platform.minimax.io/docs/pricing/overview)。
 
 | 模型 | 已配置的正式价格 |
 | --- | --- |
+| MiniMax-M3.1-Flash | 每百万 token：输入 $0.15，输出 $0.60，缓存读取 $0.015 |
+| MiniMax-H3-Image | 每百万 token：文本输入 $2.30，图片输入 $1.50，图片输出 $3.80 |
+| MiniMax-H3-Image-Highspeed | 每百万 token：文本输入 $2.30，图片输入 $3.00，图片输出 $7.60 |
 | MiniMax-H3 | 768P 输入/输出视频均 $0.08/秒；2K 均 $0.13/秒；输入图前 5 张免费，之后 $0.04/张 |
 | MiniMax-H3-Max | 480P 输出 $0.05/秒、输入 $0.0553/秒；768P 输出 $0.08/秒、输入 $0.143/秒；输入图前 2 张免费，之后 $0.074/张 |
 | speech-2.8-hd | $100/百万计费字符 |
 | speech-2.8-turbo | $60/百万计费字符 |
+
+中国大陆账户的标准版与极速版图片费率分别为每百万 token 15 / 10 / 25 元和 15 / 20 / 50 元，顺序与上表一致。目录估价按公开价计算，临时优惠和套餐额度以账单为准。[中国大陆官方价目](https://platform.minimaxi.com/docs/pricing/overview#models/image)
 
 两个视频模型输入音频免费。TTS 计费字符来自 `extra_info.usage_characters`，不能换成 `word_count` 或 `norm_text_char_count`。
 使用外部创建的克隆/设计声线时，首次合成可能分别收 $1.50 / $3.00 每声线；已分别写入两个 TTS 模型的 `conditionalFees`。
@@ -75,4 +80,4 @@ Seed3D 的 Token 换算与每文件价格是同一笔费用的两种表示，不
 
 美元金额按服务实际使用的模型及其价卡计算。人民币价卡通过 `media.billing.usdPerCurrencyUnit` 指定每元人民币折合的美元数。管理员应按部署的记账口径设置汇率；账号折扣与赠送额度另按供应商账单核对。
 
-短录音使用上游返回的 `usage.seconds`。设置美元硬预算的 key 还需要可预留的输入格式和已配置的 `roundingSeconds`。图片按成功输出的张数、分辨率或图层计费。异步任务在轮询取得最终用量后，将费用写回创建请求。重复读取同一任务只记一次。旧记录缺少实际用量或决定单价的输入条件时，费用保持为空。
+短录音使用上游返回的 `usage.seconds`。设置美元硬预算的 key 还需要可预留的输入格式和已配置的 `roundingSeconds`。图片随模型按 token、成功张数、分辨率或图层计费。异步任务在轮询取得最终用量后，将费用写回创建请求。重复读取同一任务只记一次。旧记录缺少实际用量或决定单价的输入条件时，费用保持为空。

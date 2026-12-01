@@ -227,9 +227,10 @@ curl http://localhost:8080/v1/chat/completions \
 | `POST /v1/responses` | OpenAI Responses | ✅ |
 | `POST /v1/realtime/calls` · `POST /v1/live` | OpenAI Realtime Voice（V1/V2 · V3） | ✅ WebRTC + WebSocket sideband |
 | `POST /v1beta/models/{model}:generateContent` | Google Gemini | ✅（走 `:streamGenerateContent`；用 `x-goog-api-key` 鉴权） |
-| `POST /v1/images/generations` | OpenAI Images API（[图片生成](#图片生成)） | —（图片模型/lane，任意 key 可用） |
-| `POST /v1/images/edits` | OpenAI Images API（JSON 或 multipart 编辑） | —（图片模型/lane，任意 key 可用） |
-| `POST /v1/videos/generations` · `GET /v1/videos/{request_id}` | Grok Imagine 视频 start / poll（[SuperGrok OAuth](#实验性-supergrok--x-premium-oauth)） | —（异步任务，任意 key 可用） |
+| `POST /v1/images/generations` | OpenAI Images API（[图片生成](#图片生成)） | —（按 Key 授权的模型或 lane 调用） |
+| `POST /v1/images/edits` | OpenAI Images API（JSON 或 multipart 编辑） | —（按 Key 授权的模型或 lane 调用） |
+| `POST /v1/videos/generations` · `GET /v1/videos/{request_id}` | 创建及查询视频任务，支持 MiniMax H3、Grok Imagine 等模型 | 异步任务 |
+| `POST /v1/audio/speech` · `WS /v1/audio/tts` | 语音合成，支持 MiniMax 等提供商 | 音频流或双向 WebSocket |
 | `GET /v1/tts/voices` · `POST /v1/tts` | xAI / SuperGrok OAuth TTS（[TTS 接口文档](docs/15-tts-api.md)） | —（voices 只读；speech 返回音频） |
 | `POST /v1beta/interactions` | Gemini Interactions API（[图片生成](#图片生成)） | —（图片模型/lane，任意 key 可用） |
 
@@ -244,9 +245,22 @@ curl http://localhost:8080/v1/chat/completions \
 
 > 标准 key 只需要传 `auto`。除 `blocked_models` 这条硬性检查和精确指定图片模型外，`model` 字段不会改变文本请求选中的 lane；如果该模型已经位于候选链中，Helm 只会把它移到链首。若要固定使用某条 lane、某个供应商家族或候选链外的文本模型，必须使用开启 `allow_custom_model` 的**自定义模型 key**。Lane 由运维方通过 `lanes.yaml` 或管理面板配置。
 
+### MiniMax 文本、图片、语音与视频
+
+从 v0.30.111 起，四类请求都可以走同一个 MiniMax 连接。在管理后台「提供商」保存 MiniMax API Key，或在无管理界面的部署中设置 `MINIMAX_API_KEY`。应用使用自己的 Helm Key 调用，由管理员为它分配所需的 lane。
+
+| 用途 | 请求中的 `model` | Helm 接口 |
+|---|---|---|
+| 文本对话 | `minimax-text` | `POST /v1/chat/completions` |
+| 生成与编辑图片 | `minimax-image` | `POST /v1/images/generations`、`POST /v1/images/edits` |
+| 语音合成 | `minimax-speech` | `POST /v1/audio/speech` |
+| 生成视频 | `minimax-video` | 向 `POST /v1/videos/generations` 提交任务，再用返回的编号查询 `GET /v1/videos/{request_id}` |
+
+升级已经接管的 MiniMax 连接时，请在原连接补充模型关联。模型 ID、请求示例及预算限制见[接入指南](docs/native-media.md)。
+
 ### 图片生成
 
-图片请求既可以指定具体模型，也可以指定图片 **lane**（见下方[图片 Provider Lane](#图片-provider-lane)）。它们不会进入文本分类流程，而且**任意有效 key 都能调用**，无需开启 `allow_custom_model`；费用仍受该 key 的预算和限流约束。运维方可配置 `gpt-image-2`（OpenAI），以及 `gemini-3.1-flash-image` / `gemini-3-pro-image`（Google「Nano Banana」）。每次调用按图片计量，计算方式为 output tokens × 该模型的图片费率，并会像其他请求一样显示在管理面板中。请根据 SDK 使用的协议选择下面三个入口之一：
+图片请求直接按指定的模型或 lane 路由。使用 Helm Key 获准的图片 lane 即可；若直接指定 MiniMax 图片模型 ID，还需开启 `allow_custom_model`。费用按上游返回的用量和该模型的价卡估算。请根据 SDK 选择对应入口。
 
 **1. OpenAI Images API** —— `POST /v1/images/generations`（Bearer 鉴权），响应 `{ "created", "data": [{ "b64_json" }], "usage" }`：
 
