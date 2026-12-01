@@ -4358,6 +4358,7 @@ export async function buildServer(
     },
     limits: {
       requestTimeoutMs: config.runtime.request_timeout_ms,
+      imageRequestTimeoutMs: config.runtime.image_request_timeout_ms,
     },
   });
 
@@ -5866,6 +5867,7 @@ export async function buildServer(
   };
 
   registerImagesRoute(app, {
+    imageRequestTimeoutMs: config.runtime.image_request_timeout_ms,
     memoryAdmission: requestBodyMemoryAdmission,
     rateLimiter,
     concurrencyGate,

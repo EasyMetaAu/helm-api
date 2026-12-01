@@ -102,3 +102,22 @@ describe("timeout middleware", () => {
     expect(res.status).toBe(200);
   });
 });
+
+it("allows a longer configured deadline for synchronous image creates and edits", async () => {
+  const app = createApp({
+    logger: { log: () => {} },
+    limits: { requestTimeoutMs: 10, imageRequestTimeoutMs: 1000 },
+  });
+  app.post("*", async (c) => {
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    return c.text("done");
+  });
+  const results = await Promise.all(
+    ["/v1/images/generations", "/v1/images/edits", "/v1/chat/completions"].map(async (path) => {
+      const response = await app.request(path, { method: "POST" });
+      await response.text();
+      return response.status;
+    }),
+  );
+  expect(results).toEqual([200, 200, 504]);
+});

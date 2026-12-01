@@ -63,6 +63,7 @@ import {
 // upstream wire call stays in core.
 
 export interface ImagesRouteDeps {
+  imageRequestTimeoutMs?: number;
   rateLimiter?: GeminiRateLimiterPort;
   concurrencyGate?: ConcurrencyGatePort;
   /** Machine-derived request-body budget shared by every AI ingress surface. */
@@ -653,6 +654,7 @@ export function registerImagesRoute(app: Hono<AppEnv>, deps: ImagesRouteDeps): v
           return await target.client.imageEdit(providerInput, {
             signal: requestSignal(c),
             clientUserAgent: c.req.header("user-agent"),
+            imageRequestTimeoutMs: deps.imageRequestTimeoutMs,
             captureUpstream,
             onAccountSelected,
           });
@@ -673,6 +675,7 @@ export function registerImagesRoute(app: Hono<AppEnv>, deps: ImagesRouteDeps): v
           {
             signal: requestSignal(c),
             clientUserAgent: c.req.header("user-agent"),
+            imageRequestTimeoutMs: deps.imageRequestTimeoutMs,
             captureUpstream,
             onAccountSelected,
           },

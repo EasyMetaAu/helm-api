@@ -15,7 +15,7 @@
 
 MiniMax 的文本 lane 默认使用 `MiniMax-M3.1-Flash`，图片 lane 使用 `MiniMax-H3-Image`，另可选择 `MiniMax-H3-Image-Highspeed`。已经在后台接管 MiniMax 的实例，需要在原连接中添加对应的模型关联，例如将 `minimax/MiniMax-H3-Image` 映射到 `MiniMax-H3-Image`，沿用原账号的密钥、代理和模型权限。国内与国际账号分别使用其对应的服务地址和价目表，默认配置采用国际公开价。
 
-图片生成和编辑返回同步 JSON。编辑支持 JSON 中的 `images[].image_url`，或 multipart 的 `image`、`image[]` 文件。生成耗时最长可达 600 秒；需要等待完整结果时，部署方应将网关的 `runtime.request_timeout_ms`、反向代理和调用方的超时同步调至至少 600 秒。客户端超时后上游仍可能完成并计费。图片金额按上游返回的文本输入、图片输入和输出 token 分项估算；配置金额硬上限的 Helm Key 在发出图片请求前返回 422。账户套餐、优惠及最终结算金额以 MiniMax 为准。[文本](https://platform.minimax.io/docs/api-reference/text-openai-api) · [图片生成](https://platform.minimax.io/docs/api-reference/image-generation-h3-generations) · [图片编辑](https://platform.minimax.io/docs/api-reference/image-generation-h3-edits)
+图片生成和编辑返回同步 JSON。编辑支持 JSON 中的 `images[].image_url`，或 multipart 的 `image`、`image[]` 文件。生成耗时最长可达 600 秒；需要等待完整结果时，默认配置为这两个图片入口单独留出 660 秒（`runtime.image_request_timeout_ms`），反向代理和调用方也需留出相应时间。旧配置省略此项时沿用 `request_timeout_ms`。客户端超时后上游仍可能完成并计费。图片金额按上游返回的文本输入、图片输入和输出 token 分项估算；配置金额硬上限的 Helm Key 在发出图片请求前返回 422。账户套餐、优惠及最终结算金额以 MiniMax 为准。[文本](https://platform.minimax.io/docs/api-reference/text-openai-api) · [图片生成](https://platform.minimax.io/docs/api-reference/image-generation-h3-generations) · [图片编辑](https://platform.minimax.io/docs/api-reference/image-generation-h3-edits)
 
 文件识别模型清单：
 
