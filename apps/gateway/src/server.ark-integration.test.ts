@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -50,11 +51,76 @@ it("routes configured Ark models through SDK, enforces key boundaries and restor
     vi.stubEnv("HELM_SIGNALS_DISABLED", "1");
     vi.stubEnv("HELM_OAUTH_ENC_KEY", "11".repeat(32));
     vi.stubEnv("HELM_AUTH_CACHE_TTL_MS", "0");
+    vi.stubEnv("ARK_ASSET_ACCESS_KEY_ID", "test-control-ak");
+    vi.stubEnv("ARK_ASSET_SECRET_ACCESS_KEY", "test-control-sk");
+    vi.stubEnv("ARK_ASSET_PROJECT", "test-project");
+    const actions: string[] = [];
+    let groupType = "AIGC";
+    let uploadMode = "ok";
     vi.stubGlobal(
       "fetch",
       vi.fn<typeof fetch>(async (input, init) => {
         const request = new Request(input, init);
         const path = new URL(request.url).pathname;
+        if (new URL(request.url).hostname === "ark.cn-beijing.volcengineapi.com") {
+          const url = new URL(request.url);
+          const action = url.searchParams.get("Action") ?? "";
+          actions.push(action);
+          expect(url.origin + url.pathname).toBe("https://ark.cn-beijing.volcengineapi.com/");
+          expect(url.searchParams.get("Version")).toBe("2024-01-01");
+          expect(request.method).toBe("POST");
+          expect(request.redirect).toBe("error");
+          expect(request.headers.get("Authorization")).toMatch(
+            /^HMAC-SHA256 Credential=test-control-ak\/\d{8}\/cn-beijing\/ark\/request,/,
+          );
+          const raw = await request.text();
+          expect(request.headers.get("x-content-sha256")).toBe(
+            createHash("sha256").update(raw).digest("hex"),
+          );
+          const payload = JSON.parse(raw);
+          expect(payload.ProjectName).toBe("test-project");
+          const group = {
+            Id: "group-synthetic",
+            GroupType: groupType,
+            ProjectName: "test-project",
+          };
+          if (action === "CreateAssetGroup") {
+            expect(payload).toEqual({
+              Name: "Studio",
+              GroupType: "AIGC",
+              ProjectName: "test-project",
+            });
+            return Response.json({ Result: { Id: group.Id } });
+          }
+          if (action === "GetAssetGroup") {
+            expect(payload.Id).toBe(group.Id);
+            return Response.json({ Result: group });
+          }
+          if (action === "CreateAsset") {
+            expect(payload).toEqual({
+              GroupId: group.Id,
+              URL: "https://example.com/ref.png",
+              AssetType: "Image",
+              Name: "Portrait",
+              ProjectName: "test-project",
+            });
+            if (uploadMode === "timeout") throw new Error("synthetic-secret");
+            return Response.json({ Result: { Id: "asset-synthetic-001" } });
+          }
+          expect(action).toBe("GetAsset");
+          expect(payload.Id).toBe("asset-synthetic-001");
+          return Response.json({
+            Result: {
+              Id: payload.Id,
+              GroupId: group.Id,
+              ProjectName: "test-project",
+              AssetType: "Image",
+              Status: uploadMode,
+              URL: "https://example.com/private?token=secret",
+              Error: { Code: "ModerationRejected", Message: "synthetic-secret" },
+            },
+          });
+        }
         expect(new URL(request.url).origin).toBe("https://ark.cn-beijing.volces.com");
         expect(request.headers.get("authorization")).toBe("Bearer test-only-ark-credential");
         const body =
@@ -194,6 +260,62 @@ it("routes configured Ark models through SDK, enforces key boundaries and restor
       Authorization: `Basic ${Buffer.from("test-admin:test-password").toString("base64")}`,
       "content-type": "application/json",
     };
+    const restartedApp = server.app;
+    const groupsPath = "/admin/api/ark/asset-groups";
+    const uploadsPath = "/admin/api/ark/assets";
+    const upload = {
+      groupId: "group-synthetic",
+      url: "https://example.com/ref.png",
+      mediaType: "image",
+      name: "Portrait",
+    };
+    const adminPost = (path: string, body: unknown, extra: Record<string, string> = {}) =>
+      restartedApp.request(path, {
+        method: "POST",
+        headers: { ...adminHeaders, ...extra },
+        body: JSON.stringify(body),
+      });
+    expect((await adminPost(uploadsPath, upload, headers())).status).toBe(401);
+    expect(
+      (await adminPost(uploadsPath, upload, { Origin: "https://other.example.com" })).status,
+    ).toBe(403);
+    for (const invalid of [
+      { ...upload, url: "file:///tmp/test" },
+      { ...upload, ProjectName: "outside" },
+    ]) {
+      expect((await adminPost(uploadsPath, invalid)).status).toBe(400);
+    }
+    expect(actions).toEqual([]);
+    expect(await (await adminPost(groupsPath, { name: "Studio" })).json()).toEqual({
+      groupId: "group-synthetic",
+    });
+    groupType = "LivenessFace";
+    expect((await adminPost(uploadsPath, upload)).status).toBe(403);
+    expect(actions).toEqual(["CreateAssetGroup", "GetAssetGroup"]);
+    groupType = "AIGC";
+    const uploaded = await adminPost(uploadsPath, upload);
+    expect(uploaded.status).toBe(202);
+    expect(await uploaded.json()).toEqual({ assetId: "asset-synthetic-001" });
+    uploadMode = "timeout";
+    const lost = await adminPost(uploadsPath, upload);
+    expect(lost.status).toBe(502);
+    expect(await lost.text()).toContain("outcome_unknown");
+    expect(actions.filter((a) => a === "CreateAsset")).toHaveLength(2);
+    for (const status of ["Processing", "Active", "Failed"]) {
+      uploadMode = status;
+      const response = await restartedApp.request(`${uploadsPath}/asset-synthetic-001`, {
+        headers: adminHeaders,
+      });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({
+        assetId: "asset-synthetic-001",
+        groupId: "group-synthetic",
+        mediaType: "image",
+        status,
+        ...(status === "Active" ? { uri: "asset://asset-synthetic-001" } : {}),
+        ...(status === "Failed" ? { errorCode: "ModerationRejected" } : {}),
+      });
+    }
     const grantsPath = "/admin/api/keys/owner/ark-assets";
     const grant = {
       revision: null,
