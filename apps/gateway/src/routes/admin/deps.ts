@@ -476,6 +476,7 @@ export interface CleanupAccess {
 
 export interface AdminApiDeps {
   onApiKeyMutation?: () => Promise<void>;
+  arkAssetLibrary?: import("../../ark-asset-library.js").ArkAssetLibrary;
   arkAssets?: import("../../ark-asset-grants.js").ArkAssetGrants;
   apiKeyPools?: ReadonlyMap<
     string,

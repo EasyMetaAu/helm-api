@@ -224,7 +224,7 @@ Seed3D 查询实测 running 响应包含 `service_tier`、`execution_expires_aft
 
 ## Enrolled Seedance assets
 
-Seedance image, video and audio input sources accept `asset://asset-...` in addition to the existing HTTPS URLs. Seedream, Seed3D and output URLs retain the HTTPS-only contract. Enrollment, identity certification and consent remain Ark account operations; Helm does not enroll or inspect media.
+Seedance image, video and audio input sources accept `asset://asset-...` in addition to the existing HTTPS URLs. Seedream, Seed3D and output URLs retain the HTTPS-only contract. Administrators can submit virtual assets to Ark and read their moderation status through the [virtual asset management API](ark-media.md#上传虚拟人像素材). Ark verifies identity and consent for real-person assets.
 
 An administrator must grant each asset and its media type to one Helm key. Grants bind the immutable key ID and tenant to the actual static Ark client credential and normalized endpoint. Sibling keys receive no implicit access. Replacing an Ark credential or endpoint invalidates grants; changing the Helm key secret with the same key ID preserves them. Each create rereads the grant before reserving or sending a task. Revocation affects new requests; an already-authorized in-flight create cannot be recalled.
 

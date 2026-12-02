@@ -187,6 +187,7 @@ import {
 } from "@helm/shared";
 import { createApp } from "./app.js";
 import { ArkAssetGrants } from "./ark-asset-grants.js";
+import { ArkAssetLibrary } from "./ark-asset-library.js";
 import { createSpeechSocketConnector } from "./audio-tts-websocket.js";
 import { readBuildInfo } from "./build-info.js";
 import { createCodexResponsesWebSocketConnector } from "./codex-responses-websocket.js";
@@ -5144,6 +5145,7 @@ export async function buildServer(
       });
     }
     registerAdminApi(app, {
+      arkAssetLibrary: ArkAssetLibrary.fromEnv(process.env),
       arkAssets: new ArkAssetGrants(
         store.config,
         store.keys,

@@ -49,6 +49,24 @@ POST `/v1/videos/generations`。这段是图、视频、音频组合参考示例
 
 创建成功返回 `request_id`，然后 GET `/v1/videos/{request_id}`，使用原 Helm key。`queued` → `in_progress` → `done`，成功结果有 `video.url`；其他终态为 `failed`、`cancelled`、`expired`。不要重复创建来代替查询。
 
+## 上传虚拟人像素材
+
+Helm 管理员可以把方舟可访问的 HTTPS 图片、视频或音频地址提交到北京地域的私域素材库。每次提交一份素材。对于本地文件，先将文件放到方舟可读取的位置，再提供有效期足够的 HTTPS 下载地址。方舟负责读取、审核和保存素材。[方舟虚拟人像素材库指南](https://www.volcengine.com/docs/82379/2333565)
+
+部署时设置 `ARK_ASSET_ACCESS_KEY_ID` 和 `ARK_ASSET_SECRET_ACCESS_KEY`，并将 `ARK_ASSET_PROJECT` 设为 Seedance 推理 API key 所属项目（默认 `default`）。为该项目授予所需的 `ark:CreateAssetGroup`、`ark:GetAssetGroup`、`ark:CreateAsset`、`ark:GetAsset` 权限。首次使用虚拟人像库时需开通相应服务并在方舟控制台接受承诺书。真人素材使用方舟独立的本人授权与核验流程。[创建素材组](https://www.volcengine.com/docs/82379/2318270) · [真人核验](https://www.volcengine.com/docs/82379/2315856)
+
+以下请求使用 Helm 管理员认证，POST 请求使用 `Content-Type: application/json`。
+
+| 操作 | 接口与请求示例 | 成功结果 |
+|---|---|---|
+| 创建虚拟素材组（已有组可直接使用） | `POST /admin/api/ark/asset-groups`，发送 `{"name":"角色参考"}`，可选 `description` | HTTP 201，返回 `groupId` |
+| 上传素材 | `POST /admin/api/ark/assets`，发送 `{"groupId":"group-example","url":"https://media.example.com/portrait.png","mediaType":"image","name":"虚拟角色"}` | HTTP 202，返回 `assetId`；方舟仍在处理 |
+| 查询审核结果 | `GET /admin/api/ark/assets/asset-example`，替换为实际 ID | `Processing` 时继续查询；`Active` 时返回 `uri`；`Failed` 时若上游提供有效错误码，返回 `errorCode` |
+
+上传可选 `name`，媒体类型支持 `image`、`video` 和 `audio`。网关先核对素材组类型及项目，再提交一次创建。若创建请求返回 `outcome_unknown`、HTTP 504，或等待响应时断线，应先在方舟控制台查询本次创建结果，再决定是否重新提交。[创建素材](https://www.volcengine.com/docs/82379/2318271) · [查询素材](https://www.volcengine.com/docs/82379/2318274)
+
+素材变为 `Active` 后，按现有流程读取目标 Helm key 的授权列表，保留已有条目，再用当前 revision 添加对应的 asset ID 与媒体类型。然后即可向 Seedance 提交含 `asset://asset-…` 的请求，并可先用 `POST /v1/videos/validate` 检查授权。[按 key 授权示例](ark-media-contract.md#enrolled-seedance-assets)
+
 ## Seed3D 2.0
 
 POST `/v1/3d/generations`：
@@ -69,7 +87,6 @@ Then GET `/v1/3d/{request_id}` using the same Helm key. A successful response is
 
 - Ark 视频和 3D 创建失败时，请在管理后台对应请求的执行详情查看 `error_detail`。记录包含上游 HTTP 状态，以及通过格式校验的 `provider_raw.error.code`、`provider_raw.error.param` 和 `provider_raw.request_id`；上游未提供或不符合格式的字段省略。结构化日志的 `video.create_failed` / `three-d.create_failed` 同时记录这些字段，并携带 Helm 请求 ID。客户端继续使用 `upstream_rejected` / `outcome_unknown` 判断失败类别。
 - 诊断记录不保存上游原始消息、完整响应头或素材 URL；它不改变现有请求正文保存策略。旧版未记录的上游错误无法补回。错误参数只保存已支持字段名或 `content` 路径，上游请求 ID 从专用响应头、结构化字段或消息末尾的 `Request id:` 提取。
-- [官方人像素材说明](https://ark.volcengine.com/docs/seedance-portrait-asset-guide)要求真人认证和本人授权后，将素材入库并通过 `asset://` 引用。直接上传含真人人脸的参考图／视频不在普通参考输入的支持范围。Helm 当前仅接受 HTTPS 素材 URL，尚未接入 `asset://`，也没有素材 ID 与 Helm 租户、Ark 账号的授权绑定；仅放开 URL 校验会允许调用共享上游账号中的私有素材。本次错误诊断改进不代表真人口播链路已经可用。仅凭 HTTP 400 不能认定具体审核原因。
 - Paid POSTs have **zero automatic retries**, including timeout/503/connection errors. `outcome_unknown` means the provider may have accepted the task; reconcile before any manual new create. A failed local ownership write must not trigger replay.
 - `SetLimitExceeded` means the upstream account generation limit was reached. It does not mean the integration can fix the quota. Do not silently change safe experience settings, recharge or retry.
 - 本期不支持 Seedance 编辑/延长、Draft、webhook、账户任务列表/删除。现有 Grok 视频扩展接口仍按原契约运行。
