@@ -860,9 +860,9 @@ export function buildOpenApiDocument(buildInfo?: BuildInfo): JsonSchema {
       "/v1/decisions": {
         post: {
           tags: ["Inference"],
-          summary: "Ask typed Jev questions",
+          summary: "Evaluate typed decision questions",
           description:
-            "Noul, choice and score with complete distributions and actual model version. Requires allow_custom_model; token/spend budget keys are rejected. Request-count budgets reserve atomically. Helm never retains request or answer bodies on this route, including failures. Maximum body: 32000 bytes. No chat fallback. Missing usage/cost is null.",
+            "Use gpt-6-luna for OpenAI, gemini-decision-1 for Google, or an OpenRouter ID for Jev, GPT-6 Luna Decisions or Gemini Decision. Returns keyed noul, choice and score answers. Google omits the serving version (model_source=request). Requires allow_custom_model; token/spend budget keys are rejected. Request-count budgets reserve atomically. Helm never retains request or answer bodies on this route, including failures. Maximum body: 32000 bytes. No chat fallback. Missing usage/cost is null.",
           security: [{ bearerAuth: [] }],
           requestBody: {
             required: true,
@@ -885,7 +885,7 @@ export function buildOpenApiDocument(buildInfo?: BuildInfo): JsonSchema {
               description: "Token/spend hard budgets unsupported; upstream may also reject input",
             },
             "429": { description: "Rate, concurrency, request budget or upstream limit" },
-            "502": { description: "Invalid or failed Jev response" },
+            "502": { description: "Invalid or failed Decisions response" },
             "503": { description: "Credential, admission or upstream unavailable" },
             "504": { description: "Request timed out" },
           },

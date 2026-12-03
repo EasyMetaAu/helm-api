@@ -10,7 +10,7 @@
 
 ## 2026-12-03 · 对外提供 Jev Router（docs/04、06）
 
-聊天 lane 使用上游模型名 `typesafe/jev-router`，方便现有调用方切换网关地址。该 lane 只选 OpenRouter，由 Jev 确定实际模型与推理强度。模型封禁和金额硬额度在选模前无法核实，因此对有这些限制的 key 在出站前跳过此候选。费用使用上游账单；没有账单时保持未知。结构化判断沿用既有 Decisions 接口。
+聊天 lane 使用上游模型名 `typesafe/jev-router`，方便现有调用方切换网关地址。该 lane 只选 OpenRouter，由 Jev 确定实际模型与推理强度。模型封禁和金额硬额度在选模前无法核实，因此对有这些限制的 key 在出站前跳过此候选。费用使用上游账单；没有账单时保持未知。结构化判断沿用既有 Decisions 接口，支持 Jev、OpenAI GPT-6 Luna 和 Google Gemini Decision 三个系列。裸 ID 使用已有 OpenAI／Google 原生连接，带发布方前缀的 Decisions ID 使用 OpenRouter；按请求选择一次。直连适配仅处理文本和业务 JSON，Google 的 model 来源标记为请求，避免把未披露的版本写成上游观测。
 
 ## 2026-12-02 · 方舟虚拟素材上传（docs/04、06、11）
 

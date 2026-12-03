@@ -14,6 +14,7 @@ import {
   type DecisionsRequest,
   DecisionsRequestSchema,
   type DecisionsResponse,
+  decisionsProvider,
 } from "@helm/shared";
 import type { Context, Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
@@ -74,7 +75,7 @@ export function registerDecisionsRoute(app: Hono<AppEnv>, deps: DecisionsRouteDe
     const state = c.get("decisions");
     const identity = c.get("identity");
     const result = state.result;
-    const model = state.input?.model ?? "jev";
+    const model = state.input?.model ?? "decisions";
     const ok = c.res.status === 200 && result !== undefined;
     const error = ok ? null : (state.error ?? `http_${c.res.status}`);
     const decision = buildImageDecision({
@@ -97,7 +98,7 @@ export function registerDecisionsRoute(app: Hono<AppEnv>, deps: DecisionsRouteDe
                 latency_ms: Date.now() - state.startedAt,
                 cost_usd: result?.usage.cost ?? null,
                 error_detail: null,
-                provider_name: "openrouter",
+                provider_name: decisionsProvider(model),
                 provider_model: result?.model ?? model,
               },
             ],
@@ -109,7 +110,7 @@ export function registerDecisionsRoute(app: Hono<AppEnv>, deps: DecisionsRouteDe
             completion_tokens: result.usage.output_tokens,
           }
         : null,
-      policyReason: "jev_decisions",
+      policyReason: model.includes("typesafe/jev-") ? "jev_decisions" : "decisions",
     });
     decision.request_content_mode = "none";
     decision.request_body_bytes = state.bytes;
@@ -174,13 +175,14 @@ export function registerDecisionsRoute(app: Hono<AppEnv>, deps: DecisionsRouteDe
     // Mutable aliases cannot prove a version-specific deny rule before incurring a charge.
     const mutableWithBlocks = blocked !== null && !/-\d{8}$/.test(input.model);
     const unversioned = input.model.replace(/-\d{8}$/, "");
+    const provider = decisionsProvider(input.model);
     const models = [input.model, unversioned].flatMap((m) => [
       m,
-      `openrouter/${m}`,
+      `${provider}/${m}`,
       m.split("/").at(-1) ?? m,
     ]);
     if (!caps.allowCustomModel || mutableWithBlocks || models.some((m) => blocked?.matches(m))) {
-      return fail(c, 403, "model_not_allowed", "Jev model is not permitted for this key");
+      return fail(c, 403, "model_not_allowed", "Decision model is not permitted for this key");
     }
     // No trustworthy pre-call token/cost bound. Never settle unknown usage as zero against a cap.
     if (caps.budget.tokens !== null || caps.budget.spendUsd !== null) {
@@ -222,6 +224,7 @@ export function registerDecisionsRoute(app: Hono<AppEnv>, deps: DecisionsRouteDe
       return c.json({
         ...result,
         requested_model: input.model,
+        ...(provider === "google" ? { model_source: "request" } : {}),
         trace_id: c.get("trace_id"),
         request_id: c.get("request_id"),
         content_retention: "none",
@@ -240,7 +243,12 @@ export function registerDecisionsRoute(app: Hono<AppEnv>, deps: DecisionsRouteDe
         error instanceof JevError && [400, 413, 422, 429, 503].includes(error.status)
           ? (error.status as ContentfulStatusCode)
           : 502;
-      return fail(c, status, "jev_upstream_error", "Jev Decisions request failed");
+      return fail(
+        c,
+        status,
+        input.model.includes("typesafe/jev-") ? "jev_upstream_error" : "decisions_upstream_error",
+        "Decisions request failed",
+      );
     }
   });
 }

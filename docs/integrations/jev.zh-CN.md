@@ -9,6 +9,8 @@
 
 将以下示例中的 `HELM_URL` 设为管理员提供的 HTTPS 网关地址（不含 `/v1`），将业务服务自己的密钥放在服务端环境变量 `HELM_API_KEY` 中。OpenRouter 凭据由 Helm 管理员保管。
 
+同一个 Decisions 入口也支持 OpenAI GPT-6 Luna 和 Google Gemini Decision。[三个模型的选择与调用方式](decisions.zh-CN.md)
+
 ## 判断是否建工单
 
 以下示例使用虚构消息。业务方定义判断标准，并决定达到什么阈值时建单、哪些情况需要人工处理。调用此接口只会返回判断结果。

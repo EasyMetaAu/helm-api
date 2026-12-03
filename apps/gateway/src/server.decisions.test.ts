@@ -25,22 +25,37 @@ it("wires Decisions through the real server and stores metadata without any payl
       role: "root",
       allowCustomModel: true,
       requestContentMode: "payload",
-      budgetRequests: 2,
+      budgetRequests: 5,
     });
     vi.stubEnv("HELM_DATA_DIR", directory);
     vi.stubEnv("HELM_SIGNALS_DISABLED", "1");
     vi.stubEnv("HELM_OAUTH_ENC_KEY", Buffer.alloc(32, 11).toString("base64"));
     vi.stubEnv("OPENROUTER_API_KEY", "synthetic-upstream-key");
+    vi.stubEnv("OPENAI_API_KEY", "synthetic-openai-key");
+    vi.stubEnv("GEMINI_API_KEY", "synthetic-google-key");
     vi.stubEnv("HELM_PROVIDER_BASE_URL", "https://mock.invalid");
     const fetcher = vi.fn<typeof fetch>(async (url, init) => {
+      const body = JSON.parse(String(init?.body));
+      const headers = new Headers(init?.headers);
+      if (String(url) === "https://mock.invalid/decisions") {
+        if (body.model === "gpt-6-luna") {
+          expect(headers.get("authorization")).toBe("Bearer synthetic-openai-key");
+          return Response.json({
+            model: body.model,
+            answers: [{ name: "q", type: "predicate", probability: 0.9 }],
+          });
+        }
+        expect(body.model).toBe("gemini-decision-1");
+        expect(headers.get("x-goog-api-key")).toBe("synthetic-google-key");
+        return Response.json({ answers: { q: { type: "noul", noul: 0.9 } } });
+      }
       if (String(url) !== "https://mock.invalid/alpha/decisions")
         throw new Error("Unexpected external request");
       expect(new Headers(init?.headers).get("authorization")).toBe("Bearer synthetic-upstream-key");
-      const body = JSON.parse(String(init?.body));
       if (body.state === "PRIVATE_ERROR_MARKER")
         return new Response("PRIVATE_UPSTREAM_MARKER", { status: 500 });
       return Response.json({
-        model: "typesafe/jev-1.13-20260917",
+        model: body.model === "~typesafe/jev-latest" ? "typesafe/jev-1.13-20260917" : body.model,
         answers: { q: { type: "noul", noul: 0.9 } },
       });
     });
@@ -57,10 +72,13 @@ it("wires Decisions through the real server and stores metadata without any payl
         },
       },
     });
-    for (const [state, status] of [
-      ["PRIVATE_OK_MARKER", 200],
-      ["PRIVATE_ERROR_MARKER", 502],
-      ["PRIVATE_CAP_MARKER", 429],
+    for (const [model, state, status] of [
+      ["~typesafe/jev-latest", "PRIVATE_OK_MARKER", 200],
+      ["gpt-6-luna", "PRIVATE_OPENAI", 200],
+      ["gemini-decision-1", "PRIVATE_GOOGLE", 200],
+      ["openai/gpt-6-luna-decisions", "PRIVATE_ROUTED_OPENAI", 200],
+      ["~typesafe/jev-latest", "PRIVATE_ERROR_MARKER", 502],
+      ["gpt-6-luna", "PRIVATE_CAP_MARKER", 429],
     ] as const) {
       const res = await server.app.request("/v1/decisions", {
         method: "POST",
@@ -70,13 +88,17 @@ it("wires Decisions through the real server and stores metadata without any payl
           "x-session-id": "PRIVATE_SESSION_MARKER",
         },
         body: JSON.stringify({
-          model: "~typesafe/jev-latest",
+          model,
           state,
           questions: { q: { type: "noul", instructions: "PRIVATE_QUESTION_MARKER" } },
         }),
       });
-      expect(res.status).toBe(status);
+      expect(
+        res.status,
+        model + " requests: " + fetcher.mock.calls.map(([url]) => String(url)).join(", "),
+      ).toBe(status);
       const result = await res.json();
+      if (model === "gemini-decision-1") expect(result).toMatchObject({ model_source: "request" });
       if (status === 200)
         expect(DecisionsEnvelopeSchema.parse(result).usage).toEqual({
           input_tokens: null,
@@ -84,13 +106,13 @@ it("wires Decisions through the real server and stores metadata without any payl
           cost: null,
         });
     }
-    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher).toHaveBeenCalledTimes(5);
     const rows = db.$sqlite
       .prepare("SELECT decision_json FROM telemetry WHERE api_key_id = ?")
       .all("jev-test");
-    expect(rows).toHaveLength(3);
+    expect(rows).toHaveLength(6);
     expect(JSON.stringify([rows, logs])).not.toMatch(
-      /PRIVATE_|synthetic-test-key|synthetic-upstream-key/,
+      /PRIVATE_|synthetic-(test|upstream|openai|google)-key/,
     );
     for (const table of [
       "request_payloads",
