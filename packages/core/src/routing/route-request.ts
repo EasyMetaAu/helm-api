@@ -4,6 +4,7 @@ import {
   type DecisionRecord,
   type HelmError,
   type InternalRequest,
+  JEV_DECISION_LANE,
   makeHelmError,
   type NativePassthroughMutationLedger,
   type ReasoningEffort,
@@ -699,6 +700,16 @@ async function plan(
   deps: RouteDeps,
   opts: RouteOptions,
 ): Promise<PlanDecision | PlanRejection> {
+  if (req.requested_model === JEV_DECISION_LANE) {
+    return {
+      reject: makeHelmError({
+        error_class: "invalid_request",
+        message: "Use POST /v1/decisions for the jev-decision lane",
+        trace_id: correlationTraceId(req),
+      }),
+      selectedLane: JEV_DECISION_LANE,
+    };
+  }
   if (isDirectBlockedModel(req, deps, opts)) {
     return {
       reject: makeHelmError({

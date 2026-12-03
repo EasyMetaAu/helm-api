@@ -120,6 +120,15 @@ function deps(over: Partial<RouteDeps> = {}): RouteDeps {
 
 // ── tests ───────────────────────────────────────────────────────────────────
 
+it("rejects the Decisions lane on the chat pipeline before dispatch", async () => {
+  const d = deps();
+  const result = await routeRequest(req({ requested_model: "jev-decision" }), d, {
+    allowCustomModel: false,
+  });
+  expect(result.final.status).toBe("error");
+  expect(d.execute).not.toHaveBeenCalled();
+});
+
 describe("routeRequest — lane-restricted keys without custom models", () => {
   const lane = "luma-text-acceptance";
   const model = "deepseek-responses/deepseek-flash";

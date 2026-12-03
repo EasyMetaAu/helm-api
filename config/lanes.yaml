@@ -371,6 +371,12 @@ gpt-terra:
     require_json: false
     require_vision: false
 
+# Structured ticket decisions via POST /v1/decisions.
+jev-decision:
+  purpose: Structured Jev decisions
+  primary: typesafe/jev-1.14-20261014
+  fallback: []
+
 # Let existing OpenRouter clients keep their model ID when switching to Helm.
 typesafe/jev-router:
   purpose: Let Jev select a downstream chat model and reasoning effort per request

@@ -4,7 +4,7 @@
 
 | 业务需要 | Helm 接口 | 请求中的 `model` | 读取结果 |
 | --- | --- | --- | --- |
-| 判断消息是否需要建工单 | `POST /v1/decisions` | `~typesafe/jev-latest`，包含开头的 `~` | `answers.create_ticket.noul`，取值 0 到 1 |
+| 判断消息是否需要建工单 | `POST /v1/decisions` | `jev-decision` | `answers.create_ticket.noul`，取值 0 到 1 |
 | 提交聊天任务，让 Jev 选择模型和推理强度 | `POST /v1/chat/completions` | `typesafe/jev-router` | `choices[0].message.content` 是回答，`model` 是上游返回的模型名 |
 
 将以下示例中的 `HELM_URL` 设为管理员提供的 HTTPS 网关地址（不含 `/v1`），将业务服务自己的密钥放在服务端环境变量 `HELM_API_KEY` 中。OpenRouter 凭据由 Helm 管理员保管。
@@ -20,7 +20,7 @@ curl --fail-with-body -sS "$HELM_URL/v1/decisions" \
   -H "Authorization: Bearer $HELM_API_KEY" \
   -H 'Content-Type: application/json' \
   -d '{
-    "model": "~typesafe/jev-latest",
+    "model": "jev-decision",
     "state": {"message": "今天上午起，仓库的扫描器连续三次无法同步。请安排人员排查。"},
     "questions": {"create_ticket": {
       "type": "noul",
@@ -50,7 +50,5 @@ curl --fail-with-body -sS "$HELM_URL/v1/chat/completions" \
 
 1. 在网关配置中启用 `openrouter` 连接。静态部署从网关进程的 `OPENROUTER_API_KEY` 读取凭据。后台已接管的连接使用有效的托管凭据，在模型映射里保留 `openrouter/jev-router` → `typesafe/jev-router`，并检查账号对所需上游模型的许可。沿用自定义配置的部署应将同名 lane 的唯一候选设为 `openrouter/jev-router`。
 2. 每个业务服务使用单独的普通 Helm key。仅调用 Router 时，配置 `allowed_lanes: ["typesafe/jev-router"]` 和 `allow_custom_model: false` 即可按名调用。使用常规的 RPM、并发和请求次数限制。若 key 配有模型封禁规则或金额硬额度，网关会在调用 Router 前拒绝，因为具体模型和价格在上游选择后才确定。
-3. 调用 Decisions 需要 `allow_custom_model: true`，该权限也允许直接指定其他聊天模型。调用浮动的 Latest 还要求没有模型封禁规则，且 token 和金额硬额度均为空。可设置请求次数额度。需要两种能力时，应先确认调用方可以持有具备这些权限的 key。
-4. 向调用方交付 Helm 地址、专用 key 和对应的请求示例。可用同一把 key 查询 `GET /v1/models` 核对路由配置；端到端验收应分别读取 Decisions 的概率和 Router 的聊天回答。两个请求都可能产生上游费用。
-
-上游接口与计价可查阅 [Jev Latest API](https://openrouter.ai/~typesafe/jev-latest/llms.txt) 和 [Jev Router 使用说明](https://openrouter.ai/docs/guides/routing/routers/jev-router)。
+3. 仅需工单判断的业务 key 可以设置 `allowed_lanes: ["jev-decision"]` 和 `allow_custom_model: false`。已有允许自选模型且没有 lane 白名单的 key 可直接使用。网关按当前通道配置检查实际模型的封禁规则，默认目标为 `typesafe/jev-1.14-20261014`。请求次数额度仍生效，设置了 token 或金额硬额度的 key 会收到 422。
+4. 直接指定上游模型仍需要 `allow_custom_model: true`。浮动 ID `~typesafe/jev-latest` 只能用于没有模型封禁规则的 key。业务服务使用稳定通道时，响应的 `requested_model` 为 `jev-decision`，`model` 为上游实际返回的版本。

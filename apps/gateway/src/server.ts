@@ -181,6 +181,7 @@ import {
   isMiniMaxImageModel,
   isNativePassthroughCarrier,
   isOAuthPreset,
+  JEV_DECISION_LANE,
   makeHelmError,
   nativePassthroughBody,
   OutboundRequestAuditSchema,
@@ -4452,6 +4453,7 @@ export async function buildServer(
   });
   const nativeDecisions = createNativeDecisionsInvoker(auxiliaryBinding);
   registerDecisionsRoute(app, {
+    jevLaneTarget: () => lanes[JEV_DECISION_LANE]?.primary,
     keyStore,
     rateLimiter,
     concurrencyGate,
