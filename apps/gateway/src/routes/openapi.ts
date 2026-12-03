@@ -8,7 +8,7 @@ import {
   BailianTranscriptionRequestSchema,
   BailianVideoRequestSchema,
   DecisionsEnvelopeSchema,
-  DecisionsRequestSchema,
+  DecisionsGatewayRequestSchema,
   GrokImagineImageGenerationRequestSchema,
   ImageEditRequestSchema,
   ImageGenerationRequestSchema,
@@ -182,7 +182,7 @@ export function buildOpenApiDocument(buildInfo?: BuildInfo): JsonSchema {
         VideoGenerationResponse: component(VideoGenerationResponseSchema),
         VideoRetrieveResponse: component(VideoRetrieveResponseSchema),
         TtsSpeechRequest: component(TtsSpeechRequestSchema),
-        DecisionsRequest: component(DecisionsRequestSchema),
+        DecisionsRequest: component(DecisionsGatewayRequestSchema),
         DecisionsResponse: component(DecisionsEnvelopeSchema),
         UsageStats: {
           type: "object",

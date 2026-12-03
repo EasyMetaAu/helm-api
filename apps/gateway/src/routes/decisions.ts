@@ -2,8 +2,10 @@ import {
   type BudgetCaps,
   type BudgetCheckResult,
   type BudgetProbe,
+  canSelectJevDecisionLane,
   createBlockedModelMatcher,
   type InsertTelemetryInput,
+  isDecisionsModelBlocked,
   JevError,
   type KeyStore,
   ResponseBodyTooLargeError,
@@ -11,10 +13,13 @@ import {
   readResponseTextWithinBudget,
 } from "@helm/core";
 import {
+  type DecisionsGatewayRequest,
+  DecisionsGatewayRequestSchema,
   type DecisionsRequest,
-  DecisionsRequestSchema,
   type DecisionsResponse,
   decisionsProvider,
+  JEV_DECISION_LANE,
+  PinnedJevModelSchema,
 } from "@helm/shared";
 import type { Context, Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
@@ -26,6 +31,7 @@ import { type RateLimiterPort, rateLimitMiddleware } from "../middleware/rate-li
 import { buildImageDecision } from "./image-telemetry.js";
 
 export interface DecisionsRouteDeps {
+  jevLaneTarget: () => string | undefined;
   keyStore: Pick<KeyStore, "getByHash">;
   invoke: (input: DecisionsRequest, signal: AbortSignal) => Promise<DecisionsResponse>;
   rateLimiter: RateLimiterPort;
@@ -40,7 +46,8 @@ export interface DecisionsRouteDeps {
 declare module "hono" {
   interface ContextVariableMap {
     decisions: {
-      input?: DecisionsRequest;
+      input?: DecisionsGatewayRequest;
+      resolvedModel?: DecisionsRequest["model"];
       bytes: number;
       result?: DecisionsResponse;
       startedAt?: number;
@@ -76,6 +83,7 @@ export function registerDecisionsRoute(app: Hono<AppEnv>, deps: DecisionsRouteDe
     const identity = c.get("identity");
     const result = state.result;
     const model = state.input?.model ?? "decisions";
+    const target = state.resolvedModel ?? model;
     const ok = c.res.status === 200 && result !== undefined;
     const error = ok ? null : (state.error ?? `http_${c.res.status}`);
     const decision = buildImageDecision({
@@ -83,14 +91,14 @@ export function registerDecisionsRoute(app: Hono<AppEnv>, deps: DecisionsRouteDe
       traceId: c.get("trace_id"),
       keyPrefix: identity.keyPrefix,
       requested: model,
-      selectedLane: "decisions",
-      candidateChain: [model],
+      selectedLane: model === JEV_DECISION_LANE ? model : "decisions",
+      candidateChain: [target],
       attempts:
         state.startedAt === undefined
           ? []
           : [
               {
-                alias: model,
+                alias: target,
                 skipped: false,
                 skip_reason: null,
                 status: ok ? "ok" : "error",
@@ -98,11 +106,11 @@ export function registerDecisionsRoute(app: Hono<AppEnv>, deps: DecisionsRouteDe
                 latency_ms: Date.now() - state.startedAt,
                 cost_usd: result?.usage.cost ?? null,
                 error_detail: null,
-                provider_name: decisionsProvider(model),
-                provider_model: result?.model ?? model,
+                provider_name: decisionsProvider(target),
+                provider_model: result?.model ?? target,
               },
             ],
-      served: ok ? { alias: model, providerModel: result.model } : null,
+      served: ok ? { alias: target, providerModel: result.model } : null,
       finalErrorClass: error,
       usage: result
         ? {
@@ -110,7 +118,7 @@ export function registerDecisionsRoute(app: Hono<AppEnv>, deps: DecisionsRouteDe
             completion_tokens: result.usage.output_tokens,
           }
         : null,
-      policyReason: model.includes("typesafe/jev-") ? "jev_decisions" : "decisions",
+      policyReason: target.includes("typesafe/jev-") ? "jev_decisions" : "decisions",
     });
     decision.request_content_mode = "none";
     decision.request_body_bytes = state.bytes;
@@ -151,7 +159,7 @@ export function registerDecisionsRoute(app: Hono<AppEnv>, deps: DecisionsRouteDe
         return fail(c, 400, "invalid_request", "Invalid Decisions JSON");
       throw error;
     }
-    const parsed = DecisionsRequestSchema.safeParse(raw);
+    const parsed = DecisionsGatewayRequestSchema.safeParse(raw);
     if (!parsed.success) return fail(c, 400, "invalid_request", "Invalid Decisions request");
     c.get("decisions").input = parsed.data;
     await next();
@@ -167,21 +175,27 @@ export function registerDecisionsRoute(app: Hono<AppEnv>, deps: DecisionsRouteDe
   app.use(path, concurrencyMiddleware(deps.concurrencyGate));
   app.post(path, async (c) => {
     const state = c.get("decisions");
-    const input = state.input;
-    if (!input) return fail(c, 400, "invalid_request", "Invalid Decisions request");
+    const requested = state.input;
+    if (!requested) return fail(c, 400, "invalid_request", "Invalid Decisions request");
     const identity = c.get("identity");
     const caps = identity.caps;
-    const blocked = createBlockedModelMatcher(caps.blockedModels);
-    // Mutable aliases cannot prove a version-specific deny rule before incurring a charge.
-    const mutableWithBlocks = blocked !== null && !/-\d{8}$/.test(input.model);
-    const unversioned = input.model.replace(/-\d{8}$/, "");
-    const provider = decisionsProvider(input.model);
-    const models = [input.model, unversioned].flatMap((m) => [
-      m,
-      `${provider}/${m}`,
-      m.split("/").at(-1) ?? m,
-    ]);
-    if (!caps.allowCustomModel || mutableWithBlocks || models.some((m) => blocked?.matches(m))) {
+    const lane = requested.model === JEV_DECISION_LANE;
+    const model =
+      requested.model === JEV_DECISION_LANE
+        ? PinnedJevModelSchema.safeParse(deps.jevLaneTarget()).data
+        : requested.model;
+    if (!model) return fail(c, 400, "lane_unavailable", "Jev Decisions lane is not configured");
+    state.resolvedModel = model;
+    const input: DecisionsRequest = { ...requested, model };
+    const provider = decisionsProvider(model);
+    const permitted = lane
+      ? canSelectJevDecisionLane(caps.allowCustomModel, caps.allowedLanes)
+      : caps.allowCustomModel;
+    if (
+      !permitted ||
+      (lane && createBlockedModelMatcher(caps.blockedModels)?.matches(requested.model)) ||
+      isDecisionsModelBlocked(model, caps.blockedModels)
+    ) {
       return fail(c, 403, "model_not_allowed", "Decision model is not permitted for this key");
     }
     // No trustworthy pre-call token/cost bound. Never settle unknown usage as zero against a cap.
@@ -223,7 +237,7 @@ export function registerDecisionsRoute(app: Hono<AppEnv>, deps: DecisionsRouteDe
       state.result = result;
       return c.json({
         ...result,
-        requested_model: input.model,
+        requested_model: requested.model,
         ...(provider === "google" ? { model_source: "request" } : {}),
         trace_id: c.get("trace_id"),
         request_id: c.get("request_id"),

@@ -42,6 +42,29 @@ const catalog = new Map<string, CatalogEntry>([
 const providerAliases = ["deepseek/flash", "deepseek/pro", "openai/o"];
 
 describe("buildModelsList", () => {
+  it("advertises the structured Decisions lane according to its grant and actual target", () => {
+    const options = {
+      lanes: parseLanesConfig({ "jev-decision": { primary: "typesafe/jev-1.14-20261014" } }),
+      catalog,
+      providerAliases: [],
+      allowCustomModel: false,
+    };
+    for (const [caps, visible] of [
+      [{ allowedLanes: ["jev-decision"], blockedModels: ["anthropic/claude-*"] }, true],
+      [{ allowCustomModel: true }, true],
+      [{}, false],
+      [{ allowedLanes: ["jev-decision"], blockedModels: ["openrouter/typesafe/jev-1.14"] }, false],
+    ] as const) {
+      const list = buildModelsList({
+        ...options,
+        ...caps,
+        allowedLanes: "allowedLanes" in caps ? [...caps.allowedLanes] : null,
+        blockedModels: "blockedModels" in caps ? [...caps.blockedModels] : null,
+      });
+      expect(list.data.some((m) => m.id === "jev-decision")).toBe(visible);
+      expect(list.data.some((m) => m.id === "auto")).toBe(false);
+    }
+  });
   it("normal key: lists lanes + auto only, no concrete aliases, no pricing leaked", () => {
     const list = buildModelsList({
       lanes,

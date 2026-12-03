@@ -193,6 +193,11 @@ describe("shipped config rules drive routing", () => {
       );
 
       expect(result.decision.lane.selected_lane, lane).toBe(lane);
+      if (lane === "jev-decision") {
+        expect(result.final.status).toBe("error");
+        expect(result.decision.provider_attempts).toHaveLength(0);
+        continue;
+      }
       expect(result.decision.policy.reason, lane).toBe("explicit lane passthrough");
       expect(result.decision.lane.candidate_chain.length, lane).toBeGreaterThan(0);
     }

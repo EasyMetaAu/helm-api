@@ -10,6 +10,12 @@ export const JevModelSchema = z.enum([
   "typesafe/jev-1.13-20260917",
 ]);
 
+export const JEV_DECISION_LANE = "jev-decision";
+export const PinnedJevModelSchema = JevModelSchema.extract([
+  "typesafe/jev-1.14-20261014",
+  "typesafe/jev-1.13-20260917",
+]);
+
 export const DecisionModelSchema = z.enum([
   ...JevModelSchema.options,
   "gpt-6-luna",

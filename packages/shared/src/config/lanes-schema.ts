@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { JEV_DECISION_LANE, PinnedJevModelSchema } from "../decision-models.js";
 
 // lanes.yaml schema — the single typed source of truth for "which lanes exist,
 // how each is dialed, and what constraints apply". Per CLAUDE.md principle 2
@@ -80,7 +81,20 @@ export const LanesConfigSchema = z
   .record(z.string().min(1), LaneSchema)
   .refine((m) => Object.keys(m).length > 0, {
     message: "lanes.yaml must define at least one lane",
-  });
+  })
+  .refine(
+    (lanes) => {
+      const lane = lanes[JEV_DECISION_LANE];
+      return (
+        !lane ||
+        (PinnedJevModelSchema.safeParse(lane.primary).success && lane.fallback.length === 0)
+      );
+    },
+    {
+      message:
+        "jev-decision requires one supported, date-pinned Jev Decisions model and an empty fallback",
+    },
+  );
 export type LanesConfig = z.infer<typeof LanesConfigSchema>;
 
 // Parse + fail-closed: invalid input throws (ZodError); the startup sequence

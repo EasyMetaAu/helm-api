@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DecisionModelSchema, matchesDecisionModel } from "./decision-models.js";
+import { DecisionModelSchema, JEV_DECISION_LANE, matchesDecisionModel } from "./decision-models.js";
 
 export { DecisionModelSchema, JevModelSchema } from "./decision-models.js";
 
@@ -39,6 +39,9 @@ export const DecisionsRequestSchema = z
   })
   .strict();
 export type DecisionsRequest = z.infer<typeof DecisionsRequestSchema>;
+const publicModel = z.enum([...DecisionModelSchema.options, JEV_DECISION_LANE]);
+export const DecisionsGatewayRequestSchema = DecisionsRequestSchema.extend({ model: publicModel });
+export type DecisionsGatewayRequest = z.infer<typeof DecisionsGatewayRequestSchema>;
 const probability = z.number().finite().min(0).max(1);
 const distribution = z
   .record(name, probability)
@@ -77,7 +80,7 @@ export type DecisionsResponse = z.infer<typeof DecisionsResponseSchema>;
 export const DecisionsEnvelopeSchema = DecisionsResponseSchema.extend({
   usage,
   model_source: z.literal("request").optional(),
-  requested_model: DecisionModelSchema,
+  requested_model: publicModel,
   trace_id: z.string(),
   request_id: z.string(),
   content_retention: z.literal("none"),

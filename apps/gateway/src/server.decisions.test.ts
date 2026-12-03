@@ -25,7 +25,7 @@ it("wires Decisions through the real server and stores metadata without any payl
       role: "root",
       allowCustomModel: true,
       requestContentMode: "payload",
-      budgetRequests: 5,
+      budgetRequests: 6,
     });
     vi.stubEnv("HELM_DATA_DIR", directory);
     vi.stubEnv("HELM_SIGNALS_DISABLED", "1");
@@ -74,6 +74,7 @@ it("wires Decisions through the real server and stores metadata without any payl
     });
     for (const [model, state, status] of [
       ["~typesafe/jev-latest", "PRIVATE_OK_MARKER", 200],
+      ["jev-decision", "PRIVATE_LANE", 200],
       ["gpt-6-luna", "PRIVATE_OPENAI", 200],
       ["gemini-decision-1", "PRIVATE_GOOGLE", 200],
       ["openai/gpt-6-luna-decisions", "PRIVATE_ROUTED_OPENAI", 200],
@@ -98,6 +99,11 @@ it("wires Decisions through the real server and stores metadata without any payl
         model + " requests: " + fetcher.mock.calls.map(([url]) => String(url)).join(", "),
       ).toBe(status);
       const result = await res.json();
+      if (model === "jev-decision")
+        expect(result).toMatchObject({
+          requested_model: model,
+          model: "typesafe/jev-1.14-20261014",
+        });
       if (model === "gemini-decision-1") expect(result).toMatchObject({ model_source: "request" });
       if (status === 200)
         expect(DecisionsEnvelopeSchema.parse(result).usage).toEqual({
@@ -106,11 +112,11 @@ it("wires Decisions through the real server and stores metadata without any payl
           cost: null,
         });
     }
-    expect(fetcher).toHaveBeenCalledTimes(5);
+    expect(fetcher).toHaveBeenCalledTimes(6);
     const rows = db.$sqlite
       .prepare("SELECT decision_json FROM telemetry WHERE api_key_id = ?")
       .all("jev-test");
-    expect(rows).toHaveLength(6);
+    expect(rows).toHaveLength(7);
     expect(JSON.stringify([rows, logs])).not.toMatch(
       /PRIVATE_|synthetic-(test|upstream|openai|google)-key/,
     );

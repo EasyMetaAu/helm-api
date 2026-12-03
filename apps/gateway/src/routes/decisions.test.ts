@@ -51,6 +51,7 @@ function setup(keyChanges: Partial<ApiKeyRecord> = {}, changes: Partial<Decision
     .mockResolvedValue({ allowed: true, limit: 0, remaining: 0, resetSeconds: 0 });
   const log = vi.fn();
   const deps: DecisionsRouteDeps = {
+    jevLaneTarget: () => undefined,
     keyStore: { getByHash: async (hash) => (hash === key.hash ? key : null) },
     invoke: createJevDecisionsInvoker({ apiKey: () => "UPSTREAM_SECRET", fetch: fetcher }),
     rateLimiter: { check: rateCheck },
@@ -82,6 +83,63 @@ function setup(keyChanges: Partial<ApiKeyRecord> = {}, changes: Partial<Decision
 }
 
 describe("POST /v1/decisions", () => {
+  it("resolves the granted Jev lane and audits the pinned model", async () => {
+    const t = setup(
+      {
+        allow_custom_model: false,
+        allowed_lanes: ["jev-decision"],
+        blocked_models: ["anthropic/claude-*"],
+      },
+      { jevLaneTarget: () => upstream.model },
+    );
+    const res = await t.send({ ...body, model: "jev-decision" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      requested_model: "jev-decision",
+      model: upstream.model,
+    });
+    expect(JSON.parse(String(t.fetcher.mock.calls[0]?.[1]?.body)).model).toBe(upstream.model);
+    expect(t.audit.mock.calls[0]?.[0].decision).toMatchObject({
+      requested_model: "jev-decision",
+      lane: { selected_lane: "jev-decision", candidate_chain: [upstream.model] },
+    });
+  });
+  it.each([
+    [{ allowed_lanes: ["economy"] }, 403],
+    [{ blocked_models: ["jev-decision"] }, 403],
+    [{ blocked_models: ["typesafe/jev-1.13"] }, 403],
+    [{ budget_spend_usd: 1 }, 422],
+  ] satisfies [
+    Partial<ApiKeyRecord>,
+    number,
+  ][])("enforces lane and target restrictions %j", async (caps, status) => {
+    const t = setup(caps, { jevLaneTarget: () => upstream.model });
+    expect((await t.send({ ...body, model: "jev-decision" })).status).toBe(status);
+    expect(t.fetcher).not.toHaveBeenCalled();
+  });
+  it("rejects an unconfigured Decisions lane before dispatch", async () => {
+    const t = setup({}, { jevLaneTarget: () => undefined });
+    expect((await t.send({ ...body, model: "jev-decision" })).status).toBe(400);
+    expect(t.fetcher).not.toHaveBeenCalled();
+  });
+  it("permits floating Jev when every blocked namespace is unrelated", async () => {
+    const t = setup({ blocked_models: ["anthropic/claude-*"] });
+    expect((await t.send()).status).toBe(200);
+    expect(JSON.parse(String(t.fetcher.mock.calls[0]?.[1]?.body)).model).toBe(
+      "~typesafe/jev-latest",
+    );
+  });
+  it.each([
+    "jev-1.15*",
+    "*/jev-*",
+    "OPENROUTER/typesafe/jev-*",
+    "typesafe/jev-1.14",
+    "~typesafe/jev-latest",
+  ])("rejects latest before dispatch when a rule might cover Jev: %s", async (pattern) => {
+    const t = setup({ blocked_models: ["anthropic/claude-*", pattern] });
+    expect((await t.send()).status).toBe(403);
+    expect(t.fetcher).not.toHaveBeenCalled();
+  });
   it("requires a valid enabled key", async () => {
     for (const changes of [{}, { disabled: true }]) {
       const t = setup(changes);
