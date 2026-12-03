@@ -7,7 +7,10 @@ import {
   validateDecisionsResponse,
 } from "@helm/shared";
 import { z } from "zod";
-import { readResponseTextWithinBudget } from "../../runtime/bounded-response.js";
+import { JevError, postDecisions } from "../../provider/decisions-transport.js";
+
+export { JevError } from "../../provider/decisions-transport.js";
+
 import { type ClassifierInput, toCanonicalInput } from "./cache-key.js";
 import type { EvalModelResponse } from "./client.js";
 
@@ -63,15 +66,6 @@ export interface JevTransportDeps {
   fetch?: typeof fetch;
 }
 
-export class JevError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
-
 /** One fixed endpoint and credential source for internal eval and public Decisions. */
 function createJevTransport(deps: JevTransportDeps) {
   return async (request: unknown, signal: AbortSignal): Promise<unknown> => {
@@ -88,28 +82,13 @@ function createJevTransport(deps: JevTransportDeps) {
     const key = deps.resolveBinding ? binding?.apiKey : deps.apiKey();
     const endpoint = `${(binding?.baseUrl ?? deps.baseUrl ?? "https://openrouter.ai/api/v1").replace(/\/v1\/?$/, "")}/alpha/decisions`;
     if (!key) throw new JevError(503, "Jev credential unavailable");
-    const body = JSON.stringify(request);
-    // ponytail: conservative byte ceiling; add token-aware sizing only if needed.
-    if (Buffer.byteLength(body, "utf8") > 32_000) throw new JevError(413, "Jev input too large");
-    const res = await (binding?.fetch ?? deps.fetch ?? fetch)(endpoint, {
-      method: "POST",
-      redirect: "error",
+    return postDecisions(
+      endpoint,
+      { Authorization: `Bearer ${key}` },
+      request,
+      binding?.fetch ?? deps.fetch ?? fetch,
       signal,
-      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body,
-    });
-    if (!res.ok) {
-      await res.body?.cancel();
-      throw new JevError(res.status, `Jev HTTP ${res.status}`);
-    }
-    try {
-      return JSON.parse(
-        await readResponseTextWithinBudget(res, 256_000, undefined, signal),
-      ) as unknown;
-    } catch {
-      if (signal.aborted) signal.throwIfAborted();
-      throw new JevError(502, "invalid Jev response");
-    }
+    );
   };
 }
 

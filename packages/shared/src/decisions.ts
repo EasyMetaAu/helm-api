@@ -1,11 +1,8 @@
 import { z } from "zod";
+import { DecisionModelSchema, matchesDecisionModel } from "./decision-models.js";
 
-// Deliberately reviewed allowlist; latest may resolve to a newer version upstream.
-export const JevModelSchema = z.enum([
-  "~typesafe/jev-latest",
-  "typesafe/jev-1.13",
-  "typesafe/jev-1.13-20260917",
-]);
+export { DecisionModelSchema, JevModelSchema } from "./decision-models.js";
+
 const name = z
   .string()
   .min(1)
@@ -34,7 +31,7 @@ const question = z.discriminatedUnion("type", [
 ]);
 export const DecisionsRequestSchema = z
   .object({
-    model: JevModelSchema,
+    model: DecisionModelSchema,
     state: guidance,
     questions: z
       .record(name, question)
@@ -47,7 +44,7 @@ const distribution = z
   .record(name, probability)
   .refine((v) => Math.abs(Object.values(v).reduce((a, b) => a + b, 0) - 1) <= 0.001);
 const answer = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("noul"), noul: probability }),
+  z.object({ type: z.literal("noul"), noul: probability, confidence: probability.optional() }),
   z.object({
     type: z.literal("choice"),
     choice: name,
@@ -69,7 +66,7 @@ const usage = z.object({
 });
 export const DecisionsResponseSchema = z.object({
   id: z.string().max(256).optional(),
-  model: z.string().regex(/^typesafe\/jev-\d+\.\d+(?:-\d{8})?$/),
+  model: z.string().min(1).max(200),
   provider: z.string().max(128).optional(),
   answers: z.record(name, answer),
   usage: usage
@@ -79,7 +76,8 @@ export const DecisionsResponseSchema = z.object({
 export type DecisionsResponse = z.infer<typeof DecisionsResponseSchema>;
 export const DecisionsEnvelopeSchema = DecisionsResponseSchema.extend({
   usage,
-  requested_model: JevModelSchema,
+  model_source: z.literal("request").optional(),
+  requested_model: DecisionModelSchema,
   trace_id: z.string(),
   request_id: z.string(),
   content_retention: z.literal("none"),
@@ -97,12 +95,7 @@ export function validateDecisionsResponse(
     throw new Error("invalid Jev answer contract");
   };
   if (!sameKeys(Object.keys(request.questions), Object.keys(result.answers))) invalid();
-  if (
-    request.model !== "~typesafe/jev-latest" &&
-    result.model !== request.model &&
-    !result.model.startsWith(`${request.model}-`)
-  )
-    invalid();
+  if (!matchesDecisionModel(request.model, result.model)) invalid();
   for (const [id, q] of Object.entries(request.questions)) {
     const a = result.answers[id];
     if (!a || a.type !== q.type) {
@@ -110,19 +103,16 @@ export function validateDecisionsResponse(
       continue;
     }
     if (q.type === "choice" && a.type === "choice") {
-      if (
-        !Object.hasOwn(q.criteria, a.choice) ||
-        !sameKeys(Object.keys(q.criteria), Object.keys(a.probabilities))
-      )
-        invalid();
+      if (!Object.hasOwn(q.criteria, a.choice)) invalid();
+      if (!sameKeys(Object.keys(q.criteria), Object.keys(a.probabilities))) invalid();
       if ((a.probabilities[a.choice] ?? -1) + 0.001 < Math.max(...Object.values(a.probabilities)))
         invalid();
     }
     if (q.type === "score" && a.type === "score") {
       const levels = q.criteria.map((_, i) => String(i));
-      if (a.score > q.criteria.length - 1 || !sameKeys(levels, Object.keys(a.probabilities)))
-        invalid();
+      if (a.score > q.criteria.length - 1) invalid();
       if (a.legend && !sameKeys(levels, Object.keys(a.legend))) invalid();
+      if (!sameKeys(levels, Object.keys(a.probabilities))) invalid();
       const mean = Object.entries(a.probabilities).reduce(
         (sum, [level, p]) => sum + Number(level) * p,
         0,

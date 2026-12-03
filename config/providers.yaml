@@ -196,6 +196,8 @@ providers:
         provider_model: deepseek/deepseek-v4-pro
       - alias: openrouter/deepseek-v4-flash
         provider_model: deepseek/deepseek-v4-flash
+      - alias: openrouter/jev-router
+        provider_model: typesafe/jev-router
       # real_model: openrouter/auto — platform auto-route, JSON-INCAPABLE. The
       # last-resort tail fallback shared by every lane.
       - alias: openrouter/auto

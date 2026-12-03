@@ -45,6 +45,7 @@ import {
   createMemoryMomentumStore,
   createMiniMaxSpeechClient,
   createMiniMaxVideoClient,
+  createNativeDecisionsInvoker,
   createOAuthPoolClient,
   createOpenAIClient,
   createProviderRegistry,
@@ -173,6 +174,7 @@ import {
   apiKeyMatchesProvider,
   appendMutationList,
   cloneCarrierWithBody,
+  decisionsProvider,
   ErrorClassSchema,
   evaluateClientPolicy,
   isInternalProvider,
@@ -4090,8 +4092,9 @@ export async function buildServer(
           isLane: (m) => Object.hasOwn(lanes, m),
         })
       : null;
-  const decisionsProvider = config.providers.find((p) => p.name === "openrouter");
+  const openRouterConfig = config.providers.find((p) => p.name === "openrouter");
   const auxiliaryBinding = async (name: string, wireModel?: string) => {
+    await syncManagedProviders();
     const p = config.providers.find((p) => p.name === name);
     if (!p?.base_url) return null;
     const bindings = managedBindings.get(name);
@@ -4114,6 +4117,7 @@ export async function buildServer(
         };
       }
     }
+    if (managedProviders.owns(name)) return null;
     const apiKey = p.api_key_env ? process.env[p.api_key_env] : undefined;
     return apiKey
       ? { apiKey, baseUrl: baseUrlOverride || p.base_url, fetch: makeProviderFetch(p) ?? fetch }
@@ -4132,8 +4136,8 @@ export async function buildServer(
     invokeDecisions: createJevInvoker({
       resolveBinding: (model) => auxiliaryBinding("openrouter", model),
       apiKey: () =>
-        decisionsProvider?.api_key_env ? process.env[decisionsProvider.api_key_env] : undefined,
-      baseUrl: baseUrlOverride ?? decisionsProvider?.base_url,
+        openRouterConfig?.api_key_env ? process.env[openRouterConfig.api_key_env] : undefined,
+      baseUrl: baseUrlOverride ?? openRouterConfig?.base_url,
     }),
     now: () => Date.now(),
     log: (level, msg, fields) => logger.log(level as "info", msg, fields),
@@ -4440,6 +4444,13 @@ export async function buildServer(
     app.use(pattern, concurrencyMiddleware(concurrencyGate));
   }
 
+  const openRouterDecisions = createJevDecisionsInvoker({
+    resolveBinding: (model) => auxiliaryBinding("openrouter", model),
+    apiKey: () =>
+      openRouterConfig?.api_key_env ? process.env[openRouterConfig.api_key_env] : undefined,
+    baseUrl: baseUrlOverride ?? openRouterConfig?.base_url,
+  });
+  const nativeDecisions = createNativeDecisionsInvoker(auxiliaryBinding);
   registerDecisionsRoute(app, {
     keyStore,
     rateLimiter,
@@ -4457,12 +4468,10 @@ export async function buildServer(
       );
     },
     timeoutMs: config.runtime.request_timeout_ms,
-    invoke: createJevDecisionsInvoker({
-      resolveBinding: (model) => auxiliaryBinding("openrouter", model),
-      apiKey: () =>
-        decisionsProvider?.api_key_env ? process.env[decisionsProvider.api_key_env] : undefined,
-      baseUrl: baseUrlOverride ?? decisionsProvider?.base_url,
-    }),
+    invoke: (input, signal) =>
+      decisionsProvider(input.model) === "openrouter"
+        ? openRouterDecisions(input, signal)
+        : nativeDecisions(input, signal),
     // Intentionally bypass all payload/session capture, including forced error capture.
     audit: (input) => telemetry.insert({ ...input, decision: redact(input.decision) }),
   });
@@ -4730,6 +4739,9 @@ export async function buildServer(
           defaultLane: settings.default_lane,
           modelAliases,
           execute: createExecute({
+            restrictJevRouter:
+              routeOpts.keyCaps?.spendCapped === true ||
+              createBlockedModelMatcher(routeOpts.keyCaps?.blockedModels) !== null,
             defaultProvider: provider,
             providers: providerClients,
             hasUsableProviders: () => providerClients.size > 0,

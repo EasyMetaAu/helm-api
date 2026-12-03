@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
-  "cliVersion": "2.1.334",
+  "cliVersion": "2.1.335",
   "observedSdkVersion": "0.128.0",
   "artifact": {
     "name": "@anthropic-ai/claude-code-darwin-arm64",
-    "integrity": "sha512-azMyWQtTR4f3I5rdlTHXu++Uj/4R0uW6hyZO/S1gD/b2EmTJAOb42wg9kD0ForO8kJJ7quGueTYv9s+sIDGUNw==",
-    "binarySha256": "99400f510692e6ff7ce1a5b816c2e88ad5ac8f67e4aac6dfca57d3ac6f6a127d"
+    "integrity": "sha512-DBiIbh/DDEUCWSKaOJTl577ggE50INp9HDOezMsJhnZK04RdWJtE6oBbdW/XbHVgnog33ZCmtLLghPDbUnTzlg==",
+    "binarySha256": "b76fab0438c7eecafb5461d11bec1fa038268f393795bed932f3b124bb12d27c"
   },
   "reviewedHeaders": [
     "anthropic-version",

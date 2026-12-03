@@ -1,12 +1,12 @@
 # Jev Decisions：供寻迹等外部业务调用
 
-Helm 新增 `POST /v1/decisions`，接受 Helm API key，转发到 OpenRouter 固定的 `/api/alpha/decisions`。Jev 返回结构化判断，不生成聊天文本。业务 criteria、提示模板、阈值与后续动作由 Contrack 管理；Helm 不包含销售业务规则。
+Helm 提供 `POST /v1/decisions`，接受 Helm API key，转发到 OpenRouter 固定的 `/api/alpha/decisions`。Jev 返回结构化判断，不生成聊天文本。业务 criteria、提示模板、阈值与后续动作由 Contrack 管理；Helm 不包含销售业务规则。
 
 ## 调用条件
 
 - `Authorization: Bearer <HELM_API_KEY>`（也支持既有 `x-api-key`）。key 必须启用 `allow_custom_model`；`allowed_lanes` 不授予 Jev 权限。本接口没有 lane 选择。
 - 服务端沿用 `config/providers.yaml` 中名为 `openrouter` 的 `base_url` 和 `api_key_env`，默认读取 `OPENROUTER_API_KEY`。业务请求不能传 provider、URL、API key、session、trace 或 user 字段来控制上游；未知顶层字段被拒绝。Helm trace 使用既有 HTTP `X-Trace-Id`／`X-Request-Id`。
-- 允许模型：`~typesafe/jev-latest`、`typesafe/jev-1.13`、`typesafe/jev-1.13-20260917`。若 key 配有非空模型封禁规则，仅允许日期固定版本，并校验裸模型名、完整名称及 `openrouter/` 前缀形式。这样可在付费请求发出前确定版本权限。
+- Jev 支持 `~typesafe/jev-latest`、1.13 和 1.14，以及相应的日期固定 ID。其他系列见[OpenAI 和 Gemini 的接入说明](decisions.zh-CN.md)。若 key 配有非空模型封禁规则，仅允许日期固定版本，并校验裸模型名、完整名称及 `openrouter/` 前缀形式。这样可在付费请求发出前确定版本权限。
 - key 的 `budget_tokens`、`budget_spend_usd` 必须为 `null`；存在任一硬额度即返回 422。上游可能不返回用量，且目前没有可信的逐请求最高费用／token 预留模型，不能用零结算绕过额度。**不要为现有受限 key 直接移除额度**；部署方应单独决定是否创建专用 key。
 - 请求次数额度复用现有 `usage_budget_buckets`，在数据库事务内原子预留；超限一律拒绝，即使 key 配置 `degrade` 也不换聊天模型。预留后发生上游失败、超时或结果不明仍计一次尝试，不自动退款。窗口沿用现有滚动补充语义；同 key 在其他聊天入口的既有事后结算语义没有改变。
 - 限流沿用系统开关和 key 的 RPM／TPM 配额；TPM 以实际请求 UTF-8 字节数保守预扣（不信任 Content-Length），因此可能比真实 token 数严格。并发控制复用全网关共享 gate，遵守其开关。
@@ -51,7 +51,7 @@ Helm 新增 `POST /v1/decisions`，接受 Helm API key，转发到 OpenRouter �
 
 ## 完整响应示例
 
-**这是模拟响应，非真实调用证据。** 上游 id/provider 存在时保留；usage 子字段缺失时统一为 null。noul 本身是 yes 概率，没有额外 confidence。choice／score 必须有 confidence 和覆盖全部选项的概率分布，数值必须有限、概率在 [0,1] 且总和在 1±0.001 内；choice 须与最大概率选项一致（容差 0.001），score 与概率加权均值的差不超过 0.01。非法响应报 502，不补齐或重新归一化。
+**这是模拟响应，非真实调用证据。** 上游 id/provider 存在时保留；usage 子字段缺失时统一为 null。noul 本身是 yes 概率；部分上游还会返回 confidence。choice／score 必须有 confidence 和覆盖全部选项的概率分布，数值必须有限、概率在 [0,1] 且总和在 1±0.001 内；choice 须与最大概率选项一致（容差 0.001），score 与概率加权均值的差不超过 0.01。非法响应报 502，不补齐或重新归一化。
 
 ```json
 {
@@ -114,20 +114,5 @@ Helm 新增 `POST /v1/decisions`，接受 Helm API key，转发到 OpenRouter �
 - [OpenRouter 官方 OpenAPI](https://openrouter.ai/openapi.json)：`/api/alpha/decisions` 的请求、三类问题和响应示例；示例 usage 为 `input_tokens`、`output_tokens`、`cost`。
 - [TypeSafe Choice](https://docs.typesafe.ai/primitives/choice)、[Score](https://docs.typesafe.ai/primitives/score)：完整分布、confidence 与 score 均值含义。
 - Helm 只采用上游实际返回的 cost，不拿展示价乘 token 伪造结算。不明确项包括具体请求计费 token 构成、问题数带来的计费差异、账户费率／折扣及缺失 usage 时的最终扣费。
-- 已完成本地 mock/数据库验证；真实上游 smoke 未执行：当前进程没有 `OPENROUTER_API_KEY`，也无明确的付费 smoke 授权。未读取 macOS Keychain，未加载生产凭证。
-- 本次仅有隔离分支上的源码；未提交、推送、创建 PR、运行远端 CI、合并或部署。生产可用性尚未验证。
 
-本地交付证据：基线 `9311c0bc22fc22e4f75eb39adfed3142ec27a9c0`（任务开始时与实时 `origin/main` 相同），工作分支 `codex/jev-decisions-api`。10 个定向文件共 86 项测试通过，覆盖三类答案契约、未知用量、鉴权／权限、限流、原子额度、取消／超时及隐私。真实 `buildServer` 使用临时 SQLite：成功、上游失败、额度拒绝共 3 条审计；request_payloads、sessions、session_revisions、session_revision_body_chunks 均为 0 行。Postgres 适配器通过 PGlite 事务测试，未据此声称外部多实例 Postgres 生产验收。shared/core/gateway 类型检查、构建及修改文件的 Biome 检查通过；未跑与此 API 无关的 UI 测试，也未跑远端完整 CI。
-
-可复验的定向命令：
-
-```sh
-CI=true pnpm exec vitest run packages/shared/src/decisions.test.ts \
-  packages/core/src/classifier/eval/jev.test.ts packages/core/src/runtime/bounded-response.test.ts \
-  packages/core/src/store/sqlite/budget.test.ts packages/core/src/store/postgres/budget.test.ts \
-  packages/core/src/budget/gate.test.ts packages/core/src/budget/settle.test.ts \
-  apps/gateway/src/routes/decisions.test.ts apps/gateway/src/routes/openapi.test.ts \
-  apps/gateway/src/server.decisions.test.ts
-pnpm --filter @helm/shared --filter @helm/core --filter @helm/gateway typecheck
-pnpm --filter @helm/shared --filter @helm/core --filter @helm/gateway build
-```
+有关当前服务端配置及 Router 调用示例，请参阅[从业务服务调用 Jev](jev.zh-CN.md)。

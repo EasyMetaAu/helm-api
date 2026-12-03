@@ -371,6 +371,12 @@ gpt-terra:
     require_json: false
     require_vision: false
 
+# Let existing OpenRouter clients keep their model ID when switching to Helm.
+typesafe/jev-router:
+  purpose: Let Jev select a downstream chat model and reasoning effort per request
+  primary: openrouter/jev-router
+  fallback: []
+
 grok:
   purpose: Stable Grok channel; update only this primary when Grok changes version
   primary: xai/grok-4.6

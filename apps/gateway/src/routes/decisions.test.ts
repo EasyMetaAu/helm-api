@@ -137,6 +137,21 @@ describe("POST /v1/decisions", () => {
     expect((await t.send()).status).toBe(422);
     expect(t.fetcher).not.toHaveBeenCalled();
   });
+  it.each([
+    "gpt-6-luna",
+    "gemini-decision-1",
+    "openai/gpt-6-luna-decisions",
+  ])("enforces the same pre-dispatch permissions and quota for %s", async (model) => {
+    for (const [caps, expectedStatus] of [
+      [{ allow_custom_model: false }, 403],
+      [{ blocked_models: ["blocked-snapshot"] }, 403],
+      [{ budget_spend_usd: 1 }, 422],
+    ] satisfies [Partial<ApiKeyRecord>, number][]) {
+      const t = setup(caps);
+      expect((await t.send({ ...body, model })).status).toBe(expectedStatus);
+      expect(t.fetcher).not.toHaveBeenCalled();
+    }
+  });
   it("rejects over-budget degrade without changing models", async () => {
     const t = setup(
       {},

@@ -128,6 +128,8 @@ interface ProviderProtocolMetadata {
 }
 
 export interface ExecuteAdapterDeps {
+  /** Jev chooses the billed downstream model after dispatch. */
+  restrictJevRouter?: boolean;
   /** Per-request cross-pool randomness; injectable for deterministic tests. */
   accountPriorityRandom?: () => number;
   /** Default/fallback provider client: used only for unknown aliases
@@ -1755,6 +1757,9 @@ export function createExecute(deps: ExecuteAdapterDeps) {
         }
         return undefined;
       };
+      if (deps.restrictJevRouter && providerModel === "typesafe/jev-router") {
+        return skip("jev_router_key_restrictions");
+      }
       // 2) Capability filter. Missing catalog data remains fail-open for generic
       // requests, but not for cached_content: that field is a required Gemini/LiteLLM
       // cached context handle, not an optional affinity hint.
@@ -3115,7 +3120,9 @@ export function createExecute(deps: ExecuteAdapterDeps) {
       onlyContextOrCapabilitySkips
     ) {
       errorClass = "capability_unsatisfiable";
-      message = "no candidate satisfies the request's capability constraints";
+      message = attempts.every((attempt) => attempt.skip_reason === "jev_router_key_restrictions")
+        ? "Jev Router requires a key without blocked models or a spend budget"
+        : "no candidate satisfies the request's capability constraints";
     } else {
       errorClass = "all_providers_failed";
       // Name the structural blocker when every cross-protocol / generic-Responses candidate

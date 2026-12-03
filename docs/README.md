@@ -57,6 +57,8 @@ See [Connection checks, account evidence and optional privacy](connection-routin
 | 13 | [Memory Admin & MCP](13-memory-admin-and-mcp.md) | Implemented admin `/memory` page plus optional `/mcp` JSON-RPC server for memory CRUD/search/recall tools, with API-key auth and an optional OAuth 2.1 shim for ChatGPT connectors. |
 | 14 | [Memory: Deep Recall](14-memory-deep-recall.md) | Hybrid fact retrieval (`memory_recall`): RRF fusion of vector embedding (sqlite-vec/pgvector), full-text (FTS5 trigram / tsvector, CJK-aware), and forgetting-score. Fail-open, dual-language. Gated by `config.memory.forgetting.facts_retrieval`. |
 | — | [TTS API](15-tts-api.md) | xAI / SuperGrok OAuth TTS voices lookup and one-shot speech generation contract. |
+| — | [Decisions API for external applications (中文)](integrations/decisions.zh-CN.md) | Ticket decisions with TypeSafe Jev, OpenAI GPT-6 Luna, and Google Gemini Decision. |
+| — | [Jev for external applications (中文)](integrations/jev.zh-CN.md) | Ticket decisions, model-routed chat, credentials, and runnable client examples. |
 | — | [Jev Decisions API (中文)](integrations/jev-decisions.zh-CN.md) | Typed external decisions, model permissions, metadata-only audit, usage limitations, and integration examples. |
 | — | [Salient-Fact Memory](salient-fact-memory-spec.md) | Implemented opt-in eager fact formation (`config.memory.forgetting.consolidate.eager_facts`, default off), its safety gates, and how it complements the shipped hybrid recall path. |
 | — | [Protocol Compatibility](protocol-compatibility.md) | Conservative source/target matrix, native-passthrough boundary, actual guard/warning propagation, capability-gated modalities, `provider_raw`, and known fidelity gaps. |

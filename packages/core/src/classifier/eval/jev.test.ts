@@ -76,7 +76,7 @@ describe("Jev Decisions boundary", () => {
     );
     const invoke = createJevInvoker({ apiKey: () => "secret", fetch: fetcher });
     await expect(invoke(input, "typesafe/jev-1.13", new AbortController().signal)).rejects.toThrow(
-      "Jev HTTP 429",
+      "Decisions HTTP 429",
     );
     fetcher.mockClear();
     await expect(
@@ -126,7 +126,7 @@ describe("external Decisions transport", () => {
         },
         new AbortController().signal,
       ),
-    ).rejects.toThrow("invalid Jev response");
+    ).rejects.toThrow("invalid Decisions response");
   });
 });
 

@@ -531,6 +531,7 @@ describe("createMessagesPipeline — failure surfaces", () => {
     expect((sawOpts as RouteOptions | null)?.keyCaps).toEqual({
       allowedLanes: ["economy"],
       degradeLane: null,
+      spendCapped: false,
       blockedModels: null,
     });
   });
@@ -546,6 +547,7 @@ describe("createMessagesPipeline — failure surfaces", () => {
     expect((sawOpts as RouteOptions | null)?.keyCaps).toEqual({
       allowedLanes: null,
       degradeLane: null,
+      spendCapped: false,
       blockedModels: null,
     });
   });

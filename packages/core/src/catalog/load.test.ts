@@ -769,6 +769,7 @@ describe("loadRuntimeCatalog", () => {
       "gpt-image-2",
       "zenmux/auto",
       "openrouter/auto",
+      "openrouter/jev-router",
     ]);
     expect(
       Object.keys(capabilities).filter(
