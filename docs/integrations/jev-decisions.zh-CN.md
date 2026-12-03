@@ -6,7 +6,7 @@ Helm 提供 `POST /v1/decisions`，接受 Helm API key，转发到 OpenRouter �
 
 - `Authorization: Bearer <HELM_API_KEY>`（也支持既有 `x-api-key`）。工单判断推荐使用 `model: "jev-decision"`。管理员可以用 `allowed_lanes: ["jev-decision"]` 单独授权；直接指定上游模型需要 `allow_custom_model`。
 - 服务端沿用 `config/providers.yaml` 中名为 `openrouter` 的 `base_url` 和 `api_key_env`，默认读取 `OPENROUTER_API_KEY`。业务请求不能传 provider、URL、API key、session、trace 或 user 字段来控制上游；未知顶层字段被拒绝。Helm trace 使用既有 HTTP `X-Trace-Id`／`X-Request-Id`。
-- Jev 支持 `~typesafe/jev-latest`、1.13 和 1.14，以及相应的日期固定 ID。其他系列见[OpenAI 和 Gemini 的接入说明](decisions.zh-CN.md)。若 key 配有非空模型封禁规则，网关按日期固定目标执行封禁（可用 `jev-decision`），并校验裸模型名、完整名称及 `openrouter/` 前缀形式。这样可在付费请求发出前确定版本权限。
+- Jev 支持 `~typesafe/jev-latest`、1.13 和 1.14，以及相应的日期固定 ID。其他系列见[OpenAI 和 Gemini 的接入说明](decisions.zh-CN.md)。若 key 配有非空模型封禁规则，网关按日期固定目标执行封禁（可用 `jev-decision`），并校验裸模型名、完整名称及 `openrouter/` 前缀形式。对于浮动 Latest，所有封禁规则都明确属于其他提供商时可以调用；存在可能覆盖 Jev 的规则时返回 403。
 - key 的 `budget_tokens`、`budget_spend_usd` 必须为 `null`；存在任一硬额度即返回 422。上游可能不返回用量，且目前没有可信的逐请求最高费用／token 预留模型，不能用零结算绕过额度。**不要为现有受限 key 直接移除额度**；部署方应单独决定是否创建专用 key。
 - 请求次数额度复用现有 `usage_budget_buckets`，在数据库事务内原子预留；超限一律拒绝，即使 key 配置 `degrade` 也不换聊天模型。预留后发生上游失败、超时或结果不明仍计一次尝试，不自动退款。窗口沿用现有滚动补充语义；同 key 在其他聊天入口的既有事后结算语义没有改变。
 - 限流沿用系统开关和 key 的 RPM／TPM 配额；TPM 以实际请求 UTF-8 字节数保守预扣（不信任 Content-Length），因此可能比真实 token 数严格。并发控制复用全网关共享 gate，遵守其开关。

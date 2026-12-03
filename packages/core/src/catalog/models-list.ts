@@ -1,7 +1,17 @@
-import type { CatalogEntry, ClientId, ModelObject, ModelsList } from "@helm/shared";
+import {
+  type CatalogEntry,
+  type ClientId,
+  JEV_DECISION_LANE,
+  type ModelObject,
+  type ModelsList,
+} from "@helm/shared";
 import { expandLaneChain } from "../lanes/expand-chain.js";
 import type { LanesConfig } from "../lanes/schema.js";
-import { createBlockedModelMatcher } from "../model-blocking.js";
+import {
+  canSelectJevDecisionLane,
+  createBlockedModelMatcher,
+  isDecisionsModelBlocked,
+} from "../model-blocking.js";
 
 // buildModelsList — the pure data builder behind GET /v1/models. Framework-free
 // (principle 1): the gateway route serializes the result; this module decides
@@ -59,8 +69,12 @@ export function buildModelsList(input: BuildModelsListInput): ModelsList {
   // and by the key's blocked_models/current provider aliases. A lane whose entire
   // expanded chain is blocked or unavailable is not usable, so do not advertise it.
   const allowed = input.allowedLanes ?? null;
-  const visibleLanes = Object.keys(lanes).filter(
-    (name) => (allowed === null || allowed.includes(name)) && laneHasVisibleCandidate(name),
+  const visibleLanes = Object.keys(lanes).filter((name) =>
+    name === JEV_DECISION_LANE
+      ? canSelectJevDecisionLane(allowCustomModel, allowed) &&
+        !isBlocked(name) &&
+        !isDecisionsModelBlocked(lanes[name]!.primary, input.blockedModels)
+      : (allowed === null || allowed.includes(name)) && laneHasVisibleCandidate(name),
   );
 
   const data: ModelObject[] = [];
@@ -80,7 +94,7 @@ export function buildModelsList(input: BuildModelsListInput): ModelsList {
   // 2) The `auto` directive — selectable only when at least one lane is actually
   // usable by this key. An empty allowed_lanes whitelist is deny-all and must not
   // advertise a directive that deterministic routing will reject.
-  if (visibleLanes.length > 0) {
+  if (visibleLanes.some((name) => name !== JEV_DECISION_LANE)) {
     data.push({
       id: AUTO_ID,
       object: "model",

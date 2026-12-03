@@ -122,6 +122,24 @@ describe("POST /v1/decisions", () => {
     expect((await t.send({ ...body, model: "jev-decision" })).status).toBe(400);
     expect(t.fetcher).not.toHaveBeenCalled();
   });
+  it("permits floating Jev when every blocked namespace is unrelated", async () => {
+    const t = setup({ blocked_models: ["anthropic/claude-*"] });
+    expect((await t.send()).status).toBe(200);
+    expect(JSON.parse(String(t.fetcher.mock.calls[0]?.[1]?.body)).model).toBe(
+      "~typesafe/jev-latest",
+    );
+  });
+  it.each([
+    "jev-1.15*",
+    "*/jev-*",
+    "OPENROUTER/typesafe/jev-*",
+    "typesafe/jev-1.14",
+    "~typesafe/jev-latest",
+  ])("rejects latest before dispatch when a rule might cover Jev: %s", async (pattern) => {
+    const t = setup({ blocked_models: ["anthropic/claude-*", pattern] });
+    expect((await t.send()).status).toBe(403);
+    expect(t.fetcher).not.toHaveBeenCalled();
+  });
   it("requires a valid enabled key", async () => {
     for (const changes of [{}, { disabled: true }]) {
       const t = setup(changes);

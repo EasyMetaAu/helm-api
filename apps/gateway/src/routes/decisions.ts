@@ -2,8 +2,10 @@ import {
   type BudgetCaps,
   type BudgetCheckResult,
   type BudgetProbe,
+  canSelectJevDecisionLane,
   createBlockedModelMatcher,
   type InsertTelemetryInput,
+  isDecisionsModelBlocked,
   JevError,
   type KeyStore,
   ResponseBodyTooLargeError,
@@ -185,23 +187,14 @@ export function registerDecisionsRoute(app: Hono<AppEnv>, deps: DecisionsRouteDe
     if (!model) return fail(c, 400, "lane_unavailable", "Jev Decisions lane is not configured");
     state.resolvedModel = model;
     const input: DecisionsRequest = { ...requested, model };
-    const allowedLane = caps.allowedLanes?.includes(JEV_DECISION_LANE) ?? caps.allowCustomModel;
-    const permitted = lane ? allowedLane : caps.allowCustomModel;
-    const blocked = createBlockedModelMatcher(caps.blockedModels);
-    // Mutable aliases cannot prove a version-specific deny rule before incurring a charge.
-    const mutableWithBlocks = blocked !== null && !/-\d{8}$/.test(input.model);
-    const unversioned = input.model.replace(/-\d{8}$/, "");
-    const provider = decisionsProvider(input.model);
-    const models = [input.model, unversioned].flatMap((m) => [
-      m,
-      `${provider}/${m}`,
-      m.split("/").at(-1) ?? m,
-    ]);
+    const provider = decisionsProvider(model);
+    const permitted = lane
+      ? canSelectJevDecisionLane(caps.allowCustomModel, caps.allowedLanes)
+      : caps.allowCustomModel;
     if (
       !permitted ||
-      blocked?.matches(requested.model) ||
-      mutableWithBlocks ||
-      models.some((m) => blocked?.matches(m))
+      (lane && createBlockedModelMatcher(caps.blockedModels)?.matches(requested.model)) ||
+      isDecisionsModelBlocked(model, caps.blockedModels)
     ) {
       return fail(c, 403, "model_not_allowed", "Decision model is not permitted for this key");
     }

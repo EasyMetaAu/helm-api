@@ -347,7 +347,12 @@ export {
   type MemoryScope,
   MemoryScopeSchema,
 } from "./memory/types.js";
-export { type BlockedModelMatcher, createBlockedModelMatcher } from "./model-blocking.js";
+export {
+  type BlockedModelMatcher,
+  canSelectJevDecisionLane,
+  createBlockedModelMatcher,
+  isDecisionsModelBlocked,
+} from "./model-blocking.js";
 export {
   createOutboundPrivacy,
   OutboundPrivacyError,

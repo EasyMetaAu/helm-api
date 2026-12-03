@@ -414,7 +414,8 @@ export function buildRegistry(
 
   // (2) Back-fill the remaining lane aliases against the primary provider.
   const backfill = new Set<string>();
-  for (const [, lane] of Object.entries(lanes)) {
+  for (const [name, lane] of Object.entries(lanes)) {
+    if (name === JEV_DECISION_LANE) continue;
     for (const el of [lane.primary, ...lane.fallback]) {
       // Skip lane references (resolved during chain expansion) and aliases already
       // mapped explicitly; register only the remaining terminal model aliases.

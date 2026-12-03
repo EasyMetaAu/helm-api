@@ -34,7 +34,7 @@ curl --fail-with-body -sS "$HELM_URL/v1/decisions" \
 ## 开通和核对
 
 - 管理员为所选连接配置凭据。静态部署分别使用 `OPENROUTER_API_KEY`、`OPENAI_API_KEY`、`GEMINI_API_KEY`。已接管的连接使用后台账号，并执行该账号的上游模型许可。调用方只持有 Helm key；请求中没有选择任意上游地址或转发凭据的参数。
-- 调用 `jev-decision` 可只授权该 lane。直接指定上游模型的 key 需要 `allow_custom_model: true`；此权限也允许在聊天入口直接指定模型。请求次数、限流和并发限制仍生效。token 或金额硬额度会在出站前返回 422。有模型封禁规则的 key 只可使用允许的日期固定 ID；OpenAI 和 Google 的直连 ID 都是浮动 ID。
+- 调用 `jev-decision` 可只授权该 lane。直接指定上游模型的 key 需要 `allow_custom_model: true`；此权限也允许在聊天入口直接指定模型。请求次数、限流和并发限制仍生效。token 或金额硬额度会在出站前返回 422。有模型封禁规则的 key 可使用获准的固定版本；若所有规则明确属于其他提供商，也可直接调用 Jev Latest；OpenAI 和 Google 的直连 ID 都是浮动 ID。
 - 各模型共用文本和业务 JSON。原生适配器将业务 JSON 序列化为文本；Helm 暂未提供原生多模态 Decisions 映射。上游和 Helm 都支持的接口子集为 `noul`、`choice`、`score`。OpenAI 对某一道题拒答时整次请求返回 422。无需从文字回答中猜测模型的判断。
 - 请求只发往选定连接一次。Helm 不保留题目、原文和答案，审计保留请求模型、连接和已知用量。Google 原生响应没有实际模型版本，Helm 标记 `model_source: "request"`。原生连接只按上游返回的 token 数记录用量，未返回费用时 `usage.cost` 为 `null`；OpenRouter 返回账单金额时，Helm 原样记录。
 - 部署后可在 `/docs` 或 `/openapi.json` 的 `DecisionsRequest` 查看该版本允许的全部 ID。Jev 的聊天路由仍用 `POST /v1/chat/completions`。[Jev Router 调用示例](jev.zh-CN.md)
