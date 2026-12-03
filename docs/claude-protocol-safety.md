@@ -205,3 +205,9 @@ Helm 可能把请求路由到第三方 relay，因此仍保留凭证/租户隔�
 核对官方 Darwin arm64 的 2.1.333 和 2.1.334 npm 制品，两者的 SHA512 integrity 和 SHA1 均匹配，旧版二进制 SHA256 与既有审核记录一致。新版二进制 SHA256 为 `99400f510692e6ff7ce1a5b816c2e88ad5ac8f67e4aac6dfca57d3ac6f6a127d`，内嵌 SDK 版本仍为 0.128.0（首个版本字符字节偏移 321010240）。[官方制品元数据](https://registry.npmjs.org/@anthropic-ai%2Fclaude-code-darwin-arm64/2.1.334)
 
 同口径统计引号内的 X-/Anthropic- 请求头名，386 项增至 391 项，10 个已审查头均保留。5 个新增头用于远程工具容器、文件元数据和过载响应，沿用未知头过滤并加入定向测试。两个制品都包含 Messages、count_tokens 路径及文本、引用、工具 JSON、thinking、signature 和 compaction 增量事件。官方变更记录将 400/422 的新重试逻辑归于 CLI。本次核验限于公开制品的静态数据与 Helm 转发边界。[官方发行说明](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21334)
+
+## 2026-12-03 · Claude Code 2.1.335 发布核验
+
+独立静态核对了 npm 官方 Darwin arm64 的 2.1.334 和 2.1.335 制品。两者的 SHA512 integrity 和 SHA1 均匹配，旧版二进制 SHA256 与已审记录一致。新版二进制 SHA256 为 `b76fab0438c7eecafb5461d11bec1fa038268f393795bed932f3b124bb12d27c`，内嵌 SDK 版本仍为 0.128.0。核验没有运行下载的二进制或访问订阅账号。[官方制品元数据](https://registry.npmjs.org/@anthropic-ai%2Fclaude-code-darwin-arm64/2.1.335)
+
+同口径提取的 X-/Anthropic- 字段名从 391 项增至 396 项，十个已审核字段均保留。新增字段继续按未知头过滤，定向测试覆盖这五项。静态比较涵盖 Messages、count_tokens、文本、引用、工具 JSON、thinking、signature 和 compaction 增量事件。官方版本记录涉及模型名称展示及登录等 CLI 功能。[官方发行说明](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21335)
