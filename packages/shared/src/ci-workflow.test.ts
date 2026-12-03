@@ -47,9 +47,9 @@ describe("CI workflow", () => {
     expect(vitestConfigRaw).toContain('"**/src/store/**"');
   });
 
-  it("uses the default-branch workflow for pull requests and still runs on main pushes", () => {
-    expect(raw).toContain("pull_request_target:");
-    expect(raw).not.toMatch(/^\s{2}pull_request:/m);
+  it("runs read-only pull request checks and still tests main pushes", () => {
+    expect(raw).toMatch(/^ {2}pull_request:/m);
+    expect(raw).not.toContain("pull_request_target");
     expect(raw).toMatch(/branches:\s*\[main\]/);
   });
 
@@ -57,7 +57,7 @@ describe("CI workflow", () => {
     const permissions = raw.slice(raw.indexOf("\npermissions:"), raw.indexOf("\njobs:"));
     expect(permissions).toContain("contents: read");
     expect(permissions).not.toContain("write");
-    expect(raw.match(/^\s+checks:\s*write$/gm)).toHaveLength(1);
+    expect(raw).not.toMatch(/^\s+[a-z-]+:\s*write$/m);
     for (const name of ["verify", "store", "e2e", "docker"]) {
       expect(jobBlock(raw, name)).not.toMatch(/^\s+[a-z-]+:\s*write$/m);
     }
@@ -108,57 +108,40 @@ describe("CI workflow", () => {
     expect(raw.match(/fetch-depth:\s*2/g)).toHaveLength(4);
   });
 
-  it("keeps pull requests on the trusted default-branch workflow and off the persistent pool", () => {
+  it("tests the event merge commit with read-only checkout on disposable PR runners", () => {
     for (const name of ["verify", "store", "e2e", "docker"]) {
       const job = jobBlock(raw, name);
-      expect(job, `${name} job must exist`).not.toBe("");
-      expect(job).toContain("github.event_name == 'pull_request_target'");
-      if (name !== "docker") {
-        expect(job).toContain("runs-on: ubuntu-24.04");
-        expect(job).not.toContain('["self-hosted","Linux","X64","docker"]');
-      } else {
-        expect(job).toContain('["ubuntu-24.04"]');
-        expect(job).toContain('["self-hosted","Linux","X64","docker"]');
-      }
-      expect(job).toContain("refs/pull/{0}/merge");
-      expect(job).toContain("fetch-depth: 2");
-      expect(job).toContain(
-        "allow-unsafe-pr-checkout: $" + "{{ github.event_name == 'pull_request_target' }}",
-      );
-      expect(job).toContain("Verify PR merge ref matches event head");
+      expect(job).toContain("github.event_name == 'pull_request'");
+      expect(job).not.toContain("allow-unsafe-pr-checkout");
+      expect(job).not.toMatch(/^\s+ref:/m);
       expect(job).toContain("github.event.pull_request.head.sha");
+      if (name === "docker") expect(job).toContain("github.event_name == 'push' &&");
+      else expect(job).toContain("runs-on: ubuntu-24.04");
     }
   });
 
-  it("reports immutable PR-head checks from a separate trusted job", () => {
-    const report = jobBlock(raw, "report_pr_checks");
-    expect(report).toContain("if: always() && github.event_name == 'pull_request_target'");
-    expect(report).toContain("needs: [verify, store, e2e, docker]");
-    expect(report).toContain("runs-on: ubuntu-24.04");
-    expect(report).toContain("checks: write");
-    expect(report).toContain("github.event.pull_request.head.sha");
-    for (const context of ["PR / verify", "PR / store", "PR / e2e", "PR / docker"]) {
-      expect(report).toContain(context);
-    }
-    expect(report).not.toContain("actions/checkout@");
+  it("uses native GitHub checks and requires both fast and Store suites for PR / verify", () => {
+    const verify = jobBlock(raw, "verify_gate");
+    expect(verify).toContain("name: PR / verify");
+    expect(verify).toContain("needs: [verify, store]");
+    expect(verify).toContain("if: always()");
+    expect(verify).toContain("needs.verify.result");
+    expect(verify).toContain("needs.store.result");
+    expect(verify).toContain(
+      '[[ "${VERIFY_RESULT}" == "success" && "${STORE_RESULT}" == "success" ]]',
+    );
+    expect(jobBlock(raw, "e2e")).toContain("name: PR / e2e");
+    expect(jobBlock(raw, "docker")).toContain("name: PR / docker");
+    expect(raw).not.toContain("/check-runs");
   });
 
-  it("restores Core CI as a fail-closed aggregate without re-running repository code", () => {
+  it("requires all three essential gates for Core CI", () => {
     const core = jobBlock(raw, "core_ci");
     expect(core).toContain("name: Core CI");
     expect(core).toContain("if: always()");
-    expect(core).toContain("needs: [verify, store, e2e, docker, report_pr_checks]");
-    expect(core).toContain("runs-on: ubuntu-24.04");
-    expect(core).toContain("VERIFY_RESULT: ${{ needs.verify.result }}");
-    expect(core).toContain("STORE_RESULT: ${{ needs.store.result }}");
-    expect(core).toContain("E2E_RESULT: ${{ needs.e2e.result }}");
-    expect(core).toContain("DOCKER_RESULT: ${{ needs.docker.result }}");
-    expect(core).toContain("REPORT_RESULT: ${{ needs.report_pr_checks.result }}");
-    expect(core).toContain('[[ "${VERIFY_RESULT}" == "success" ]]');
-    expect(core).toContain('[[ "${STORE_RESULT}" == "success" ]]');
-    expect(core).toContain('[[ "${E2E_RESULT}" == "success" ]]');
-    expect(core).toContain('[[ "${DOCKER_RESULT}" == "success" ]]');
-    expect(core).toContain('[[ "${REPORT_RESULT}" == "success" ]]');
+    expect(core).toContain("needs: [verify_gate, e2e, docker]");
+    for (const job of ["verify_gate", "e2e", "docker"])
+      expect(core).toContain(`needs.${job}.result`);
     expect(core).not.toContain("actions/checkout@");
   });
 

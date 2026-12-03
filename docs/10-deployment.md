@@ -344,14 +344,13 @@ a transaction-scoped advisory lock.
 
 ## Publishing
 
-The pull-request workflow is loaded from the default branch with
-`pull_request_target`, then explicitly checks out and validates the PR merge ref on
-disposable GitHub-hosted Ubuntu runners. PR code therefore cannot rewrite the
-workflow or reach the persistent runner pool; only trusted pushes to `main` use
-the labelled self-hosted runners. Jobs that execute repository code have read-only
-permissions and do not retain checkout credentials. A separate checkout-free job
-is the only job allowed to publish the immutable PR-head checks `PR / verify`,
-`PR / e2e`, and `PR / docker`.
+The `pull_request` workflow tests GitHub's event merge commit on disposable
+Ubuntu runners. Each checkout verifies that its second parent matches the PR
+head. All CI jobs use read-only permissions and discard checkout credentials.
+GitHub reports the native jobs `PR / verify`, `PR / e2e`, and `PR / docker`.
+The verify check requires both the fast suite and the isolated Store suite.
+The Docker job selects the persistent runner only for a push to main. Review
+workflow changes before approving runs from external contributors.
 
 The privileged publish workflow starts from a successful, completed `CI` run for
 a `main` push—not from the push itself—and checks out that run's exact `head_sha`.
