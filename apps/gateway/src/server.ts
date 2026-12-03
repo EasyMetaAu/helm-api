@@ -4730,6 +4730,9 @@ export async function buildServer(
           defaultLane: settings.default_lane,
           modelAliases,
           execute: createExecute({
+            restrictJevRouter:
+              routeOpts.keyCaps?.spendCapped === true ||
+              createBlockedModelMatcher(routeOpts.keyCaps?.blockedModels) !== null,
             defaultProvider: provider,
             providers: providerClients,
             hasUsableProviders: () => providerClients.size > 0,

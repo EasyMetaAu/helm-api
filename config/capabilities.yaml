@@ -1018,6 +1018,16 @@ zenmux/auto:
   supportsStreaming: true
   maxContextTokens: 200000
   maxOutputTokens: 8192
+# OpenRouter model catalog (2026-12-03). Limits vary by selected model.
+openrouter/jev-router:
+  supportsTools: true
+  supportsForcedToolChoice: true
+  jsonOutput: schema
+  supportsVision: true
+  supportsStreaming: true
+  modalities: [audio, video, document]
+  maxContextTokens: 1000000
+  maxOutputTokens: 128000
 openrouter/auto:
   supportsTools: true
   jsonOutput: none

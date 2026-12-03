@@ -1409,6 +1409,10 @@ anthropic/claude-haiku-4-5-20251001: &anthropic_api_claude_haiku_4_5_20251001
 zenmux/auto:
   inputPerMTokUsd: null
   outputPerMTokUsd: null
+# Jev Router charges the selected model rate. Use upstream usage.cost when supplied.
+openrouter/jev-router:
+  inputPerMTokUsd: null
+  outputPerMTokUsd: null
 openrouter/auto:
   inputPerMTokUsd: null
   outputPerMTokUsd: null

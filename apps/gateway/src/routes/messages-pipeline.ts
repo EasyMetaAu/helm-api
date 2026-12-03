@@ -1008,6 +1008,7 @@ export function createMessagesPipeline(
         allowedLanes: Array.isArray(caps?.allowedLanes) ? (caps.allowedLanes as string[]) : null,
         // Forced degrade lane for this request (docs/06); null = no degrade.
         degradeLane,
+        spendCapped: budgetCaps?.spendUsd != null,
         blockedModels: Array.isArray(caps?.blockedModels) ? (caps.blockedModels as string[]) : null,
       };
 

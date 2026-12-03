@@ -886,6 +886,7 @@ export function registerChatRoutes(app: Hono<AppEnv>, deps: ChatRouteDeps): void
           // behavior is "degrade" (docs/06). null = no degrade for this request.
           degradeLane,
           blockedModels: identity.caps?.blockedModels ?? null,
+          spendCapped: identity.caps?.budget?.spendUsd != null,
         },
       },
       streamAbort.signal,

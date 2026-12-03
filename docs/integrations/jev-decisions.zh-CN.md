@@ -1,6 +1,6 @@
 # Jev Decisions：供寻迹等外部业务调用
 
-Helm 新增 `POST /v1/decisions`，接受 Helm API key，转发到 OpenRouter 固定的 `/api/alpha/decisions`。Jev 返回结构化判断，不生成聊天文本。业务 criteria、提示模板、阈值与后续动作由 Contrack 管理；Helm 不包含销售业务规则。
+Helm 提供 `POST /v1/decisions`，接受 Helm API key，转发到 OpenRouter 固定的 `/api/alpha/decisions`。Jev 返回结构化判断，不生成聊天文本。业务 criteria、提示模板、阈值与后续动作由 Contrack 管理；Helm 不包含销售业务规则。
 
 ## 调用条件
 
@@ -114,20 +114,5 @@ Helm 新增 `POST /v1/decisions`，接受 Helm API key，转发到 OpenRouter �
 - [OpenRouter 官方 OpenAPI](https://openrouter.ai/openapi.json)：`/api/alpha/decisions` 的请求、三类问题和响应示例；示例 usage 为 `input_tokens`、`output_tokens`、`cost`。
 - [TypeSafe Choice](https://docs.typesafe.ai/primitives/choice)、[Score](https://docs.typesafe.ai/primitives/score)：完整分布、confidence 与 score 均值含义。
 - Helm 只采用上游实际返回的 cost，不拿展示价乘 token 伪造结算。不明确项包括具体请求计费 token 构成、问题数带来的计费差异、账户费率／折扣及缺失 usage 时的最终扣费。
-- 已完成本地 mock/数据库验证；真实上游 smoke 未执行：当前进程没有 `OPENROUTER_API_KEY`，也无明确的付费 smoke 授权。未读取 macOS Keychain，未加载生产凭证。
-- 本次仅有隔离分支上的源码；未提交、推送、创建 PR、运行远端 CI、合并或部署。生产可用性尚未验证。
 
-本地交付证据：基线 `9311c0bc22fc22e4f75eb39adfed3142ec27a9c0`（任务开始时与实时 `origin/main` 相同），工作分支 `codex/jev-decisions-api`。10 个定向文件共 86 项测试通过，覆盖三类答案契约、未知用量、鉴权／权限、限流、原子额度、取消／超时及隐私。真实 `buildServer` 使用临时 SQLite：成功、上游失败、额度拒绝共 3 条审计；request_payloads、sessions、session_revisions、session_revision_body_chunks 均为 0 行。Postgres 适配器通过 PGlite 事务测试，未据此声称外部多实例 Postgres 生产验收。shared/core/gateway 类型检查、构建及修改文件的 Biome 检查通过；未跑与此 API 无关的 UI 测试，也未跑远端完整 CI。
-
-可复验的定向命令：
-
-```sh
-CI=true pnpm exec vitest run packages/shared/src/decisions.test.ts \
-  packages/core/src/classifier/eval/jev.test.ts packages/core/src/runtime/bounded-response.test.ts \
-  packages/core/src/store/sqlite/budget.test.ts packages/core/src/store/postgres/budget.test.ts \
-  packages/core/src/budget/gate.test.ts packages/core/src/budget/settle.test.ts \
-  apps/gateway/src/routes/decisions.test.ts apps/gateway/src/routes/openapi.test.ts \
-  apps/gateway/src/server.decisions.test.ts
-pnpm --filter @helm/shared --filter @helm/core --filter @helm/gateway typecheck
-pnpm --filter @helm/shared --filter @helm/core --filter @helm/gateway build
-```
+有关当前服务端配置及 Router 调用示例，请参阅[从业务服务调用 Jev](jev.zh-CN.md)。

@@ -250,6 +250,8 @@ export interface RouteOptions {
   keyCaps?: {
     allowedLanes: string[] | null;
     degradeLane?: string | null;
+    /** A dollar budget requires a model with a known price or pre-call bound. */
+    spendCapped?: boolean;
     /** Case-insensitive model id patterns this key may never use, including lane/fallback chains. */
     blockedModels?: string[] | null;
   };
