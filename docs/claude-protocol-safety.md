@@ -211,3 +211,11 @@ Helm 可能把请求路由到第三方 relay，因此仍保留凭证/租户隔�
 独立静态核对了 npm 官方 Darwin arm64 的 2.1.334 和 2.1.335 制品。两者的 SHA512 integrity 和 SHA1 均匹配，旧版二进制 SHA256 与已审记录一致。新版二进制 SHA256 为 `b76fab0438c7eecafb5461d11bec1fa038268f393795bed932f3b124bb12d27c`，内嵌 SDK 版本仍为 0.128.0。核验没有运行下载的二进制或访问订阅账号。[官方制品元数据](https://registry.npmjs.org/@anthropic-ai%2Fclaude-code-darwin-arm64/2.1.335)
 
 同口径提取的 X-/Anthropic- 字段名从 391 项增至 396 项，十个已审核字段均保留。新增字段继续按未知头过滤，定向测试覆盖这五项。静态比较涵盖 Messages、count_tokens、文本、引用、工具 JSON、thinking、signature 和 compaction 增量事件。官方版本记录涉及模型名称展示及登录等 CLI 功能。[官方发行说明](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21335)
+
+## 2026-12-05 · Claude Code 2.1.337 发布核验
+
+核对官方 Darwin arm64 的 2.1.335 和 2.1.337 npm 制品。两个制品的 npm SHA512 integrity 均与 registry 元数据一致，旧版二进制 SHA256 与审核记录一致。新版二进制 SHA256 为 `75b51a9f6ec341865954479a8ea2096e4831222816712b51bb32ace1ee45657f`，内嵌 SDK 仍为 `0.128.0`。本次只读取公开制品，未执行下载的 CLI 或访问订阅账号。
+
+同口径提取引号内的 X-/Anthropic- 字段名，396 项增至 401 项，十个已审查头均保留。新增 `anthropic-ratelimit-requests-remaining`、`anthropic-ratelimit-tokens-reset`、`x-anthropic-attachment-refill`、`x-ccr-relay-refusal`、`x-ccr-tool-container-large-tools` 和 `x-comparison-fork-ticket`，均不加入 Messages 出站白名单。移除 `x-dns-prefetch-control`。定向静态核验确认两版均含 Messages、count_tokens 以及 text、citation、工具 JSON、thinking、signature 和 compaction 增量事件。此次有限静态核验不代表全部动态客户端行为一致，也不替代真实上游账户验收。
+
+[官方 2.1.337 发布记录](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21337)
