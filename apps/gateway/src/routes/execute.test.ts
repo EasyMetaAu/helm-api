@@ -3017,7 +3017,22 @@ describe("createExecute — gateway execution adapter", () => {
     expect(recordFailure).not.toHaveBeenCalled();
   });
 
-  it("falls back when Anthropic rejects a translated tool result", async () => {
+  it.each([
+    {
+      model: "claude-opus-4-8",
+      protocol: "anthropic_messages" as const,
+      message: "Advisor tool result content could not be processed.",
+    },
+    {
+      model: "k3.1-pro",
+      protocol: "openai_chat" as const,
+      message: "tool_choice 'specified' is incompatible with thinking enabled",
+    },
+  ])("falls back after a model-specific tool rejection from $model", async ({
+    model,
+    protocol,
+    message,
+  }) => {
     const provider = {
       chatCompletion: vi
         .fn()
@@ -3029,7 +3044,7 @@ describe("createExecute — gateway execution adapter", () => {
               type: "error",
               error: {
                 type: "invalid_request_error",
-                message: "Advisor tool result content could not be processed.",
+                message,
               },
             },
             400,
@@ -3044,10 +3059,10 @@ describe("createExecute — gateway execution adapter", () => {
       defaultProvider: provider,
       providers: new Map([["mock", provider]]),
       registry: protocolRegistry({
-        opus: {
+        primary: {
           providerName: "mock",
-          providerModel: "claude-opus-4-8",
-          targetProviderProtocol: "anthropic_messages",
+          providerModel: model,
+          targetProviderProtocol: protocol,
         },
         codex: {
           providerName: "mock",
@@ -3061,7 +3076,13 @@ describe("createExecute — gateway execution adapter", () => {
       signal: new AbortController().signal,
     });
 
-    const out = await execute(plan(["opus", "codex"]), req());
+    const choice = { type: "function", function: { name: "review" } };
+    const input = req({
+      tool_choice: choice,
+      tools: [{ type: "function", function: { name: "review", parameters: {} } }],
+      reasoning_effort: "high",
+    });
+    const out = await execute(plan(["primary", "codex"]), input);
 
     expect(out.final).toEqual({
       status: "ok",
@@ -3069,7 +3090,7 @@ describe("createExecute — gateway execution adapter", () => {
       providerModel: "gpt-5.6-sol",
     });
     expect(out.attempts[0]).toMatchObject({
-      alias: "opus",
+      alias: "primary",
       skipped: true,
       status: "error",
       skip_reason: "provider_protocol_incompatible",
@@ -3077,6 +3098,9 @@ describe("createExecute — gateway execution adapter", () => {
       error_detail: { upstream_status: 400 },
     });
     expect(provider.chatCompletion).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(provider.chatCompletion).mock.calls[1]?.[0]).toMatchObject({
+      tool_choice: choice,
+    });
     expect(recordFailure).not.toHaveBeenCalled();
   });
 
@@ -7629,6 +7653,69 @@ describe("createExecute — native protocol STREAMING passthrough (#217 Phase 2)
     expect(out.final.status).toBe("ok");
     expect(out.stream).not.toBeNull();
     expect(out.nativePassthrough).toBe(true);
+  });
+
+  it("continues past an unavailable account pool before sending a Responses stream", async () => {
+    const output = 'data: {"type":"response.output_text.delta","delta":"OK"}\n\n';
+    const provider = () => ({
+      chatCompletion: vi.fn(),
+      chatCompletionStream: vi.fn(),
+      nativePassthroughStream: vi.fn(() => gen([output])),
+    });
+    const unavailable = provider();
+    const backup = provider();
+    const pool = createOAuthPoolClient({
+      members: [{ account: "one", priority: 1, schedulable: false, client: unavailable }],
+    });
+    const cb = breaker();
+    const failure = vi.spyOn(cb, "recordFailure");
+    const execute = createExecute({
+      defaultProvider: pool,
+      providers: new Map<string, ProviderClient>([
+        ["openai", pool],
+        ["backup", backup],
+      ]),
+      registry: protocolRegistry({
+        a: {
+          providerName: "openai",
+          providerModel: "m",
+          targetProviderProtocol: "openai_responses",
+        },
+        b: {
+          providerName: "backup",
+          providerModel: "m",
+          targetProviderProtocol: "openai_responses",
+        },
+      }),
+      breaker: cb,
+      catalog: new Map(),
+      now: clock(),
+      signal: new AbortController().signal,
+      nativeProtocolPassthroughEnabled: () => true,
+    });
+    const request = req({
+      protocol: "openai_responses",
+      stream: true,
+      native_request: createNativePassthroughCarrier({
+        protocol: "openai_responses",
+        body: { model: "auto", input: [], stream: true },
+        headers: {},
+      }),
+    });
+    const exhausted = await execute(plan(["a"]), request);
+    expect(exhausted.final).toMatchObject({
+      status: "error",
+      error: { message: expect.stringContaining("No provider account is currently available") },
+    });
+    const out = await execute(plan(["a", "b"]), request);
+    expect(out.final).toMatchObject({ status: "ok", alias: "b" });
+    expect(out.attempts[0]?.error_detail).toMatchObject({
+      upstream_status: null,
+      message: "oauth pool has no schedulable account",
+    });
+    expect(unavailable.nativePassthroughStream).not.toHaveBeenCalled();
+    expect(backup.nativePassthroughStream).toHaveBeenCalledTimes(1);
+    expect(failure).not.toHaveBeenCalled();
   });
 
   it.each([

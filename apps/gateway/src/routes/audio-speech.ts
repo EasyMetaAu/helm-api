@@ -65,6 +65,7 @@ export interface AudioSpeechRouteDeps {
     selection: SpeechSelection;
     usage?: MediaSpeechUsage;
     status: "completed" | "error" | "canceled";
+    requestId: string;
     traceId: string;
     costUsd?: number | null;
     errorDetail?: AttemptErrorDetail;
@@ -307,7 +308,8 @@ export function registerAudioSpeechRoute(app: Hono<AppEnv>, deps: AudioSpeechRou
           "streaming is unavailable for this lane",
         );
       const activeLease = lease;
-      const traceId = c.get("trace_id") ?? crypto.randomUUID();
+      const requestId = c.get("request_id") ?? crypto.randomUUID();
+      const traceId = c.get("trace_id") ?? requestId;
       if (deps.accounting)
         spend = await deps.accounting.reserve({
           id: crypto.randomUUID(),
@@ -351,6 +353,7 @@ export function registerAudioSpeechRoute(app: Hono<AppEnv>, deps: AudioSpeechRou
             selection,
             usage,
             status,
+            requestId,
             traceId,
             costUsd: spend?.costUsd,
             operationId: spend?.id,
@@ -383,12 +386,10 @@ export function registerAudioSpeechRoute(app: Hono<AppEnv>, deps: AudioSpeechRou
                 "cache-control": "no-store",
               },
             );
-          return new Response(result.audio as Uint8Array<ArrayBuffer>, {
-            headers: {
-              "content-type": result.contentType,
-              "cache-control": "no-store",
-              ...(spend ? { "x-helm-media-operation-id": spend.id } : {}),
-            },
+          return c.body(result.audio as Uint8Array<ArrayBuffer>, 200, {
+            "content-type": result.contentType,
+            "cache-control": "no-store",
+            ...(spend ? { "x-helm-media-operation-id": spend.id } : {}),
           });
         } catch (error) {
           await finish(
@@ -475,12 +476,10 @@ export function registerAudioSpeechRoute(app: Hono<AppEnv>, deps: AudioSpeechRou
       activeLease.signal.addEventListener("abort", onStreamAbort, { once: true });
       if (activeLease.signal.aborted) onStreamAbort();
       handedOff = true;
-      return new Response(stream, {
-        headers: {
-          "content-type": speechMime(req.response_format),
-          "cache-control": "no-store",
-          ...(spend ? { "x-helm-media-operation-id": spend.id } : {}),
-        },
+      return c.body(stream, 200, {
+        "content-type": speechMime(req.response_format),
+        "cache-control": "no-store",
+        ...(spend ? { "x-helm-media-operation-id": spend.id } : {}),
       });
     } catch (caught) {
       const error =

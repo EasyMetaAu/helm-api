@@ -209,6 +209,7 @@ export function mountAudioTtsWebSocket({
               selection,
               usage,
               status,
+              requestId: traceId,
               traceId,
               costUsd: spend?.costUsd,
               operationId: spend?.id,

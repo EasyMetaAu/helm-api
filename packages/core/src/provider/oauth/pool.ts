@@ -61,6 +61,14 @@ import { numericRetryAfterMs, sleepMs, waitForOverloadRetry } from "../retry.js"
 import { OAuthCredentialDisconnectedError, TokenRefreshError } from "../token-manager.js";
 import { DEFAULT_429_COOLDOWN_MS } from "./usage-limit.js";
 
+/** Selection ended before a member was invoked. This is a local pool failure. */
+export class PoolSelectionUnavailableError extends UpstreamError {
+  constructor(message: string) {
+    super("upstream_error", message);
+    this.name = "PoolSelectionUnavailableError";
+  }
+}
+
 const RETRYABLE_ACCOUNT_FAILURE_COOLDOWN_MS = 30_000;
 // Short account parks (generic 429 / in-memory cooldown) can be absorbed on the
 // original sticky account. A longer park must fail immediately with the original
@@ -1312,9 +1320,9 @@ export function createOAuthPoolClient(deps: OAuthPoolDeps): OAuthPoolClient {
     );
     if (!best) {
       if (model !== null && !entries.some((entry) => supportsModel(entry.member, model, nowMs))) {
-        throw new Error(`oauth pool: no account supports model "${model}"`);
+        throw new PoolSelectionUnavailableError(`oauth pool: no account supports model "${model}"`);
       }
-      throw new Error("oauth pool has no schedulable account");
+      throw new PoolSelectionUnavailableError("oauth pool has no schedulable account");
     }
     opts.cursor?.onSelect?.(
       best.member.account,

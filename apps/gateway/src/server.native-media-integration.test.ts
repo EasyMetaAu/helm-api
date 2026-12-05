@@ -191,6 +191,7 @@ it("integrates native images/video/ASR/speech with ownership and restart boundar
         method: "POST",
         headers: {
           ...headers(key),
+          ...(path === "/v1/audio/speech" ? { "X-Trace-Id": "speech-client-trace" } : {}),
           ...(operation ? { "X-Helm-Transcription-Operation": operation } : {}),
         },
         body: JSON.stringify(body),
@@ -254,6 +255,18 @@ it("integrates native images/video/ASR/speech with ownership and restart boundar
     ] as const) {
       const r = await post(path, body);
       expect(r.status, await r.text()).toBe(200);
+      if (path === "/v1/audio/speech") {
+        const receipt = r.headers.get("X-Helm-Request-Id");
+        expect(receipt).toBeTruthy();
+        expect(receipt).not.toBe("speech-client-trace");
+        expect(r.headers.get("X-Trace-Id")).toBe("speech-client-trace");
+        const url = `/portal/api/requests/${receipt}`;
+        const app = server.app;
+        await expect
+          .poll(async () => (await app.request(url, { headers: headers() })).status)
+          .toBe(200);
+        expect((await app.request(url, { headers: headers("other") })).status).toBe(404);
+      }
     }
     expect(calls.splice(0).map((c) => [c.path, c.body.model])).toEqual([
       ["/v1/chat/completions", "MiniMax-M3.1-Flash"],

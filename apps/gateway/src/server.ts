@@ -5718,10 +5718,10 @@ export async function buildServer(
     registry: realtimeCallRegistry,
     budgetGate,
     resolve: resolveRealtimeTarget,
-    recordError: async ({ keyId, traceId, alias, model, error }) => {
+    recordError: async ({ keyId, requestId, traceId, alias, model, error }) => {
       const detail = errorDetailOf(error);
       const decision = buildImageDecision({
-        requestId: crypto.randomUUID(),
+        requestId,
         traceId,
         keyPrefix: null,
         requested: model,
@@ -6206,6 +6206,7 @@ export async function buildServer(
       identity,
       selection,
       status,
+      requestId,
       traceId,
       usage,
       costUsd,
@@ -6214,7 +6215,7 @@ export async function buildServer(
     }) => {
       const success = status === "completed";
       const decision = buildImageDecision({
-        requestId: crypto.randomUUID(),
+        requestId,
         traceId,
         keyPrefix: typeof identity.keyPrefix === "string" ? identity.keyPrefix : null,
         requested: selection.lane,
@@ -6328,6 +6329,7 @@ export async function buildServer(
       identity,
       selection,
       status,
+      requestId,
       traceId,
       result,
       errorCode,
@@ -6337,7 +6339,7 @@ export async function buildServer(
     }) => {
       const success = status === "completed";
       const decision = buildImageDecision({
-        requestId: crypto.randomUUID(),
+        requestId,
         traceId,
         keyPrefix: typeof identity.keyPrefix === "string" ? identity.keyPrefix : null,
         requested: selection.lane,

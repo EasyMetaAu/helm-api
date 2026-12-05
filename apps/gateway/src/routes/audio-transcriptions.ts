@@ -57,6 +57,7 @@ export interface AudioTranscriptionsRouteDeps
   record?: (input: {
     identity: MessagesIdentity;
     selection: TranscriptionSelection;
+    requestId: string;
     traceId: string;
     status: "completed" | "error";
     result?: Awaited<ReturnType<AudioTranscriptionClient["transcribe"]>>;
@@ -267,7 +268,8 @@ export function registerAudioTranscriptionsRoute(
       // gateway capacity check. Requests admitted here still count if the shared
       // worker later refuses them, matching weekly failed-attempt accounting.
       await checkSpeechBudget(admission, identity);
-      const traceId = c.get("trace_id") ?? crypto.randomUUID();
+      const requestId = c.get("request_id") ?? crypto.randomUUID();
+      const traceId = c.get("trace_id") ?? requestId;
       if (accounting) {
         const id = callerOperationId
           ? transcriptionOperationStoreId(callerOperationId, identity.keyId)
@@ -374,6 +376,7 @@ export function registerAudioTranscriptionsRoute(
           await deps.record?.({
             identity,
             selection,
+            requestId,
             traceId,
             status: result ? "completed" : "error",
             result,
