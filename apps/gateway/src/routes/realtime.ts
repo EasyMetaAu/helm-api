@@ -56,6 +56,7 @@ export interface RealtimeRouteDeps {
   memoryAdmission?: BodyMemoryAdmission;
   recordError?: (input: {
     keyId: string;
+    requestId: string;
     traceId: string;
     alias: string;
     model: string;
@@ -242,9 +243,11 @@ export function registerRealtimeRoutes(app: Hono<AppEnv>, deps: RealtimeRouteDep
 
     const recordError = async (cause: unknown) => {
       try {
+        const requestId = c.get("request_id") ?? crypto.randomUUID();
         await deps.recordError?.({
           keyId: identity.keyId,
-          traceId: c.get("trace_id") ?? crypto.randomUUID(),
+          requestId,
+          traceId: c.get("trace_id") ?? requestId,
           alias: target.alias,
           model: target.providerModel,
           error: cause,

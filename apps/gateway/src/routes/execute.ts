@@ -29,6 +29,7 @@ import {
   offeredAnthropicClientVersion,
   openaiTransformer,
   optimizeVisualContext,
+  PoolSelectionUnavailableError,
   type PriorityAccount,
   PriorityCursorCancelled,
   preOutputClassifierFor,
@@ -919,6 +920,7 @@ export function isAccountScopedFault(err: unknown): boolean {
 }
 
 export function errorClassOf(err: unknown): string {
+  if (err instanceof PoolSelectionUnavailableError) return "lane_unavailable";
   if (err instanceof UpstreamError) {
     // OAuth (issue #38, D5): a persistent upstream 401 — the client already
     // refreshed + retried once — is an authentication failure, not a generic
@@ -1345,14 +1347,21 @@ export function isUpstreamRequestRejection(err: unknown): boolean {
   return text.includes("max allowed size");
 }
 
-// Anthropic can reject a translated tool_result even though the source request is
-// valid for another protocol. This is candidate-specific, so let the chain try the
-// next compatible target without treating Anthropic as unhealthy.
-export function isCandidateSpecificProtocolRejection(err: unknown): boolean {
+// A translated tool result or a forced tool choice can be valid for another
+// candidate. Only classify a specific rejection before any output has committed.
+export function isCandidateSpecificProtocolRejection(
+  err: unknown,
+  needsForcedToolChoice = false,
+): boolean {
   if (!(err instanceof UpstreamError)) return false;
   if (err.upstreamStatus !== 400 && err.upstreamStatus !== 422) return false;
-  const text = `${err.message} ${upstreamErrorMessage(err.providerRaw) ?? ""}`.toLowerCase();
-  return text.includes("tool result content could not be processed");
+  const message = upstreamErrorMessage(err.providerRaw)?.toLowerCase();
+  const text = `${err.message.toLowerCase()} ${message ?? ""}`;
+  return (
+    text.includes("tool result content could not be processed") ||
+    (needsForcedToolChoice &&
+      message === "tool_choice 'specified' is incompatible with thinking enabled")
+  );
 }
 
 function isReasoningHistoryRejection(err: unknown): boolean {
@@ -2740,7 +2749,7 @@ export function createExecute(deps: ExecuteAdapterDeps) {
             return undefined;
           }
 
-          if (isCandidateSpecificProtocolRejection(err)) {
+          if (isCandidateSpecificProtocolRejection(err, needsForcedToolChoice)) {
             capabilityPruned = true;
             attempts.push({
               alias,
@@ -2796,7 +2805,10 @@ export function createExecute(deps: ExecuteAdapterDeps) {
           // account must not open the model alias. A server/transport fault (5xx / overload /
           // timeout) that survived the pool's sibling retry means the WHOLE pool is down →
           // record it so the breaker backs the alias off, just like a configured provider.
-          if (!(isOAuthSubscriptionAlias(alias) && isAccountScopedFault(err))) {
+          if (
+            !(err instanceof PoolSelectionUnavailableError) &&
+            !(isOAuthSubscriptionAlias(alias) && isAccountScopedFault(err))
+          ) {
             settleBreaker("failure");
           }
           // Account-scoped OAuth faults leave breakerSettled=false so the finally

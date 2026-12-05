@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ConfigStore } from "../store/ports.js";
 import { ApiKeyAccounts, createApiKeyPoolClient, nextMonthlyRetry } from "./api-key-pool.js";
 import { AudioTranscriptionError } from "./audio-transcription.js";
+import { guardPreOutputFailure, preOutputClassifierFor } from "./failover-guard.js";
 import { type ProviderClient, UpstreamError } from "./openai.js";
 
 function memoryStore() {
@@ -476,6 +477,50 @@ describe("API key accounts and pool", () => {
       ),
     ).rejects.toThrow();
     expect(calls).toEqual(["sk-proj-test-0"]);
+  });
+
+  it("reports an unavailable managed pool before the first Responses frame", async () => {
+    const { accounts } = await setup(1);
+    await accounts.update(accounts.entries()[0]!.id, { enabled: false });
+    const pool = createApiKeyPoolClient({
+      accounts,
+      models: ["m"],
+      protocol: "openai_responses",
+      createClient: () => ({
+        ...client(async () => ({})),
+        async *nativePassthroughStream() {
+          yield "unexpected upstream call";
+        },
+      }),
+    });
+    const source = pool.nativePassthroughStream!({
+      protocol: "openai_responses",
+      body: { model: "m" },
+      mutations: {},
+    });
+    const stream = guardPreOutputFailure(source, preOutputClassifierFor("openai_responses")!);
+    await expect(stream.next()).rejects.toMatchObject({
+      message: "oauth pool has no schedulable account",
+      upstreamStatus: null,
+    });
+  });
+
+  it("preserves the billing reason when an in-flight request later reports a rate limit", async () => {
+    const { accounts } = await setup(1);
+    const id = accounts.entries()[0]!.id;
+    const first = (await accounts.acquire(id))!;
+    const second = (await accounts.acquire(id))!;
+    const rejected = (code: string) =>
+      new UpstreamError("upstream_error", code, { error: { code, message: code } }, 429);
+    await accounts.settle(first, rejected("credit_balance_exhausted"));
+    const [before] = await accounts.list();
+    await accounts.settle(second, rejected("rate_limit_exceeded"));
+    expect((await accounts.list())[0]).toMatchObject({
+      state: "quota_exhausted",
+      nextRetryAt: before?.nextRetryAt,
+      reason: "credit_balance_exhausted",
+      reasonMessage: "credit_balance_exhausted",
+    });
   });
 
   it.each([

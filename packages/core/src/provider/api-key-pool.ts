@@ -435,7 +435,9 @@ export class ApiKeyAccounts {
             ? null
             : Math.max(a.nextRetryAt ?? 0, this.now() + DAY);
       }
-      if (kind) {
+      // Keep the reason aligned with the billing hold even when another attempt
+      // finishes later, or a recovery probe encounters a different failure.
+      if (kind && (a.state !== "quota_exhausted" || kind === "billing")) {
         a.reason = errorCode(error) || kind;
         const message =
           error instanceof UpstreamError

@@ -14,6 +14,7 @@ import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
 import type { AppEnv } from "../app.js";
 import { createConcurrencyGate } from "../middleware/concurrency.js";
+import { traceIdMiddleware } from "../middleware/trace-id.js";
 import { createResponsesRegistry } from "../responses-registry.js";
 import { registerAudioSpeechRoute } from "./audio-speech.js";
 import { registerAudioTranscriptionsRoute } from "./audio-transcriptions.js";
@@ -80,8 +81,11 @@ describe("multipart transcription boundary", () => {
         .mockResolvedValueOnce(Response.json({ status: "success", result: { segments: [] } }))
         .mockRejectedValueOnce(new Error("lost response"))
         .mockResolvedValueOnce(workerBusy());
+      const record = vi.fn();
       const app = new Hono<AppEnv>();
+      app.use("*", traceIdMiddleware());
       registerAudioTranscriptionsRoute(app, {
+        record,
         auth: { resolve: async () => ({ keyId: "learner", accountId: "test" }) },
         concurrencyGate: { acquire: async () => ({ ok: true as const, release: vi.fn() }) },
         results: { save: vi.fn(), get: vi.fn() },
@@ -110,7 +114,11 @@ describe("multipart transcription boundary", () => {
         body.set("file", new File(["fixture"], "sample.wav"));
         return app.request("/v1/audio/transcriptions", {
           method: "POST",
-          headers: { Authorization: "Bearer fixture", "X-Helm-Transcription-Operation": id },
+          headers: {
+            Authorization: "Bearer fixture",
+            "X-Helm-Transcription-Operation": id,
+            "X-Trace-Id": "asr-client-trace",
+          },
           body,
         });
       };
@@ -121,7 +129,17 @@ describe("multipart transcription boundary", () => {
       expect(await busy.json()).toMatchObject({
         error: { code: "transcription_capacity_exhausted" },
       });
-      expect((await request(refused)).status).toBe(200);
+      const completed = await request(refused);
+      expect(completed.status).toBe(200);
+      const receipt = completed.headers.get("X-Helm-Request-Id");
+      expect(receipt).toBeTruthy();
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: "completed",
+          requestId: receipt,
+          traceId: "asr-client-trace",
+        }),
+      );
       expect((await request(refused)).status).toBe(409);
       const unknown = "asr_0ad3295c-3f46-4a74-8e76-1f22b5d9795b";
       expect((await request(unknown)).status).toBe(502);

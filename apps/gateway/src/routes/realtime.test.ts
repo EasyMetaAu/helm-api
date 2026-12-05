@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
 import type { AppEnv } from "../app.js";
 import type { ConcurrencyGatePort } from "../middleware/concurrency.js";
+import { traceIdMiddleware } from "../middleware/trace-id.js";
 import { createRealtimeCallRegistry } from "../realtime-call-registry.js";
 import { registerRealtimeRoutes } from "./realtime.js";
 
@@ -37,6 +38,7 @@ function setup(
   const client = { realtimeCall } as unknown as ProviderClient;
   const registry = createRealtimeCallRegistry();
   const app = new Hono<AppEnv>();
+  app.use("*", traceIdMiddleware());
   const recordError = vi.fn();
   registerRealtimeRoutes(app, {
     auth: {
@@ -251,15 +253,19 @@ it("records realtime HTTP rejection content for the owning key", async () => {
   );
   const response = await app.request("/v1/realtime/calls", {
     method: "POST",
-    headers: { Authorization: "Bearer helm-key" },
+    headers: { Authorization: "Bearer helm-key", "X-Trace-Id": "rtc-client-trace" },
     body: multipart({ model: "gpt-realtime-1.5" }),
   });
   expect(((await response.json()) as { error: { message: string } }).error.message).toContain(
     "unsupported session",
   );
+  const receipt = response.headers.get("X-Helm-Request-Id");
+  expect(receipt).toBeTruthy();
   expect(recordError).toHaveBeenCalledWith(
     expect.objectContaining({
       keyId: "key-1",
+      requestId: receipt,
+      traceId: "rtc-client-trace",
       alias: "openai-codex/gpt-realtime-1.5",
       error: expect.objectContaining({
         providerRaw: { error: { message: "unsupported session", code: "invalid_session" } },

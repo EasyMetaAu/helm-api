@@ -641,6 +641,7 @@ export {
   type OpenAICodexModelsResult,
   openAICodexIdentityFingerprint,
   openaiCodexOAuthProvider,
+  PoolSelectionUnavailableError,
   parseAnthropicUsageBody,
   parseCodexQuotaDetails,
   parseCodexQuotaHeaderDetails,
