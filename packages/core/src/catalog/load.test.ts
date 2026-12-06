@@ -465,12 +465,7 @@ describe("loadRuntimeCatalog", () => {
         jsonOutput: "schema",
         supportsVision: true,
         supportsStreaming: true,
-        maxContextTokens:
-          provider === "openai-codex" && model !== "gpt-6-luna"
-            ? model === "gpt-6.1-terra"
-              ? 500_000
-              : 272_000
-            : 1_050_000,
+        maxContextTokens: provider === "openai-codex" ? 872_000 : 1_050_000,
         maxOutputTokens: 128_000,
         reasoningEffort: {
           openaiReasoning: {
