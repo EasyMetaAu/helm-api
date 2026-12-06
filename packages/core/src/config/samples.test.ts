@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
 import { loadRuntimeCatalog } from "../catalog/load.js";
 import { expandLaneChain } from "../lanes/expand-chain.js";
+import { CodexModelsResponseSchema } from "../provider/oauth/codex-model-info.js";
 import { resolveModelAlias, validateModelAliasTargets } from "../routing/model-alias.js";
 import { loadConfig } from "./loader.js";
 
@@ -377,15 +378,28 @@ describe("checked-in config samples", () => {
     expect(lanes).not.toHaveProperty("gpt-5.5");
   });
 
-  it("ships Codex GPT-5.6 fallback capabilities matching the Codex model catalog", () => {
+  it("uses the bundled subscription ceiling for each configured Codex text model", () => {
+    const capabilities = CapabilitiesOverrideSchema.parse(readYaml("capabilities.yaml"));
+    const catalog = CodexModelsResponseSchema.parse(
+      JSON.parse(readFileSync(join(repoRoot, "apps/gateway/src/oauth/codex-models.json"), "utf8")),
+    );
+    for (const model of catalog.models) {
+      const caps = capabilities[`openai-codex/${model.slug}`];
+      if (caps && !caps.outputImage) {
+        expect(caps.maxContextTokens, model.slug).toBe(
+          model.max_context_window ?? model.context_window,
+        );
+      }
+    }
+  });
+
+  it("ships the GPT-5.6 subscription alias and supported reasoning levels", () => {
     const capabilities = CapabilitiesOverrideSchema.parse(readYaml("capabilities.yaml"));
     const sol = capabilities["openai-codex/gpt-5.6-sol"];
     const terra = capabilities["openai-codex/gpt-5.6-terra"];
     const luna = capabilities["openai-codex/gpt-5.6-luna"];
 
-    expect(sol?.maxContextTokens).toBe(372_000);
-    expect(terra?.maxContextTokens).toBe(372_000);
-    expect(luna?.maxContextTokens).toBe(372_000);
+    expect(capabilities["openai-codex/gpt-5.6"]?.maxContextTokens).toBe(872_000);
     expect(sol?.reasoningEffort?.openaiReasoning?.levels).not.toContain("ultra");
     expect(terra?.reasoningEffort?.openaiReasoning?.levels).not.toContain("ultra");
     expect(luna?.reasoningEffort?.openaiReasoning?.levels).not.toContain("ultra");

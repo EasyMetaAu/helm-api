@@ -8,9 +8,9 @@ import { loadConfig } from "./loader.js";
 const cfg = loadConfig({ configDir: "config", env: {} });
 const catalog = loadRuntimeCatalog({ configDir: "config" });
 describe.each([
-  ["astra", 8, 40, 272000],
-  ["sol", 2, 10, 500000],
-] as const)("GPT-6.2 %s", (family, input, output, codexContext) => {
+  ["astra", 8, 40],
+  ["sol", 2, 10],
+] as const)("GPT-6.2 %s", (family, input, output) => {
   const model = `gpt-6.2-${family}`;
   it("routes explicit requests to the new subscription model and registers paid Responses separately", () => {
     for (const id of [
@@ -39,7 +39,7 @@ describe.each([
       supportsVision: true,
       supportsStreaming: true,
       jsonOutput: "schema",
-      maxContextTokens: provider === "openai" ? 1050000 : codexContext,
+      maxContextTokens: provider === "openai" ? 1_050_000 : 872_000,
       maxOutputTokens: 128000,
     });
     expect(entry?.capabilities.reasoningEffort?.openaiReasoning?.levels).not.toContain("none");
