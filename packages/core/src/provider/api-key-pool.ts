@@ -42,38 +42,6 @@ export interface ApiKeyAttempt {
   probeId: string | null;
 }
 
-/** Calendar boundary in the operator's IANA zone, including DST/year rollover. */
-export function nextMonthlyRetry(now: number, timezone: string): number {
-  const formatter = new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  });
-  const parts = (at: number) =>
-    Object.fromEntries(formatter.formatToParts(at).map((p) => [p.type, p.value]));
-  const current = parts(now);
-  const target = Date.UTC(Number(current.year), Number(current.month), 1);
-  let utc = target;
-  for (let i = 0; i < 4; i++) {
-    const p = parts(utc);
-    const wall = Date.UTC(
-      Number(p.year),
-      Number(p.month) - 1,
-      Number(p.day),
-      Number(p.hour),
-      Number(p.minute),
-      Number(p.second),
-    );
-    utc += target - wall;
-  }
-  return utc;
-}
-
 function record(v: unknown): Record<string, unknown> {
   return v !== null && typeof v === "object" && !Array.isArray(v)
     ? (v as Record<string, unknown>)
@@ -152,10 +120,25 @@ export class ApiKeyAccounts {
     this.storageKey = `provider.api_keys.${deps.poolId}`;
     this.now = deps.now ?? Date.now;
   }
+  private get dailyQuotaRetry(): boolean {
+    return (this.deps.providerType ?? "openai") === "openai";
+  }
   async refresh(): Promise<void> {
     const raw = await this.deps.store.get(this.storageKey);
-    this.snapshot =
+    const doc =
       raw === null ? null : DocumentSchema.parse(JSON.parse(decryptSecret(raw, this.deps.encKey)));
+    // Older pools saved a month boundary without recording the time of failure.
+    const needsEarlierRetry = (a: Account) =>
+      a.state === "quota_exhausted" && a.nextRetryAt !== null && a.nextRetryAt > this.now() + DAY;
+    if (this.dailyQuotaRetry && doc?.accounts.some(needsEarlierRetry)) {
+      await this.mutate((current) => {
+        for (const a of current.accounts) {
+          if (needsEarlierRetry(a)) a.nextRetryAt = this.now() + DAY;
+        }
+      });
+    } else {
+      this.snapshot = doc;
+    }
   }
   strategy(
     fallback: "round_robin" | "manual_priority" = "round_robin",
@@ -409,12 +392,7 @@ export class ApiKeyAccounts {
       const exhaustedProbe = attempt.probeId !== null && a.state === "quota_exhausted";
       if (kind === "billing") {
         a.state = "quota_exhausted";
-        a.nextRetryAt =
-          this.deps.providerType !== "openai" && this.deps.providerType !== undefined
-            ? null
-            : attempt.probeId
-              ? this.now() + DAY
-              : nextMonthlyRetry(this.now(), this.deps.timezone);
+        a.nextRetryAt = this.dailyQuotaRetry ? this.now() + DAY : null;
       } else if (kind === "invalid") {
         a.state = "invalid";
         a.nextRetryAt = null;
@@ -448,10 +426,7 @@ export class ApiKeyAccounts {
       }
       if (exhaustedProbe && error !== null && kind !== "invalid") {
         a.state = "quota_exhausted";
-        a.nextRetryAt =
-          this.deps.providerType !== "openai" && this.deps.providerType !== undefined
-            ? null
-            : Math.max(a.nextRetryAt ?? 0, this.now() + DAY);
+        a.nextRetryAt = this.dailyQuotaRetry ? this.now() + DAY : null;
       }
       // Keep the reason aligned with the billing hold even when another attempt
       // finishes later, or a recovery probe encounters a different failure.

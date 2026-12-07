@@ -448,7 +448,6 @@ api_key_env: OPENAI_API_KEY # optional legacy credential before the first pool c
 api_key_pool:
   id: openai
   strategy: round_robin
-  reset_timezone: Asia/Shanghai
 ```
 
 The authenticated Providers page manages model API keys (project or service-account keys),
@@ -466,16 +465,16 @@ signals filter accounts before selection. The distribution is by request count, 
 or tokens; multiple gateway processes do not share a global round-robin cursor.
 
 OpenAI billing/quota errors (`credit_balance_exhausted`, `insufficient_quota`, organization/project
-spend limits and organization usage limits) pause the affected account until the next calendar
-month in `reset_timezone`. This is an operator retry policy, not a claim that prepaid credit
-renews monthly. The first eligible business request acquires an atomic, expiring recovery
+spend limits and organization usage limits) pause the affected account for 24 hours. Existing longer quota waits are shortened
+to 24 hours when the pool is first read after upgrade. Earlier retry times are preserved.
+The legacy `reset_timezone` setting is still accepted. The first eligible business request acquires an atomic, expiring recovery
 reservation. Only successful upstream output confirms recovery. Unsuccessful billing recovery
 stays paused for at least 24 hours; invalid credentials instead require replacement. A manual
 retry moves the eligibility time forward without undoing a manual pause or a live reservation.
 There are no scheduled paid probes, balance pulls, credit purchases or reset-credit consumes.
 
 Ordinary 429 responses use `Retry-After` or a short cooldown. Invalid credentials remain disabled
-across monthly boundaries. Deterministic request errors and client aborts do not rotate accounts.
+until the key is replaced. Deterministic request errors and client aborts do not rotate accounts.
 Existing pre-output retry guards remain in force: emitted text/tool work cannot be replayed, and
 stateful Responses/WebSocket requests stay with their original credential generation. Replacing
 a key invalidates old-generation continuations; clients must start a new conversation with

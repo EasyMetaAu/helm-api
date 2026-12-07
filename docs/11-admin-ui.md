@@ -320,7 +320,8 @@ Recovery actions do not claim that upstream balance was reset. The round-robin/m
 selector applies only to this API key pool; subscription strategies are unchanged.
 
 Use the shared **Add API keys** action and select the configured provider (OpenAI, Claude/Anthropic, Kimi, or another API connection).
-Keys remain grouped by provider, with independent strategy and per-key tests. Claude API keys
+Keys remain grouped by provider, with independent strategy and per-key tests. OpenAI accounts
+with exhausted credit can retry on the first eligible request after 24 hours. Claude API keys
 use `anthropic-api`, distinct from Claude subscription accounts. Their low-credit error pauses
 use until an operator adds credit and selects **Try recovery**; there is no claimed monthly reset.
 

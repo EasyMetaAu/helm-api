@@ -395,7 +395,7 @@
               {#if pool.type !== 'openai'}
                 {$t('Out of credit: paused until you add credit and retry.')}
               {:else}
-                {$t('Monthly retry timezone')}: {pool.timezone} · {$t('Day 1, 00:00')}
+                {$t('Out of credit: eligible to retry after 24 hours.')}
               {/if}
             </span>
             <div class="flex w-full items-center gap-2 sm:ml-auto sm:w-auto">
