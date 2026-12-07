@@ -753,7 +753,7 @@ or lane chains. Account selection happens inside the provider attempt. An exhaus
 can fail over to another eligible account before output; only exhaustion of the pool reaches
 the existing model/provider fallback chain. Chat and Responses can reference the same pool
 and share durable quota/credential state. See [managed upstream API key pools](06-auth-and-rate-limits.md#managed-upstream-api-key-pools)
-for monthly recovery, credential-generation affinity and legacy compatibility.
+for daily OpenAI quota recovery, credential-generation affinity and legacy compatibility.
 
 Paid Claude models use `anthropic-api/<model>`, while subscription models use `anthropic/<model>`.
 For an API-only application, a lane can select `anthropic-api/claude-haiku-4-5-20251001` with no

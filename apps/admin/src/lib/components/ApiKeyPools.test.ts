@@ -96,6 +96,7 @@ describe('API key provider management', () => {
           pools: [
             {
               id: 'openai',
+              type: 'openai',
               configured: true,
               timezone: 'Asia/Shanghai',
               strategy: 'round_robin',
@@ -123,6 +124,7 @@ describe('API key provider management', () => {
     );
     render(ApiKeyPools);
     await screen.findByText('Account A');
+    expect(screen.getByText('Out of credit: eligible to retry after 24 hours.')).toBeTruthy();
     expect(screen.getByText('Paused manually')).toBeTruthy();
     expect(screen.getByText('insufficient_quota')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Try recovery' })).toBeNull();

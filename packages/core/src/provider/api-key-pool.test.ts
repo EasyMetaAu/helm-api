@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { encryptSecret } from "../store/crypto/token-cipher.js";
 import type { ConfigStore } from "../store/ports.js";
-import { ApiKeyAccounts, createApiKeyPoolClient, nextMonthlyRetry } from "./api-key-pool.js";
+import { ApiKeyAccounts, createApiKeyPoolClient } from "./api-key-pool.js";
 import { AudioTranscriptionError } from "./audio-transcription.js";
 import { guardPreOutputFailure, preOutputClassifierFor } from "./failover-guard.js";
 import { type ProviderClient, UpstreamError } from "./openai.js";
@@ -356,7 +357,7 @@ describe("API key accounts and pool", () => {
     const rows = await s.accounts.list();
     expect(rows[0]).toMatchObject({
       state: "quota_exhausted",
-      nextRetryAt: Date.parse("2026-10-31T16:00:00Z"),
+      nextRetryAt: s.now() + 86_400_000,
     });
     const restarted = new ApiKeyAccounts({
       store: s.store,
@@ -366,7 +367,7 @@ describe("API key accounts and pool", () => {
       now: s.now,
     });
     expect((await restarted.list())[0]?.state).toBe("quota_exhausted");
-    s.setTime(Date.parse("2026-10-31T16:00:00Z"));
+    s.setTime(s.now() + 86_400_000);
     exhausted = false;
     const id = rows[0]!.id;
     const [a, b] = await Promise.all([s.accounts.acquire(id), restarted.acquire(id)]);
@@ -376,7 +377,7 @@ describe("API key accounts and pool", () => {
     expect((await restarted.list())[0]?.state).toBe("ready");
   });
 
-  it("backs off a failed monthly probe for 24h and never revives manual pauses", async () => {
+  it("backs off a failed recovery probe for 24h and never revives manual pauses", async () => {
     const s = await setup(1);
     const id = (await s.accounts.list())[0]!.id;
     const error = new UpstreamError(
@@ -386,7 +387,7 @@ describe("API key accounts and pool", () => {
       429,
     );
     await s.accounts.settle((await s.accounts.acquire(id))!, error);
-    s.setTime(Date.parse("2026-10-31T16:00:00Z"));
+    s.setTime(s.now() + 86_400_000);
     await s.accounts.settle((await s.accounts.acquire(id))!, error);
     expect((await s.accounts.list())[0]?.nextRetryAt).toBe(s.now() + 86_400_000);
     await s.accounts.update(id, { enabled: false });
@@ -537,7 +538,7 @@ describe("API key accounts and pool", () => {
       404,
     ),
     new Error("connection failed"),
-  ])("backs off an unsuccessful monthly recovery for a day: %s", async (error) => {
+  ])("backs off an unsuccessful quota recovery for a day: %s", async (error) => {
     const s = await setup(1);
     const id = (await s.accounts.list())[0]!.id;
     await s.accounts.settle(
@@ -549,7 +550,7 @@ describe("API key accounts and pool", () => {
         429,
       ),
     );
-    s.setTime(Date.parse("2026-10-31T16:00:00Z"));
+    s.setTime(s.now() + 86_400_000);
     await s.accounts.settle((await s.accounts.acquire(id))!, error, "m");
     expect((await s.accounts.list())[0]?.nextRetryAt).toBe(s.now() + 86_400_000);
     expect(await s.accounts.acquire(id)).toBeNull();
@@ -582,13 +583,43 @@ describe("API key accounts and pool", () => {
     expect(calls).toEqual(["sk-proj-test-1"]);
   });
 
-  it("uses calendar months and the configured timezone", () => {
-    expect(nextMonthlyRetry(Date.parse("2026-12-31T18:00:00Z"), "Asia/Shanghai")).toBe(
-      Date.parse("2027-01-31T16:00:00Z"),
+  it("shortens stored monthly quota waits once and honors the saved deadline after restart", async () => {
+    const s = await setup(3);
+    const [legacy, sooner, limited] = s.accounts.entries();
+    const day = 86_400_000;
+    const deadline = s.now() + day;
+    const monthly = Date.parse("2026-10-31T16:00:00Z");
+    await s.store.set(
+      "provider.api_keys.openai",
+      encryptSecret(
+        JSON.stringify({
+          accounts: [
+            { ...legacy, state: "quota_exhausted", nextRetryAt: monthly },
+            { ...sooner, state: "quota_exhausted", nextRetryAt: deadline - 1000 },
+            { ...limited, state: "cooldown", nextRetryAt: monthly },
+          ],
+        }),
+        KEY,
+      ),
     );
-    expect(nextMonthlyRetry(Date.parse("2026-10-29T00:00:00Z"), "UTC")).toBe(
-      Date.parse("2026-11-01T00:00:00Z"),
-    );
+
+    expect((await s.accounts.list()).map((a) => a.nextRetryAt)).toEqual([
+      deadline,
+      deadline - 1000,
+      monthly,
+    ]);
+    const restarted = new ApiKeyAccounts({
+      store: s.store,
+      encKey: KEY,
+      poolId: "openai",
+      providerType: "openai",
+      timezone: "Asia/Shanghai",
+      now: s.now,
+    });
+    s.setTime(deadline - 1);
+    expect(await restarted.acquire(legacy!.id)).toBeNull();
+    s.setTime(deadline);
+    expect((await restarted.acquire(legacy!.id))?.probeId).toBeTruthy();
   });
 });
 
