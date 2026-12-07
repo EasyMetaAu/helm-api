@@ -1,6 +1,12 @@
-import { type DecisionsRequest, decisionsProvider, validateDecisionsResponse } from "@helm/shared";
+import {
+  type DecisionsRequest,
+  type DecisionsResponse,
+  DecisionsResponseSchema,
+  decisionsProvider,
+  validateDecisionsResponse,
+} from "@helm/shared";
 import { z } from "zod";
-import { JevError, postDecisions } from "./decisions-transport.js";
+import { JevError, type NativeDecisionsPost, postDecisions } from "./decisions-transport.js";
 
 type Binding = { baseUrl: string; apiKey: string; fetch: typeof fetch };
 type Question = DecisionsRequest["questions"][string];
@@ -121,10 +127,17 @@ const openAIResponse = z.object({
     ]),
   ),
 });
+export class DecisionsRefusalError extends JevError {
+  constructor(readonly usage: DecisionsResponse["usage"]) {
+    super(422, "OpenAI declined a Decisions question");
+  }
+}
+
 function normalizeOpenAI(raw: unknown) {
   const { answers, ...rest } = openAIResponse.parse(raw);
   const entries = answers.map((answer) => {
-    if (answer.type === "refusal") throw new JevError(422, "OpenAI declined a Decisions question");
+    if (answer.type === "refusal")
+      throw new DecisionsRefusalError(DecisionsResponseSchema.shape.usage.parse(rest.usage));
     if (answer.type === "predicate")
       return [answer.name, { type: "noul", noul: answer.probability }] as const;
     const probabilities = Object.fromEntries(
@@ -150,7 +163,10 @@ const googleResponse = z.object({
 });
 
 export function createNativeDecisionsInvoker(
-  bind: (provider: "openai" | "google", model: string) => Promise<Binding | null>,
+  bind: (
+    provider: "openai" | "google",
+    model: string,
+  ) => Promise<Binding | NativeDecisionsPost | null>,
 ) {
   return async (request: DecisionsRequest, signal: AbortSignal) => {
     const provider = decisionsProvider(request.model);
@@ -171,17 +187,18 @@ export function createNativeDecisionsInvoker(
           };
     const binding = await bind(provider, request.model);
     if (!binding) throw new JevError(503, "Decisions credential unavailable");
-    const headers: Record<string, string> =
-      provider === "google"
-        ? { "x-goog-api-key": binding.apiKey }
-        : { Authorization: `Bearer ${binding.apiKey}` };
-    const raw = await postDecisions(
-      `${binding.baseUrl.replace(/\/$/, "")}/decisions`,
-      headers,
-      payload,
-      binding.fetch,
-      signal,
-    );
+    const raw =
+      typeof binding === "function"
+        ? await binding(payload, signal)
+        : await postDecisions(
+            `${binding.baseUrl.replace(/\/$/, "")}/decisions`,
+            provider === "google"
+              ? { "x-goog-api-key": binding.apiKey }
+              : { Authorization: `Bearer ${binding.apiKey}` },
+            payload,
+            binding.fetch,
+            signal,
+          );
     if (provider === "openai")
       return validateDecisionsResponse(request, { ...normalizeOpenAI(raw), provider: "OpenAI" });
     const data = googleResponse.parse(raw);

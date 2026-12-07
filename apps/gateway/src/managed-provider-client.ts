@@ -1,5 +1,12 @@
 import { createHash } from "node:crypto";
-import { type ApiKeyAccounts, type ProviderClient, UpstreamError } from "@helm/core";
+import {
+  type ApiKeyAccounts,
+  JevError,
+  type NativeDecisionsPayload,
+  type ProviderClient,
+  postDecisions,
+  UpstreamError,
+} from "@helm/core";
 import type { ProviderParameters } from "@helm/shared";
 import type { LegacyProviderBinding } from "./managed-providers.js";
 export type ManagedAccount = ReturnType<ApiKeyAccounts["entries"]>[number];
@@ -100,7 +107,7 @@ export class ManagedAccountClients {
     readonly accounts: ApiKeyAccounts,
     private endpoint: string,
     private factory: (account: ManagedAccount) => ProviderClient,
-    private onSelect?: (owner: string) => void,
+    private onSelect?: (owner: string, decisionsModel?: string) => void,
     private sync?: () => Promise<void>,
     private legacy?: LegacyProviderBinding,
   ) {
@@ -115,31 +122,101 @@ export class ManagedAccountClients {
   private owner(a: ManagedAccount) {
     return `${a.id}@${a.generation}.${this.scope}`;
   }
-  select(model?: string, owner?: string | null) {
-    if (!this.active) return null;
-    const eligible = this.accounts
+  private allowsModel(account: ManagedAccount, model?: string) {
+    return (
+      !model ||
+      ((account.models === null || account.models.includes(model)) &&
+        !account.deniedModels.includes(model))
+    );
+  }
+  private eligibleAccounts(model?: string) {
+    if (!this.active) return [];
+    return this.accounts
       .entries()
-      .filter(
-        (a) =>
-          this.accounts.eligible(a.id) &&
-          (!model ||
-            ((a.models === null || a.models.includes(model)) && !a.deniedModels.includes(model))),
+      .filter((a) => this.accounts.eligible(a.id) && this.allowsModel(a, model));
+  }
+  prioritySnapshot(model?: string) {
+    return this.eligibleAccounts(model).map((a) => ({
+      account: a.id,
+      priority: a.priority,
+      eligible: true,
+    }));
+  }
+  async postDecisions(
+    payload: NativeDecisionsPayload,
+    signal: AbortSignal,
+    priority: number | undefined,
+    strategy: "round_robin" | "manual_priority",
+    baseUrl: string,
+    transport: (account: ManagedAccount) => typeof fetch,
+  ) {
+    await this.sync?.();
+    await this.accounts.refresh();
+    signal.throwIfAborted();
+    const account = this.orderedAccounts(payload.model, priority, strategy)[0];
+    if (!account) throw new JevError(503, "No eligible Decisions API key");
+    this.used.set(account.id, ++this.sequence);
+    const attempt = await this.accounts.acquire(account.id, payload.model);
+    if (!attempt) throw new JevError(503, "Decisions API key unavailable");
+    let failure: unknown = null;
+    try {
+      const current = this.accounts.entries().find((a) => a.id === account.id);
+      if (
+        !this.active ||
+        !current ||
+        current.generation !== account.generation ||
+        attempt.generation !== account.generation ||
+        current.transportGeneration !== account.transportGeneration ||
+        !current.enabled ||
+        !this.allowsModel(current, payload.model) ||
+        (attempt.probeId
+          ? current.probeId !== attempt.probeId
+          : !this.accounts.eligible(current.id)) ||
+        (priority !== undefined && current.priority !== priority)
+      )
+        throw new JevError(503, "Decisions API key changed before send");
+      signal.throwIfAborted();
+      this.onSelect?.(this.owner(account), payload.model);
+      return await postDecisions(
+        `${baseUrl.replace(/\/$/, "")}/decisions`,
+        { Authorization: `Bearer ${attempt.key}` },
+        payload,
+        transport(current),
+        signal,
+        (response) => this.accounts.readDecisionsFailure(response),
       );
+    } catch (error) {
+      failure = error;
+      if (error instanceof UpstreamError && error.upstreamStatus !== null)
+        throw new JevError(error.upstreamStatus, "Decisions request failed");
+      throw error;
+    } finally {
+      await this.accounts.settle(attempt, failure, payload.model);
+    }
+  }
+  private orderedAccounts(
+    model?: string,
+    priority?: number,
+    strategy: "round_robin" | "manual_priority" = "manual_priority",
+  ) {
+    return this.eligibleAccounts(model)
+      .filter((a) => priority === undefined || a.priority === priority)
+      .sort(
+        (a, b) =>
+          (this.accounts.strategy(strategy) === "manual_priority" ? a.priority - b.priority : 0) ||
+          (this.used.get(a.id) ?? 0) - (this.used.get(b.id) ?? 0),
+      );
+  }
+  select(model?: string, owner?: string | null) {
     const legacyMatch = (a: ManagedAccount) =>
       this.legacy?.endpoint === this.endpoint &&
       this.legacy.owner === owner &&
       this.legacy.accountId === a.id &&
       this.legacy.generation === a.generation;
-    const candidates =
-      owner !== undefined
-        ? eligible.filter((a) => this.owner(a) === owner || legacyMatch(a))
-        : eligible.sort(
-            (a, b) =>
-              (this.accounts.strategy("manual_priority") === "manual_priority"
-                ? a.priority - b.priority
-                : 0) || (this.used.get(a.id) ?? 0) - (this.used.get(b.id) ?? 0),
-          );
-    const account = candidates[0];
+    const account =
+      owner === undefined
+        ? this.orderedAccounts(model)[0]
+        : this.eligibleAccounts(model).find((a) => this.owner(a) === owner || legacyMatch(a));
     if (!account) return null;
     const identity = this.owner(account);
     let client = this.clients.get(

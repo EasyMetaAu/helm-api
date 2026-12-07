@@ -4,6 +4,7 @@ import {
   type BudgetProbe,
   canSelectJevDecisionLane,
   createBlockedModelMatcher,
+  DecisionsRefusalError,
   type InsertTelemetryInput,
   isDecisionsModelBlocked,
   JevError,
@@ -28,9 +29,19 @@ import { authMiddleware } from "../middleware/auth.js";
 import { type ConcurrencyGatePort, concurrencyMiddleware } from "../middleware/concurrency.js";
 import { requestSignal } from "../middleware/limits.js";
 import { type RateLimiterPort, rateLimitMiddleware } from "../middleware/rate-limit.js";
+import {
+  type ServingAccount,
+  servingAccountStore,
+  stampServingAccount,
+} from "../runtime/serving-account.js";
 import { buildImageDecision } from "./image-telemetry.js";
 
 export interface DecisionsRouteDeps {
+  recordOAuthUsage?(
+    account: ServingAccount,
+    alias: string,
+    usage: { tokens: number; costUsd: number | null },
+  ): void;
   jevLaneTarget: () => string | undefined;
   keyStore: Pick<KeyStore, "getByHash">;
   invoke: (input: DecisionsRequest, signal: AbortSignal) => Promise<DecisionsResponse>;
@@ -50,6 +61,7 @@ declare module "hono" {
       resolvedModel?: DecisionsRequest["model"];
       bytes: number;
       result?: DecisionsResponse;
+      refusalUsage?: DecisionsResponse["usage"];
       startedAt?: number;
       error?: string;
     };
@@ -74,16 +86,20 @@ export function registerDecisionsRoute(app: Hono<AppEnv>, deps: DecisionsRouteDe
   );
   app.use(path, async (c, next) => {
     c.set("decisions", { bytes: 0 });
+    const holder: { selected: ServingAccount | null } = { selected: null };
     try {
-      await next();
+      await servingAccountStore.run(holder, next);
     } catch {
       c.res = fail(c, 503, "decisions_unavailable", "Decisions admission unavailable");
     }
     const state = c.get("decisions");
     const identity = c.get("identity");
     const result = state.result;
+    const usage = result?.usage ?? state.refusalUsage;
     const model = state.input?.model ?? "decisions";
     const target = state.resolvedModel ?? model;
+    const account = holder.selected;
+    const alias = account ? `${account.providerId}/${target}` : target;
     const ok = c.res.status === 200 && result !== undefined;
     const error = ok ? null : (state.error ?? `http_${c.res.status}`);
     const decision = buildImageDecision({
@@ -92,34 +108,40 @@ export function registerDecisionsRoute(app: Hono<AppEnv>, deps: DecisionsRouteDe
       keyPrefix: identity.keyPrefix,
       requested: model,
       selectedLane: model === JEV_DECISION_LANE ? model : "decisions",
-      candidateChain: [target],
+      candidateChain: [alias],
       attempts:
         state.startedAt === undefined
           ? []
           : [
               {
-                alias: target,
+                alias,
                 skipped: false,
                 skip_reason: null,
                 status: ok ? "ok" : "error",
                 error_class: error,
                 latency_ms: Date.now() - state.startedAt,
-                cost_usd: result?.usage.cost ?? null,
+                cost_usd: usage?.cost ?? null,
                 error_detail: null,
-                provider_name: decisionsProvider(target),
+                provider_name: account?.providerId ?? decisionsProvider(target),
                 provider_model: result?.model ?? target,
               },
             ],
-      served: ok ? { alias: target, providerModel: result.model } : null,
+      served: ok ? { alias, providerModel: result.model } : null,
       finalErrorClass: error,
-      usage: result
+      usage: usage
         ? {
-            prompt_tokens: result.usage.input_tokens,
-            completion_tokens: result.usage.output_tokens,
+            prompt_tokens: usage.input_tokens,
+            completion_tokens: usage.output_tokens,
           }
         : null,
       policyReason: target.includes("typesafe/jev-") ? "jev_decisions" : "decisions",
     });
+    stampServingAccount(decision, account);
+    if (account && usage)
+      deps.recordOAuthUsage?.(account, alias, {
+        tokens: (usage.input_tokens ?? 0) + (usage.output_tokens ?? 0),
+        costUsd: usage.cost,
+      });
     decision.request_content_mode = "none";
     decision.request_body_bytes = state.bytes;
     try {
@@ -244,6 +266,7 @@ export function registerDecisionsRoute(app: Hono<AppEnv>, deps: DecisionsRouteDe
         content_retention: "none",
       });
     } catch (error) {
+      if (error instanceof DecisionsRefusalError) state.refusalUsage = error.usage;
       if (signal.aborted) {
         const clientAborted = c.req.raw.signal.aborted;
         return fail(

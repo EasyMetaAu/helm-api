@@ -18,7 +18,7 @@ import { AccountPriorityCursor } from "./account-priority.js";
 import { AudioTranscriptionError } from "./audio-transcription.js";
 import { guardPreOutputFailure, preOutputClassifierFor } from "./failover-guard.js";
 import { createOAuthPoolClient, type OAuthPoolMember } from "./oauth/pool.js";
-import { type ProviderClient, UpstreamError } from "./openai.js";
+import { type ProviderClient, readUpstreamErrorBody, UpstreamError } from "./openai.js";
 
 const DAY = 86_400_000;
 const AccountSchema = ApiKeyAccountViewSchema.omit({ mask: true }).extend({
@@ -175,6 +175,24 @@ export class ApiKeyAccounts {
   }
   classifyFailure(error: unknown) {
     return failureKind(error, this.deps.providerType);
+  }
+  /** Retain only the classification needed by settle; a Decisions error body can contain the input. */
+  async readDecisionsFailure(response: Response): Promise<UpstreamError> {
+    const status = response.status;
+    const classified = await readUpstreamErrorBody(response, (raw) => {
+      const error = new UpstreamError("upstream_error", "Decisions request failed", raw, status);
+      const kind = this.classifyFailure(error);
+      // Generic HTTP 429 may carry arbitrary upstream strings. Settle uses the status for it.
+      return kind && kind !== "rate" ? { error: { code: errorCode(error) } } : null;
+    });
+    const retryAfter = response.headers.get("retry-after");
+    return new UpstreamError(
+      "upstream_error",
+      "Decisions request failed",
+      classified,
+      status,
+      retryAfter ? { "retry-after": retryAfter } : null,
+    );
   }
   isAccountFailure(error: unknown): boolean {
     return this.classifyFailure(error) !== null;

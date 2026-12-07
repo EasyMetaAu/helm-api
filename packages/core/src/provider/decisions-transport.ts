@@ -1,13 +1,21 @@
 import { readResponseTextWithinBudget } from "../runtime/bounded-response.js";
+import { numericRetryAfterMs } from "./retry.js";
 
 export class JevError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly retryAfterMs?: number,
   ) {
     super(message);
   }
 }
+
+export type NativeDecisionsPayload = { model: string; input: string; questions: unknown };
+export type NativeDecisionsPost = (
+  payload: NativeDecisionsPayload,
+  signal: AbortSignal,
+) => Promise<unknown>;
 
 export async function postDecisions(
   endpoint: string,
@@ -15,6 +23,7 @@ export async function postDecisions(
   request: unknown,
   fetcher: typeof fetch,
   signal: AbortSignal,
+  readFailure?: (response: Response) => Promise<Error>,
 ): Promise<unknown> {
   const body = JSON.stringify(request);
   if (Buffer.byteLength(body, "utf8") > 32_000)
@@ -27,8 +36,13 @@ export async function postDecisions(
     body,
   });
   if (!res.ok) {
+    if (readFailure) throw await readFailure(res);
     await res.body?.cancel();
-    throw new JevError(res.status, `Decisions HTTP ${res.status}`);
+    throw new JevError(
+      res.status,
+      `Decisions HTTP ${res.status}`,
+      numericRetryAfterMs(res.headers.get("retry-after")) ?? undefined,
+    );
   }
   try {
     return JSON.parse(

@@ -6,6 +6,7 @@ import {
   PriorityCursorCancelled,
 } from "../account-priority.js";
 import { createSpeedHistory } from "./speed.js";
+
 // OAuth account POOL client (issue #38, Stage 3). A single ProviderClient that
 // fronts N per-account clients of ONE subscription provider (each already built
 // with its own token manager + egress proxy + executor type). On every call it
@@ -42,6 +43,7 @@ import {
   waitForCodexCapacityRetry,
 } from "../codex-capacity.js";
 import { hasStandaloneCodexHistory } from "../codex-turn-state-recovery.js";
+import { JevError, type NativeDecisionsPayload } from "../decisions-transport.js";
 import { guardPreOutputFailure, type PreOutputClassifier } from "../failover-guard.js";
 import {
   type ChatCompletionRequest,
@@ -170,6 +172,11 @@ function isAccountBackpressureFailure(err: unknown): boolean {
 // (round-robin cursor); it starts at 0 so an untouched account is always preferred
 // over one that has already served.
 export interface OAuthPoolMember {
+  postDecisions?(
+    payload: NativeDecisionsPayload,
+    signal: AbortSignal,
+    assertEligible: () => void,
+  ): Promise<unknown>;
   account: string;
   /** Verified token account UUID snapshot; final dispatch rechecks the live credential. */
   anthropicAccountUuid?: string;
@@ -221,6 +228,13 @@ export type OAuthSelectionStrategy = AccountSelectionTrace["strategy"];
 // (the member may have been dropped by a concurrent rebuild). Passing null after
 // a successful account test clears every soft cooldown for that account.
 export interface OAuthPoolClient extends ProviderClient {
+  decisionsPrioritySnapshot?(model: string): PriorityAccount[];
+  postDecisions?: (
+    payload: NativeDecisionsPayload,
+    signal: AbortSignal,
+    assertCurrentPool?: () => void,
+    priority?: number,
+  ) => Promise<unknown>;
   hasAvailableModel(model: string): boolean;
   disableAccount(account: string): void;
   setUsageLimit(account: string, untilMs: number | null): void;
@@ -312,6 +326,7 @@ export interface OAuthPoolDeps {
 interface PoolEntry {
   member: OAuthPoolMember;
   lastUsedAt: number;
+  decisionsLimitedUntilMs?: number;
 }
 
 export interface OAuthPoolSelection {
@@ -1173,6 +1188,7 @@ export function createOAuthPoolClient(deps: OAuthPoolDeps): OAuthPoolClient {
       avoidBusy?: boolean;
       model?: string | null;
       cursor?: AccountPriorityCursor;
+      routingPriority?: number;
     } = {},
   ): PoolEntry {
     const nowMs = now();
@@ -1192,10 +1208,10 @@ export function createOAuthPoolClient(deps: OAuthPoolDeps): OAuthPoolClient {
     const preferred = preferHealthyTier(eligible, nowMs);
     const capacityTier = preferredCapacityTier(preferred, opts.avoidBusy === true);
     const capacityCandidates = capacityTier.candidates;
-    if (opts.cursor)
+    const requiredPriority = opts.cursor?.priority ?? opts.routingPriority;
+    if (requiredPriority != null)
       capacityTier.candidates = capacityTier.candidates.filter(
-        (entry) =>
-          (entry.member.routingPriority ?? entry.member.priority) === opts.cursor?.priority,
+        (entry) => (entry.member.routingPriority ?? entry.member.priority) === requiredPriority,
       );
     const snapshot = (
       selected: PoolEntry,
@@ -1390,6 +1406,60 @@ export function createOAuthPoolClient(deps: OAuthPoolDeps): OAuthPoolClient {
       return { scope: "account" };
     } catch {
       return { scope: "account" };
+    }
+  }
+
+  const decisionsBlocked = (entry: PoolEntry) =>
+    !entry.member.postDecisions || (entry.decisionsLimitedUntilMs ?? 0) > now();
+  function decisionsExclusions() {
+    return new Set(entries.filter(decisionsBlocked).map((entry) => entry.member.account));
+  }
+  async function postSubscriptionDecisions(
+    payload: NativeDecisionsPayload,
+    signal: AbortSignal,
+    assertCurrentPool?: () => void,
+    priority?: number,
+  ) {
+    signal.throwIfAborted();
+    const exclude = decisionsExclusions();
+    let entry: PoolEntry;
+    try {
+      entry = select(null, exclude, {
+        model: payload.model,
+        avoidBusy: true,
+        routingPriority: priority,
+      });
+    } catch (error) {
+      if (error instanceof PoolSelectionUnavailableError)
+        throw new JevError(503, "No eligible Decisions subscription");
+      throw error;
+    }
+    const assertEligible = () => {
+      signal.throwIfAborted();
+      assertCurrentPool?.();
+      if (
+        decisionsBlocked(entry) ||
+        !eligibleEntries(now(), undefined, payload.model).includes(entry)
+      )
+        throw new JevError(503, "Decisions subscription is no longer eligible");
+    };
+    const send = entry.member.postDecisions;
+    if (!send) throw new JevError(503, "Decisions subscription unavailable");
+    try {
+      return await send(payload, signal, assertEligible);
+    } catch (error) {
+      if (error instanceof JevError && error.status === 429) {
+        // Platform Decisions and Codex Responses have separate rate limits.
+        entry.decisionsLimitedUntilMs = Math.max(
+          entry.decisionsLimitedUntilMs ?? 0,
+          now() + (error.retryAfterMs ?? accountRateLimitCooldownMs),
+        );
+      } else if (isCredentialAccountFailure(error, upstreamCredentialFailureStatuses)) {
+        parkCredentialFailedAccount(entry, error);
+      } else if (isRateLimitAccountFailure(error)) {
+        parkRateLimitedAccount(entry, error, null);
+      }
+      throw error;
     }
   }
 
@@ -1772,6 +1842,13 @@ export function createOAuthPoolClient(deps: OAuthPoolDeps): OAuthPoolClient {
       (entry) => entry.member.client.supportsResponsesNativeItems !== false,
     ),
     disableAccount,
+    ...(entries.some((e) => e.member.postDecisions)
+      ? {
+          postDecisions: postSubscriptionDecisions,
+          decisionsPrioritySnapshot: (model: string) =>
+            prioritySnapshot(model, decisionsExclusions(), true),
+        }
+      : {}),
     hasAvailableModel(model: string): boolean {
       const nowMs = now();
       return entries.some(
@@ -1785,6 +1862,7 @@ export function createOAuthPoolClient(deps: OAuthPoolDeps): OAuthPoolClient {
       const entry = entries.find((e) => e.member.account === account);
       if (entry) entry.member.usageLimitedUntilMs = untilMs;
       if (untilMs === null) {
+        if (entry) delete entry.decisionsLimitedUntilMs;
         retryableAccountFailures.delete(account);
         for (const [key, cooldown] of scopedRateLimits) {
           if (cooldown.account === account) scopedRateLimits.delete(key);

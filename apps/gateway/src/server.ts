@@ -82,6 +82,7 @@ import {
   type IRResponse,
   isRoutableXaiOAuthModel,
   isUserMessageRequest,
+  JevError,
   type KeyedSerialGate,
   type Lane,
   type LanesConfig,
@@ -98,6 +99,7 @@ import {
   makeTlsImpersonationFetch,
   maybeEnqueueDecayJobs,
   maybeEnqueueIdleObserverJobs,
+  nextPriority,
   type OAuthPoolClient,
   type OAuthPoolMember,
   type OAuthSelectionStrategy,
@@ -117,12 +119,14 @@ import {
   parseCodexQuotaHeaderDetails,
   parseLanesConfig,
   parseOpenAICodexIdentity,
+  postDecisions,
   preOutputClassifierFor,
   pruneRetainedMemory,
   type ReflectorDeps,
   type ProviderRegistryConfig as RegistryProviderConfig,
   type ResponsesSSEEvent,
   type RouteOptions,
+  rankPriorityPools,
   readLastCleanupReport,
   redact,
   resolveCompactionPricing,
@@ -1386,8 +1390,12 @@ export async function synthesizeOAuthProviders(
         log("warn", "oauth.autoroute.no_models", { providerId, account });
         continue;
       }
+      const standardCodexDecisions =
+        providerId === "openai-codex" &&
+        !mergeCodexIdentity(accessToken, tm.currentMetadata()).isFedramp;
       if (providerId === "openai-codex") {
         codexMemberSignatures.push({
+          standardCodexDecisions,
           account,
           priority: s.priority ?? 50,
           fastMode: s.fastMode === true,
@@ -1436,6 +1444,32 @@ export async function synthesizeOAuthProviders(
         : client;
       members.push({
         account,
+        ...(standardCodexDecisions
+          ? {
+              async postDecisions(payload, signal, assertEligible) {
+                const authorization = await tm.getAuthHeader(signal);
+                const identity = mergeCodexIdentity(
+                  authorization.replace(/^Bearer /, ""),
+                  tm.currentMetadata(),
+                );
+                if (identity.isFedramp)
+                  throw new JevError(
+                    503,
+                    "Standard Decisions endpoint unavailable for this account",
+                  );
+                assertEligible();
+                // Subscription authorization is scoped to the official platform origin.
+                // Never send it to the configurable API-key base URL.
+                return postDecisions(
+                  "https://api.openai.com/v1/decisions",
+                  { Authorization: authorization },
+                  payload,
+                  proxyFetch,
+                  signal,
+                );
+              },
+            }
+          : {}),
         ...(providerId === "anthropic" &&
         typeof tm.currentMetadata().anthropicAccountUuid === "string"
           ? { anthropicAccountUuid: tm.currentMetadata().anthropicAccountUuid as string }
@@ -3690,11 +3724,11 @@ export async function buildServer(
             { apiKey: account.key },
             account.proxy ?? undefined,
           ),
-        (owner) =>
+        (owner, decisionsModel) =>
           markServingAccount(
             poolConfig.id,
             owner,
-            p.models.map((m) => m.alias),
+            decisionsModel ? [`${poolConfig.id}/${decisionsModel}`] : p.models.map((m) => m.alias),
           ),
         () => syncManagedProviders(),
         managedProviders.legacyBinding(p.name),
@@ -4095,35 +4129,40 @@ export async function buildServer(
         })
       : null;
   const openRouterConfig = config.providers.find((p) => p.name === "openrouter");
-  const auxiliaryBinding = async (name: string, wireModel?: string) => {
+  async function auxiliarySource(name: string) {
     await syncManagedProviders();
-    const p = config.providers.find((p) => p.name === name);
-    if (!p?.base_url) return null;
+    const provider = config.providers.find((p) => p.name === name);
+    if (!provider?.base_url) return null;
+    const baseUrl = baseUrlOverride || provider.base_url;
     const bindings = managedBindings.get(name);
     if (bindings) {
       await bindings.accounts.refresh();
-      if (bindings.accounts.configured()) {
-        const selected = bindings.select(wireModel);
-        if (!selected) return null;
-        const transport = makeProviderFetch(p, selected.account.proxy ?? undefined) ?? fetch;
-        return {
-          apiKey: selected.account.key,
-          baseUrl: baseUrlOverride || p.base_url,
-          fetch: (async (input, init) => {
-            await syncManagedProviders();
-            await bindings.accounts.refresh();
-            if (!bindings.select(wireModel, selected.owner))
-              throw new Error("Provider account changed before send");
-            return transport(input, init);
-          }) as typeof fetch,
-        };
-      }
+      if (bindings.accounts.configured())
+        return { kind: "managed" as const, provider, baseUrl, bindings };
     }
     if (managedProviders.owns(name)) return null;
-    const apiKey = p.api_key_env ? process.env[p.api_key_env] : undefined;
-    return apiKey
-      ? { apiKey, baseUrl: baseUrlOverride || p.base_url, fetch: makeProviderFetch(p) ?? fetch }
-      : null;
+    const apiKey = provider.api_key_env ? process.env[provider.api_key_env] : undefined;
+    return apiKey ? { kind: "static" as const, provider, baseUrl, apiKey } : null;
+  }
+  const auxiliaryBinding = async (name: string, wireModel?: string) => {
+    const source = await auxiliarySource(name);
+    if (!source) return null;
+    const { provider, baseUrl } = source;
+    if (source.kind === "static")
+      return { apiKey: source.apiKey, baseUrl, fetch: makeProviderFetch(provider) ?? fetch };
+    const { bindings } = source;
+    const selected = bindings.select(wireModel);
+    if (!selected) return null;
+    const transport = makeProviderFetch(provider, selected.account.proxy ?? undefined) ?? fetch;
+    const checkedFetch: typeof fetch = async (input, init) => {
+      await syncManagedProviders();
+      await bindings.accounts.refresh();
+      const current = bindings.select(wireModel, selected.owner);
+      if (!current || current.account.transportGeneration !== selected.account.transportGeneration)
+        throw new Error("Provider account changed before send");
+      return transport(input, init);
+    };
+    return { apiKey: selected.account.key, baseUrl, fetch: checkedFetch };
   };
 
   const classify = buildClassifyAdapter({
@@ -4452,7 +4491,66 @@ export async function buildServer(
       openRouterConfig?.api_key_env ? process.env[openRouterConfig.api_key_env] : undefined,
     baseUrl: baseUrlOverride ?? openRouterConfig?.base_url,
   });
-  const nativeDecisions = createNativeDecisionsInvoker(auxiliaryBinding);
+  const nativeDecisions = createNativeDecisionsInvoker(async (provider, model) => {
+    if (provider !== "openai") return auxiliaryBinding(provider, model);
+    const api = await auxiliarySource(provider);
+    const oauth = oauthPoolClients.get("openai-codex");
+    const keys =
+      api?.kind === "managed"
+        ? api.bindings.prioritySnapshot(model)
+        : api
+          ? [{ account: "static", priority: 50, eligible: true }]
+          : [];
+    const pools = [
+      { alias: "openai", candidates: keys },
+      { alias: "openai-codex", candidates: oauth?.decisionsPrioritySnapshot?.(model) ?? [] },
+    ].filter((pool) => nextPriority(pool.candidates) !== null);
+    const best = nextPriority(pools.flatMap((pool) => pool.candidates));
+    if (best === null) return null;
+    const priority = pools.length > 1 ? best : undefined;
+    const tier = pools.filter((pool) => nextPriority(pool.candidates) === best);
+    const [winner] = rankPriorityPools(tier, best);
+    if (winner?.pool === "openai" && api) {
+      if (api.kind === "managed")
+        return (payload, signal) =>
+          api.bindings.postDecisions(
+            payload,
+            signal,
+            priority,
+            api.provider.api_key_pool?.strategy ?? "round_robin",
+            api.baseUrl,
+            (account) => makeProviderFetch(api.provider, account.proxy ?? undefined) ?? fetch,
+          );
+      return async (payload, signal) => {
+        const current = await auxiliarySource(provider);
+        if (
+          current?.kind !== "static" ||
+          current.apiKey !== api.apiKey ||
+          current.baseUrl !== api.baseUrl
+        )
+          throw new JevError(503, "Decisions API key changed before send");
+        return postDecisions(
+          `${current.baseUrl.replace(/\/$/, "")}/decisions`,
+          { Authorization: `Bearer ${current.apiKey}` },
+          payload,
+          makeProviderFetch(current.provider) ?? fetch,
+          signal,
+        );
+      };
+    }
+    const send = oauth?.postDecisions;
+    if (!winner || !send) return null;
+    return (payload, signal) =>
+      send(
+        payload,
+        signal,
+        () => {
+          if (oauth !== oauthPoolClients.get("openai-codex"))
+            throw new JevError(503, "Decisions subscription pool changed");
+        },
+        priority,
+      );
+  });
   registerDecisionsRoute(app, {
     jevLaneTarget: () => lanes[JEV_DECISION_LANE]?.primary,
     keyStore,
@@ -4475,6 +4573,7 @@ export async function buildServer(
       decisionsProvider(input.model) === "openrouter"
         ? openRouterDecisions(input, signal)
         : nativeDecisions(input, signal),
+    recordOAuthUsage: (...args) => recordOAuthUsage(...args),
     // Intentionally bypass all payload/session capture, including forced error capture.
     audit: (input) => telemetry.insert({ ...input, decision: redact(input.decision) }),
   });
