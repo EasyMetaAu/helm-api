@@ -540,6 +540,7 @@ export * from "./provider/bailian-asr.js";
 export * from "./provider/bailian-media.js";
 export { createBailianSpeechClient } from "./provider/bailian-speech.js";
 export { CodexCapacityRetryExhaustedError } from "./provider/codex-capacity.js";
+export { type NativeDecisionsPayload, postDecisions } from "./provider/decisions-transport.js";
 export * from "./provider/doubao-asr.js";
 export * from "./provider/doubao-speech.js";
 export type { EnvironmentTimezoneResolver } from "./provider/environment-timezone.js";
@@ -560,7 +561,10 @@ export * from "./provider/media-speech.js";
 export { speechQueue } from "./provider/media-speech-session.js";
 export { createMiniMaxSpeechClient } from "./provider/minimax-speech.js";
 export * from "./provider/minimax-video.js";
-export { createNativeDecisionsInvoker } from "./provider/native-decisions.js";
+export {
+  createNativeDecisionsInvoker,
+  DecisionsRefusalError,
+} from "./provider/native-decisions.js";
 // Interactive OAuth subscription-provider kit (issue #38): authorization-code +
 // PKCE / device-code login flows, built-in provider registry (anthropic,
 // github-copilot), and the flow primitives. Ported from openclaw (MIT).

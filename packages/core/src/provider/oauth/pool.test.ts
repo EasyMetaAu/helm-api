@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createRuntimeMemoryCoordinator } from "../../runtime/memory-budget.js";
 import { runtimeResponseWorkAdmission } from "../../runtime/response-work-admission.js";
+import { JevError } from "../decisions-transport.js";
 import { preOutputClassifierFor } from "../failover-guard.js";
 import {
   type ChatCompletionRequest,
@@ -51,6 +52,69 @@ const USER_REQ: ChatCompletionRequest = {
   model: "m",
   messages: [{ role: "user", content: "hi" }],
 };
+
+it("selects one eligible Decisions subscription and never retries a dispatched request", async () => {
+  const send = vi.fn().mockRejectedValue(new Error("outcome unknown"));
+  const denied = vi.fn();
+  const pool = createOAuthPoolClient({
+    members: [
+      { ...member("other-model", 1, true, []), models: ["other"], postDecisions: denied },
+      {
+        ...member("parked", 1, true, []),
+        usageLimitedUntilMs: Date.now() + 60000,
+        postDecisions: denied,
+      },
+      { ...member("ready", 2, true, []), models: ["gpt-6-luna"], postDecisions: send },
+      { ...member("sibling", 3, true, []), models: ["gpt-6-luna"], postDecisions: denied },
+    ],
+  });
+  const post = pool.postDecisions;
+  if (!post) throw new Error("Missing Decisions transport");
+  const payload = { model: "gpt-6-luna", input: "lamp on", questions: [] };
+  await expect(post(payload, new AbortController().signal)).rejects.toThrow("outcome unknown");
+  expect(send).toHaveBeenCalledOnce();
+  expect(denied).not.toHaveBeenCalled();
+  pool.disableAccount("ready");
+  pool.disableAccount("sibling");
+  await expect(post(payload, new AbortController().signal)).rejects.toMatchObject({
+    status: 503,
+  });
+  expect(denied).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["Decisions 429", new JevError(429, "limited"), false],
+  ["revoked refresh grant", new TokenRefreshError("invalid grant", 401, true), true],
+] as const)("uses a healthy account for the next Decisions request after %s", async (_reason, failure, credentialFailure) => {
+  let now = 1000;
+  const preferred = vi.fn().mockRejectedValueOnce(failure).mockResolvedValue("preferred");
+  const backup = vi.fn().mockResolvedValue("backup");
+  const onAccountCredentialFailure = vi.fn();
+  const pool = createOAuthPoolClient({
+    now: () => now,
+    accountRateLimitCooldownMs: 1000,
+    onAccountCredentialFailure,
+    members: [
+      { ...member("a", 1, true, []), postDecisions: preferred },
+      { ...member("b", 2, true, []), postDecisions: backup },
+    ],
+  });
+  const post = pool.postDecisions;
+  if (!post) throw new Error("Missing Decisions transport");
+  const invoke = () =>
+    post({ model: "gpt-6-luna", input: "lamp on", questions: [] }, new AbortController().signal);
+  await expect(invoke()).rejects.toBe(failure);
+  expect(backup).not.toHaveBeenCalled();
+  await expect(invoke()).resolves.toBe("backup");
+  expect(onAccountCredentialFailure).toHaveBeenCalledTimes(credentialFailure ? 1 : 0);
+  if (!credentialFailure) {
+    expect(await pool.chatCompletion({ model: "gpt-6-luna", messages: [] })).toMatchObject({
+      served_by: "a",
+    });
+    now += 1001;
+    await expect(invoke()).resolves.toBe("preferred");
+  }
+});
 
 describe("createOAuthPoolClient — Realtime account binding", () => {
   it("returns the sideband target from the account that created each call", async () => {

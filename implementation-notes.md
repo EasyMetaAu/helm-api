@@ -7,6 +7,10 @@
 
 ---
 
+## 2026-12-07 · GPT-6 Luna 决策请求接入订阅池（docs/04、06、07）
+
+OpenAI API key 池和 ChatGPT/Codex 订阅池都有合格账号时，复用普通路由的同级加权算法，优先选数值最小的可用级别，同级按各池可用账号数分配。静态 key 算优先级 50 的单个账号。只有一个池可用时沿用其池内策略。订阅凭据只发往已验证的标准 OpenAI Decisions 端点，每个请求最多提交一次。审计和订阅用量归属到实际选中的账号，上游未返回的费用继续记为未知。
+
 ## 2026-12-06 · Codex 订阅上下文上限与 API 模型分离（docs/04、07）
 
 网关在选择订阅账号前检查请求的上下文长度。路由上限取 Codex 发布目录中的 `max_context_window`，目录仅提供 `context_window` 时才采用默认窗口。客户端仍可按自己的默认窗口和压缩阈值管理历史。当前 11 个常规订阅文本模型的路由上限为 872,000 tokens，标准 OpenAI API 的对应配置为 1,050,000。回归测试对照签入的模型目录，发布时可以发现窗口变更。
@@ -77,44 +81,9 @@
 
 **Admin 契约与验证。** `GET /admin/api/lanes` 返回 `[{name,...Lane}]`，单项 GET 返回 Lane；单项 PUT 接收完整 Lane，批量 PUT 接收完整 lane map。新字段是顶层可选 boolean；省略表示关闭且不写默认字段。测试覆盖 true、false、省略删除经过 GET/PUT→真实 YAML→schema 重载。测试覆盖跨协议流/非流、直接成员与嵌套尾链、blocked_models、全默认顺序、真实计数溢出、断连、breaker 所有权、单成员、组外旧排序、客户端模型 promotion。此次先复现未到达 key 被 count、skip 提前入账、nested remainder 的 A10→B30 顺序、单成员发现及断连计数警告，再修复并运行仅两个改动测试文件（机器负载高，不重跑全套）。前次 17 文件/748 测试记录仍是前次验证，不能视作本次全套验证；本次两个定向文件共 81 测试通过（lane-priority 34、shared-priority 47）；最后各运行一次 `CI=true pnpm typecheck` 和 `pnpm lint` 均 exit 0，lint 为 206 既有 warnings / 5 infos，`git diff --check` 通过。未修改并行 controller 的 apps/admin 文件，未提交或部署，也未做真实上游/生产验收。
 
-## 2026-11-28 · 跨订阅与 API Key 的账号优先级：首个切片已实现（docs/02、03、04、07、11）
-
-**状态：已实现本地切片，未提交、未运行远程 CI、未部署。** 基线 `49263aa28e8e952347fac5106c77974d86a037e9`。用户解除前次设计门槛后，按原方案补齐可恢复的池执行状态和请求级协调器。原默认顺序表征测试保持原文；新增真实 `routeRequest → createExecute → OAuth/API key pool` 边界测试先证明 A10→B30→K20 的旧行为，再验证 A10→K20→B30。独立只读审查发现的冷却更新、容量/付费额度、legacy key 与错误脱敏问题均补了回归用例。
-
-**等价范围与默认兼容。** 只处理已经经过授权、lane 展开和 `blocked_models` 过滤的文本候选；按解析后的实际 `providerModel` 严格相等分组，不根据 UI 名称、alias 后缀或相似能力推断等价。只在同模型组内同时存在可用订阅账号和策略为 `manual_priority` 的可用 API key 账号、且至少一个可用账号的优先级不是 50 时启动协调。全部为默认 50、单一认证类型、显式单 alias 请求仍走顺序执行和原池策略，不使用游标。不合并 `auto`、不同 wire ID 或媒体输出；例如 ZenMux 的 `anthropic/claude-X` 与官方 `claude-X` 不等价。没有管理账号的 legacy key alias 不进入共享组，仍由原候选循环处理，不能以“空优先级”抢到队首。
-
-非默认组按首次出现的 alias 位置进入执行；组内按可用账号的优先级从小到大选择，同级先按原 alias 顺序，同池同级仍用既有策略。组耗尽后再处理后续候选，因此启用共享优先级会有意把同组 alias 之间原先穿插的其他候选排到该组之后。先保留原有模型许可、启停、usage park、冷却、健康额度及用户消息容量规则，再比较优先级；不会为了低数字而绕过健康账号去花超额 credits，或选择已有空闲 sibling 时仍排队的账号。按用户确认的兼容规则，API key 只有 `manual_priority` 池参与共享排序；`round_robin` 继续忽略历史非默认优先级，并作为候选链分界，后续 manual 池不能借更早的 OAuth alias 越过它。普通黏性只能在选中优先级内生效；池识别的 Responses ID、Codex turn state、WebSocket session、Anthropic UUID 和持久化账号绑定使请求整体退出共享排序，保留原身份/恢复边界。
-
-**最小机制与资源所有权。** core 的 `AccountPriorityCursor` 只在选账号前暂停原调用；`completeWithRetry` / `streamWithRetry` 仍持有 tried 集、最后错误、重试预算、usage park 和有效输出提交点。只读快照不调用 select、不改 LRU、不预占额度。每次请求只对存在相同 wire model、相反认证类型的候选读取调度快照，按 provider 客户端和 model 缓存一次，重复 alias 及协调器直接复用。没有匹配对的链不产生调度存储读取；默认优先级的混合匹配对仍各读取一次以确认实际设置。授予执行机会时保留尚未启动游标的初始候选集，已启动池通过内存回调重新检查 tried、冷却和容量，恢复时再次验证最低可用优先级；例如 K20 执行期间 B30 被 quota poll 停放，后续仍能选 C40，而不会把 A10 的旧错误冒充整个池耗尽。API key 出站仍执行原 refresh/acquire/settle、凭据代次及 CAS 校验，这些安全读取不被调度缓存替代。实测 A10→K20→B30 的 API key 调度快照调用从 6 次降到 1 次，两类池均只做一次发现快照；本次 fixture 比同样的 key provider 直接调用仅多 1 次 store.get。未暴露成员客户端或凭据。
-
-网关把原单 alias 执行体提取为 `runAlias`，协调器一次只允许一个 alias 执行，其余保留异步调用帧。能力/上下文检查、协议翻译、计价和 breaker 键仍是原 alias。HALF_OPEN 的 probeToken 在暂停期间保持归属，成功或真正耗尽才结算健康；同组另一 alias 成功或终结时用内部取消信号唤醒并清理暂停调用，不伪造 client_abort，也不把未耗尽的池记为故障。与原设计相比，deadline 明确按**剩余上游执行时间**续用：调度等待暂停 attempt 和原生 first-output 计时，避免另一池的延迟误伤本池；不会重新发放整段预算，整个请求的断连/超时仍始终生效。alias latency 同样扣除调度暂停，避免总延迟重复累计 peer 的执行时间。已经提交有效输出后不再调度或重放。
-
-确定性 400、队列背压、`:free` 429 skip、usage park、abort 不计故障以及现有错误终结逻辑保持。暂停调用被取消时，已发生的 pre-output 失败仍保留为一次 alias 尝试并经该 alias 的凭据 scrubber 脱敏；`:free` 429 仍记 skipped。每个 alias 的池内 sibling 重试不额外增加 `fallback_count`，不会因为成功的 peer 提前结束而漏掉前面实际尝试过的 alias。分类的 `classifier.decided_by` / `fallback_reason` 与执行的 `provider_attempts` / `fallback_count` 继续分开。新增结构化日志 `provider.account_priority` 记录 alias、逻辑 account、priority、组内 sequence 和 trace_id，以解释真实 A→K→B 顺序；不记录正文、密钥或原始亲和标识，也没有新增 DecisionRecord 字段。每个协调 alias 使用独立 serving-account holder，清理后仅当最终 alias 存在于本组 holders 时才写回请求 holder；本组没有最终尝试时保留此前非组 alias 的身份，避免 usage park 和计费串号。
-
-**配置、持久化与 UI。** 没有数据库迁移、新的 YAML 字段或 admin 改动。仍使用加密 `oauth.account_settings` 与 `provider.api_keys.<poolId>` 中既有 `priority`，默认 50；SQLite 和 Postgres 的 ConfigStore 适配器都不需改动。调度快照读取失败时记录 `provider.account_priority_unavailable` 并保留原顺序执行，不让原本无需访问的 fallback 存储故障破坏可成功的请求；真正选到该 provider 时仍重新读取并执行原 fail-closed 凭据/配置检查。协调器不再重新读取并把错误替换成空数组，瞬时读失败不会将尚未启动的账号排到最高优先级。快照不是发送授权，也不提供跨进程全局调度事务。
-
-UI 继续使用既有接口：OAuth 从 `GET /admin/api/oauth/:provider/account?account=<label>` 读顶层 `priority`，以 `PUT /admin/api/oauth/:provider/account` 提交 `{ "account": "<label>", "priority": 10 }`；API key 从 `GET /admin/api/api-key-pools` 读 `pools[].accounts[].priority`，以 `PATCH /admin/api/api-key-pools/:pool/accounts/:id` 提交 `{ "priority": 20 }`。API key 范围是 0–1000，OAuth 为非负整数；统一输入框可用 0–1000 的交集，但不能截断已有更大 OAuth 值。只应对以上等价范围宣传跨类型优先级，不能将不同模型、legacy 环境 key 或媒体任务描述为共享账号调度。
-
-**验证与剩余范围。** 新测试覆盖非流式及翻译/原生流、初始默认顺序、同级优先级、无资格账号、原生 preamble 后失败、严格 continuation、权限过滤、HALF_OPEN 暂停/独占/清理、真实 400、限额停放、断连与读取竞争、已输出后的禁止重放、计时预算、最终账号归属、失败脱敏和 free429 计数。运行范围限相关 pool/execute/config 样例文件，并执行完整 typecheck 与 lint；独立复审的四项修正另覆盖快照/store 读取次数、round_robin 旧优先级与链位置、瞬时重读优先级倒置和空组归属交接，均先验证回归再修复；具体命令和结果见本次交付报告。尚未扩展模糊/显式跨 wire-ID 等价关系、媒体调度或远程生产验收；现有跨进程管理变更及账号池重建仍遵循原凭据/生命周期约束。
-
-## 2026-11-28 · 提供商列表统一列与列表内编辑（docs/11）
-
-按用户要求重做 Providers 列表：订阅账号、API Key 和免密钥连接用同一套列，依次是账号（含类型标签）、状态、额度与余额、用量、连接、优先级、已启用、选项、操作；不按提供商分组。行模型、筛选、排序和 URL 编码放在 `routes/providers/account-list.ts`，用纯函数实现。搜索、类型、状态和排序写入 URL，通过 `replaceState` 更新，不重新加载数据。
-
-- 额度与余额：每个额度窗口各有一根进度条，并显示剩余百分比和重置时间。供应商返回的余额信息全部直接显示，包括点数余额（0 也显示）、额度重置次数、月度额度、Claude 可重置次数、附加限额和已触发的限制类型。
-- 列表内编辑：优先级用数字输入框。订阅账号走既有的 `PUT /oauth/:provider/account`，要求非负整数；API Key 走 `PATCH /api-key-pools/:pool/accounts/:id`，范围 0–1000，越界时前端直接拒绝、不发请求。「已启用」用共享的 `Switch` 组件：订阅账号写 `schedulable`，API Key 写 `enabled`。「选项」固定三个图标开关（快速、自动重置、限流后用余额），样式用新的 `.btn-icon-toggle` 配方，某个账号不适用的选项保留空位，所有行对齐。
-- API Key 池的轮换方式每行重复太乱，不放在列表里，仍在编辑弹窗中修改。如果池是均匀轮换，优先级输入框的提示会说明：切换为「手动优先级」后优先级才生效。
-- 模型、邮箱、ChatGPT ID 和登录凭证到期时间放在账号名的悬停提示里。点击整行时：订阅账号进入用量详情页，API Key 打开编辑弹窗。
-- 新增共享的即时提示 `$lib/tooltip.ts`（`use:tooltip`）：鼠标悬停或键盘聚焦时立即显示，提示挂在 body 顶层并使用 fixed 定位，上方放不下时翻到下方，并左右平移以留在屏幕内。小图标按钮不再用会延迟出现的原生 title。除本页外，策略拖拽和删除按钮、通道拖拽和删除按钮、管理弹窗的关闭按钮，以及 API Key 和 Key 列表的 ⋯ 按钮也一并换成了即时提示。
-- 上游用量区块的进度条宽度同步改为 `w-52`，和主列表一致（e2e 断言两者宽度相同）。
-
-**限制：**
-- 路由仍按各自池内的优先级生效，跨类型统一优先级尚未实现（设计见 feat/unified-account-priority 分支），优先级列头的提示说明了这一点。
-- API Key 用量仍是近 24 小时口径，单元格明确标注，没有冒充今日用量。
-- 统一的「查看+修改」详情页留作后续任务。
-- 1280 宽度且侧栏展开时，表格容器宽度不到 64rem，会沿用卡片布局。
-
 ## 更早历史总览
+
+2026-11-28 · 账号优先级（docs/02、03、04、07、11）建立跨订阅和 API Key 的调度基础。提供商列表统一展示订阅、API Key 和免密连接，支持编辑账号的启用状态与优先级。
 
 2026-11-27 · 客户端错误详情（docs/07、12）向调用方返回已脱敏的上游错误原因，保留媒体结果未知和音频流中断的语义。
 
