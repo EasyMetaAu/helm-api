@@ -2763,18 +2763,21 @@ export async function buildServer(
   const archiveFs = createArchiveFsAccess(archiveDir);
   const maintenanceQueue = createSerializedMaintenanceQueue();
   const executeCleanupPass = async (trigger: "scheduled" | "manual") => {
-    const report = await runCleanupPass({
-      settings,
-      telemetry,
-      memory: store.memory,
-      oauthUsage: store.oauthUsage,
-      config: store.config,
-      archiveSink,
-      runId: randomUUID(),
-      now: () => Date.now(),
-      trigger,
-      log: (line, meta) => logger.log("info", line, meta as Record<string, unknown> | undefined),
-    });
+    const log = (line: string, meta?: object) =>
+      logger.log("info", line, meta as Record<string, unknown> | undefined);
+    const input = { settings, trigger, runId: randomUUID() };
+    const report = store.runBackgroundCleanup
+      ? await store.runBackgroundCleanup({ ...input, archiveDir }, log)
+      : await runCleanupPass({
+          ...input,
+          telemetry,
+          memory: store.memory,
+          oauthUsage: store.oauthUsage,
+          config: store.config,
+          archiveSink,
+          now: Date.now,
+          log,
+        });
     clearSessionCaptureCache(telemetry);
     return report;
   };

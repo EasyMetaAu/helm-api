@@ -394,7 +394,7 @@ export class SqliteMemoryStore implements MemoryStore {
     // Idempotent ingest: a re-sent (thread_id, role, content) collapses to a
     // no-op via the v21 UNIQUE index (re-ingestion fix). Returned id is still
     // generated per call; on conflict it is inert (the row was left untouched).
-    this.db.$sqlite.transaction(() => {
+    const write = this.db.$sqlite.transaction(() => {
       const activity = this.db.$sqlite
         .prepare("SELECT last_message_at AS last_at FROM memory_threads WHERE id = ?")
         .get(input.threadId) as { last_at: number | null } | undefined;
@@ -413,7 +413,8 @@ export class SqliteMemoryStore implements MemoryStore {
       if (inserted.changes > 0) {
         this.bumpThreadMessageActivity(input.threadId, 1, createdAt.getTime());
       }
-    })();
+    });
+    write.immediate();
     return id;
   }
 
@@ -463,7 +464,7 @@ export class SqliteMemoryStore implements MemoryStore {
         this.bumpThreadMessageActivity(threadId, summary.count, summary.lastAt);
       }
     });
-    run();
+    run.immediate();
     return ids;
   }
 
@@ -626,7 +627,7 @@ export class SqliteMemoryStore implements MemoryStore {
   // here so core/ports stay DB-agnostic.
   async appendObservation(input: MemoryObservationInput): Promise<string> {
     const id = this.genId();
-    this.db.$sqlite.transaction(() => {
+    const write = this.db.$sqlite.transaction(() => {
       this.db
         .insert(memoryObservations)
         .values({
@@ -654,7 +655,8 @@ export class SqliteMemoryStore implements MemoryStore {
             WHERE id = ?`,
         )
         .run(input.observedAt.getTime(), input.observedAt.getTime(), input.threadId);
-    })();
+    });
+    write.immediate();
     return id;
   }
 
@@ -666,7 +668,7 @@ export class SqliteMemoryStore implements MemoryStore {
   }): Promise<string | null> {
     const id = this.genId();
     const db = this.db.$sqlite;
-    const committed = db.transaction(() => {
+    const write = db.transaction(() => {
       const current = db
         .prepare(
           `SELECT observer_frontier_at AS frontier_at, observer_frontier_id AS frontier_id
@@ -715,7 +717,8 @@ export class SqliteMemoryStore implements MemoryStore {
         input.accountId,
       );
       return true;
-    })();
+    });
+    const committed = write.immediate();
     return committed ? id : null;
   }
 
@@ -740,7 +743,7 @@ export class SqliteMemoryStore implements MemoryStore {
     const successorScopeId =
       input.successorScope === undefined ? null : encodeScopeId(input.successorScope);
     const db = this.db.$sqlite;
-    const committed = db.transaction(() => {
+    const write = db.transaction(() => {
       const currentJob = db
         .prepare(
           `SELECT id FROM memory_jobs
@@ -832,7 +835,8 @@ export class SqliteMemoryStore implements MemoryStore {
         }
       }
       return true;
-    })();
+    });
+    const committed = write.immediate();
     return committed ? { observationId: id } : null;
   }
 
@@ -1190,7 +1194,7 @@ export class SqliteMemoryStore implements MemoryStore {
     input: MemoryReflectionJobCommitInput,
   ): Promise<MemoryReflectionJobCommitResult | null> {
     const db = this.db.$sqlite;
-    return db.transaction(() => {
+    const write = db.transaction(() => {
       const scopeId = encodeScopeId(input.target);
       const claimed = db
         .prepare(
@@ -1241,7 +1245,8 @@ export class SqliteMemoryStore implements MemoryStore {
           .run();
       }
       return { reflectionId, facts };
-    })();
+    });
+    return write.immediate();
   }
 
   // Update a background job's lifecycle status (+ optional error on failure).
@@ -1499,7 +1504,7 @@ export class SqliteMemoryStore implements MemoryStore {
     if (input.ids.length === 0) return true;
     const placeholders = input.ids.map(() => "?").join(", ");
     const db = this.db.$sqlite;
-    return db.transaction(() => {
+    const write = db.transaction(() => {
       if (input.job !== undefined && !this.hasCurrentJobLease(input.job)) return false;
       const rows = db
         .prepare(
@@ -1565,7 +1570,8 @@ export class SqliteMemoryStore implements MemoryStore {
         }
       }
       return true;
-    })();
+    });
+    return write.immediate();
   }
 
   // docs/12 P5 trigger — the buffer-flush gate, computed in ONE account-grouped read.
@@ -1802,7 +1808,7 @@ export class SqliteMemoryStore implements MemoryStore {
       }
       return { insertedIds, supersededIds, resurrectedIds };
     });
-    return runBatch(input.facts);
+    return runBatch.immediate(input.facts);
   }
 
   async insertFactsReconciled(input: {
@@ -2396,7 +2402,7 @@ export class SqliteMemoryStore implements MemoryStore {
       }
       return true;
     });
-    return run();
+    return run.immediate();
   }
 
   // docs/14 — the embedding job's read half. ACTIVE facts with no embedding, or one
@@ -2806,7 +2812,7 @@ export class SqliteMemoryStore implements MemoryStore {
       `);
       return res.changes;
     });
-    return runBatchedPrune(pruneBatch);
+    return runBatchedPrune(pruneBatch.immediate);
   }
 
   async pruneFinishedJobsOlderThan(olderThanMs: number): Promise<number> {

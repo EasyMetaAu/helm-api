@@ -1619,3 +1619,20 @@ export function createSqliteDb(dbPath: string): SqliteDb {
   const db = drizzle(sqlite, { schema });
   return Object.assign(db, { $sqlite: sqlite, $vecLoaded: vecLoaded });
 }
+
+// The gateway owns migrations and creates the WAL database before starting workers.
+export function openMaintenanceDb(dbPath: string): SqliteDb {
+  const sqlite = new Database(dbPath, { fileMustExist: true });
+  try {
+    sqlite.pragma("synchronous = NORMAL");
+    sqlite.pragma("temp_store = FILE");
+    sqlite.pragma(
+      `cache_size = -${Math.max(1, Math.floor(runtimeMemoryBudget().sqliteMaintenanceCacheBytes / 1024))}`,
+    );
+    const vecLoaded = loadVecExtension(sqlite);
+    return Object.assign(drizzle(sqlite, { schema }), { $sqlite: sqlite, $vecLoaded: vecLoaded });
+  } catch (error) {
+    sqlite.close();
+    throw error;
+  }
+}

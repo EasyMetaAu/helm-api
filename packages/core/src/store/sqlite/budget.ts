@@ -29,7 +29,7 @@ export class SqliteBudgetStore implements BudgetStore {
     const record = MediaSpendRecordSchema.parse(raw);
     if (record.state !== "reserved" || record.costUsd !== null)
       throw new Error("invalid media reservation");
-    return this.db.$sqlite.transaction(() => {
+    const write = this.db.$sqlite.transaction(() => {
       if (record.capacity !== null) {
         const debit =
           record.anchorMs === null
@@ -58,7 +58,8 @@ export class SqliteBudgetStore implements BudgetStore {
         .values({ id: record.id, keyId: record.keyId, recordJson: JSON.stringify(record) })
         .run();
       return true;
-    })();
+    });
+    return write.immediate();
   }
   async settleMediaSpend(
     id: string,
@@ -66,7 +67,7 @@ export class SqliteBudgetStore implements BudgetStore {
     result: { costUsd: number | null; usage: Record<string, unknown> | null; release?: boolean },
     nowMs: number,
   ): Promise<MediaSpendRecord | null> {
-    return this.db.$sqlite.transaction(() => {
+    const write = this.db.$sqlite.transaction(() => {
       const row = this.db
         .select()
         .from(mediaSpendRecords)
@@ -112,7 +113,8 @@ export class SqliteBudgetStore implements BudgetStore {
           .run();
       }
       return next;
-    })();
+    });
+    return write.immediate();
   }
   async peek(
     keyId: string,
@@ -219,7 +221,7 @@ export class SqliteBudgetStore implements BudgetStore {
       return { remaining: tokens, accepted: true };
     });
 
-    return txn();
+    return txn.immediate();
   }
   private changeWeekly(
     keyId: string,
@@ -236,7 +238,7 @@ export class SqliteBudgetStore implements BudgetStore {
       eq(weeklyBudgetUsage.dim, dim),
       eq(weeklyBudgetUsage.periodStartMs, periodStartMs),
     );
-    return this.db.$sqlite.transaction(() => {
+    const write = this.db.$sqlite.transaction(() => {
       const row = this.db.select().from(weeklyBudgetUsage).where(where).get();
       const used = row?.used ?? 0;
       if (requireAvailable && capacity - used < amount)
@@ -250,6 +252,7 @@ export class SqliteBudgetStore implements BudgetStore {
         })
         .run();
       return { remaining: capacity - used - amount, accepted: true };
-    })();
+    });
+    return write.immediate();
   }
 }

@@ -61,7 +61,7 @@ import {
   validAsyncMediaCostWindow,
   withAsyncMediaCost,
 } from "../telemetry-cost.js";
-import { runBatchedPrune, yieldToEventLoop } from "./batched-prune.js";
+import { runBatchedPrune, SQLITE_PRUNE_BATCH_SIZE, yieldToEventLoop } from "./batched-prune.js";
 import type { SqliteDb } from "./migrate.js";
 import {
   requestPayloadBlobRefs,
@@ -179,6 +179,7 @@ export class SqliteTelemetryStore implements TelemetryStore {
   constructor(
     private readonly db: SqliteDb,
     private readonly genId: () => string = randomUUID,
+    private readonly recoverSession?: (sessionRef: string) => Promise<number>,
   ) {}
 
   private sessionPreparedStmts:
@@ -244,35 +245,64 @@ export class SqliteTelemetryStore implements TelemetryStore {
     return grouped;
   }
 
-  private async finishClaimedSessionPrune(sessionRef: string): Promise<number> {
+  async finishClaimedSessionPrune(sessionRef: string): Promise<number> {
     const active = this.sessionPrunes.get(sessionRef);
     if (active) return active;
-    const db = this.db.$sqlite;
-    const work = (async () => {
-      const chunks = db.prepare(`DELETE FROM session_revision_body_chunks WHERE request_id IN (
-          SELECT request_id FROM session_revisions WHERE session_ref = ?
-          ORDER BY sequence, request_id LIMIT ?
-        )`);
-      const revisions = db.prepare(`DELETE FROM session_revisions WHERE request_id IN (
-          SELECT request_id FROM session_revisions WHERE session_ref = ?
-          ORDER BY sequence, request_id LIMIT ?
-        )`);
-      const pruneBatch = db.transaction((limit: number) => {
-        chunks.run(sessionRef, limit);
-        return revisions.run(sessionRef, limit).changes;
-      });
-      await runBatchedPrune(pruneBatch);
-      return db
-        .prepare(
-          "DELETE FROM sessions WHERE session_ref = ? AND head_request_id = ? AND NOT EXISTS (SELECT 1 FROM session_revisions WHERE session_ref = ?)",
-        )
-        .run(sessionRef, SESSION_PRUNE_MARKER, sessionRef).changes;
-    })();
+    const work = this.recoverSession
+      ? this.recoverSession(sessionRef)
+      : this.deleteClaimedSession(sessionRef);
     this.sessionPrunes.set(sessionRef, work);
     try {
       return await work;
     } finally {
       if (this.sessionPrunes.get(sessionRef) === work) this.sessionPrunes.delete(sessionRef);
+    }
+  }
+
+  private async deleteClaimedSession(sessionRef: string): Promise<number> {
+    const db = this.db.$sqlite;
+    const claim = db.prepare(
+      "SELECT 1 FROM sessions WHERE session_ref = ? AND head_request_id = ?",
+    );
+    const first = db.prepare(
+      "SELECT request_id, request_body_generation, response_body_generation FROM session_revisions WHERE session_ref = ? ORDER BY sequence LIMIT 1",
+    );
+    const removeRevision = db.prepare("DELETE FROM session_revisions WHERE request_id = ?");
+    const removeSession = db.prepare(
+      "DELETE FROM sessions WHERE session_ref = ? AND head_request_id = ?",
+    );
+    const removeChunks = db.prepare(`DELETE FROM session_revision_body_chunks WHERE rowid IN (
+      SELECT rowid FROM session_revision_body_chunks WHERE request_id = ? AND generation = ? LIMIT ?
+    )`);
+    // A foreground recovery and the scheduled worker can meet on the same claim.
+    // Check ownership under the write lock, and unlink the revision before removing
+    // its immutable generations. A crash leaves unreferenced chunks for the orphan sweep.
+    const unlink = db.transaction(() => {
+      if (!claim.get(sessionRef, SESSION_PRUNE_MARKER)) return 0;
+      const revision = first.get(sessionRef) as
+        | {
+            request_id: string;
+            request_body_generation: string | null;
+            response_body_generation: string | null;
+          }
+        | undefined;
+      if (!revision) return removeSession.run(sessionRef, SESSION_PRUNE_MARKER).changes;
+      removeRevision.run(revision.request_id);
+      return revision;
+    });
+    for (;;) {
+      const revision = unlink.immediate();
+      if (typeof revision === "number") return revision;
+      for (const generation of new Set([
+        revision.request_body_generation,
+        revision.response_body_generation,
+      ])) {
+        if (generation !== null)
+          await runBatchedPrune(
+            (limit) => removeChunks.run(revision.request_id, generation, limit).changes,
+          );
+      }
+      await yieldToEventLoop();
     }
   }
 
@@ -432,133 +462,137 @@ export class SqliteTelemetryStore implements TelemetryStore {
             ? ["request_delta", "request_envelope"]
             : ["request_delta", "request_envelope", "response"],
       );
-      const admitted = this.db.$sqlite.transaction(() => {
-        // The await above can yield after observing no claim. Recheck inside the
-        // synchronous write transaction so a prune that claimed in that gap wins.
-        const pruning = this.db.$sqlite
-          .prepare("SELECT 1 FROM sessions WHERE session_ref = ? AND head_request_id = ?")
-          .get(input.sessionRef, SESSION_PRUNE_MARKER);
-        if (pruning) return false;
-        this.db
-          .insert(sessions)
-          .values({
-            sessionRef: input.sessionRef,
-            accountId: input.accountId,
-            apiKeyId: input.apiKeyId,
-            source: input.source,
-            externalSessionId: input.externalSessionId,
-            createdAt: at,
-            lastSeenAt: at,
-          })
-          .onConflictDoNothing()
-          .run();
+      const admitted = this.db.$sqlite
+        .transaction(() => {
+          // The await above can yield after observing no claim. Recheck inside the
+          // synchronous write transaction so a prune that claimed in that gap wins.
+          const pruning = this.db.$sqlite
+            .prepare("SELECT 1 FROM sessions WHERE session_ref = ? AND head_request_id = ?")
+            .get(input.sessionRef, SESSION_PRUNE_MARKER);
+          if (pruning) return false;
+          this.db
+            .insert(sessions)
+            .values({
+              sessionRef: input.sessionRef,
+              accountId: input.accountId,
+              apiKeyId: input.apiKeyId,
+              source: input.source,
+              externalSessionId: input.externalSessionId,
+              createdAt: at,
+              lastSeenAt: at,
+            })
+            .onConflictDoNothing()
+            .run();
 
-        const existing = this.db
-          .select({
-            requestId: sessionRevisions.requestId,
-            sessionRef: sessionRevisions.sessionRef,
-            responseBodyStored: sql<number>`${sessionRevisions.responseJson} IS NOT NULL`,
-          })
-          .from(sessionRevisions)
-          .where(eq(sessionRevisions.requestId, input.requestId))
-          .get();
-        if (existing) {
-          if (existing.sessionRef !== input.sessionRef) throw new Error("request session mismatch");
-          const responseJson = input.responseJson;
-          const responseBytes =
-            responseJson !== null && !existing.responseBodyStored
-              ? Buffer.byteLength(responseJson, "utf8")
-              : 0;
-          if (responseBytes === 0 || responseJson === null) return true;
+          const existing = this.db
+            .select({
+              requestId: sessionRevisions.requestId,
+              sessionRef: sessionRevisions.sessionRef,
+              responseBodyStored: sql<number>`${sessionRevisions.responseJson} IS NOT NULL`,
+            })
+            .from(sessionRevisions)
+            .where(eq(sessionRevisions.requestId, input.requestId))
+            .get();
+          if (before && !existing) return false;
+          if (existing) {
+            if (existing.sessionRef !== input.sessionRef)
+              throw new Error("request session mismatch");
+            const responseJson = input.responseJson;
+            const responseBytes =
+              responseJson !== null && !existing.responseBodyStored
+                ? Buffer.byteLength(responseJson, "utf8")
+                : 0;
+            if (responseBytes === 0 || responseJson === null) return true;
+            this.db
+              .update(sessions)
+              .set({
+                storedBytes: sql`${sessions.storedBytes} + ${responseBytes}`,
+                lastSeenAt: sql`max(${sessions.lastSeenAt}, ${atMs})`,
+              })
+              .where(eq(sessions.sessionRef, input.sessionRef))
+              .run();
+            this.sessionWriteStmts().updateResponse.run({
+              requestId: input.requestId,
+              responseId: input.responseId ?? null,
+              bodyBytes: storedBytes,
+              responseBodyGeneration: generation,
+              fidelity: input.fidelity,
+            });
+            return true;
+          }
+
+          let parentRequestId = input.parentRequestId;
+          if (parentRequestId !== null) {
+            const parent = this.db
+              .select({ sessionRef: sessionRevisions.sessionRef })
+              .from(sessionRevisions)
+              .where(eq(sessionRevisions.requestId, parentRequestId))
+              .get();
+            if ((!parent || parent.sessionRef !== input.sessionRef) && resumedAfterPrune) {
+              parentRequestId = null;
+            } else if (!parent || parent.sessionRef !== input.sessionRef) {
+              throw new Error("session parent mismatch");
+            }
+          }
+
+          const session = this.db
+            .select({ revisionCount: sessions.revisionCount })
+            .from(sessions)
+            .where(eq(sessions.sessionRef, input.sessionRef))
+            .get();
+          if (!session) throw new Error("session row missing after insert");
+          if (session.revisionCount >= PERSISTED_SESSION_MAX_REVISIONS) {
+            throw new Error("session capture limit exceeded");
+          }
+          const sequence = session.revisionCount + 1;
+          this.sessionWriteStmts().insert.run({
+            requestId: input.requestId,
+            sessionRef: input.sessionRef,
+            sequence,
+            parentRequestId,
+            retainCount: input.retainCount,
+            requestDeltaJson: "",
+            requestEnvelopeJson: "",
+            bodyBytes: storedBytes,
+            requestBodyGeneration: generation,
+            responseBodyGeneration: input.responseJson === null ? null : generation,
+            responseId: input.responseId ?? null,
+            responseJson: input.responseJson === null ? null : "",
+            fidelity: input.fidelity,
+            createdAt: atMs,
+          });
           this.db
             .update(sessions)
             .set({
-              storedBytes: sql`${sessions.storedBytes} + ${responseBytes}`,
+              headRequestId: input.requestId,
+              revisionCount: sequence,
+              storedBytes: sql`${sessions.storedBytes} + ${storedBytes}`,
               lastSeenAt: sql`max(${sessions.lastSeenAt}, ${atMs})`,
             })
             .where(eq(sessions.sessionRef, input.sessionRef))
             .run();
-          this.sessionWriteStmts().updateResponse.run({
-            requestId: input.requestId,
-            responseId: input.responseId ?? null,
-            bodyBytes: storedBytes,
-            responseBodyGeneration: generation,
-            fidelity: input.fidelity,
-          });
-          return true;
-        }
-
-        let parentRequestId = input.parentRequestId;
-        if (parentRequestId !== null) {
-          const parent = this.db
-            .select({ sessionRef: sessionRevisions.sessionRef })
-            .from(sessionRevisions)
-            .where(eq(sessionRevisions.requestId, parentRequestId))
-            .get();
-          if ((!parent || parent.sessionRef !== input.sessionRef) && resumedAfterPrune) {
-            parentRequestId = null;
-          } else if (!parent || parent.sessionRef !== input.sessionRef) {
-            throw new Error("session parent mismatch");
+          if (input.eventHead) {
+            this.db
+              .insert(sessionHeadEventHashes)
+              .values({
+                sessionRef: input.sessionRef,
+                requestId: input.requestId,
+                ...input.eventHead,
+              })
+              .onConflictDoUpdate({
+                target: sessionHeadEventHashes.sessionRef,
+                set: { requestId: input.requestId, ...input.eventHead },
+              })
+              .run();
+          } else {
+            this.db
+              .delete(sessionHeadEventHashes)
+              .where(eq(sessionHeadEventHashes.sessionRef, input.sessionRef))
+              .run();
           }
-        }
-
-        const session = this.db
-          .select({ revisionCount: sessions.revisionCount })
-          .from(sessions)
-          .where(eq(sessions.sessionRef, input.sessionRef))
-          .get();
-        if (!session) throw new Error("session row missing after insert");
-        if (session.revisionCount >= PERSISTED_SESSION_MAX_REVISIONS) {
-          throw new Error("session capture limit exceeded");
-        }
-        const sequence = session.revisionCount + 1;
-        this.sessionWriteStmts().insert.run({
-          requestId: input.requestId,
-          sessionRef: input.sessionRef,
-          sequence,
-          parentRequestId,
-          retainCount: input.retainCount,
-          requestDeltaJson: "",
-          requestEnvelopeJson: "",
-          bodyBytes: storedBytes,
-          requestBodyGeneration: generation,
-          responseBodyGeneration: input.responseJson === null ? null : generation,
-          responseId: input.responseId ?? null,
-          responseJson: input.responseJson === null ? null : "",
-          fidelity: input.fidelity,
-          createdAt: atMs,
-        });
-        this.db
-          .update(sessions)
-          .set({
-            headRequestId: input.requestId,
-            revisionCount: sequence,
-            storedBytes: sql`${sessions.storedBytes} + ${storedBytes}`,
-            lastSeenAt: sql`max(${sessions.lastSeenAt}, ${atMs})`,
-          })
-          .where(eq(sessions.sessionRef, input.sessionRef))
-          .run();
-        if (input.eventHead) {
-          this.db
-            .insert(sessionHeadEventHashes)
-            .values({
-              sessionRef: input.sessionRef,
-              requestId: input.requestId,
-              ...input.eventHead,
-            })
-            .onConflictDoUpdate({
-              target: sessionHeadEventHashes.sessionRef,
-              set: { requestId: input.requestId, ...input.eventHead },
-            })
-            .run();
-        } else {
-          this.db
-            .delete(sessionHeadEventHashes)
-            .where(eq(sessionHeadEventHashes.sessionRef, input.sessionRef))
-            .run();
-        }
-        return true;
-      })();
+          return true;
+        })
+        .immediate();
       if (admitted) return;
       resumedAfterPrune = true;
       await this.finishClaimedSessionPrune(input.sessionRef);
@@ -643,75 +677,85 @@ export class SqliteTelemetryStore implements TelemetryStore {
   }
 
   async listSessionRevisions(sessionRef: string): Promise<SessionRevisionRecord[]> {
-    const rows = this.db
-      .select()
-      .from(sessionRevisions)
-      .where(eq(sessionRevisions.sessionRef, sessionRef))
-      .orderBy(asc(sessionRevisions.sequence))
-      .all();
-    const chunks = this.chunksByRevisions(rows);
-    return rows.map((row) => decodeSessionRevisionRow(row, chunks.get(row.requestId)));
+    return this.db.$sqlite
+      .transaction(() => {
+        const rows = this.db
+          .select()
+          .from(sessionRevisions)
+          .where(eq(sessionRevisions.sessionRef, sessionRef))
+          .orderBy(asc(sessionRevisions.sequence))
+          .all();
+        const chunks = this.chunksByRevisions(rows);
+        return rows.map((row) => decodeSessionRevisionRow(row, chunks.get(row.requestId)));
+      })
+      .deferred();
   }
 
   async listSessionRevisionsPage(
     sessionRef: string,
     options: SessionRevisionPageOptions,
   ): Promise<SessionRevisionPage> {
-    const limit = boundedSessionPageLimit(options);
-    const afterSequence = options.afterSequence ?? 0;
-    const metadata = this.db
-      .select({
-        sequence: sessionRevisions.sequence,
-        bytes: sessionRevisionWireBytes,
-        legacyBinary: sql<number>`${sessionRevisions.bodyBytes} IS NULL AND (
+    return this.db.$sqlite
+      .transaction(() => {
+        const limit = boundedSessionPageLimit(options);
+        const afterSequence = options.afterSequence ?? 0;
+        const metadata = this.db
+          .select({
+            sequence: sessionRevisions.sequence,
+            bytes: sessionRevisionWireBytes,
+            legacyBinary: sql<number>`${sessionRevisions.bodyBytes} IS NULL AND (
           typeof(${sessionRevisions.requestDeltaJson}) = 'blob' OR
           typeof(${sessionRevisions.requestEnvelopeJson}) = 'blob' OR
           typeof(${sessionRevisions.responseJson}) = 'blob'
         )`,
+          })
+          .from(sessionRevisions)
+          .where(
+            and(
+              eq(sessionRevisions.sessionRef, sessionRef),
+              gt(sessionRevisions.sequence, afterSequence),
+            ),
+          )
+          .orderBy(asc(sessionRevisions.sequence))
+          .limit(limit + 1)
+          .all();
+        const selected: number[] = [];
+        let usedBytes = 0;
+        for (const row of metadata.slice(0, limit)) {
+          const bytes = Number(row.bytes);
+          if (
+            row.legacyBinary ||
+            !Number.isSafeInteger(bytes) ||
+            bytes < 0 ||
+            usedBytes + bytes > options.maxBytes
+          ) {
+            return { revisions: [], nextSequence: null, limited: true };
+          }
+          selected.push(row.sequence);
+          usedBytes += bytes;
+        }
+        if (selected.length === 0) return { revisions: [], nextSequence: null, limited: false };
+        const revisions = this.db
+          .select()
+          .from(sessionRevisions)
+          .where(
+            and(
+              eq(sessionRevisions.sessionRef, sessionRef),
+              inArray(sessionRevisions.sequence, selected),
+            ),
+          )
+          .orderBy(asc(sessionRevisions.sequence))
+          .all();
+        const chunks = this.chunksByRevisions(revisions);
+        return {
+          revisions: revisions.map((row) =>
+            decodeSessionRevisionRow(row, chunks.get(row.requestId)),
+          ),
+          nextSequence: metadata.length > selected.length ? (selected.at(-1) ?? null) : null,
+          limited: false,
+        };
       })
-      .from(sessionRevisions)
-      .where(
-        and(
-          eq(sessionRevisions.sessionRef, sessionRef),
-          gt(sessionRevisions.sequence, afterSequence),
-        ),
-      )
-      .orderBy(asc(sessionRevisions.sequence))
-      .limit(limit + 1)
-      .all();
-    const selected: number[] = [];
-    let usedBytes = 0;
-    for (const row of metadata.slice(0, limit)) {
-      const bytes = Number(row.bytes);
-      if (
-        row.legacyBinary ||
-        !Number.isSafeInteger(bytes) ||
-        bytes < 0 ||
-        usedBytes + bytes > options.maxBytes
-      ) {
-        return { revisions: [], nextSequence: null, limited: true };
-      }
-      selected.push(row.sequence);
-      usedBytes += bytes;
-    }
-    if (selected.length === 0) return { revisions: [], nextSequence: null, limited: false };
-    const revisions = this.db
-      .select()
-      .from(sessionRevisions)
-      .where(
-        and(
-          eq(sessionRevisions.sessionRef, sessionRef),
-          inArray(sessionRevisions.sequence, selected),
-        ),
-      )
-      .orderBy(asc(sessionRevisions.sequence))
-      .all();
-    const chunks = this.chunksByRevisions(revisions);
-    return {
-      revisions: revisions.map((row) => decodeSessionRevisionRow(row, chunks.get(row.requestId))),
-      nextSequence: metadata.length > selected.length ? (selected.at(-1) ?? null) : null,
-      limited: false,
-    };
+      .deferred();
   }
 
   // Streaming variant for client-side rebuild: soft byte ceiling, always ≥1 row per
@@ -721,42 +765,48 @@ export class SqliteTelemetryStore implements TelemetryStore {
     sessionRef: string,
     options: SessionRevisionPageOptions,
   ): Promise<SessionRevisionPage> {
-    const limit = boundedSessionPageLimit(options);
-    const afterSequence = options.afterSequence ?? 0;
-    const metadata = this.db
-      .select({ sequence: sessionRevisions.sequence, bytes: sessionRevisionWireBytes })
-      .from(sessionRevisions)
-      .where(
-        and(
-          eq(sessionRevisions.sessionRef, sessionRef),
-          gt(sessionRevisions.sequence, afterSequence),
-        ),
-      )
-      .orderBy(asc(sessionRevisions.sequence))
-      .limit(limit + 1)
-      .all();
-    const selected = selectStreamingSessionRevisions(metadata, limit, options.maxBytes);
-    if (selected.length === 0) return { revisions: [], nextSequence: null, limited: false };
-    const revisions = this.db
-      .select()
-      .from(sessionRevisions)
-      .where(
-        and(
-          eq(sessionRevisions.sessionRef, sessionRef),
-          inArray(sessionRevisions.sequence, selected),
-        ),
-      )
-      .orderBy(asc(sessionRevisions.sequence))
-      .all();
-    const chunks = this.chunksByRevisions(revisions);
-    // More rows remain iff the store held any sequence beyond the last one we returned.
-    const lastSelected = selected.at(-1) ?? null;
-    const hasMore = metadata.some((row) => row.sequence > (lastSelected ?? 0));
-    return {
-      revisions: revisions.map((row) => decodeSessionRevisionRow(row, chunks.get(row.requestId))),
-      nextSequence: hasMore ? lastSelected : null,
-      limited: false,
-    };
+    return this.db.$sqlite
+      .transaction(() => {
+        const limit = boundedSessionPageLimit(options);
+        const afterSequence = options.afterSequence ?? 0;
+        const metadata = this.db
+          .select({ sequence: sessionRevisions.sequence, bytes: sessionRevisionWireBytes })
+          .from(sessionRevisions)
+          .where(
+            and(
+              eq(sessionRevisions.sessionRef, sessionRef),
+              gt(sessionRevisions.sequence, afterSequence),
+            ),
+          )
+          .orderBy(asc(sessionRevisions.sequence))
+          .limit(limit + 1)
+          .all();
+        const selected = selectStreamingSessionRevisions(metadata, limit, options.maxBytes);
+        if (selected.length === 0) return { revisions: [], nextSequence: null, limited: false };
+        const revisions = this.db
+          .select()
+          .from(sessionRevisions)
+          .where(
+            and(
+              eq(sessionRevisions.sessionRef, sessionRef),
+              inArray(sessionRevisions.sequence, selected),
+            ),
+          )
+          .orderBy(asc(sessionRevisions.sequence))
+          .all();
+        const chunks = this.chunksByRevisions(revisions);
+        // More rows remain iff the store held any sequence beyond the last one we returned.
+        const lastSelected = selected.at(-1) ?? null;
+        const hasMore = metadata.some((row) => row.sequence > (lastSelected ?? 0));
+        return {
+          revisions: revisions.map((row) =>
+            decodeSessionRevisionRow(row, chunks.get(row.requestId)),
+          ),
+          nextSequence: hasMore ? lastSelected : null,
+          limited: false,
+        };
+      })
+      .deferred();
   }
 
   async findSessionRequestIdByResponseId(
@@ -782,22 +832,24 @@ export class SqliteTelemetryStore implements TelemetryStore {
   }
 
   async getSessionRevisionMeta(requestId: string): Promise<SessionRevisionMetaRecord | null> {
-    const row = this.db
-      .select({
-        requestId: sessionRevisions.requestId,
-        sessionRef: sessionRevisions.sessionRef,
-        responseBodyStored: sql<number>`${sessionRevisions.responseJson} IS NOT NULL`,
-        sequence: sessionRevisions.sequence,
-        fidelity: sessionRevisions.fidelity,
-        createdAt: sessionRevisions.createdAt,
-      })
-      .from(sessionRevisions)
-      .where(eq(sessionRevisions.requestId, requestId))
-      .get();
-    if (!row) return null;
-    const recovery = this.db
-      .select({
-        bytes: sql<number | null>`CASE
+    return this.db.$sqlite
+      .transaction(() => {
+        const row = this.db
+          .select({
+            requestId: sessionRevisions.requestId,
+            sessionRef: sessionRevisions.sessionRef,
+            responseBodyStored: sql<number>`${sessionRevisions.responseJson} IS NOT NULL`,
+            sequence: sessionRevisions.sequence,
+            fidelity: sessionRevisions.fidelity,
+            createdAt: sessionRevisions.createdAt,
+          })
+          .from(sessionRevisions)
+          .where(eq(sessionRevisions.requestId, requestId))
+          .get();
+        if (!row) return null;
+        const recovery = this.db
+          .select({
+            bytes: sql<number | null>`CASE
           WHEN sum(CASE WHEN ${sessionRevisions.bodyBytes} IS NULL AND (
             typeof(${sessionRevisions.requestDeltaJson}) = 'blob' OR
             typeof(${sessionRevisions.requestEnvelopeJson}) = 'blob' OR
@@ -805,7 +857,7 @@ export class SqliteTelemetryStore implements TelemetryStore {
           ) THEN 1 ELSE 0 END) > 0 THEN NULL
           ELSE sum(${sessionRevisionWireBytes})
         END`,
-        maxBytes: sql<number | null>`CASE
+            maxBytes: sql<number | null>`CASE
           WHEN sum(CASE WHEN ${sessionRevisions.bodyBytes} IS NULL AND (
             typeof(${sessionRevisions.requestDeltaJson}) = 'blob' OR
             typeof(${sessionRevisions.requestEnvelopeJson}) = 'blob' OR
@@ -813,36 +865,38 @@ export class SqliteTelemetryStore implements TelemetryStore {
           ) THEN 1 ELSE 0 END) > 0 THEN NULL
           ELSE max(${sessionRevisionWireBytes})
         END`,
+          })
+          .from(sessionRevisions)
+          .where(
+            and(
+              eq(sessionRevisions.sessionRef, row.sessionRef),
+              lte(sessionRevisions.sequence, row.sequence),
+            ),
+          )
+          .get();
+        const recoveryWireBytes = Number(recovery?.bytes);
+        const maxRevisionWireBytes = Number(recovery?.maxBytes);
+        return {
+          requestId: row.requestId,
+          sessionRef: row.sessionRef,
+          responseBodyStored: Boolean(row.responseBodyStored),
+          recoveryWireBytes:
+            recovery?.bytes !== null &&
+            Number.isSafeInteger(recoveryWireBytes) &&
+            recoveryWireBytes >= 0
+              ? recoveryWireBytes
+              : null,
+          maxRevisionWireBytes:
+            recovery?.maxBytes !== null &&
+            Number.isSafeInteger(maxRevisionWireBytes) &&
+            maxRevisionWireBytes >= 0
+              ? maxRevisionWireBytes
+              : null,
+          fidelity: row.fidelity,
+          createdAt: row.createdAt,
+        };
       })
-      .from(sessionRevisions)
-      .where(
-        and(
-          eq(sessionRevisions.sessionRef, row.sessionRef),
-          lte(sessionRevisions.sequence, row.sequence),
-        ),
-      )
-      .get();
-    const recoveryWireBytes = Number(recovery?.bytes);
-    const maxRevisionWireBytes = Number(recovery?.maxBytes);
-    return {
-      requestId: row.requestId,
-      sessionRef: row.sessionRef,
-      responseBodyStored: Boolean(row.responseBodyStored),
-      recoveryWireBytes:
-        recovery?.bytes !== null &&
-        Number.isSafeInteger(recoveryWireBytes) &&
-        recoveryWireBytes >= 0
-          ? recoveryWireBytes
-          : null,
-      maxRevisionWireBytes:
-        recovery?.maxBytes !== null &&
-        Number.isSafeInteger(maxRevisionWireBytes) &&
-        maxRevisionWireBytes >= 0
-          ? maxRevisionWireBytes
-          : null,
-      fidelity: row.fidelity,
-      createdAt: row.createdAt,
-    };
+      .deferred();
   }
 
   async pruneInactiveSessions(olderThanMs: number): Promise<number> {
@@ -863,22 +917,60 @@ export class SqliteTelemetryStore implements TelemetryStore {
       deletedSessions += await this.finishClaimedSessionPrune(candidate.sessionRef);
       await yieldToEventLoop();
     }
-    const orphanChunks = db.prepare(`DELETE FROM session_revision_body_chunks WHERE rowid IN (
-      SELECT chunks.rowid FROM session_revision_body_chunks AS chunks
-      WHERE chunks.created_at < ? AND NOT EXISTS (
-        SELECT 1 FROM session_revisions AS revisions
-        WHERE revisions.request_id = chunks.request_id
-          AND (
-            (chunks.part = 'response' AND revisions.response_body_generation = chunks.generation)
-            OR
-            (chunks.part <> 'response' AND revisions.request_body_generation = chunks.generation)
-          )
-      )
-      ORDER BY chunks.created_at, chunks.request_id, chunks.generation,
-               chunks.part, chunks.chunk_index LIMIT ?
-    )`);
-    await runBatchedPrune((limit) => orphanChunks.run(Date.now() - 86_400_000, limit).changes);
+    await this.pruneOrphanSessionChunks(Date.now() - 86_400_000);
     return deletedSessions;
+  }
+
+  private async pruneOrphanSessionChunks(cutoff: number): Promise<void> {
+    const db = this.db.$sqlite;
+    type Chunk = { id: number; created: number; request: string; generation: string; part: string };
+    const page =
+      db.prepare(`SELECT rowid AS id, created_at AS created, request_id AS request, generation, part
+      FROM session_revision_body_chunks WHERE created_at < ? AND (created_at, rowid) > (?, ?)
+      ORDER BY created_at, rowid LIMIT 128`);
+    const unreferenced = (chunks: Chunk[]) => {
+      const ids = [...new Set(chunks.map((chunk) => chunk.request))];
+      const rows = this.db
+        .select({
+          id: sessionRevisions.requestId,
+          request: sessionRevisions.requestBodyGeneration,
+          response: sessionRevisions.responseBodyGeneration,
+        })
+        .from(sessionRevisions)
+        .where(inArray(sessionRevisions.requestId, ids))
+        .all();
+      const live = new Map(rows.map((row) => [row.id, row]));
+      return chunks.filter((chunk) => {
+        const revision = live.get(chunk.request);
+        return (
+          (chunk.part === "response" ? revision?.response : revision?.request) !== chunk.generation
+        );
+      });
+    };
+    const remove = db.prepare(
+      "DELETE FROM session_revision_body_chunks WHERE rowid = ? AND request_id = ? AND generation = ? AND part = ? AND created_at = ?",
+    );
+    const prune = db.transaction((candidates: Chunk[]) => {
+      for (const chunk of unreferenced(candidates))
+        remove.run(chunk.id, chunk.request, chunk.generation, chunk.part, chunk.created);
+    });
+    // Scan once using (created_at, rowid). Scanning retained chunks never takes
+    // the write lock. Revalidate candidates under the lock in small batches.
+    let created = Number.MIN_SAFE_INTEGER;
+    let id = 0;
+    for (;;) {
+      const chunks = page.all(cutoff, created, id) as Chunk[];
+      const last = chunks.at(-1);
+      if (!last) return;
+      const candidates = unreferenced(chunks);
+      for (let start = 0; start < candidates.length; start += SQLITE_PRUNE_BATCH_SIZE) {
+        prune.immediate(candidates.slice(start, start + SQLITE_PRUNE_BATCH_SIZE));
+        await yieldToEventLoop();
+      }
+      created = last.created;
+      id = last.id;
+      await yieldToEventLoop();
+    }
   }
 
   async queryRecent(limit: number): Promise<RecentDecisionRecord[]> {
