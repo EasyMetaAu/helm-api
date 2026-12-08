@@ -2073,6 +2073,8 @@ function canonicalizeCodexNativeInput(
   }
 
   if (useResponsesLite) {
+    if (isRecord(next.reasoning)) next.reasoning = { ...next.reasoning, context: "all_turns" };
+    else if (forceStore && next.reasoning === undefined) next.reasoning = { context: "all_turns" };
     // Lite rejects non-empty reasoning `content` (max length 0). OpenAI items
     // keep their `gAAAAA` blob and drop content; leftover DeepSeek plaintext
     // is folded into `summary` so mixed history is not deleted.
@@ -2093,9 +2095,6 @@ function canonicalizeCodexNativeInput(
       // (`additional_tools` must only appear in the full request baseline).
       next.input = stripResponsesLiteImageDetails(originalInput);
       next.parallel_tool_calls = false;
-      if (isRecord(next.reasoning)) {
-        next.reasoning = { ...next.reasoning, context: "all_turns" };
-      }
       if (JSON.stringify(next) === JSON.stringify(body)) return input;
       if (!isNativePassthroughCarrier(input)) return next;
       const carrier = cloneCarrierWithBody(input, next);
@@ -2129,9 +2128,6 @@ function canonicalizeCodexNativeInput(
     next.parallel_tool_calls = false;
     delete next.instructions;
     delete next.tools;
-    if (isRecord(next.reasoning)) {
-      next.reasoning = { ...next.reasoning, context: "all_turns" };
-    }
   } else {
     const first = originalInput[0];
     if (isRecord(first) && first.type === "additional_tools") {
@@ -3547,17 +3543,13 @@ export function createCodexResponsesClient(deps: CodexResponsesClientDeps): Prov
       });
       if (!result.response.ok) throw await errorFromResponse(result);
       try {
-        if (
-          result.response.headers.get("content-type")?.toLowerCase().includes("text/event-stream")
-        ) {
-          return await aggregateNativeResponsesStream(
-            result.response,
-            timeoutMs,
-            deps.responseWorkAdmission,
-            opts?.signal,
-          );
-        }
-        return await readUnaryJson(result);
+        return await aggregateNativeResponsesStream(
+          result.response,
+          timeoutMs,
+          deps.responseWorkAdmission,
+          opts?.signal,
+          true,
+        );
       } catch (error) {
         throwAcceptedResponseError(error, opts?.signal);
       } finally {
@@ -4957,15 +4949,20 @@ export async function* readResponsesEvents(
   idleMs = 0,
   workAdmission: ResponseWorkAdmission = runtimeResponseWorkAdmission(),
   signal?: AbortSignal,
+  allowUnaryJson = false,
 ): AsyncGenerator<Record<string, unknown>> {
   const body = res.body;
   if (!body) return;
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  let bufferedBytes = 0;
+  // Codex relays can label SSE as JSON or omit its content type. On the unary
+  // path the first non-whitespace character distinguishes an actual JSON object.
+  let format: "detect" | "json" | "sse" = allowUnaryJson ? "detect" : "sse";
   const frameGuard = createSSEIncompleteFrameGuard(workAdmission);
   const bufferedTerminalEvent = (): Record<string, unknown> | null => {
-    if (buffer.trim() === "") return null;
+    if (format === "json" || buffer.trim() === "") return null;
     const event = parseResponsesSSEFrame(buffer);
     return event !== null &&
       (event.type === "response.completed" ||
@@ -4992,8 +4989,14 @@ export async function* readResponsesEvents(
       const { done, value } = read;
       if (done) {
         const tail = decoder.decode();
-        frameGuard.resize(Buffer.byteLength(buffer) + Buffer.byteLength(tail));
+        frameGuard.resize(bufferedBytes + Buffer.byteLength(tail));
         buffer += tail;
+        if (format === "json") {
+          const response: unknown = JSON.parse(buffer);
+          if (!isRecord(response)) throw new Error("expected a native Responses object");
+          yield { type: "response.completed", response };
+          break;
+        }
         if (buffer.trim() !== "") {
           const evt = parseResponsesSSEFrame(buffer);
           if (evt !== null) yield evt;
@@ -5001,11 +5004,24 @@ export async function* readResponsesEvents(
         break;
       }
       const decoded = decoder.decode(value, { stream: true });
-      frameGuard.resize(Buffer.byteLength(buffer) + Buffer.byteLength(decoded));
+      bufferedBytes += Buffer.byteLength(decoded);
+      frameGuard.resize(bufferedBytes);
       buffer += decoded;
+      if (format === "detect") {
+        const first = buffer.trimStart()[0];
+        if (first === undefined) {
+          buffer = "";
+          bufferedBytes = 0;
+          frameGuard.resize(0);
+          continue;
+        }
+        format = first === "{" ? "json" : "sse";
+      }
+      if (format === "json") continue;
       const { frames, tail } = splitCompleteSSEFrames(buffer);
       buffer = tail;
-      frameGuard.resize(Buffer.byteLength(buffer));
+      bufferedBytes = Buffer.byteLength(buffer);
+      frameGuard.resize(bufferedBytes);
       for (const raw of frames) {
         const evt = parseResponsesSSEFrame(raw);
         if (evt !== null) yield evt;
@@ -5446,10 +5462,11 @@ export async function aggregateNativeResponsesStream(
   idleMs = 0,
   workAdmission?: ResponseWorkAdmission,
   signal?: AbortSignal,
+  allowUnaryJson = false,
 ): Promise<Record<string, unknown>> {
   const classifier = preOutputClassifierFor("openai_responses");
   let outputObserved = false;
-  for await (const evt of readResponsesEvents(res, idleMs, workAdmission, signal)) {
+  for await (const evt of readResponsesEvents(res, idleMs, workAdmission, signal, allowUnaryJson)) {
     const type = evt.type;
     if (type === "error" || type === "response.failed" || type === "response.incomplete") {
       const error = responseEventError(evt);

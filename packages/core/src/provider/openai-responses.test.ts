@@ -2487,8 +2487,8 @@ describe("createCodexResponsesClient — nativePassthroughStream", () => {
     }
 
     expect(bodies).toEqual([
-      { ...liteBody, parallel_tool_calls: false },
-      { ...liteBody, parallel_tool_calls: false },
+      { ...liteBody, reasoning: { context: "all_turns" }, parallel_tool_calls: false },
+      { ...liteBody, reasoning: { context: "all_turns" }, parallel_tool_calls: false },
     ]);
     expect(headers[0]?.get("x-openai-internal-codex-responses-lite")).toBe("true");
     expect(headers[1]?.get("x-openai-internal-codex-responses-lite")).toBe("true");
@@ -6156,6 +6156,45 @@ describe("createCodexResponsesClient — nativePassthrough", () => {
     expect(await client.nativePassthrough?.(carrier)).toEqual(response);
     expect(send).toHaveBeenCalledTimes(1);
     expect(body.stream).toBe(stream);
+  });
+
+  it.each([
+    "application/json",
+    "text/plain",
+  ])("reads native SSE bytes labeled %s", async (contentType) => {
+    const response = {
+      id: "resp_sse",
+      status: "completed",
+      output: [{ type: "message", content: [{ type: "output_text", text: "OK" }] }],
+    };
+    const client = createCodexResponsesClient({
+      config: { baseUrl: "https://codex.test", getAuthHeader: async () => "Bearer test" },
+      fetch: vi.fn(
+        async () =>
+          new Response(
+            `event: response.completed\ndata: ${JSON.stringify({ type: "response.completed", response })}\n\n`,
+            { headers: { "content-type": contentType } },
+          ),
+      ),
+    });
+    expect(await client.nativePassthrough?.(nativeBody())).toEqual(response);
+  });
+
+  it("sets all-turn reasoning context on Lite requests without a reasoning object", async () => {
+    const client = createCodexResponsesClient({
+      config: {
+        baseUrl: "https://codex.test",
+        getAuthHeader: async () => "Bearer test",
+        resolveModelInfo: () => codexModelInfo({ use_responses_lite: true }),
+      },
+      fetch: vi.fn(async (_url, init) => {
+        expect(JSON.parse(String(init?.body)).reasoning).toEqual({ context: "all_turns" });
+        return sseResponse([
+          { type: "response.completed", response: { id: "resp_lite", status: "completed" } },
+        ]);
+      }),
+    });
+    await client.nativePassthrough?.(nativeBody());
   });
 
   it("prevents replay when native unary SSE fails after tool output", async () => {
