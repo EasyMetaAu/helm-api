@@ -7,6 +7,10 @@
 
 ---
 
+## 2026-12-09 · SQLite 在线清理（docs/11、12）
+
+SQLite 的定时清理和手动清理使用独立线程与连接，沿用现有保留期、归档顺序和运行报告。清理会话时先在短事务里确认清理标记并移除一个版本，再分批删除该版本的正文块。服务重启后遇到未完成标记也通过后台线程恢复。已删除的页可供后续写入复用；归还文件系统空间仍需要单独的压缩操作。
+
 ## 2026-12-08 · 上游协议与查询回包（docs/04、05、07）
 
 Codex 订阅的非流式原生请求通过上游 SSE 取得完整 Responses 对象。Lite 的全量请求与续接请求都要求 reasoning.context 为 all_turns；中转返回的 Content-Type 有时与实际内容不一致，按正文识别 SSE 或完整 JSON 对象。方舟视频查询可返回实际宽高比，创建时仍按预设比例校验。DeepSeek 在工具调用所属轮次缺少可回传的推理文本时沿用已有的关闭思考策略，直连使用支持 Zstandard 的传输。包含原生输出项的请求耗尽候选时，错误摘要按原因汇总，并保留最后一次上游诊断。
@@ -43,25 +47,9 @@ OpenAI API key 池和 ChatGPT/Codex 订阅池都有合格账号时，复用普�
 
 沿用原 MiniMax 连接、保存的密钥和视频任务归属。文本和同步图片复用 OpenAI 兼容客户端，文本候选按配置的聊天模型筛选。后台已接管的模型清单继续以 Store 为准。H3 图片按官方分类 token 记录目录估价；当前没有可预留的图片费用上限，金额受限的 Key 在出站前拒绝。图片入口和 OpenAI 兼容上游共用专属图片超时，其他入口沿用原请求时限。
 
-## 2026-11-28 · Portal 持有者调试 API 与重放边界（docs/12）
-
-**已定范围。** 只改 Gateway、Store 与文档，不改 Portal/Admin UI，不升版本、不提交、不发布。列表增加分类来源、执行 fallback、流式结果、服务商与保留中的 session 标签；client trace 查找只在本 key 唯一时成立。`in_progress` 仅代表本进程写队列里已有该 key 的待持久化记录；不能据此判断仍在上游运行、其他实例运行或已丢失的记录。
-
-**账号与诊断隐私。** ConfigStore 用 CAS 原子初始化随机 HMAC secret，账号代码按 provider/account 稳定，重启及多实例共用；不从 API key 或邮箱派生 secret。只给生产者写入的账号字段生成代码，任意 trace/error 文本中的邮箱固定脱敏，避免持有者用猜测邮箱查询 HMAC。保留选择策略、优先级、配额与 TTFT；移除 stack/cause、安装身份和非白名单 headers。Portal 转发正文中的生成身份元数据、JSON/SSE 错误及 session response 同样做有界投影，并标记 `X-Helm-Payload-Projection: portal`；原始用户正文不做邮箱过滤，Admin 仍读原始捕获。
-
-**Blob 来源。** SQLite 59 / Postgres 58 仅新增 `request_payload_blob_refs`，与正文、真实图片字节同事务写入，替换正文同步替换引用，不建跨表 FK；保留清理用 DELETE RETURNING 取得实际删除的 request ID，同事务分批删除对应引用，两条语句各自只访问单表。chunk 元数据改为快照内的两次单表读取，SQLite 读事务与 Postgres repeatable-read 保持代次、字节数一致，避免跨表查询；不是按请求列表逐条查询。用户填入的 sentinel 不获得访问权限，历史无证明的引用不推测回填。Portal 逐请求校验拥有者后才读取有证明的图片，读前申请响应内存；MIME 校验失败回退二进制类型。重放图片按每次出现计入恢复上限，不能只按去重 hash 计费内存。
-
-**重放取舍。** 调用实际 Chat/Messages/Responses/Gemini 客户端入口，compact 保持原操作；AsyncLocalStorage 仅在服务端传递调用 key，强制读取当前认证状态并把超预算降级改成拒绝，其余权限、速率、并发、预算结算和记录走正常请求链路，不使用 Admin/root fallback。要求 UUID Idempotency-Key；CAS 回执保留七天，窗口内避免重启和多实例重复执行；额外限每 key 十秒一次。十分钟未完成回执返回 outcome_unknown，不自动再发；SQLite 61 / Postgres 60 增加 nullable expires_at 和到期索引，按请求与分钟定时器分批清理；容量准入失败未出站时 CAS 删除自己的回执/限速行，503 可原 token 重试。正常请求遥测失败时返回 recording_pending，不声称已记录。原始 HTTP headers 不恢复；按当前调用者客户端身份及当前 key 设置执行。
-
-**独立安全审查修正。** SQLite 60 增加 VIRTUAL trace_id 及按 key/trace/时间的复合索引，Postgres 59 用表达式索引避免重写历史 JSON 行；两个 Store 增加 key/会话标签索引，把 ref/标签 OR 拆成两次单表索引查询。memory stats 每实例每 key 十秒一次，blob 每 key 最多同时两个响应租约，消费/取消/失败均释放；不改待 owner 决策的 memory project 选择，也不动其他 worker 的 Portal/Admin UI。上游正文顶层采用内容/参数 allow-list，移除 prompt_cache_key、user、safety_identifier 及未知字段；所有 header 后缀容器（含大小写与数组形式）过滤，Unicode 邮箱与 org-ID 文本脱敏。有 HELM_OAUTH_ENC_KEY 时用既有 AES-GCM token-cipher 存储随机 HMAC secret，CAS 升级明文不改变代号；自定义 Store 缺原子能力或解密失败只令 Portal decision/list 503，不阻止 headless 网关启动。索引构建仍需扫描既有行并持正常迁移锁，不声称零耗时/在线无锁。
-
-**本轮安全验证。** 定向 RED 复现索引缺失、顶层稳定身份、header/Unicode/org 脱敏、secret 明文/缺 CAS、资源限流、回执过期及容量重试；最终 15 个文件级命令串行完成，128 个测试通过。EXPLAIN 验证两种 Store 的 trace rows/count、会话及到期索引；真实 server 验证无 CAS 仍可启动和处理普通流量。`CI=true pnpm typecheck`、`pnpm lint`、`git diff --check` 均通过，lint 234 warnings / 6 infos、无 error。未改既有 migration 测试，Postgres 用 PGlite 验证，未做远程 CI 或生产访问。
-
-**升级兼容修正。** Postgres 的 `request_payloads` 在 v6 创建，但历史升级测试用已应用 ledger 搭配最小表集合，v58 的新 FK 会因目标表不存在导致启动迁移失败。SQLite 59 / Postgres 58 改为独立复合主键表，既有迁移测试保持原文；新增无 payload 表的升级、幂等与主键验证，以及两种 Store 的跨批次保留清理验证。没有按 sha256 单独查询引用的路径，因此不加无用途的索引。修正后按文件串行跑完指定迁移、Portal 与真实 Server 回归，13 个文件共 109 个测试通过；既有 Postgres、media-spend 和 SQLite migration 测试未改。最终 `CI=true pnpm typecheck`、`pnpm lint`、`git diff --check` 均通过（lint 228 warnings / 6 infos，无 error）。
-
-**检查与限制。** 用定向 RED/GREEN 覆盖越权、邮箱猜测 oracle、诊断白名单、真实图片来源、重放去重/预算/限流/并发及主库归属；SQLite 与 PGlite/Postgres 共用 Store 合同测试。初次实现按文件串行运行 11 个定向命令，160 个测试通过，含 Admin 请求读取回归与 SSE 解析；`CI=true pnpm typecheck`、`pnpm lint`、`git diff --check` 均通过，lint 有 228 warnings / 6 infos、无 error。本机 SQLite 二进制 ABI 147，使用已安装 Node 26.5.0 跑 Store/真实 Server 测试，不重建共享依赖。未运行远程 CI、独立 Postgres 服务或真实上游验收。完整接口形状、返回码及历史图片/队列可见性限制见 docs/12。
-
 ## 更早历史总览
+
+2026-11-28 · Portal 持有者调试与重放沿用 Key 归属、资源预算和错误脱敏边界，历史升级兼容细节见 Git 记录。
 
 同优先级的账号池按可用账号数分配流量，保留池内既有选取规则。
 

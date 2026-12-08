@@ -54,6 +54,6 @@ export class SqliteRateLimitStore implements RateLimitStore {
       return result;
     });
 
-    return txn();
+    return txn.immediate();
   }
 }

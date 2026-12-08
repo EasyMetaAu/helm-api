@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { StoreConfig } from "@helm/shared";
+import type { StoredCleanupReport } from "../cleanup/run-pass.js";
 import { runtimeMemoryBudget } from "../runtime/memory-budget.js";
 import type {
   BudgetStore,
@@ -32,6 +33,11 @@ import { PgResponsesRegistryStore } from "./postgres/responses-registry.js";
 import { PgSignalStore } from "./postgres/signals.js";
 import { PgTelemetryStore } from "./postgres/telemetry.js";
 import { SqliteBudgetStore } from "./sqlite/budget.js";
+import {
+  recoverSqliteSessionPrune,
+  runSqliteCleanupWorker,
+  type SqliteCleanupInput,
+} from "./sqlite/cleanup-worker.js";
 import { SqliteConfigStore } from "./sqlite/config-store.js";
 import { SqliteKeyStore } from "./sqlite/keystore.js";
 import { SqliteMemoryStore } from "./sqlite/memory-store.js";
@@ -72,6 +78,10 @@ export interface StoreSet {
   // Reclaim on-disk space after a cleanup sweep. sqlite runs VACUUM (rewrites the
   // file under an EXCLUSIVE lock in the gateway's serialized off-hours maintenance
   // window); postgres is a no-op because it autovacuums.
+  readonly runBackgroundCleanup?: (
+    input: Omit<SqliteCleanupInput, "databasePath">,
+    log: (line: string, meta?: Record<string, unknown>) => void,
+  ) => Promise<StoredCleanupReport>;
   readonly vacuum: () => Promise<void>;
   readonly close: () => Promise<void>;
 }
@@ -100,8 +110,12 @@ export async function createStore(opts: CreateStoreOptions): Promise<StoreSet> {
       await mkdir(dataDir, { recursive: true });
       const db = createSqliteDb(join(dataDir, "helm.db"));
       return {
+        runBackgroundCleanup: (input, log) =>
+          runSqliteCleanupWorker({ ...input, databasePath: db.$sqlite.name }, log),
         keys: new SqliteKeyStore(db),
-        telemetry: new SqliteTelemetryStore(db),
+        telemetry: new SqliteTelemetryStore(db, undefined, (sessionRef) =>
+          recoverSqliteSessionPrune({ databasePath: db.$sqlite.name, sessionRef }),
+        ),
         signals: new SqliteSignalStore(db),
         rateLimit: new SqliteRateLimitStore(db),
         budget: new SqliteBudgetStore(db),
