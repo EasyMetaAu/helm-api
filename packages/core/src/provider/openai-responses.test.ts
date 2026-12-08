@@ -6110,10 +6110,6 @@ describe("createCodexResponsesClient — Images API bridge", () => {
   });
 });
 
-// nativePassthrough (non-stream, issue #217, Phase 3). Codex is stream-only in
-// practice (store:false + stream:true), but the non-stream method is implemented for
-// completeness: it forwards the body VERBATIM and returns the upstream JSON untranslated
-// (NO aggregateResponsesStream, NO openaiToResponsesRequest).
 describe("createCodexResponsesClient — nativePassthrough", () => {
   function nativeBody(): Record<string, unknown> {
     return {
@@ -6125,22 +6121,64 @@ describe("createCodexResponsesClient — nativePassthrough", () => {
     };
   }
 
-  it("forwards the native body VERBATIM (no openaiToResponsesRequest)", async () => {
-    const body = nativeBody();
-    let sentBody: unknown;
-    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
-      sentBody = JSON.parse(String(init?.body));
-      return jsonResponse({ id: "resp_pt", object: "response", status: "completed" });
+  it.each([
+    false,
+    undefined,
+  ])("aggregates native Codex SSE for downstream stream=%s", async (stream) => {
+    const body = { ...nativeBody(), ...(stream === undefined ? {} : { stream }) };
+    const carrier = {
+      protocol: "openai_responses" as const,
+      body,
+      raw_body: JSON.stringify(body),
+      headers: { accept: "application/json" },
+      mutations: {},
+    };
+    const response = {
+      id: "resp_native",
+      status: "completed",
+      output: [
+        { type: "reasoning", encrypted_content: "opaque" },
+        { type: "function_call", call_id: "c1", name: "run", arguments: "{}" },
+      ],
+    };
+    const send = vi.fn(async (_url: string, init?: RequestInit) => {
+      expect(JSON.parse(String(init?.body))).toEqual({ ...body, stream: true });
+      expect(new Headers(init?.headers).get("accept")).toBe("text/event-stream");
+      return sseResponse([{ type: "response.completed", response }]);
     });
     const client = createCodexResponsesClient({
       config: {
         baseUrl: "https://chatgpt.com/backend-api/codex",
         getAuthHeader: async () => `Bearer ${jwt("acct")}`,
       },
-      fetch: fetchMock as unknown as typeof fetch,
+      fetch: send as unknown as typeof fetch,
     });
-    await client.nativePassthrough?.(body);
-    expect(sentBody).toEqual(body);
+    expect(await client.nativePassthrough?.(carrier)).toEqual(response);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(body.stream).toBe(stream);
+  });
+
+  it("prevents replay when native unary SSE fails after tool output", async () => {
+    const send = vi.fn(async () =>
+      sseResponse([
+        {
+          type: "response.output_item.done",
+          item: { type: "function_call", call_id: "c1", name: "run", arguments: "{}" },
+        },
+        {
+          type: "response.failed",
+          response: { error: { code: "server_is_overloaded", message: "busy" } },
+        },
+      ]),
+    );
+    const client = createCodexResponsesClient({
+      config: { baseUrl: "https://codex.test", getAuthHeader: async () => "Bearer test" },
+      fetch: send,
+    });
+    await expect(client.nativePassthrough?.(nativeBody())).rejects.toMatchObject({
+      providerRaw: { error: { code: "response_create_outcome_unknown" } },
+    });
+    expect(send).toHaveBeenCalledOnce();
   });
 
   it("returns the upstream native Responses JSON VERBATIM (no aggregateResponsesStream)", async () => {
@@ -7327,6 +7365,35 @@ describe("createGenericOpenAIResponsesClient — native passthrough", () => {
         },
         { type: "function_call_output", call_id: "call_1", output: "ok" },
       ]);
+    });
+
+    it.each([
+      false,
+      true,
+    ])("checks reasoning for each tool-call turn (complete=%s)", async (complete) => {
+      const reasoning = { type: "reasoning", content: [{ type: "reasoning_text", text: "plan" }] };
+      const call = (id: string) => [
+        { type: "function_call", call_id: id, name: "run", arguments: "{}" },
+        { type: "function_call_output", call_id: id, output: "ok" },
+      ];
+      const input = [
+        { role: "user", content: "first" },
+        reasoning,
+        ...call("c1"),
+        { role: "user", content: "second" },
+        ...(complete ? [reasoning] : []),
+        ...call("c2"),
+      ];
+      const client = translatingClient((body) => {
+        expect(body.reasoning).toEqual({ effort: complete ? "high" : "none" });
+        expect(body.input).toEqual(input);
+        return jsonResponse({ id: "r", status: "completed", output: [] });
+      });
+      await client.nativePassthrough?.({
+        model: "deepseek-flash",
+        reasoning: { effort: "high" },
+        input,
+      });
     });
 
     it.each([

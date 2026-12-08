@@ -3137,19 +3137,35 @@ export function createExecute(deps: ExecuteAdapterDeps) {
         : "no candidate satisfies the request's capability constraints";
     } else {
       errorClass = "all_providers_failed";
-      // Name the structural blocker when every cross-protocol / generic-Responses candidate
-      // was skipped for carrying Responses native items that can't be translated (Codex
-      // sub-agent orchestration: encrypted `agent_message`, `additional_tools`, unknown item
-      // types). Those requests are bound to the Codex-native endpoint by construction — no
-      // fail-over exists — so a bare "all providers failed" hides the real reason.
-      const nativeItemsSkipped = attempts.some(
+      message = "all providers in the candidate chain failed";
+      const nativeSkips = attempts.filter(
         (a) =>
           a.skip_reason === "responses_native_items_cross_protocol_blocked" ||
           a.skip_reason === "responses_native_items_provider_incompatible",
-      );
-      message = nativeItemsSkipped
-        ? "request carries Responses native items (e.g. Codex sub-agent / encrypted agent_message) that cannot be translated to another provider; the only compatible providers were unavailable, and no cross-provider fallback is possible for this request"
-        : "all providers in the candidate chain failed";
+      ).length;
+      if (nativeSkips > 0) {
+        const reasons = new Map<string, number>();
+        for (const attempt of attempts) {
+          const detail = attempt.error_detail;
+          if (!detail) continue;
+          let reason: string;
+          if (detail.message.includes("oauth pool has no schedulable account")) {
+            reason = "unavailable account pool";
+          } else if (upstreamErrorCode(detail.provider_raw) === "server_is_overloaded") {
+            reason = "upstream overload";
+          } else if (detail.upstream_status !== null) {
+            reason = `upstream HTTP ${detail.upstream_status}`;
+          } else {
+            reason = "other candidate failure";
+          }
+          reasons.set(reason, (reasons.get(reason) ?? 0) + 1);
+        }
+        const failures = [...reasons].map(([reason, count]) => `${count} ${reason}`);
+        failures.push(
+          `${nativeSkips} candidate${nativeSkips === 1 ? "" : "s"} skipped for incompatible Responses native items`,
+        );
+        message += ` (${failures.join(", ")})`;
+      }
     }
     if (errorClass === "all_providers_failed") {
       const detail = attempts.findLast(

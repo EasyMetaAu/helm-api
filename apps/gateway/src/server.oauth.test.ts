@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { zstdCompressSync } from "node:zlib";
 import {
   __setWreqModuleForTesting,
   CODEX_RESPONSES_WEBSOCKET_SESSION_HEADER,
@@ -17,7 +20,8 @@ import {
 } from "@helm/core";
 import type { ProviderConfig as ProviderConfigShared } from "@helm/shared";
 import { createNativePassthroughCarrier, ProviderConfigSchema } from "@helm/shared";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getGlobalDispatcher, MockAgent, setGlobalDispatcher } from "undici";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   getAccountSettings,
   loadAccountSettings,
@@ -349,6 +353,42 @@ describe("buildProviderClients (issue #38 OAuth wiring)", () => {
     expect(clients.has("claude-sub")).toBe(false);
   });
 
+  it("decodes a zstd DeepSeek rejection with the provider transport", async () => {
+    const providerError = {
+      error: { code: "invalid_request_error", message: "reasoning_text required" },
+    };
+    const wire = zstdCompressSync(Buffer.from(JSON.stringify(providerError)));
+    const server = createServer((_req, res) => {
+      res.writeHead(400, {
+        "Content-Type": "application/json",
+        "Content-Encoding": "zstd",
+        "Content-Length": wire.length,
+      });
+      res.end(wire);
+    });
+    server.listen(0, "127.0.0.1");
+    try {
+      await once(server, "listening");
+      const address = server.address();
+      if (!address || typeof address === "string") throw new Error("expected TCP listener");
+      const config = provider({
+        name: "ds",
+        type: "deepseek-responses",
+        base_url: `http://127.0.0.1:${address.port}/v1`,
+        api_key_env: "DEEPSEEK_API_KEY",
+      });
+      ADDED_KEYS.push(...setEnv({ DEEPSEEK_API_KEY: "synthetic" }));
+      expect(makeProviderFetch(config)).toBeTypeOf("function");
+      const client = buildProviderClients([config], "https://fallback/v1", 5000).get("ds");
+      await expect(
+        client?.nativePassthrough?.({ model: "deepseek-flash", input: "hello" }),
+      ).rejects.toMatchObject({ upstreamStatus: 400, providerRaw: providerError });
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
+
   it.each([
     [false, false],
     [false, true],
@@ -356,13 +396,26 @@ describe("buildProviderClients (issue #38 OAuth wiring)", () => {
     [true, true],
   ])("requires full-history recovery before a DeepSeek continuation is sent (stream=%s, savedState=%s)", async (stream, savedState) => {
     ADDED_KEYS.push(...setEnv({ DEEPSEEK_API_KEY: "synthetic" }));
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(
-      Response.json({
-        id: "resp_full",
-        status: "completed",
-        output: [],
-      }),
-    );
+    const previousDispatcher = getGlobalDispatcher();
+    const dispatcher = new MockAgent();
+    dispatcher.disableNetConnect();
+    setGlobalDispatcher(dispatcher);
+    onTestFinished(async () => {
+      setGlobalDispatcher(previousDispatcher);
+      await dispatcher.close();
+    });
+    const received: string[] = [];
+    dispatcher
+      .get("https://api.deepseek.com")
+      .intercept({ path: "/v1/responses", method: "POST" })
+      .reply(
+        200,
+        ({ body }) => {
+          received.push(String(body));
+          return { id: "resp_full", status: "completed", output: [] };
+        },
+        { headers: { "content-type": "application/json" } },
+      );
     const clients = buildProviderClients(
       [
         provider({
@@ -404,7 +457,7 @@ describe("buildProviderClients (issue #38 OAuth wiring)", () => {
         },
       },
     });
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(received).toHaveLength(0);
     await client?.nativePassthrough?.({
       model: "deepseek-flash",
       tools: [{ type: "custom", name: "exec" }],
@@ -414,8 +467,8 @@ describe("buildProviderClients (issue #38 OAuth wiring)", () => {
         ...body.input,
       ],
     });
-    expect(fetchSpy).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body)).input).toMatchObject([
+    expect(received).toHaveLength(1);
+    expect(JSON.parse(received[0] ?? "").input).toMatchObject([
       { role: "user" },
       { type: "function_call", call_id: "call_1" },
       { type: "function_call_output", call_id: "call_1", output: "real result" },

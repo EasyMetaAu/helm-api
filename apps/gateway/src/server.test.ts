@@ -4,6 +4,7 @@ import { createCircuitBreaker, loadConfig } from "@helm/core";
 import type { InternalRequest } from "@helm/shared";
 import { RuntimeSettingsSchema } from "@helm/shared";
 import { Hono } from "hono";
+import { getGlobalDispatcher, MockAgent, setGlobalDispatcher } from "undici";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createExecute } from "./routes/execute.js";
 import {
@@ -182,15 +183,22 @@ describe("buildProviderClients provider dispatch", () => {
   it("creates a DeepSeek Responses client that passes through and drops search call items", async () => {
     const previous = process.env.DEEPSEEK_API_KEY;
     process.env.DEEPSEEK_API_KEY = "deepseek-secret";
-    const originalFetch = globalThis.fetch;
+    const previousDispatcher = getGlobalDispatcher();
+    const dispatcher = new MockAgent();
+    dispatcher.disableNetConnect();
+    setGlobalDispatcher(dispatcher);
     let seenBody: Record<string, unknown> = {};
-    globalThis.fetch = (async (_url: string, init?: RequestInit) => {
-      seenBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
-      return new Response(
-        JSON.stringify({ id: "r", object: "response", status: "completed", output: [] }),
-        { status: 200, headers: { "content-type": "application/json" } },
+    dispatcher
+      .get("https://api.deepseek.com")
+      .intercept({ path: "/v1/responses", method: "POST" })
+      .reply(
+        200,
+        ({ body }) => {
+          seenBody = JSON.parse(String(body));
+          return { id: "r", object: "response", status: "completed", output: [] };
+        },
+        { headers: { "content-type": "application/json" } },
       );
-    }) as unknown as typeof fetch;
     try {
       const clients = buildProviderClients(
         [
@@ -240,7 +248,8 @@ describe("buildProviderClients provider dispatch", () => {
       expect(seenBody.stream).toBeUndefined();
       expect(seenBody.instructions).toBeUndefined();
     } finally {
-      globalThis.fetch = originalFetch;
+      setGlobalDispatcher(previousDispatcher);
+      await dispatcher.close();
       if (previous === undefined) delete process.env.DEEPSEEK_API_KEY;
       else process.env.DEEPSEEK_API_KEY = previous;
     }

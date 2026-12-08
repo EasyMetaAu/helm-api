@@ -192,6 +192,7 @@ import {
   PricingSchema,
   ProviderConfigSchema,
 } from "@helm/shared";
+import { fetch as undiciFetch } from "undici";
 import { createApp } from "./app.js";
 import { ArkAssetGrants } from "./ark-asset-grants.js";
 import { ArkAssetLibrary } from "./ark-asset-library.js";
@@ -1669,6 +1670,10 @@ export function makeProviderFetch(
   const profile = resolveProviderTransportProfile(p);
   if (profile === "default") {
     const transport = proxy ? makeProxyFetch(proxy) : undefined;
+    // DeepSeek can return zstd to a native Responses client. The bundled Node 22
+    // fetch leaves those frames encoded; the installed Undici decodes them while streaming.
+    if (p.type === "deepseek-responses" && !transport)
+      return undiciFetch as unknown as typeof globalThis.fetch;
     if (p.type !== "helm") return transport;
     return (input, init) =>
       (transport ?? globalThis.fetch)(input, {
