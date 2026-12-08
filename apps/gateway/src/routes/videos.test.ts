@@ -762,6 +762,7 @@ function setupArk(
     id: "shared-upstream-id",
     model: arkModel,
     status: "succeeded",
+    ratio: "240:427",
     updated_at: now() / 1000,
     content: { video_url: "https://cdn.example.test/movie.mp4" },
     error: null,

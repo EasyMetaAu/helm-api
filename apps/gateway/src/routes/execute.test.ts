@@ -11,6 +11,7 @@ import {
   createOAuthPoolClient,
   createRuntimeMemoryCoordinator,
   loadRuntimeCatalog,
+  PoolSelectionUnavailableError,
   runtimeResponseWorkAdmission,
   TokenRefreshError,
   UpstreamError,
@@ -2265,8 +2266,14 @@ describe("createExecute — gateway execution adapter", () => {
     // body carries Responses native items that cannot be translated. The terminal error must
     // NAME that structural reason so the client knows it can't fail over, not a bare
     // "all providers failed".
-    const poolExhausted = () =>
-      Promise.reject(new UpstreamError("upstream_error", "pool exhausted", {}, 503));
+    const poolExhausted = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new UpstreamError("upstream_error", "busy", { error: { code: "server_is_overloaded" } }),
+      )
+      .mockRejectedValue(
+        new PoolSelectionUnavailableError("oauth pool has no schedulable account"),
+      );
     const codex = {
       chatCompletion: vi.fn(poolExhausted),
       chatCompletionStream: vi.fn(poolExhausted),
@@ -2286,7 +2293,7 @@ describe("createExecute — gateway execution adapter", () => {
       ]),
       registry: {
         resolve(alias: string) {
-          if (alias === "codex/gpt") {
+          if (alias.startsWith("codex/")) {
             return {
               ok: true as const,
               value: {
@@ -2325,7 +2332,7 @@ describe("createExecute — gateway execution adapter", () => {
     });
 
     const out = await execute(
-      plan(["codex/gpt", "anthropic/claude"]),
+      plan(["codex/gpt", "codex/gpt-backup", "anthropic/claude"]),
       req({
         protocol: "openai_responses",
         provider_raw: { unknown_items: [{ type: "agent_message", content: [] }] },
@@ -2335,7 +2342,11 @@ describe("createExecute — gateway execution adapter", () => {
     expect(out.final.status).toBe("error");
     if (out.final.status !== "error") throw new Error("expected a terminal error");
     // Message names the structural blocker (native items / cross-provider), not a bare fail.
-    expect(out.final.error.message.toLowerCase()).toMatch(/native|cross-provider|responses/);
+    expect(out.final.error.message).toContain("1 upstream overload");
+    expect(out.final.error.message).toContain("1 unavailable account pool");
+    expect(out.final.error.message).toContain(
+      "1 candidate skipped for incompatible Responses native items",
+    );
   });
 
   it("does not claim compaction will fix a chain that also has an unavailable provider", async () => {

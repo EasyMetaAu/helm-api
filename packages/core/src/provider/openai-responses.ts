@@ -792,16 +792,25 @@ function reasoningItemHasPlaintext(item: Record<string, unknown>): boolean {
 function shouldDisableThinkingForOpaqueReasoning(body: Record<string, unknown>): boolean {
   if (!Array.isArray(body.input)) return false;
   let hasToolHistory = false;
-  let hasReasoning = false;
   let hasOpaqueReasoning = false;
+  let turnHasPlaintext = false;
   for (const item of body.input) {
-    if (!isRecord(item) || typeof item.type !== "string") continue;
-    if (TOOL_HISTORY_ITEM_TYPES.has(item.type)) hasToolHistory = true;
-    if (item.type !== "reasoning") continue;
-    hasReasoning = true;
-    if (!reasoningItemHasPlaintext(item)) hasOpaqueReasoning = true;
+    if (!isRecord(item)) continue;
+    if (item.role === "user") turnHasPlaintext = false;
+    if (item.type === "reasoning") {
+      turnHasPlaintext = reasoningItemHasPlaintext(item);
+      if (!turnHasPlaintext) hasOpaqueReasoning = true;
+    }
+    if (typeof item.type !== "string" || !TOOL_HISTORY_ITEM_TYPES.has(item.type)) continue;
+    hasToolHistory = true;
+    if (item.type === "function_call_output" || item.type === "custom_tool_call_output") {
+      // Parallel calls share one reasoning turn. A later call after their results starts another.
+      turnHasPlaintext = false;
+    } else if (!turnHasPlaintext) {
+      return true;
+    }
   }
-  return hasToolHistory && (!hasReasoning || hasOpaqueReasoning);
+  return hasToolHistory && hasOpaqueReasoning;
 }
 
 /**
@@ -3511,19 +3520,23 @@ export function createCodexResponsesClient(deps: CodexResponsesClientDeps): Prov
       }
     },
 
-    // Native protocol passthrough (issue #217, Phase 3): the inbound /v1/responses body
-    // is ALREADY a native Responses body (the real Codex CLI supplies store:false +
-    // stream:true + include + reasoning + tools …), so forward it VERBATIM and return the
-    // upstream's native JSON untranslated. Reuses the same HTTP core (headers/withTimeout/
-    // 401-retry/scrub/errorFromResponse/onResponseMeta) but SKIPS both translators —
-    // `openaiToResponsesRequest` (no instructions/input rewrite, no store/include
-    // injection) and `aggregateResponsesStream` (no Responses→Chat folding). The ChatGPT
-    // Current identity headers (Bearer + chatgpt-account-id + originator) are applied by
-    // `headers()` inside the shared core, so they ride on the native body unchanged.
+    // Codex requires SSE even when the downstream requests one native JSON response.
     async nativePassthrough(body, opts) {
       const modelInfo = await resolveModelInfo(nativeInputModel(body));
-      const result = await requestWithRetry(body, modelInfo, {
-        accept: "application/json",
+      let outbound: NativePassthroughInput;
+      if (isNativePassthroughCarrier(body)) {
+        const carrier =
+          body.body.stream === true
+            ? body
+            : { ...body, body: { ...body.body, stream: true }, raw_body: undefined };
+        if (carrier !== body)
+          appendMutationList(body.mutations, "body_shims_applied", ["codex_force_stream"]);
+        outbound = stripNativePassthroughHeader(carrier, "accept");
+      } else {
+        outbound = { ...body, stream: true };
+      }
+      const result = await requestWithRetry(outbound, modelInfo, {
+        accept: "text/event-stream",
         signal: opts?.signal,
         overloadRetry: opts?.overloadRetry,
         resetCodexTurnState: opts?.resetCodexTurnState,
@@ -3534,9 +3547,21 @@ export function createCodexResponsesClient(deps: CodexResponsesClientDeps): Prov
       });
       if (!result.response.ok) throw await errorFromResponse(result);
       try {
+        if (
+          result.response.headers.get("content-type")?.toLowerCase().includes("text/event-stream")
+        ) {
+          return await aggregateNativeResponsesStream(
+            result.response,
+            timeoutMs,
+            deps.responseWorkAdmission,
+            opts?.signal,
+          );
+        }
         return await readUnaryJson(result);
       } catch (error) {
         throwAcceptedResponseError(error, opts?.signal);
+      } finally {
+        result.bodyTimeout?.cleanup();
       }
     },
 
@@ -5419,11 +5444,17 @@ export async function* translateResponsesSSE(
 export async function aggregateNativeResponsesStream(
   res: Response,
   idleMs = 0,
+  workAdmission?: ResponseWorkAdmission,
+  signal?: AbortSignal,
 ): Promise<Record<string, unknown>> {
-  for await (const evt of readResponsesEvents(res, idleMs)) {
+  const classifier = preOutputClassifierFor("openai_responses");
+  let outputObserved = false;
+  for await (const evt of readResponsesEvents(res, idleMs, workAdmission, signal)) {
     const type = evt.type;
     if (type === "error" || type === "response.failed" || type === "response.incomplete") {
-      throw responseEventError(evt);
+      const error = responseEventError(evt);
+      if (outputObserved) throw httpResponseOutcomeUnknown(error, "after_response_after_output");
+      throw error;
     }
     if (type === "response.completed") {
       if (!isRecord(evt.response)) {
@@ -5435,6 +5466,7 @@ export async function aggregateNativeResponsesStream(
       }
       return evt.response;
     }
+    outputObserved ||= classifier?.classify(JSON.stringify(evt)) === "output";
   }
   throw new UpstreamError("upstream_error", "stream closed before response.completed");
 }

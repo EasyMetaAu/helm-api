@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "versions": {
-    "grok": "1.0.104",
+    "grok": "1.0.106",
     "claude": "2.1.337",
     "codex": "0.174.0"
   },

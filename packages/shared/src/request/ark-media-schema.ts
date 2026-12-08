@@ -350,7 +350,7 @@ export const ArkVideoRetrieveResponseSchema = z
       .strictObject({ video_url: ArkMediaUrlSchema, last_frame_url: ArkMediaUrlSchema.optional() })
       .optional(),
     resolution: VideoResolution.optional(),
-    ratio: VideoRatio.optional(),
+    ratio: z.union([VideoRatio, z.string().regex(/^[1-9]\d*:[1-9]\d*$/)]).optional(),
     duration: Count.optional(),
     frames: Count.optional(),
     framespersecond: z.number().positive().optional(),

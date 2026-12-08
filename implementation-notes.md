@@ -7,6 +7,10 @@
 
 ---
 
+## 2026-12-08 · 上游协议与查询回包（docs/04、05、07）
+
+Codex 订阅的非流式原生请求通过上游 SSE 取得完整 Responses 对象。方舟视频查询可返回实际宽高比，创建时仍按预设比例校验。DeepSeek 在工具调用所属轮次缺少可回传的推理文本时沿用已有的关闭思考策略，直连使用支持 Zstandard 的传输。包含原生输出项的请求耗尽候选时，错误摘要按原因汇总，并保留最后一次上游诊断。
+
 ## 2026-12-07 · OpenAI API Key 额度恢复（docs/06、11）
 
 旧记录只保存下次重试时间。升级后首次读取账号池时，将超过 24 小时的额度等待缩短为从读取时起 24 小时，并原子保存。已有更早的重试时间继续生效。到期后由实际请求尝试恢复。
@@ -57,19 +61,9 @@ OpenAI API key 池和 ChatGPT/Codex 订阅池都有合格账号时，复用普�
 
 **检查与限制。** 用定向 RED/GREEN 覆盖越权、邮箱猜测 oracle、诊断白名单、真实图片来源、重放去重/预算/限流/并发及主库归属；SQLite 与 PGlite/Postgres 共用 Store 合同测试。初次实现按文件串行运行 11 个定向命令，160 个测试通过，含 Admin 请求读取回归与 SSE 解析；`CI=true pnpm typecheck`、`pnpm lint`、`git diff --check` 均通过，lint 有 228 warnings / 6 infos、无 error。本机 SQLite 二进制 ABI 147，使用已安装 Node 26.5.0 跑 Store/真实 Server 测试，不重建共享依赖。未运行远程 CI、独立 Postgres 服务或真实上游验收。完整接口形状、返回码及历史图片/队列可见性限制见 docs/12。
 
-## 2026-11-28 · 同优先级跨池共享流量（docs/04）
-
-**决定与范围。** 在 #1070 相同 wire model 与 #1071 lane 共享组内，同级不再按 chain index 耗尽前池，而按当前最低可用级中各池的合格账号数分配首选机会。两个订阅、一个官方 key、一个 ZenMux key 均为 10 时，独立请求按 2:1:1 概率使用；Kimi20 只在 10 级对本请求已不可用或耗尽后进入。组成员、默认 50 绕过、严格账号亲和、媒体排除和 manual_priority 门槛均沿用既有规则；不增加配置、管理接口或 SQLite/Postgres schema，不修改版本。
-
-**最小机制。** 复用游标快照与请求级协调器，按 pool 身份去重账号，以加权 rendezvous（指数竞赛）产生池顺序。未携带软会话信号时使用可注入随机源；有信号时复用池原有 native/chat 黏性提取并散列，不创建新的 session 规则。选择阶段不 acquire、不预占 quota、不改 LRU。池内保留 OAuth 策略和 key LRU；发生 pre-output 故障后，本请求先给同级其他池机会，再回到尚有 sibling 的池。每级 visited 集只属于当前请求；故障修订计数识别重复抛出同一 Error 对象，正常 count_tokens/send 之间的暂停则保持同一次池选择。别名翻译、延迟 exact count、breaker/probe、deadline、usage park、400 短路、free429、断连和输出后不重放继续由原执行路径负责。
-
-**可观测性与取舍。** 原 `provider.account_priority` 日志增加 pool、pool_selection_reason、pool_weight、tier_pool_count 和截断 affinity_hash；静态成员也在真正到达发送路径后记录。不输出原始 session/cache key。相同候选集及权重保证同会话选同池；删去其他池且剩余权重不变时保持存活首选。资格/权重改变或新增池可能重新映射，这是无跨请求状态的加权共享边界，不承诺永久绑定。概率分配不保证短窗口精确比例，也不提供跨进程配额事务。客户端 requested-model promotion 不再决定不同池的同级首选；同池多个 alias 仍沿用链顺序。该条更新前两条历史记录中的同级 chain-index 规则。
-
-**独立复审修正。** 快照另带忽略瞬时 busy/capacity 的 sharingEligible，跨池权重据此计算；原 eligible 与池内容量避让、排队/失败兜底不变，disabled、模型许可、park、冷却及额度仍约束权重。软亲和提取出错返回 null，严格身份校验继续在实际派发边界处理。未托管 key 池代理回落到静态客户端时，在真实文本调用处补发原选择事件，避免代理始终暴露 accountPriority 导致日志缺失。固定 user/device 等软信号会把所有流量稳定映射到一个池；分享比例适用于不同信号或无信号请求。未启动池在长失败尝试期间沿用发现快照、权重不实时刷新，这是既有快照时效边界。 本轮先运行 gateway 回归得到 4 个预期失败（会话漂移、两种身份提取异常、静态代理漏日志），修复后仅跑本轮改动测试：gateway 14 / core 8 均通过；`CI=true pnpm typecheck`、`pnpm lint` 均 exit 0，lint 206 warnings / 5 infos。未触碰 controller 的 apps/admin 改动。
-
-**验证状态。** 真实 gateway→OAuth/API key 池测试先复现 400 次全走订阅、key 为 0、失败后 A→B 而非 A→key→ZenMux，再实现共享；覆盖流式/非流式、软会话、同 wire model、默认绕过、单池、最终归属及选择日志。纯函数/协调器覆盖资格、去重、稳定映射、动态 park、重复 Error 和并发请求隔离；静态成员日志另经 RED→GREEN。最终定向回归 10 文件 / 263 测试通过，config samples 21 测试通过；`CI=true pnpm typecheck` 与 `pnpm lint` 均 exit 0（lint 报 206 warnings / 8 infos，其中新增测试有 3 个模板字符串风格提示），`git diff --check` 通过。原默认顺序表征文件未修改。未提交、未部署、未执行真实上游验收。
-
 ## 更早历史总览
+
+同优先级的账号池按可用账号数分配流量，保留池内既有选取规则。
 
 2026-11-28 · Lane 支持按优先级混用直接列出的文本账号池，由各池继续执行账号限制、请求归属与重试。
 
