@@ -196,6 +196,50 @@ describe("Codex unavailable turn-state account recovery", () => {
     expect(input.mutations.codex_turn_state_recovered).toBe(true);
   });
 
+  // Intentional scope: a movable turn-state turn follows the same sibling failover as an
+  // unpinned request for every retryable pre-output fault, not only in-band overload.
+  it("moves a turn-state pinned request to a sibling after an upstream 5xx", async () => {
+    const sent: { account: string; turnState: string | null }[] = [];
+    let aCalls = 0;
+    const client = (account: string) =>
+      createCodexResponsesClient({
+        config: { baseUrl: "https://codex.test", getAuthHeader: async () => "Bearer synthetic" },
+        fetch: async (_url, init) => {
+          sent.push({ account, turnState: new Headers(init?.headers).get("x-codex-turn-state") });
+          if (account === "a" && ++aCalls > 1)
+            return new Response(JSON.stringify({ error: { message: "bad gateway" } }), {
+              status: 502,
+              headers: { "content-type": "application/json" },
+            });
+          const response = { id: `resp-${account}`, status: "completed", output: [] };
+          return new Response(
+            `data: ${JSON.stringify({ type: "response.completed", response })}\n\n`,
+            {
+              headers: {
+                "x-codex-turn-state": `state-${account}`,
+                "content-type": "text/event-stream",
+              },
+            },
+          );
+        },
+      });
+    const pool = createOAuthPoolClient({
+      members: [
+        { account: "a", priority: 0, schedulable: true, client: client("a") },
+        { account: "b", priority: 1, schedulable: true, client: client("b") },
+      ],
+      nativeStreamPreambleClassifier: preOutputClassifierFor("openai_responses"),
+      now: () => 1000,
+    });
+    const seed = carrier();
+    delete seed.headers["X-Codex-Turn-State"];
+    await drain(streamFrom(pool, seed));
+    sent.length = 0;
+    await drain(streamFrom(pool, carrier()));
+    expect(sent.at(0)).toEqual({ account: "a", turnState: "state-a" });
+    expect(sent.at(-1)).toEqual({ account: "b", turnState: null });
+  });
+
   it("keeps a turn-state request with server-side history pinned after an in-band overload", async () => {
     const sent: string[] = [];
     let aCalls = 0;

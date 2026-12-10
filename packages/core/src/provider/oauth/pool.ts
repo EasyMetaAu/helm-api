@@ -1726,13 +1726,13 @@ export function createOAuthPoolClient(deps: OAuthPoolDeps): OAuthPoolClient {
               entry = opts.accountPriorityCursor
                 ? await selectAtPriority(
                     opts.accountPriorityCursor,
-                    stickyKey,
+                    siblingKey,
                     tried,
                     model,
                     avoidBusy,
                     signal,
                   )
-                : select(stickyKey, tried, { avoidBusy, model });
+                : select(siblingKey, tried, { avoidBusy, model });
               tried.add(entry.member.account);
             } catch (selectionError) {
               if (
