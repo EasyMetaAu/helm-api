@@ -219,3 +219,17 @@ Helm 可能把请求路由到第三方 relay，因此仍保留凭证/租户隔�
 同口径提取引号内的 X-/Anthropic- 字段名，396 项增至 401 项，十个已审查头均保留。新增 `anthropic-ratelimit-requests-remaining`、`anthropic-ratelimit-tokens-reset`、`x-anthropic-attachment-refill`、`x-ccr-relay-refusal`、`x-ccr-tool-container-large-tools` 和 `x-comparison-fork-ticket`，均不加入 Messages 出站白名单。移除 `x-dns-prefetch-control`。定向静态核验确认两版均含 Messages、count_tokens 以及 text、citation、工具 JSON、thinking、signature 和 compaction 增量事件。此次有限静态核验不代表全部动态客户端行为一致，也不替代真实上游账户验收。
 
 [官方 2.1.337 发布记录](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md#21337)
+
+## 2026-12-10 · Claude Code 2.1.341 发布核验
+
+核对官方 Darwin arm64 的 2.1.337 和 2.1.341 npm 制品，两者的 SHA512 integrity 都与 registry 元数据一致，旧版二进制 SHA256 与审核记录相符。新版二进制 SHA256 为 `d8764aa714ef64a5b11dfc56015586a1c93f9d013444c721a86d9bc8b1fbebcd`。
+
+从这个版本起，平台包把 JavaScript 编译成 Bun 字节码（出现 `// @bun @bytecode` 标记，二进制从约 412 MB 降到约 314 MB），不再包含可读的源码，只剩拼接在一起的字符串池。因此以往“定位请求构造位置”的做法无法照搬，本次只能在字符串池层面比较：
+
+- 旧版 29 个 `x-claude-code-*`、`x-claude-remote-*`、`x-anthropic-*` 字段名在新版中全部仍在，10 项已审核头也都在。
+- 新增 `x-claude-code-memory-binding` 和 `x-claude-code-memory-asked-from`，所在字符串池位置紧邻远程 worker 与记忆相关的端点（`POST worker/web-fetch`、`mcp-protocol-version` 等），没有证据表明它们是 Messages 推理请求的身份字段。白名单不变，边界测试新增两条剥离断言。
+- `x-anthropic-billing-header` 在旧版已存在，仍是 system 归因文本，Helm 只保留客户端原文。
+- 内嵌 SDK 版本字符串仍为 `0.128.0`。
+
+字符串池比较只能证明字段名是否出现，不能证明字段何时、在哪类请求中生成，也不能确认 SSE 分支结构。这一点比以往的审核弱；Helm 的处理方式不变：只放行已审核头，未知字段一律剥离，不生成或仿造客户端字段。全程只读取公开制品，没有执行下载的 CLI，也没有访问账号。[官方制品元数据](https://registry.npmjs.org/@anthropic-ai%2Fclaude-code-darwin-arm64/2.1.341)
+

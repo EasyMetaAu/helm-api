@@ -292,6 +292,9 @@ describe("Anthropic adapter header semantics", () => {
 
   it("preserves actual relay SDK metadata and reviewed optional fields without inventing absent ones", async () => {
     const unreviewedMemoryAndFileFields = [
+      // New in Claude Code 2.1.341 (remote worker / memory string pool): not Messages identity.
+      "x-claude-code-memory-binding",
+      "x-claude-code-memory-asked-from",
       "x-tfs-fedauthredirect",
       "x-ms-continuationtoken",
       "x-next-page",
