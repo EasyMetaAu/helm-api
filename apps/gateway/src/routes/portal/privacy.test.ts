@@ -63,6 +63,45 @@ describe("portal account privacy", () => {
     other.serving_account!.provider_id = "other-provider";
     expect(project(other).serving_account!.account).not.toBe(account);
   });
+  it("pseudonymizes the account trail and per-outbound accounts with the serving pseudonym", () => {
+    const input = record();
+    input.serving_account = { provider_id: "openai-codex", account: "owner@gmail.com" };
+    input.account_trail = [
+      { provider_id: "openai-codex", account: "other@gmail.com" },
+      { provider_id: "openai-codex", account: "owner@gmail.com" },
+    ];
+    const attempt = input.provider_attempts[0];
+    if (!attempt) throw new Error("fixture attempt missing");
+    attempt.provider_name = "openai-codex";
+    attempt.outbound_requests = [
+      {
+        transport: "http",
+        endpoint: "responses",
+        observed_at_ms: 1,
+        user_agent: null,
+        version: null,
+        originator: null,
+        account_ref: null,
+        account: "other@gmail.com",
+        auth_scheme: "bearer",
+        account_header_present: true,
+        session_source: "absent",
+        thread_id_present: false,
+        turn_state_present: false,
+        installation_id_present: false,
+        turn_state_reset: false,
+      },
+    ];
+    const out = createPortalDecisionProjection("secret")(input);
+    expect(JSON.stringify(out)).not.toContain("gmail.com");
+    const served = out.serving_account?.account;
+    expect(served).toMatch(/^acct_[a-f0-9]{24}$/);
+    expect(out.account_trail?.[1]?.account).toBe(served);
+    const failed = out.account_trail?.[0]?.account;
+    expect(failed).toMatch(/^acct_[a-f0-9]{24}$/);
+    expect(failed).not.toBe(served);
+    expect(out.provider_attempts[0]?.outbound_requests?.[0]?.account).toBe(failed);
+  });
   it("drops both rebound and client installation identifiers recursively", () => {
     expect(JSON.stringify(createPortalDecisionProjection("secret")(record()))).not.toContain(
       "-installation",

@@ -103,6 +103,12 @@ export function createPortalDecisionProjection(secret = randomBytes(32).toString
         );
       }
     }
+    if (record.account_trail && safe.account_trail) {
+      safe.account_trail = record.account_trail.map((entry) => ({
+        provider_id: entry.provider_id,
+        account: pseudonym(entry.provider_id, entry.account),
+      }));
+    }
     for (const [index, attempt] of record.provider_attempts.entries()) {
       const outbound = safe.provider_attempts[index]?.outbound_requests;
       if (outbound)
@@ -112,6 +118,9 @@ export function createPortalDecisionProjection(secret = randomBytes(32).toString
               `${attempt.provider_name ?? "unknown"}:outbound`,
               audit.account_ref,
             );
+          // Same pseudonym as serving_account/account_trail so the owner can correlate.
+          if (audit.account && outbound[i])
+            outbound[i].account = pseudonym(attempt.provider_name ?? "unknown", audit.account);
         }
     }
     return safe;

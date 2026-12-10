@@ -239,6 +239,40 @@ describe('toListItem', () => {
     expect(toDetail(raw).provider_attempts[1]?.serving_account).toEqual(account);
   });
 
+  // Prod 2026-12-10: failed Codex requests named no account at all.
+  it('names the accounts each failed attempt was sent to and the request account trail', () => {
+    const raw = rawRecord({
+      serving_account: null,
+      account_trail: [
+        { provider_id: 'openai-codex', account: 'a@example.com' },
+        { provider_id: 'openai-codex', account: 'b@example.com' },
+      ],
+      provider_attempts: [
+        {
+          alias: 'openai-codex/gpt-6.2-astra',
+          provider_name: 'openai-codex',
+          status: 'error',
+          skipped: false,
+          outbound_requests: [
+            { account: 'a@example.com' },
+            { account: 'a@example.com' },
+            { account: 'b@example.com' },
+          ],
+        },
+        { alias: 'openai/gpt-6.2-astra', status: 'error', skipped: false },
+      ],
+      final: { status: 'error', model_alias: null, error_reason: 'all_providers_failed' },
+    });
+    const detail = toDetail(raw);
+    expect(detail.provider_attempts[0]?.serving_account).toEqual({
+      provider_id: 'openai-codex',
+      account: 'a@example.com → b@example.com',
+    });
+    expect(detail.provider_attempts[1]?.serving_account).toBeNull();
+    expect(detail.account_trail).toEqual(['a@example.com', 'b@example.com']);
+    expect(toDetail(rawRecord()).account_trail).toEqual([]);
+  });
+
   it('surfaces the served provider and final subscription account on list rows', () => {
     const row = toListItem(rawRecord());
     expect(row.served_provider).toBe('anthropic');

@@ -23,6 +23,7 @@ function detail(overrides: Partial<RequestDetail> = {}): RequestDetail {
     reasoning_effort: null,
     served_provider: 'anthropic',
     serving_account: { provider_id: 'anthropic', account: 'claude-team-a' },
+    account_trail: [],
     final_model: 'claude-x',
     lane: 'premium',
     status: 'ok',

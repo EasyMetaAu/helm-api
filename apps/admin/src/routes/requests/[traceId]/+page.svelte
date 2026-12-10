@@ -347,7 +347,11 @@
               ? `${d.serving_account.provider_id}/${d.serving_account.account}`
               : undefined}
           >
-            {d.serving_account ? servingAccountLabel(d.serving_account) : '—'}
+            {d.serving_account
+              ? servingAccountLabel(d.serving_account)
+              : d.account_trail.length > 0
+                ? d.account_trail.join(' → ')
+                : '—'}
           </dd>
           {#if d.serving_account?.selection}
             {@const selection = d.serving_account.selection}

@@ -1,4 +1,4 @@
-import type { AccountSelectionTrace } from "@helm/shared";
+import type { AccountSelectionTrace, NativePassthroughCarrier } from "@helm/shared";
 import {
   type AccountPriorityCursor,
   nextPriority,
@@ -1023,6 +1023,7 @@ export function createOAuthPoolClient(deps: OAuthPoolDeps): OAuthPoolClient {
     opts: ProviderCallOptions | undefined,
     entry: PoolEntry,
   ): ProviderCallOptions {
+    const onOutboundRequest = opts?.onOutboundRequest;
     return {
       ...opts,
       onResponseMeta: (headers) => {
@@ -1033,6 +1034,14 @@ export function createOAuthPoolClient(deps: OAuthPoolDeps): OAuthPoolClient {
           // Request-scoped response metadata observers are fail-open.
         }
       },
+      // Name the account on every outbound request, so a failed attempt (which records
+      // no serving_account) still shows which subscription account it was sent with.
+      ...(onOutboundRequest
+        ? {
+            onOutboundRequest: (audit) =>
+              onOutboundRequest({ ...audit, account: entry.member.account }),
+          }
+        : {}),
     };
   }
 
@@ -1066,6 +1075,36 @@ export function createOAuthPoolClient(deps: OAuthPoolDeps): OAuthPoolClient {
     };
   }
 
+  // A Codex HTTP turn pinned only by its x-codex-turn-state routing hint, whose body
+  // carries the complete standalone history, can move to another account: the hint is
+  // dropped and the sibling rebuilds the turn from the history it was sent.
+  function turnStateMovable(
+    input: NativePassthroughInput,
+    opts: ProviderCallOptions | undefined,
+  ): input is NativePassthroughCarrier {
+    return (
+      nativeProtocolProfile === "codex_responses" &&
+      isNativePassthroughCarrier(input) &&
+      input.protocol === "openai_responses" &&
+      !opts?.statefulAccount &&
+      headerValue(input.headers, CODEX_RESPONSES_WEBSOCKET_SESSION_HEADER) === null &&
+      hasStandaloneCodexHistory(input.body) &&
+      stickyKeyFromNative(input)?.startsWith("x-codex-turn-state:") === true
+    );
+  }
+
+  function withoutTurnState(
+    input: NativePassthroughCarrier,
+    opts: ProviderCallOptions | undefined,
+  ): { input: NativePassthroughCarrier; opts: ProviderCallOptions } {
+    const headers = Object.fromEntries(
+      Object.entries(input.headers).filter(([name]) => name.toLowerCase() !== "x-codex-turn-state"),
+    );
+    appendMutationList(input.mutations, "headers_dropped", ["x-codex-turn-state"]);
+    input.mutations.codex_turn_state_recovered = true;
+    return { input: { ...input, headers }, opts: { ...opts, resetCodexTurnState: true } };
+  }
+
   // Only a known unavailable routing hint is recoverable, before any member call.
   // The old account remains excluded for this request even if its timer expires.
   function recoverNativeTurnState(
@@ -1073,33 +1112,16 @@ export function createOAuthPoolClient(deps: OAuthPoolDeps): OAuthPoolClient {
     opts: ProviderCallOptions | undefined,
   ) {
     const unchanged = { input, opts, excluded: undefined as ReadonlySet<string> | undefined };
-    if (
-      nativeProtocolProfile !== "codex_responses" ||
-      !isNativePassthroughCarrier(input) ||
-      input.protocol !== "openai_responses" ||
-      opts?.statefulAccount ||
-      headerValue(input.headers, CODEX_RESPONSES_WEBSOCKET_SESSION_HEADER) !== null ||
-      !hasStandaloneCodexHistory(input.body)
-    )
-      return unchanged;
+    if (!turnStateMovable(input, opts)) return unchanged;
     const key = stickyKeyFromNative(input);
-    if (!key?.startsWith("x-codex-turn-state:")) return unchanged;
+    if (!key) return unchanged;
     const sticky = stickySessions.get(key),
       nowMs = now();
     if (!sticky || sticky.expiresAt <= nowMs) return unchanged;
     const eligible = eligibleEntries(nowMs, undefined, modelFromNative(input));
     if (eligible.some((entry) => entry.member.account === sticky.account) || eligible.length === 0)
       return unchanged;
-    const headers = Object.fromEntries(
-      Object.entries(input.headers).filter(([name]) => name.toLowerCase() !== "x-codex-turn-state"),
-    );
-    appendMutationList(input.mutations, "headers_dropped", ["x-codex-turn-state"]);
-    input.mutations.codex_turn_state_recovered = true;
-    return {
-      input: { ...input, headers },
-      opts: { ...opts, resetCodexTurnState: true },
-      excluded: new Set([sticky.account]),
-    };
+    return { ...withoutTurnState(input, opts), excluded: new Set([sticky.account]) };
   }
 
   function stickyUnavailableError(
@@ -1615,16 +1637,22 @@ export function createOAuthPoolClient(deps: OAuthPoolDeps): OAuthPoolClient {
     model: string | null,
     avoidBusy: boolean,
     opts: ProviderCallOptions,
-    open: (client: ProviderClient, entry: PoolEntry) => AsyncIterable<string>,
+    // `moved` is true once the request left its first selected account.
+    open: (client: ProviderClient, entry: PoolEntry, moved: boolean) => AsyncIterable<string>,
     // When set, each member's SSE is wrapped so a pre-output error frame (after only a
     // content-free preamble) throws BEFORE the first yielded chunk — turning "commit on
     // first raw chunk" into "commit on first real output", so the in-band failure fails
     // over to a sibling account instead of committing the doomed stream.
     preambleClassifier?: PreOutputClassifier | null,
     excluded?: ReadonlySet<string>,
+    // The strict pin is only a droppable x-codex-turn-state routing hint (see
+    // turnStateMovable): `open` drops the hint once the request moves accounts.
+    movableTurnState = false,
   ): AsyncIterable<string> {
     const tried = new Set<string>([...(excluded ?? []), firstEntry.member.account]);
-    const statefulContinuation = isStrictAccountSticky(stickyKey);
+    const statefulContinuation = isStrictAccountSticky(stickyKey) && !movableTurnState;
+    // A movable turn-state hint must not pin sibling selection to its original account.
+    const siblingKey = movableTurnState ? null : stickyKey;
     let entry = firstEntry;
     let lastErr: unknown;
     const signal = opts.signal;
@@ -1635,7 +1663,7 @@ export function createOAuthPoolClient(deps: OAuthPoolDeps): OAuthPoolClient {
       const speedStarted = now();
       try {
         signal?.throwIfAborted();
-        const raw = open(entry.member.client, entry);
+        const raw = open(entry.member.client, entry, entry !== firstEntry);
         iterator = (preambleClassifier ? guardPreOutputFailure(raw, preambleClassifier) : raw)[
           Symbol.asyncIterator
         ]();
@@ -1655,6 +1683,39 @@ export function createOAuthPoolClient(deps: OAuthPoolDeps): OAuthPoolClient {
           continue;
         }
         if (err instanceof CodexCapacityRetryExhaustedError) throw err;
+        // One account's in-band overload says nothing about its siblings (prod 2026-12-10:
+        // one Codex account overloaded for minutes while 7 siblings served). Move THIS
+        // request to an eligible sibling first; only when none is left fall back to the
+        // bounded same-account wait below. No cooldown: a global overload must not park
+        // every account at once.
+        if (
+          isInBandOverload(err) &&
+          !statefulContinuation &&
+          eligibleEntries(now(), tried, model).length > 0
+        ) {
+          try {
+            entry = opts.accountPriorityCursor
+              ? await selectAtPriority(
+                  opts.accountPriorityCursor,
+                  siblingKey,
+                  tried,
+                  model,
+                  avoidBusy,
+                  signal,
+                )
+              : select(siblingKey, tried, { avoidBusy, model });
+            tried.add(entry.member.account);
+            lastErr = err;
+            continue;
+          } catch (selectionError) {
+            if (
+              selectionError instanceof PriorityCursorCancelled ||
+              (opts.accountPriorityCursor && signal?.aborted)
+            )
+              throw selectionError;
+            // No sibling after all: keep the original same-account wait path.
+          }
+        }
         if (budget.exhausted) throw err;
         if (isInBandOverload(err) && !statefulContinuation) {
           if (!(await waitForOverloadRetry(budget, { reason: "in_band_overload", signal })))
@@ -1707,13 +1768,13 @@ export function createOAuthPoolClient(deps: OAuthPoolDeps): OAuthPoolClient {
           next = opts.accountPriorityCursor
             ? await selectAtPriority(
                 opts.accountPriorityCursor,
-                stickyKey,
+                siblingKey,
                 tried,
                 model,
                 avoidBusy,
                 signal,
               )
-            : select(stickyKey, tried, { avoidBusy, model });
+            : select(siblingKey, tried, { avoidBusy, model });
         } catch (selectionError) {
           if (
             selectionError instanceof PriorityCursorCancelled ||
@@ -2032,11 +2093,16 @@ export function createOAuthPoolClient(deps: OAuthPoolDeps): OAuthPoolClient {
       const avoidBusy = isUserMessageRequest(nativePassthroughBody(body));
       const model = modelFromNative(body);
       opts = { ...opts, overloadRetry: opts?.overloadRetry ?? { attempt: 0 } };
-      const open = (client: ProviderClient, entry: PoolEntry) => {
+      const movableTurnState = turnStateMovable(body, opts);
+      const open = (client: ProviderClient, entry: PoolEntry, moved: boolean) => {
         if (!client.nativePassthroughStream) {
           throw new Error("oauth pool member does not support native passthrough streaming");
         }
-        return client.nativePassthroughStream(body, callOptionsForEntry(opts, entry));
+        const call =
+          moved && movableTurnState && isNativePassthroughCarrier(body)
+            ? withoutTurnState(body, opts)
+            : { input: body, opts };
+        return client.nativePassthroughStream(call.input, callOptionsForEntry(call.opts, entry));
       };
       if (opts.accountPriorityCursor) {
         const cursor = opts.accountPriorityCursor;
@@ -2059,6 +2125,7 @@ export function createOAuthPoolClient(deps: OAuthPoolDeps): OAuthPoolClient {
             open,
             deps.nativeStreamPreambleClassifier,
             recovery.excluded,
+            movableTurnState,
           );
         })();
       }
@@ -2076,6 +2143,7 @@ export function createOAuthPoolClient(deps: OAuthPoolDeps): OAuthPoolClient {
           open,
           deps.nativeStreamPreambleClassifier,
           recovery.excluded,
+          movableTurnState,
         );
       } catch (err) {
         const waitMs = stickyAccountWaitMs(err);
@@ -2096,6 +2164,7 @@ export function createOAuthPoolClient(deps: OAuthPoolDeps): OAuthPoolClient {
             open,
             deps.nativeStreamPreambleClassifier,
             recovery.excluded,
+            movableTurnState,
           );
         })();
       }
