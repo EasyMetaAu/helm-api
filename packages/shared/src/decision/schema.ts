@@ -103,6 +103,9 @@ export const OutboundRequestAuditSchema = z.object({
   originator: z.string().max(512).nullable(),
   // Existing account-scoped installation reference; never a token/account UUID.
   account_ref: z.string().max(512).nullable(),
+  // Subscription pool account label (the same label as serving_account.account) that
+  // THIS outbound request was sent with. Absent for non-pool providers and legacy rows.
+  account: z.string().max(512).nullable().optional(),
   auth_scheme: z.enum(["bearer", "other", "absent"]),
   account_header_present: z.boolean(),
   session_source: z.enum(["account", "client", "absent"]),
@@ -160,6 +163,12 @@ export const FinalDecisionSchema = z.object({
   // A stream can fail after the provider attempt has committed its first real
   // output. Preserve that terminal diagnostic without rewriting attempt status.
   error_detail: AttemptErrorDetailSchema.nullable().optional(),
+});
+
+// One subscription account a request was sent to, in selection order.
+export const AccountTrailEntrySchema = z.object({
+  provider_id: z.string().min(1),
+  account: z.string().min(1),
 });
 
 export const ServingAccountDecisionSchema = z.object({
@@ -309,6 +318,10 @@ export const DecisionRecordSchema = z.object({
   // upstream attempt. Null for non-subscription providers, legacy rows, candidates
   // skipped before account selection, or stale selections followed by another provider.
   serving_account: ServingAccountDecisionSchema.nullable().default(null),
+  // Every subscription account the request was sent to, in order (in-pool rotation
+  // included). Present only when the request did NOT simply succeed on its first
+  // selected account, so a failed or rotated request always names the account(s) it hit.
+  account_trail: z.array(AccountTrailEntrySchema).max(32).optional(),
   // Exact UTF-8 byte length of the client request body as received by the gateway.
   // Body-free telemetry only: the bytes themselves remain governed by capture mode.
   // null/absent for legacy rows that predate measurement.

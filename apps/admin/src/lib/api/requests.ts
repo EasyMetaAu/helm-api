@@ -167,6 +167,8 @@ export interface RequestDetail {
   reasoning_effort: string | null; // effective value after policy/lane overrides
   served_provider: string | null; // concrete provider that served the request
   serving_account: ServingAccountView | null; // final subscription account, if any
+  // Accounts the request was sent to, in order — names the account(s) a failed request hit.
+  account_trail: string[];
   final_model: string | null; // the served model alias (null = no provider served)
   lane: string; // selected lane ('' on a legacy record)
   status: 'ok' | 'error';
@@ -248,6 +250,8 @@ interface RawAttempt {
   cost_usd?: number | null;
   provider_name?: string | null;
   provider_model?: string | null;
+  // Per-outbound-request audit; `account` names the pool account each send used.
+  outbound_requests?: Array<{ account?: string | null }>;
   // Redacted upstream failure detail (admin-debug-error-detail). Null/absent on
   // ok/skipped rows and on legacy records.
   error_detail?: {
@@ -348,6 +352,8 @@ export interface RawDecisionRecord {
     account?: string | null;
     selection?: unknown;
   } | null;
+  // Every subscription account the request was sent to, in order (failed/rotated only).
+  account_trail?: Array<{ provider_id?: string | null; account?: string | null }>;
 }
 
 const BASE = '/admin/api/requests';
@@ -452,6 +458,18 @@ function normalizeServingAccount(raw: RawDecisionRecord): ServingAccountView | n
           : {}),
         ...(selection.success ? { selection: selection.data } : {}),
       }
+    : null;
+}
+
+// The pool accounts one attempt was sent to (in order, consecutive repeats collapsed).
+function attemptAccount(a: RawAttempt, provider: string | null): ServingAccountView | null {
+  const accounts: string[] = [];
+  for (const audit of a.outbound_requests ?? []) {
+    const account = nonEmptyString(audit.account);
+    if (account && accounts.at(-1) !== account) accounts.push(account);
+  }
+  return provider && accounts.length > 0
+    ? { provider_id: provider, account: accounts.join(' → ') }
     : null;
 }
 
@@ -707,6 +725,10 @@ export function toDetail(raw: RawDecisionRecord): RequestDetail {
     reasoning_effort: nonEmptyString(raw.reasoning_effort),
     served_provider: servedProvider(raw, attempts),
     serving_account: account,
+    account_trail: (raw.account_trail ?? []).flatMap((entry) => {
+      const name = nonEmptyString(entry.account);
+      return name ? [name] : [];
+    }),
     final_model: raw.final?.model_alias ?? null,
     lane: raw.lane?.selected_lane ?? '',
     status,
@@ -747,13 +769,13 @@ export function toDetail(raw: RawDecisionRecord): RequestDetail {
         nonEmptyString(a.provider_model),
       provider_model: nonEmptyString(a.provider_model),
       serving_account:
-        account &&
+        (account &&
         a.skipped !== true &&
         (raw.final?.model_alias
           ? nonEmptyString(a.alias) === nonEmptyString(raw.final.model_alias)
           : index === attempts.findLastIndex((attempt) => attempt.skipped !== true))
           ? account
-          : null,
+          : null) ?? attemptAccount(a, nonEmptyString(a.provider_name)),
       outcome: attemptOutcome(a),
       skip_reason: a.skip_reason ?? undefined,
       latency_ms: typeof a.latency_ms === 'number' ? a.latency_ms : 0,

@@ -112,3 +112,62 @@ describe("stampServingAccount", () => {
     expect(skipped.serving_account).toBeNull();
   });
 });
+
+// Prod 2026-12-10: 211 Codex requests failed with all_providers_failed and the decision
+// record named NO account — serving_account is null on failure and the holder kept only
+// the last selection. The account trail is what tells the operator which subscription
+// account(s) the request was actually sent to.
+describe("account trail (which subscription accounts a request was sent to)", () => {
+  function decision(
+    modelAlias: string | null,
+    attempts: Array<{ alias: string; skipped: boolean }> = [],
+  ): DecisionRecord {
+    return {
+      final: { model_alias: modelAlias },
+      provider_attempts: attempts,
+      serving_account: null,
+    } as unknown as DecisionRecord;
+  }
+
+  it("remembers accounts selected before the current one (in-pool rotation)", async () => {
+    const { servingAccount } = await withServingAccountCapture(async () => {
+      markServingAccount("openai-codex", "a");
+      markServingAccount("openai-codex", "b");
+    });
+    expect(servingAccount?.account).toBe("b");
+    expect(servingAccount?.previous).toEqual([{ providerId: "openai-codex", account: "a" }]);
+  });
+
+  it("records the account a request failed on even when the whole chain failed", async () => {
+    const { servingAccount } = await withServingAccountCapture(async () => {
+      markServingAccount("openai-codex", "a");
+    });
+    const d = decision(null, [
+      { alias: "openai-codex/gpt-6.2-astra", skipped: false },
+      { alias: "openai/gpt-6.2-astra", skipped: false },
+    ]);
+    stampServingAccount(d, servingAccount);
+    expect(d.serving_account).toBeNull();
+    expect(d.account_trail).toEqual([{ provider_id: "openai-codex", account: "a" }]);
+  });
+
+  it("records failed accounts in order before the account that finally served", async () => {
+    const { servingAccount } = await withServingAccountCapture(async () => {
+      markServingAccount("openai-codex", "a");
+      markServingAccount("openai-codex", "b");
+    });
+    const d = decision("openai-codex/gpt-6.2-astra");
+    stampServingAccount(d, servingAccount);
+    expect(d.serving_account).toEqual({ provider_id: "openai-codex", account: "b" });
+    expect(d.account_trail).toEqual([
+      { provider_id: "openai-codex", account: "a" },
+      { provider_id: "openai-codex", account: "b" },
+    ]);
+  });
+
+  it("adds no trail when the first selected account served the request", () => {
+    const d = decision("anthropic/claude-opus-4-8");
+    stampServingAccount(d, ACCT);
+    expect(d.account_trail).toBeUndefined();
+  });
+});

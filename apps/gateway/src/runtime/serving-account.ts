@@ -20,7 +20,12 @@ export interface ServingAccount {
   account: string;
   aliases?: readonly string[];
   selection?: AccountSelectionTrace;
+  // Accounts selected earlier in the same request (in-pool rotation or an earlier
+  // candidate), oldest first. Absent when this is the first selection.
+  previous?: readonly { providerId: string; account: string }[];
 }
+
+const MAX_ACCOUNT_TRAIL = 32;
 
 // Mutable holder the pool's onSelect writes into; read synchronously after route().
 export interface ServingAccountHolder {
@@ -39,8 +44,20 @@ export function markServingAccount(
   selection?: AccountSelectionTrace,
 ): void {
   const holder = servingAccountStore.getStore();
-  if (holder)
-    holder.selected = { providerId, account, aliases, ...(selection ? { selection } : {}) };
+  if (!holder) return;
+  const prior = holder.selected;
+  const previous = prior
+    ? [...(prior.previous ?? []), { providerId: prior.providerId, account: prior.account }].slice(
+        -(MAX_ACCOUNT_TRAIL - 1),
+      )
+    : [];
+  holder.selected = {
+    providerId,
+    account,
+    aliases,
+    ...(selection ? { selection } : {}),
+    ...(previous.length > 0 ? { previous } : {}),
+  };
 }
 
 // Run `fn` inside a fresh holder and return BOTH its result and whichever account
@@ -80,6 +97,7 @@ export function stampServingAccount(
   const matchingAlias = decision.final.model_alias ?? finalAttemptAlias ?? null;
   if (!servingAccount || !servedByAccount(servingAccount, matchingAlias)) {
     decision.serving_account = null;
+    if (servingAccount) stampAccountTrail(decision, servingAccount);
     return;
   }
   decision.serving_account = {
@@ -87,4 +105,14 @@ export function stampServingAccount(
     account: servingAccount.account,
     ...(servingAccount.selection ? { selection: servingAccount.selection } : {}),
   };
+  if (servingAccount.previous?.length) stampAccountTrail(decision, servingAccount);
+}
+
+// Name every account the request was sent to whenever it did not simply succeed on its
+// first selection: a failed request otherwise records no account at all (prod 2026-12-10).
+function stampAccountTrail(decision: DecisionRecord, servingAccount: ServingAccount): void {
+  decision.account_trail = [
+    ...(servingAccount.previous ?? []),
+    { providerId: servingAccount.providerId, account: servingAccount.account },
+  ].map((entry) => ({ provider_id: entry.providerId, account: entry.account }));
 }

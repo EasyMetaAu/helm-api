@@ -3599,6 +3599,83 @@ describe("createOAuthPoolClient — in-band pre-output failover (preamble then e
     expect(chunks).toEqual([PREAMBLE, OUTPUT]);
   });
 
+  // Prod 2026-12-10: one Codex account answered `server_is_overloaded` (retry-after 322s)
+  // while 7 siblings served normally; the pool re-sent to the SAME account until its wait
+  // budget ran out, then surfaced the overload → alias breaker opened for all 8 accounts.
+  it("moves an in-band overload to a sibling instead of re-sending to the overloaded account", async () => {
+    const OVERLOADED =
+      'data: {"type":"error","error":{"type":"service_unavailable_error","code":"server_is_overloaded","message":"Our servers are currently overloaded."}}\n\n';
+    let aCalls = 0;
+    const base = nativeStreamMember("a", 10, "preamble_then_error");
+    const a: OAuthPoolMember = {
+      ...base,
+      client: {
+        ...base.client,
+        nativePassthroughStream: () =>
+          (async function* () {
+            aCalls += 1;
+            yield PREAMBLE;
+            yield OVERLOADED;
+          })(),
+      },
+    };
+    const selected: string[] = [];
+    const pool = createOAuthPoolClient({
+      members: [a, nativeStreamMember("b", 50, "preamble_then_output")],
+      nativeStreamPreambleClassifier: responses,
+      onSelect: (account) => selected.push(account),
+    });
+    const chunks: string[] = [];
+    for await (const chunk of pool.nativePassthroughStream?.(NATIVE) ?? []) chunks.push(chunk);
+    expect(aCalls).toBe(1);
+    expect(selected).toEqual(["a", "b"]);
+    expect(chunks).toEqual([PREAMBLE, OUTPUT]);
+  });
+
+  it("stamps the pool account on every outbound request audit", async () => {
+    const member = (account: string, mode: Mode): OAuthPoolMember => {
+      const base = nativeStreamMember(account, account === "a" ? 10 : 50, mode);
+      return {
+        ...base,
+        client: {
+          ...base.client,
+          nativePassthroughStream: (body, opts) => {
+            const open = base.client.nativePassthroughStream;
+            if (!open) throw new Error("fixture member lacks native streaming");
+            opts?.onOutboundRequest?.({
+              transport: "http",
+              endpoint: "responses",
+              observed_at_ms: 1,
+              user_agent: null,
+              version: null,
+              originator: null,
+              account_ref: null,
+              auth_scheme: "bearer",
+              account_header_present: true,
+              session_source: "absent",
+              thread_id_present: false,
+              turn_state_present: false,
+              installation_id_present: false,
+              turn_state_reset: false,
+            });
+            return open(body, opts);
+          },
+        },
+      };
+    };
+    const audits: Array<{ account?: string | null }> = [];
+    const pool = createOAuthPoolClient({
+      members: [member("a", "preamble_then_error"), member("b", "preamble_then_output")],
+      nativeStreamPreambleClassifier: responses,
+    });
+    for await (const _ of pool.nativePassthroughStream?.(NATIVE, {
+      onOutboundRequest: (audit) => audits.push(audit),
+    }) ?? []) {
+      /* drain */
+    }
+    expect(audits.map((audit) => audit.account)).toEqual(["a", "b"]);
+  });
+
   it("does not replay on a sibling after response.created then EOF", async () => {
     const pool = createOAuthPoolClient({
       members: [
