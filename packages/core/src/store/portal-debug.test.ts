@@ -50,6 +50,7 @@ const drivers = [
     name: "postgres",
     async make() {
       const db = await createPgliteDb();
+      await db.execute(sql`SET extra_float_digits = 0`);
       return {
         telemetry: new PgTelemetryStore(db),
         explain: async (query: string) => {
@@ -70,6 +71,70 @@ describe.each(drivers)("portal debugging store contract $name", ({ make }) => {
   let close: (() => Promise<unknown>) | undefined;
   afterEach(async () => {
     await close?.();
+  });
+  it("aggregates exact costs, provenance and tokens within each key and trace window", async () => {
+    const ctx = await make();
+    close = ctx.close;
+    const rows = [
+      ["a", "run", 10, 0.1, null],
+      ["a", "run", 11, 0.2, 0.2],
+      ["a", "run", 12, null, null],
+      ["a", "run", 9, 10, null],
+      ["a", "run", 20, 10, null],
+      ["b", "run", 11, 10, null],
+      ["a", "unknown-cost", 11, null, null],
+      ["a", "small", 11, 0.00000000012345678901234568, null],
+      ["a", "free", 11, 0, 0],
+    ] as const;
+    for (const [i, [key, trace, at, cost, billed]] of rows.entries()) {
+      await ctx.telemetry.insert({
+        decision: DecisionRecordSchema.parse({
+          ...decision(String(i), trace, "session"),
+          usage: {
+            prompt_tokens: 10,
+            cached_tokens: 3,
+            cache_creation_tokens: 1,
+            completion_tokens: 2,
+            billed_cost_usd: billed,
+          },
+          cost_breakdown: { eval_usd: null, completion_usd: cost, total_usd: cost },
+        }),
+        apiKeyId: key,
+        createdAt: new Date(at),
+      });
+    }
+    const results = await ctx.telemetry.aggregateByTrace(
+      "a",
+      ["missing", "run", "unknown-cost", "small", "free"],
+      10,
+      20,
+    );
+    expect(results[0]).toMatchObject({
+      trace_id: "missing",
+      request_count: 0,
+      cost_usd: null,
+      first_at: null,
+      last_at: null,
+      pending_count: null,
+    });
+    expect(results[1]).toEqual({
+      trace_id: "run",
+      request_count: 3,
+      cost_usd: "0.300000",
+      cost_null_count: 1,
+      billed_count: 1,
+      estimated_count: 1,
+      prompt_tokens: 30,
+      cached_tokens: 9,
+      cache_creation_tokens: 3,
+      completion_tokens: 6,
+      first_at: new Date(10).toISOString(),
+      last_at: new Date(12).toISOString(),
+      pending_count: null,
+    });
+    expect(results[2]).toMatchObject({ cost_null_count: 1, cost_usd: null, estimated_count: 0 });
+    expect(results[3]?.cost_usd).toBe("0.00000000012345678901234568");
+    expect(results[4]).toMatchObject({ cost_usd: "0.000000", billed_count: 1 });
   });
   it("uses indexes for key-scoped trace rows/count and exact session lookup", async () => {
     const ctx = await make();

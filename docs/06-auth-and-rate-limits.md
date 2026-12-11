@@ -500,3 +500,37 @@ cancellation and stale results cannot confirm recovery. Manual disables and inva
 remain unchanged. **Batch test and recover** tests eligible paused keys sequentially for the
 selected model; model-restricted, manually disabled, invalid or currently probing keys are skipped.
 The legacy `/:pool/accounts/:id/retry` API still only schedules a business-request probe.
+
+## Usage by client trace
+
+Send the same `X-Request-Id` on each inference request belonging to a run.
+Use the same Bearer API key to call `POST /v1/usage/by-trace` with a JSON body
+such as `{"trace_ids":["agentcrew:r_8f2c:execution:1"]}`. For a single ID use
+`GET /v1/usage/by-trace?trace_id=agentcrew:r_8f2c:execution:1`. All key roles
+can read only their own telemetry. Like `/v1/usage/stats`, these reads have
+no gateway per-key RPM limit. The inference limits still apply to model calls.
+
+Supply 1–200 IDs of 1–128 characters from `[A-Za-z0-9._:-]`. Optional ISO
+timestamps (up to millisecond precision) `since` (inclusive) and `until` (exclusive) go in the body for
+POST and the query string for GET. The default window covers the last 90 days
+through the current millisecond. A window longer than 90 days is rejected.
+The response includes `generated_at` and one result per distinct ID in input
+order. Unknown IDs return zero requests and null timestamps and subtotal.
+
+`request_count` counts persisted requests. `cost_usd` is the decimal-string
+sum of known per-request totals, including any recorded evaluation cost.
+It is null when none are priced. Label the amount a partial subtotal when
+`cost_null_count` is positive. Among priced requests, `billed_count` counts
+those with a recorded upstream billed completion amount (including zero).
+The remaining priced requests count toward `estimated_count`.
+`prompt_tokens` includes cached input. `cached_tokens` and
+`cache_creation_tokens` describe cache reads and writes within the prompt.
+Add only `completion_tokens` to prompt tokens for the combined total.
+`first_at` and `last_at` are the earliest and latest included row timestamps.
+
+Read after streaming finishes. `pending_count` is null because in-flight and
+uncommitted requests cannot be counted exactly. The idle queue flush defaults
+to 25 ms (`HELM_WRITE_QUEUE_FLUSH_MS`); there is no guaranteed maximum
+visibility delay. Backlog or slow writes can delay visibility and queue
+overflow or permanent write failures can leave records missing. Retention can
+also remove older requests within the requested window.

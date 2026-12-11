@@ -258,6 +258,9 @@ function makeTelemetry(seed: DecisionRecord[] = []): TelemetryStore {
     async queryWindow() {
       return [...rows];
     },
+    async aggregateByTrace() {
+      return [];
+    },
     async aggregate() {
       return {
         totals: {

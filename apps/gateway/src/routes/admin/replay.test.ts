@@ -98,6 +98,9 @@ function fakeTelemetry(
     async queryWindow() {
       return [];
     },
+    async aggregateByTrace() {
+      return [];
+    },
     async aggregate() {
       return {
         totals: {

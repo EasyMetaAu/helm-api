@@ -56,6 +56,7 @@ import {
   validAsyncMediaCostWindow,
   withAsyncMediaCost,
 } from "../telemetry-cost.js";
+import { traceUsageProjection, traceUsageResults } from "../trace-usage.js";
 import type { PgDb } from "./migrate.js";
 import {
   payloadBlobs,
@@ -963,6 +964,39 @@ export class PgTelemetryStore implements TelemetryStore {
     // the port contract is identical across adapters.
     const ms = rows[0]?.createdAt;
     return ms === undefined ? null : new Date(ms);
+  }
+
+  async aggregateByTrace(
+    keyId: string,
+    traceIds: readonly string[],
+    startMs: number,
+    endMs: number,
+  ) {
+    const trace = sql<string>`(${telemetry.decisionJson} ->> 'trace_id')`;
+    const rows = await this.db.transaction(async (tx) => {
+      // Use the shortest round-trip text even on connections configured for
+      // legacy float formatting. SET LOCAL expires with this read transaction.
+      await tx.execute(sql`SET LOCAL extra_float_digits = 3`);
+      return tx
+        .select(
+          traceUsageProjection(
+            trace,
+            sql`decision_json -> 'usage' ->> 'billed_cost_usd'`,
+            sql<string | null>`sum(cost_usd::text::numeric)::text`,
+          ),
+        )
+        .from(telemetry)
+        .where(
+          and(
+            eq(telemetry.apiKeyId, keyId),
+            inArray(trace, [...traceIds]),
+            gte(telemetry.createdAt, startMs),
+            lt(telemetry.createdAt, endMs),
+          ),
+        )
+        .groupBy(trace);
+    });
+    return traceUsageResults(traceIds, rows);
   }
 
   // POST-MVP Agentic Signals (docs/02): records whose createdAt is in

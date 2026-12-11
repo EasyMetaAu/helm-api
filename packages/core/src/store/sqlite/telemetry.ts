@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { type DecisionRecord, DecisionRecordSchema } from "@helm/shared";
+import { Decimal } from "decimal.js";
 import {
   and,
   asc,
@@ -61,6 +62,7 @@ import {
   validAsyncMediaCostWindow,
   withAsyncMediaCost,
 } from "../telemetry-cost.js";
+import { traceUsageProjection, traceUsageResults } from "../trace-usage.js";
 import { runBatchedPrune, SQLITE_PRUNE_BATCH_SIZE, yieldToEventLoop } from "./batched-prune.js";
 import type { SqliteDb } from "./migrate.js";
 import {
@@ -175,12 +177,26 @@ function boundedSessionPageLimit(options: SessionRevisionPageOptions): number {
 // querying. Stores api_key_id (key_id) only — never hash/plaintext. The adapter
 // does not redact (that happens upstream) but stores nothing that could recover
 // a plaintext key. See docs/02.
+// A finite double spans fewer than 634 decimal places. Even 2^63 rows
+// add fewer than 20 more digits to the exact sum of their decimal values.
+const CostDecimal = Decimal.clone({ precision: 660 });
+
 export class SqliteTelemetryStore implements TelemetryStore {
   constructor(
     private readonly db: SqliteDb,
     private readonly genId: () => string = randomUUID,
     private readonly recoverSession?: (sessionRef: string) => Promise<number>,
-  ) {}
+  ) {
+    db.$sqlite.aggregate<Decimal | null>("helm_decimal_sum", {
+      start: () => null,
+      step: (total, value: unknown) => {
+        if (value === null) return total;
+        if (typeof value !== "number") throw new TypeError("expected numeric telemetry cost");
+        return (total ?? new CostDecimal(0)).plus(value.toString());
+      },
+      result: (total) => total?.toFixed() ?? null,
+    });
+  }
 
   private sessionPreparedStmts:
     | ReturnType<SqliteTelemetryStore["buildSessionWriteStmts"]>
@@ -1062,6 +1078,34 @@ export class SqliteTelemetryStore implements TelemetryStore {
       .where(eq(telemetry.requestId, requestId))
       .get();
     return row?.createdAt ?? null;
+  }
+
+  async aggregateByTrace(
+    keyId: string,
+    traceIds: readonly string[],
+    startMs: number,
+    endMs: number,
+  ) {
+    const trace = sql<string>`${telemetry}.trace_id`;
+    const rows = await this.db
+      .select(
+        traceUsageProjection(
+          trace,
+          sql`json_extract(decision_json, '$.usage.billed_cost_usd')`,
+          sql<string | null>`helm_decimal_sum(cost_usd)`,
+        ),
+      )
+      .from(telemetry)
+      .where(
+        and(
+          eq(telemetry.apiKeyId, keyId),
+          inArray(trace, [...traceIds]),
+          gte(telemetry.createdAt, new Date(startMs)),
+          lt(telemetry.createdAt, new Date(endMs)),
+        ),
+      )
+      .groupBy(trace);
+    return traceUsageResults(traceIds, rows);
   }
 
   // POST-MVP Agentic Signals (docs/02): records whose createdAt is in

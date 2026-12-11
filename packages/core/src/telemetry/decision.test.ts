@@ -384,6 +384,7 @@ describe("persistDecision", () => {
       getApiKeyId: async () => null,
       getCreatedAt: async () => null,
       queryWindow: async () => [],
+      aggregateByTrace: async () => [],
       aggregate: async () => ({
         totals: {
           requests: 0,
