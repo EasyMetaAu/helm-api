@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { accountPrivacy, displayAccount } from '$lib/account-privacy';
   import { onDestroy, onMount, untrack } from 'svelte';
   import {
     type AccountProxyInput,
@@ -261,11 +262,13 @@
   </h2>
 
   {#if error}
-    <p class="alert-error mt-2" role="alert">{error}</p>
+    <p class="alert-error mt-2" role="alert">{$accountPrivacy ? $t('Failed') : error}</p>
   {/if}
 
   {#if reconnect}
-    <p class="mt-2 text-sm text-ink-body">{selected?.name} · <code>{account}</code></p>
+    <p class="mt-2 text-sm text-ink-body">
+      {selected?.name} · <code>{displayAccount($accountPrivacy, providerId, account)}</code>
+    </p>
   {/if}
 
   {#if step === 'form'}
@@ -304,7 +307,13 @@
 
         <label class="flex flex-col gap-1 text-sm">
           <span class="field-label">{$t('Account label')}</span>
-          <input class="input" bind:value={account} placeholder={suggestion} autocomplete="off" />
+          <input
+            class="input"
+            type={$accountPrivacy ? 'password' : 'text'}
+            bind:value={account}
+            placeholder={suggestion}
+            autocomplete="off"
+          />
           <span class="field-help">
             {$t(
               'A name to tell multiple accounts of the same provider apart (e.g. work, personal).',

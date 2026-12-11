@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { accountPrivacy, displayAccount } from '$lib/account-privacy';
   import { tooltip } from '$lib/tooltip';
   import { onMount, onDestroy } from 'svelte';
   import {
@@ -55,7 +56,9 @@
   let batchPool = $state<ApiKeyPoolView | null>(null);
   let batchModel = $state('');
   let batchBusy = $state(false);
-  let batchResults = $state<Array<{ name: string; result?: ApiKeyTestResult; error?: string }>>([]);
+  let batchResults = $state<
+    Array<{ id: string; name: string; result?: ApiKeyTestResult; error?: string }>
+  >([]);
   let batchAbort: AbortController | null = null;
   const recoverable = (account: ApiKeyAccountView) =>
     account.enabled &&
@@ -86,12 +89,13 @@
         if (controller.signal.aborted) break;
         try {
           const result = await requestTest(pool.id, account.id, model, controller.signal);
-          batchResults = [...batchResults, { name: account.name, result }];
+          batchResults = [...batchResults, { id: account.id, name: account.name, result }];
         } catch {
           if (!controller.signal.aborted)
             batchResults = [
               ...batchResults,
               {
+                id: account.id,
                 name: account.name,
                 error: $t('API key test could not start. Refresh and try again.'),
               },
@@ -195,7 +199,11 @@
     void run(load);
   });
   const poolName = (pool: ApiKeyPoolView) =>
-    pool.type === 'anthropic' ? 'Claude (Anthropic)' : pool.id === 'openai' ? 'OpenAI' : pool.id;
+    displayAccount($accountPrivacy, pool.id, pool.id, pool.type) === 'anthropic'
+      ? 'Claude (Anthropic)'
+      : pool.id === 'openai'
+        ? 'OpenAI'
+        : pool.id;
   async function add() {
     if (!adding) return;
     const lines = keys
@@ -465,7 +473,9 @@
                     {@const usage = pool.usage.find((row) => row.account === account.id)}
                     <tr>
                       <td data-label={$t('Account')}
-                        ><div class="font-medium text-ink-strong">{account.name}</div>
+                        ><div class="font-medium text-ink-strong">
+                          {displayAccount($accountPrivacy, pool.id, account.id, account.name)}
+                        </div>
                         <code class="mt-0.5 block text-xs text-ink-muted">{account.mask}</code></td
                       >
                       <td data-label={$t('Status')}>
@@ -667,7 +677,13 @@
     >
       <h2 class="section-header">{$t('Edit API key account')}</h2>
       <label class="block"
-        >{$t('Name')}<input class="input w-full" bind:value={name} required maxlength="80" /></label
+        >{$t('Name')}<input
+          class="input w-full"
+          type={$accountPrivacy ? 'password' : 'text'}
+          bind:value={name}
+          required
+          maxlength="80"
+        /></label
       >
       <label class="block"
         >{$t('Replacement API key (optional)')}<input
@@ -723,6 +739,7 @@
           <label class="block text-sm"
             >{$t('Proxy host')}<input
               class="input mt-1 w-full"
+              type={$accountPrivacy ? 'password' : 'text'}
               bind:value={proxyHost}
               required
               placeholder="127.0.0.1"
@@ -732,6 +749,7 @@
             <label class="text-sm"
               >{$t('Proxy username')}<input
                 class="input mt-1 w-full"
+                type={$accountPrivacy ? 'password' : 'text'}
                 bind:value={proxyUser}
                 autocomplete="off"
               /></label
@@ -802,8 +820,9 @@
             {#each providers.filter((p) => p.poolId === currentPool.id) as provider (provider.id)}
               <div class="mt-3 flex items-center justify-between gap-3">
                 <span class="text-sm"
-                  >{provider.label}<span class="field-help block break-all"
-                    >{provider.base_url}</span
+                  >{displayAccount($accountPrivacy, provider.id, provider.id, provider.label)}<span
+                    class="field-help block break-all"
+                    >{$accountPrivacy ? '' : provider.base_url}</span
                   ></span
                 >
                 <button
@@ -841,7 +860,14 @@
       if (!busy) deleting = null;
     }}
   >
-    <p>{$t('Delete API key account')}: {deleting.account.name}?</p>
+    <p>
+      {$t('Delete API key account')}: {displayAccount(
+        $accountPrivacy,
+        deleting.pool,
+        deleting.account.id,
+        deleting.account.name,
+      )}?
+    </p>
     <div class="card-actions">
       <button type="button" class="btn-secondary" disabled={busy} onclick={() => (deleting = null)}
         >{$t('Cancel')}</button
@@ -871,7 +897,14 @@
       }}
     >
       <div>
-        <p class="font-medium text-ink-strong">{testTarget.account.name}</p>
+        <p class="font-medium text-ink-strong">
+          {displayAccount(
+            $accountPrivacy,
+            testTarget.pool.id,
+            testTarget.account.id,
+            testTarget.account.name,
+          )}
+        </p>
         <code class="text-xs text-ink-muted">{testTarget.account.mask}</code>
       </div>
       <p class="field-help">
@@ -895,7 +928,9 @@
           {/each}
         </select>
       </label>
-      {#if testError}<p class="alert-error" role="alert">{testError}</p>{/if}
+      {#if testError}<p class="alert-error" role="alert">
+          {$accountPrivacy ? $t('Failed') : testError}
+        </p>{/if}
       {#if testResult}
         <div role="status" class="space-y-2">
           <div class="flex items-center gap-2">
@@ -907,7 +942,7 @@
           {#if testResult.ok}<pre
               class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm whitespace-pre-wrap break-words">{testResult.response}</pre>
           {:else}<p class="alert-error">
-              {testResult.error}{testResult.upstreamStatus
+              {$accountPrivacy ? $t('Test failed') : testResult.error}{testResult.upstreamStatus
                 ? ` · HTTP ${testResult.upstreamStatus}`
                 : ''}
             </p>{/if}
@@ -954,9 +989,14 @@
       <ul class="space-y-2" aria-live="polite">
         {#each batchResults as item}
           <li>
-            <span class="font-medium">{item.name}</span> · {item.result?.ok
+            <span class="font-medium"
+              >{displayAccount($accountPrivacy, batchPool.id, item.id, item.name)}</span
+            >
+            · {item.result?.ok
               ? $t('Test passed')
-              : (item.error ?? `${$t('Test failed')}: ${item.result?.error ?? ''}`)}
+              : $accountPrivacy
+                ? $t('Test failed')
+                : (item.error ?? `${$t('Test failed')}: ${item.result?.error ?? ''}`)}
           </li>
         {/each}
       </ul>

@@ -1,4 +1,10 @@
 <script lang="ts">
+  import {
+    accountAlias,
+    accountPrivacy,
+    displayAccount,
+    setAccountPrivacy,
+  } from '$lib/account-privacy';
   import UpstreamProviderUsage from '$lib/components/UpstreamProviderUsage.svelte';
   import ManagedProviders from '$lib/components/ManagedProviders.svelte';
   let providerEditor = $state<ReturnType<typeof ManagedProviders>>();
@@ -700,7 +706,7 @@
     if (status.state === 'queued') return $t('Provider refresh queued');
     if (status.state === 'running') return $t('Refreshing provider data…');
     if (status.state === 'failed') {
-      return status.error
+      return !$accountPrivacy && status.error
         ? $t('Provider refresh failed: {error}', { error: status.error })
         : $t('Provider refresh failed');
     }
@@ -923,6 +929,8 @@
     untrack(() => parseProviderListFilters($page.url.searchParams)),
   );
 
+  let privateQuery = $state('');
+
   function setFilters(next: Partial<ProviderListFilters>): void {
     filters = { ...filters, ...next };
     const qs = providerListFiltersToSearch(filters);
@@ -932,12 +940,24 @@
   // Back/forward restore the filters the URL carries.
   $effect(() => {
     const fromUrl = parseProviderListFilters($page.url.searchParams);
+    const hideQuery = $accountPrivacy && fromUrl.q !== '';
     untrack(() => {
+      if (hideQuery) {
+        filters = fromUrl;
+        setFilters({ q: '' });
+        return;
+      }
       if (providerListFiltersToSearch(fromUrl) !== providerListFiltersToSearch(filters)) {
         filters = fromUrl;
       }
     });
   });
+
+  let persistenceError = $state(false);
+  function togglePrivacy(value: boolean): void {
+    persistenceError = !setAccountPrivacy(value);
+    privateQuery = '';
+  }
 
   function sortBy(key: SortKey): void {
     // The account header cycles name ↑ → name ↓ → back to the default vendor grouping.
@@ -1216,7 +1236,7 @@
         rpm: usage?.rpm ?? null,
         usagePeriod: 'today',
         proxy: proxyOf(account.proxy),
-        href: accountDetailHref(base, provider.id, account.account),
+        href: accountDetailHref(base, provider.id, account.account, $accountPrivacy),
         open: null,
         searchText: `${provider.name} ${account.account} ${account.email ?? ''} ${account.models.join(' ')}`,
         oauth: { provider, account },
@@ -1300,10 +1320,37 @@
         connection,
       });
     }
+    if ($accountPrivacy) {
+      for (const row of out) {
+        const provider = row.oauth?.provider.id ?? row.key?.pool.id ?? row.connection?.id ?? '';
+        const id = row.oauth?.account.account ?? row.key?.account?.id ?? provider;
+        row.accountLabel = `#${accountAlias(provider, id)}`;
+        row.name = row.accountLabel;
+        row.accountTitle = row.accountLabel;
+        if (!row.oauth) {
+          const type = row.key?.pool.type ?? row.connection?.type ?? '';
+          row.family = familyOf(type, type || $t('Provider'));
+          row.providerLabel = row.family.label;
+        }
+        row.searchText = [
+          row.accountLabel,
+          row.providerLabel,
+          ...(row.oauth?.account.models ??
+            row.key?.account?.models ??
+            row.key?.pool.models ??
+            row.connection?.models.map((model) => model.alias) ??
+            []),
+        ].join(' ');
+        if (row.proxy) row.proxy.title = '';
+        if (row.status) row.status.title = '';
+      }
+    }
     return out;
   });
 
-  const visibleRows = $derived(filterAndSortRows(allRows, filters));
+  const visibleRows = $derived(
+    filterAndSortRows(allRows, $accountPrivacy ? { ...filters, q: privateQuery } : filters),
+  );
 
   // A click anywhere on a row opens the account; clicks on its own controls don't.
   function onRowClick(event: MouseEvent, row: ListRow): void {
@@ -1339,7 +1386,14 @@
       <h1 class="page-title">{$t('Providers')}</h1>
       <p class="section-desc">{$t('Manage subscriptions and API key accounts in one place.')}</p>
     </div>
+    <label class="flex shrink-0 items-center gap-2 text-sm font-medium text-ink-body">
+      {$t('Privacy mode')}
+      <Switch checked={$accountPrivacy} label={$t('Privacy mode')} onchange={togglePrivacy} />
+    </label>
   </header>
+  {#if persistenceError}<p class="alert-warn" role="alert">
+      {$t('Browser storage is unavailable. Account labels are hidden.')}
+    </p>{/if}
 
   <ManagedProviders
     bind:this={providerEditor}
@@ -1412,8 +1466,11 @@
         type="search"
         aria-label={$t('Search providers')}
         placeholder={$t('Search accounts or models')}
-        value={filters.q}
-        oninput={(e) => setFilters({ q: e.currentTarget.value })}
+        value={$accountPrivacy ? privateQuery : filters.q}
+        oninput={(e) => {
+          if ($accountPrivacy) privateQuery = e.currentTarget.value;
+          else setFilters({ q: e.currentTarget.value });
+        }}
       />
       <select
         class="select w-full sm:w-36"
@@ -1488,7 +1545,7 @@
       </p>
     {/if}
     {#if error}
-      <p class="alert-error" role="alert">{error}</p>
+      <p class="alert-error" role="alert">{$accountPrivacy ? $t('Failed') : error}</p>
     {/if}
 
     {#if resetNotice}
@@ -1637,8 +1694,9 @@
                         {#if row.proxy}
                           <span
                             class="inline-flex items-center gap-1 text-ink-body"
-                            use:tooltip={`${$t('Via proxy')}: ${row.proxy.title}`}
-                            >{@render icon('proxy')}{row.proxy.label}</span
+                            use:tooltip={row.proxy.title
+                              ? `${$t('Via proxy')}: ${row.proxy.title}`
+                              : $t('Via proxy')}>{@render icon('proxy')}{row.proxy.label}</span
                           >
                         {:else}
                           <span
@@ -2049,7 +2107,12 @@
                               type="button"
                               class="menu-item"
                               onclick={() => providerEditor?.start(connection)}
-                              >{$t('Configure')} · {connection.label}</button
+                              >{$t('Configure')} · {displayAccount(
+                                $accountPrivacy,
+                                connection.id,
+                                connection.id,
+                                connection.label,
+                              )}</button
                             >
                           {/each}
                           {#each linked as connection (connection.id)}
@@ -2057,7 +2120,12 @@
                                 type="button"
                                 class="menu-item-danger"
                                 onclick={() => providerEditor?.askDelete(connection)}
-                                >{$t('Delete provider')} · {connection.label}</button
+                                >{$t('Delete provider')} · {displayAccount(
+                                  $accountPrivacy,
+                                  connection.id,
+                                  connection.id,
+                                  connection.label,
+                                )}</button
                               >{/if}
                           {/each}
                           {#if account}<button
@@ -2100,7 +2168,9 @@
       <h2 class="section-header">{$t('Confirm disconnect')}</h2>
       <p class="mt-3 text-sm text-ink-body">
         {$t('Disconnect')}
-        <code class="font-mono text-ink-strong">{confirming.account}</code>
+        <code class="font-mono text-ink-strong"
+          >{displayAccount($accountPrivacy, confirming.providerId, confirming.account)}</code
+        >
         {$t('from')}
         {providerName(confirming.providerId)}{$t('? Helm will forget its stored tokens.')}
       </p>
@@ -2132,7 +2202,13 @@
       <h2 class="section-header">{$t('Confirm reset limit')}</h2>
       <p class="mt-3 text-sm text-ink-body">
         {$t('Consume one of {n} reset credits for', { n: confirmingReset.credits })}
-        <code class="font-mono text-ink-strong">{confirmingReset.account}</code>?
+        <code class="font-mono text-ink-strong"
+          >{displayAccount(
+            $accountPrivacy,
+            confirmingReset.providerId,
+            confirmingReset.account,
+          )}</code
+        >?
       </p>
       <p class="mt-2 text-sm text-ink-muted">
         {$t(
@@ -2183,7 +2259,9 @@
       </h2>
       <p class="mt-3 text-sm text-ink-body">
         {$t('Use one Claude reset for')}
-        <code class="font-mono text-ink-strong">{confirmingAnthropicReset.account}</code>?
+        <code class="font-mono text-ink-strong"
+          >{displayAccount($accountPrivacy, 'anthropic', confirmingAnthropicReset.account)}</code
+        >?
       </p>
       <p class="mt-2 text-sm text-ink-body" data-testid="anthropic-reset-effect">
         {$t(RESET_KIND_EFFECT[resetKind(confirmingAnthropicReset.grant)])}

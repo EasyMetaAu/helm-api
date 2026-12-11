@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { accountPrivacy } from '$lib/account-privacy';
   import { tooltip } from '$lib/tooltip';
   import Switch from './Switch.svelte';
   import { untrack } from 'svelte';
@@ -75,7 +76,11 @@
   ): string | undefined {
     const slash = alias.indexOf('/');
     const source =
-      accounts.length > 0 ? accounts.join(', ') : slash > 0 ? alias.slice(0, slash) : undefined;
+      !$accountPrivacy && accounts.length > 0
+        ? accounts.join(', ')
+        : slash > 0
+          ? alias.slice(0, slash)
+          : undefined;
     const kind =
       outputKind === '3d'
         ? '3D'

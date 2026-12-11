@@ -134,6 +134,31 @@ function renderPage(
 }
 
 describe('providers page', () => {
+  it('masks account names, identifying tooltips and detail links until manually disabled', async () => {
+    const data = provider();
+    data.accounts[0].email = 'stream-test@example.com';
+    const page = renderPage({ providers: [data] });
+    const toggle = screen.getByRole('switch', { name: 'Privacy mode' });
+    await fireEvent.click(toggle);
+    const row = screen.getByTestId('provider-account-row');
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(row.innerHTML).not.toMatch(/acct-claude|stream-test@example.com|10\.0\.0\.1/);
+    expect(within(row).getByRole('link')).toHaveAttribute(
+      'href',
+      expect.stringContaining('/providers/private-'),
+    );
+    expect(within(row).getByText('Normal')).toBeInTheDocument();
+    page.unmount();
+    renderPage({ providers: [data] });
+    const saved = screen.getByRole('switch', { name: 'Privacy mode' });
+    expect(saved).toHaveAttribute('aria-checked', 'true');
+    await fireEvent.click(saved);
+    expect(screen.getByRole('link', { name: 'acct-claude' })).toHaveAttribute(
+      'title',
+      expect.stringContaining('stream-test@example.com'),
+    );
+  });
+
   it('omits upstream usage when no upstream is configured', async () => {
     renderPage();
     await waitFor(() =>

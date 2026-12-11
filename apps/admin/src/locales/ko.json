@@ -1,4 +1,6 @@
 {
+  "Privacy mode": "개인정보 보호 모드",
+  "Browser storage is unavailable. Account labels are hidden.": "브라우저에 설정을 저장할 수 없어 계정 이름을 숨겼습니다.",
   "— both Layer-1 rules and Layer-2 eval are disabled, so routing used the terminal fallback lane.": "— Layer-1 규칙과 Layer-2 평가가 모두 비활성화되어 최종 폴백 레인을 사용했습니다.",
   "— eval is disabled; rules were uncertain, so routing used the terminal fallback lane.": "— 평가가 비활성화되어 있습니다. 규칙으로 확정하지 못해 최종 폴백 레인을 사용했습니다.",
   "— none": "— 없음",

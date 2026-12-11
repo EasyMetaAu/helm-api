@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { accountPrivacy, displayAccount } from '$lib/account-privacy';
   import { tooltip } from '$lib/tooltip';
   import {
     type AccountModelsMode,
@@ -334,7 +335,8 @@
       <div class="min-w-0">
         <h2 class="section-header">{$t('Manage account')}</h2>
         <p class="field-help">
-          {providerName} · <code class="font-mono">{account}</code>
+          {providerName} ·
+          <code class="font-mono">{displayAccount($accountPrivacy, providerId, account)}</code>
         </p>
       </div>
       <button
@@ -401,7 +403,9 @@
 
     {#if section === 'timezone'}
       <div class="flex flex-col gap-3">
-        {#if timezoneError}<p role="alert" class="text-sm text-red-600">{timezoneError}</p>{/if}
+        {#if timezoneError}<p role="alert" class="text-sm text-red-600">
+            {$accountPrivacy ? $t('Failed') : timezoneError}
+          </p>{/if}
         <label class="flex flex-col gap-1 text-sm">
           <span class="field-label">{$t('Timezone override')}</span>
           <input
@@ -449,7 +453,7 @@
     {:else if section === 'models'}
       <div class="flex flex-col gap-3">
         {#if modelsError}
-          <p class="alert-error" role="alert">{modelsError}</p>
+          <p class="alert-error" role="alert">{$accountPrivacy ? $t('Failed') : modelsError}</p>
         {:else if modelsLoading}
           <p class="text-sm text-ink-muted">{$t('Loading models…')}</p>
         {:else}
@@ -596,7 +600,7 @@
           )}
         </p>
         {#if proxyError}
-          <p class="alert-error" role="alert">{proxyError}</p>
+          <p class="alert-error" role="alert">{$accountPrivacy ? $t('Failed') : proxyError}</p>
         {/if}
         {#if proxyLoading}
           <p class="text-sm text-ink-muted">{$t('Loading proxy…')}</p>
@@ -612,7 +616,12 @@
             </label>
             <label class="field">
               <span class="field-label">{$t('Host')}</span>
-              <input class="input" type="text" placeholder="10.0.0.1" bind:value={proxyHost} />
+              <input
+                class="input"
+                type={$accountPrivacy ? 'password' : 'text'}
+                placeholder="10.0.0.1"
+                bind:value={proxyHost}
+              />
             </label>
             <label class="field">
               <span class="field-label">{$t('Port')}</span>
@@ -627,7 +636,11 @@
             </label>
             <label class="field">
               <span class="field-label">{$t('Username (optional)')}</span>
-              <input class="input" type="text" bind:value={proxyUser} />
+              <input
+                class="input"
+                type={$accountPrivacy ? 'password' : 'text'}
+                bind:value={proxyUser}
+              />
             </label>
             <label class="field">
               <span class="field-label">{$t('Password (optional)')}</span>
@@ -665,7 +678,7 @@
           )}
         </p>
         {#if scheduleError}
-          <p class="alert-error" role="alert">{scheduleError}</p>
+          <p class="alert-error" role="alert">{$accountPrivacy ? $t('Failed') : scheduleError}</p>
         {/if}
         {#if scheduleLoading}
           <p class="text-sm text-ink-muted">{$t('Loading schedule…')}</p>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { accountPrivacy, displayAccount } from '$lib/account-privacy';
   import { onMount } from 'svelte';
   import { base } from '$app/paths';
   import type { OAuthQuotaWindow, UpstreamProviderUsage } from '@helm/shared';
@@ -254,9 +255,8 @@
       <h2 id="upstream-usage-title" class="section-header shrink-0">{$t('Upstream usage')}</h2>
       {#if result?.configured}
         <p class="field-help order-2 w-full min-w-0 tabular-nums md:order-none md:w-auto md:flex-1">
-          <span class="break-all">{result.source}</span> · {$t('Snapshot read at')}: {timestamp(
-            result.snapshot.generatedAt,
-          )}
+          {#if !$accountPrivacy}<span class="break-all">{result.source}</span> ·{/if}
+          {$t('Snapshot read at')}: {timestamp(result.snapshot.generatedAt)}
         </p>
       {/if}
       <button
@@ -322,7 +322,7 @@
                   >
                     <a
                       class="group block"
-                      href={`${accountDetailHref(base, provider.id, account.account)}?source=upstream`}
+                      href={`${accountDetailHref(base, provider.id, account.account, $accountPrivacy)}?source=upstream`}
                       title={$t('View token usage per reset period')}
                     >
                       <div
@@ -333,12 +333,12 @@
                       <code
                         class="break-all font-mono text-xs text-ink-strong group-hover:text-indigo-600"
                       >
-                        {account.account}
+                        {displayAccount($accountPrivacy, provider.id, account.account)}
                       </code>
                     </a>
-                    {#if (account.email && account.email !== account.account) || plan}
+                    {#if (!$accountPrivacy && account.email && account.email !== account.account) || plan}
                       <div class="mt-1 flex max-w-52 flex-col items-start gap-1 text-xs">
-                        {#if account.email && account.email !== account.account}
+                        {#if !$accountPrivacy && account.email && account.email !== account.account}
                           <span class="break-all text-ink-body">{account.email}</span>
                         {/if}
                         {#if plan}<span class="badge-neutral">{planLabel(plan)}</span>{/if}
@@ -534,8 +534,12 @@
                     data-label={$t('Provider')}
                     class="table-mode:w-56 table-mode:whitespace-normal"
                   >
-                    <div class="font-medium text-ink-body">{pool.id}</div>
-                    <code class="break-all font-mono text-xs text-ink-strong">{account.name}</code>
+                    <div class="font-medium text-ink-body">
+                      {$accountPrivacy ? $t('API key') : pool.id}
+                    </div>
+                    <code class="break-all font-mono text-xs text-ink-strong"
+                      >{displayAccount($accountPrivacy, pool.id, account.id, account.name)}</code
+                    >
                     <div class="mt-1.5 flex flex-wrap items-center gap-1">
                       <span class={apiKeyStateBadge(account.state)}
                         >{apiKeyStateLabel(account.state)}</span

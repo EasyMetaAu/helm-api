@@ -1,4 +1,6 @@
 {
+  "Privacy mode": "Modo de privacidade",
+  "Browser storage is unavailable. Account labels are hidden.": "O armazenamento do navegador está indisponível. Os rótulos das contas estão ocultos.",
   "— both Layer-1 rules and Layer-2 eval are disabled, so routing used the terminal fallback lane.": "— as regras de Layer-1 e o eval de Layer-2 estão desativados; o roteamento usou a lane de fallback final.",
   "— eval is disabled; rules were uncertain, so routing used the terminal fallback lane.": "— o eval está desativado; as regras não chegaram a uma conclusão, então o roteamento usou a lane de fallback final.",
   "— none": "— nenhum",

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import type { Lane } from '$lib/api/lanes.js';
+import { setAccountPrivacy } from '$lib/account-privacy';
 import LaneEditor from './LaneEditor.svelte';
 
 function makeLane(overrides: Partial<Lane> = {}): Lane {
@@ -15,6 +16,21 @@ function makeLane(overrides: Partial<Lane> = {}): Lane {
 }
 
 describe('LaneEditor', () => {
+  it('hides account names in model suggestions while privacy mode is on', () => {
+    setAccountPrivacy(true);
+    try {
+      const { container } = render(LaneEditor, {
+        lane: makeLane(),
+        onchange: vi.fn(),
+        models: [{ alias: 'openai-codex/gpt-test', accounts: ['demo@example.test'] }],
+      });
+      const option = container.querySelector('option[value="openai-codex/gpt-test"]');
+      expect(option).toHaveAttribute('label', 'openai-codex');
+    } finally {
+      setAccountPrivacy(false);
+    }
+  });
+
   it('renders name (read-only), primary and ordered fallback', () => {
     render(LaneEditor, { lane: makeLane(), onchange: vi.fn() });
 
