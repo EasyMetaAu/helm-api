@@ -1,4 +1,6 @@
 {
+  "Privacy mode": "プライバシーモード",
+  "Browser storage is unavailable. Account labels are hidden.": "ブラウザーに設定を保存できません。アカウント名は非表示です。",
   "— both Layer-1 rules and Layer-2 eval are disabled, so routing used the terminal fallback lane.": "— Layer-1ルールとLayer-2評価の両方が無効なため、最終フォールバックレーンを使用しました。",
   "— eval is disabled; rules were uncertain, so routing used the terminal fallback lane.": "— 評価は無効です。ルールで確定できなかったため、最終フォールバックレーンを使用しました。",
   "— none": "— なし",

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { accountPrivacy } from '$lib/account-privacy';
   import {
     isCodexCreditPromoRestriction,
     servingAccountLabel,
@@ -107,7 +108,7 @@
   function accountTitle(
     account: RequestDetail['provider_attempts'][number]['serving_account'],
   ): string {
-    return account ? `${account.provider_id}/${account.account}` : '';
+    return account && !$accountPrivacy ? `${account.provider_id}/${account.account}` : '';
   }
 </script>
 
@@ -310,7 +311,7 @@
             <span class="font-mono text-ink-strong">{a.provider ?? '—'}</span>
             {#if a.serving_account}
               <span class="badge-neutral" title={accountTitle(a.serving_account)}
-                >{servingAccountLabel(a.serving_account)}</span
+                >{servingAccountLabel(a.serving_account, $accountPrivacy)}</span
               >
             {/if}
             <span class="text-ink-muted">{a.model}</span>

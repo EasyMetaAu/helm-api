@@ -1,6 +1,9 @@
 import type { AttemptErrorDetail, ServingAccountView } from '$lib/api/requests.js';
 
-export function servingAccountLabel(account: ServingAccountView): string {
+import { accountAlias } from '$lib/account-privacy.js';
+
+export function servingAccountLabel(account: ServingAccountView, privacy: boolean): string {
+  if (privacy) return `#${accountAlias(account.provider_id, account.account)}`;
   return account.kind === 'api_key' ? (account.label ?? '—') : account.account;
 }
 

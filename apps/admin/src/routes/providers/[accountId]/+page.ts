@@ -1,7 +1,13 @@
 import { getUpstreamUsage, getUpstreamUsagePeriods } from '$lib/api/upstream-usage.js';
 import { error } from '@sveltejs/kit';
-import { getOAuthQuota, getOAuthUsagePeriods, type OAuthUsagePeriods } from '$lib/api/oauth.js';
+import {
+  getOAuthOverview,
+  getOAuthQuota,
+  getOAuthUsagePeriods,
+  type OAuthUsagePeriods,
+} from '$lib/api/oauth.js';
 import type { OAuthQuotaSnapshot } from '$lib/api/oauth.js';
+import { accountAlias } from '$lib/account-privacy.js';
 import { decodeAccountId } from '$lib/oauth-account-id.js';
 import type { PageLoad } from './$types.js';
 
@@ -21,24 +27,46 @@ export interface AccountDetailData {
 }
 
 export const load: PageLoad = async ({ params, url }): Promise<AccountDetailData> => {
-  const decoded = decodeAccountId(params.accountId);
-  if (!decoded) throw error(404, 'Unknown account');
+  const remote = url?.searchParams.get('source') === 'upstream';
+  const privateId = /^private-([A-Z0-9]{7})$/.exec(params.accountId)?.[1];
+  let decoded = decodeAccountId(params.accountId);
+  if (!privateId && !decoded) error(404, 'Unknown account');
+
+  const snapshot = remote
+    ? getUpstreamUsage().then(
+        (result) => {
+          if (!result.configured) error(503, 'Upstream usage is not configured');
+          return result;
+        },
+        () => error(503, 'Upstream usage history is unavailable'),
+      )
+    : null;
+
+  if (privateId) {
+    const providers = snapshot
+      ? (await snapshot).snapshot.providers
+      : (await getOAuthOverview()).providers;
+    const matches = providers.flatMap((provider) =>
+      provider.accounts
+        .filter((row) => accountAlias(provider.id, row.account) === privateId)
+        .map((row) => ({ providerId: provider.id, account: row.account })),
+    );
+    decoded = matches.length === 1 ? matches[0] : null;
+  }
+  if (!decoded) error(404, 'Unknown account');
   const { providerId, account } = decoded;
-  if (url?.searchParams.get('source') === 'upstream') {
-    try {
-      const [upstream, periods] = await Promise.all([
-        getUpstreamUsage(),
-        getUpstreamUsagePeriods(providerId, account),
-      ]);
-      if (!upstream.configured) error(503, 'Upstream usage is not configured');
-      const quota =
-        upstream.snapshot.quota.find(
-          (row) => row.providerId === providerId && row.account === account,
-        ) ?? null;
-      return { source: upstream.source, providerId, account, periods, quota };
-    } catch {
-      error(503, 'Upstream usage history is unavailable');
-    }
+  if (snapshot) {
+    const [upstream, periods] = await Promise.all([
+      snapshot,
+      getUpstreamUsagePeriods(providerId, account).catch(() =>
+        error(503, 'Upstream usage history is unavailable'),
+      ),
+    ]);
+    const quota =
+      upstream.snapshot.quota.find(
+        (row) => row.providerId === providerId && row.account === account,
+      ) ?? null;
+    return { source: upstream.source, providerId, account, periods, quota };
   }
 
   const [periods, allQuota] = await Promise.all([

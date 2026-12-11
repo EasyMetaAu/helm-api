@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { accountPrivacy } from '$lib/account-privacy';
   import {
     isCodexCreditPromoRestriction,
     servingAccountLabel,
@@ -45,7 +46,7 @@
       {$t('The client disconnected before the response completed.')}
     {:else if d.status === 'error' && restrictedAttempt}
       {$t('OpenAI blocked Codex usage for {account}.', {
-        account: d.serving_account ? servingAccountLabel(d.serving_account) : '—',
+        account: d.serving_account ? servingAccountLabel(d.serving_account, $accountPrivacy) : '—',
       })}
     {:else if d.status === 'error' || (d.stream_outcome && d.stream_outcome !== 'completed')}
       {$t('The response did not complete. Check the execution details below.')}
@@ -109,19 +110,19 @@
     <p class="text-ink-body">
       {#if selection.reason === 'sticky_hit'}
         {$t('Account {account} was kept for this conversation.', {
-          account: servingAccountLabel(d.serving_account),
+          account: servingAccountLabel(d.serving_account, $accountPrivacy),
         })}
       {:else if selection.reason === 'hash_assign'}
         {$t('Account {account} was assigned by session distribution.', {
-          account: servingAccountLabel(d.serving_account),
+          account: servingAccountLabel(d.serving_account, $accountPrivacy),
         })}
       {:else if selection.reason === 'lru'}
         {$t('Account {account} was selected by least recent use.', {
-          account: servingAccountLabel(d.serving_account),
+          account: servingAccountLabel(d.serving_account, $accountPrivacy),
         })}
       {:else}
         {$t('Account {account} was selected by {strategy}.', {
-          account: servingAccountLabel(d.serving_account),
+          account: servingAccountLabel(d.serving_account, $accountPrivacy),
           strategy: $t(strategies[selection.strategy]),
         })}
       {/if}

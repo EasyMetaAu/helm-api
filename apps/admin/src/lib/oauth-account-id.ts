@@ -4,6 +4,8 @@
 // the URL. Decode splits on the FIRST ':' only (a provider id never contains ':',
 // but an account theoretically could). Pure — shared by the link builder and loader.
 
+import { accountAlias } from './account-privacy.js';
+
 export function encodeAccountId(providerId: string, account: string): string {
   return encodeURIComponent(`${providerId}:${account}`);
 }
@@ -16,6 +18,14 @@ export function decodeAccountId(param: string): { providerId: string; account: s
 }
 
 // `<base>/providers/<encoded>` — the account-detail link for a provider row.
-export function accountDetailHref(base: string, providerId: string, account: string): string {
-  return `${base}/providers/${encodeAccountId(providerId, account)}`;
+export function accountDetailHref(
+  base: string,
+  providerId: string,
+  account: string,
+  privacy = false,
+): string {
+  const segment = privacy
+    ? `private-${accountAlias(providerId, account)}`
+    : encodeAccountId(providerId, account);
+  return `${base}/providers/${segment}`;
 }

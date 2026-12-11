@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { accountPrivacy, displayAccount } from '$lib/account-privacy';
   import { selectCodexAccountWeeklyQuotaWindows } from '@helm/shared';
-  import { invalidateAll } from '$app/navigation';
+  import { accountDetailHref } from '$lib/oauth-account-id.js';
+  import { invalidateAll, replaceState } from '$app/navigation';
   import { base } from '$app/paths';
   import type { OAuthQuotaWindow, OAuthUsagePeriod } from '$lib/api/oauth.js';
   import RefreshControl from '$lib/components/RefreshControl.svelte';
@@ -9,6 +11,12 @@
   import type { AccountDetailData } from './+page.js';
 
   let { data }: { data: AccountDetailData } = $props();
+
+  $effect(() => {
+    if (!$accountPrivacy) return;
+    const path = accountDetailHref(base, data.providerId, data.account, true);
+    if (window.location.pathname !== path) replaceState(path + window.location.search, {});
+  });
 
   // Friendly window-key labels, mirroring the providers list (5h / 7d / 7d · Fable /
   // Weekly). Kept local + small; the providers page owns the richer scoped variant.
@@ -142,9 +150,10 @@
   <header class="mb-5">
     <a class="link-inline text-sm" href={`${base}/providers`}>← {$t('Providers')}</a>
     <div class="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-      <h1 class="page-title">{data.account}</h1>
+      <h1 class="page-title">{displayAccount($accountPrivacy, data.providerId, data.account)}</h1>
       {#if data.source}<p class="text-sm text-ink-muted">
-          {$t('Upstream usage')}: {data.source} · {$t('Read-only')}
+          {$t('Upstream usage')}: {#if !$accountPrivacy}{data.source} ·{/if}
+          {$t('Read-only')}
         </p>{/if}
       <code class="font-mono text-sm text-ink-muted">{data.providerId}</code>
     </div>

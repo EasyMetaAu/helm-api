@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { accountPrivacy, displayAccount } from '$lib/account-privacy';
   import { untrack } from 'svelte';
   import { invalidateAll } from '$app/navigation';
   import { streamAccountTest } from '$lib/api/oauth.js';
@@ -125,7 +126,9 @@
       </div>
       <div class="flex flex-col gap-1">
         <span class="field-label">{$t('Account')}</span>
-        <code class="font-mono text-xs text-ink-strong">{account}</code>
+        <code class="font-mono text-xs text-ink-strong"
+          >{displayAccount($accountPrivacy, provider, account)}</code
+        >
       </div>
     </div>
 
@@ -191,9 +194,11 @@
         data-testid="test-response"
       >{response}{#if running}<span class="animate-pulse">▋</span>{/if}{#if !response && !running}<span class="text-ink-muted">{$t('Waiting for response…')}</span>{/if}</div>
       {#if errorMsg}
-        <p class="alert-error [overflow-wrap:anywhere]" role="alert">{errorMsg}</p>
+        <p class="alert-error [overflow-wrap:anywhere]" role="alert">
+          {$accountPrivacy ? $t('Failed') : errorMsg}
+        </p>
       {/if}
-      {#if errorDetail}
+      {#if errorDetail && !$accountPrivacy}
         <!-- Verbatim upstream payload: the only way to tell a ban from a quota stop
              when the provider returns a failure with no message of its own. -->
         <details class="mt-2 text-xs" data-testid="test-error-detail">

@@ -1,4 +1,6 @@
 {
+  "Privacy mode": "隐私模式",
+  "Browser storage is unavailable. Account labels are hidden.": "浏览器无法保存设置，已隐藏账号标签。",
   "— both Layer-1 rules and Layer-2 eval are disabled, so routing used the terminal fallback lane.": "——第 1 层规则与第 2 层 eval 均已关闭，路由直接转入系统兜底通道。",
   "— eval is disabled; rules were uncertain, so routing used the terminal fallback lane.": "——eval 已关闭；第 1 层规则把握不足，因此路由转入系统兜底通道。",
   "— none": "— 无",

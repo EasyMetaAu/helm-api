@@ -1,4 +1,6 @@
 {
+  "Privacy mode": "Privacy mode",
+  "Browser storage is unavailable. Account labels are hidden.": "Browser storage is unavailable. Account labels are hidden.",
   "— both Layer-1 rules and Layer-2 eval are disabled, so routing used the terminal fallback lane.": "— both Layer-1 rules and Layer-2 eval are disabled, so routing used the terminal fallback lane.",
   "— eval is disabled; rules were uncertain, so routing used the terminal fallback lane.": "— eval is disabled; rules were uncertain, so routing used the terminal fallback lane.",
   "— none": "— none",

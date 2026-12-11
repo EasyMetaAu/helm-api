@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { accountPrivacy, displayAccount } from '$lib/account-privacy';
   import { servingAccountLabel } from '$lib/format/serving-account.js';
   import { base } from '$app/paths';
   import { invalidateAll } from '$app/navigation';
@@ -343,14 +344,16 @@
           </dt>
           <dd
             class="mt-0.5 break-all font-mono text-ink-body"
-            title={d.serving_account
+            title={!$accountPrivacy && d.serving_account
               ? `${d.serving_account.provider_id}/${d.serving_account.account}`
               : undefined}
           >
             {d.serving_account
-              ? servingAccountLabel(d.serving_account)
+              ? servingAccountLabel(d.serving_account, $accountPrivacy)
               : d.account_trail.length > 0
-                ? d.account_trail.join(' → ')
+                ? d.account_trail
+                    .map((id) => displayAccount($accountPrivacy, d.served_provider ?? '', id))
+                    .join(' → ')
                 : '—'}
           </dd>
           {#if d.serving_account?.selection}
@@ -373,7 +376,13 @@
                   >
                   <tbody
                     >{#each selection.candidates as candidate}<tr>
-                        <td class="pr-4">{candidate.account}</td>
+                        <td class="pr-4"
+                          >{displayAccount(
+                            $accountPrivacy,
+                            d.serving_account.provider_id,
+                            candidate.account,
+                          )}</td
+                        >
                         <td class="pr-4"
                           >{candidate.selected
                             ? $t('Selected')

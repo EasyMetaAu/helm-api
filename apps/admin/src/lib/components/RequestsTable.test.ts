@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import type { RequestListItem } from '$lib/api/requests.js';
+import { setAccountPrivacy } from '$lib/account-privacy';
 import RequestsTable from './RequestsTable.svelte';
 
 // The shared request-list table renders the full decision trail (docs/07) for all
@@ -49,6 +50,18 @@ function item(overrides: Partial<RequestListItem> = {}): RequestListItem {
 const detailHref = (id: string) => `/requests/${id}`;
 
 describe('RequestsTable key cell', () => {
+  it('masks the upstream account in both the serving cell and its hover titles', () => {
+    setAccountPrivacy(true);
+    try {
+      render(RequestsTable, { items: [item()], detailHref });
+      const cell = screen.getByTestId('cell-serving');
+      expect(cell.innerHTML).not.toContain('claude-team-a');
+      expect(cell).toHaveTextContent('anthropic');
+    } finally {
+      setAccountPrivacy(false);
+    }
+  });
+
   it('renders the key as a filter LINK when given keyHref (the dashboard)', () => {
     render(RequestsTable, {
       items: [item()],

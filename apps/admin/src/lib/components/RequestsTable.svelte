@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { accountPrivacy } from '$lib/account-privacy';
   import { servingAccountLabel } from '$lib/format/serving-account.js';
   import { goto } from '$app/navigation';
   import type { RequestListItem } from '$lib/api/requests.js';
@@ -78,7 +79,7 @@
   }
 
   function accountTitle(account: RequestListItem['serving_account']): string | undefined {
-    return account ? `${account.provider_id}/${account.account}` : undefined;
+    return account && !$accountPrivacy ? `${account.provider_id}/${account.account}` : undefined;
   }
 
   function requestedModel(r: RequestListItem): string | null {
@@ -235,7 +236,7 @@
         class="mt-1 max-w-[12rem] truncate font-mono text-xs text-ink-muted"
         title={accountTitle(r.serving_account)}
       >
-        {servingAccountLabel(r.serving_account)}
+        {servingAccountLabel(r.serving_account, $accountPrivacy)}
       </div>
     {/if}
   </div>

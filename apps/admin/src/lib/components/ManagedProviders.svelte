@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { accountPrivacy, displayAccount } from '$lib/account-privacy';
   import { onMount } from 'svelte';
   import {
     ManagedProviderInputSchema,
@@ -198,7 +199,9 @@
 
 {#if !headless}<button class="btn-primary" onclick={() => start()}>{$t('Add provider')}</button
   >{/if}
-{#if error && !open && !deleting}<p class="alert-error" role="alert">{error}</p>{/if}
+{#if error && !open && !deleting}<p class="alert-error" role="alert">
+    {$accountPrivacy ? $t('Failed') : error}
+  </p>{/if}
 {#if notice}<p class="alert-success" role="status">{notice}</p>{/if}
 
 {#if open === 'choice'}
@@ -253,7 +256,9 @@
         </h2>
         <p class="field-help mt-1">{$t('Keys are encrypted. Changes apply without a restart.')}</p>
       </div>
-      {#if error}<p class="alert-error" role="alert">{error}</p>{/if}
+      {#if error}<p class="alert-error" role="alert">
+          {$accountPrivacy ? $t('Failed') : error}
+        </p>{/if}
       {#if !available}<p class="alert-warn">
           {$t('Encrypted storage is unavailable. Configure the server encryption key first.')}
         </p>{/if}
@@ -271,6 +276,7 @@
         <label class="block text-sm"
           >{$t('Display name')}<input
             class="input mt-1 w-full"
+            type={$accountPrivacy ? 'password' : 'text'}
             bind:value={label}
             required
             maxlength="80"
@@ -279,6 +285,7 @@
         ><label class="block text-sm"
           >{$t('Provider ID')}<input
             class="input mt-1 w-full"
+            type={$accountPrivacy ? 'password' : 'text'}
             bind:value={id}
             required
             pattern="[a-zA-Z0-9_-]+"
@@ -306,6 +313,7 @@
           class="block text-sm"
           >{$t('Media account identity')}<input
             class="input mt-1 w-full"
+            type={$accountPrivacy ? 'password' : 'text'}
             bind:value={mediaAccount}
             required
           /></label
@@ -321,6 +329,7 @@
             <label class="block text-sm"
               >{$t('Account name')}<input
                 class="input mt-1 w-full"
+                type={$accountPrivacy ? 'password' : 'text'}
                 bind:value={accountName}
               /></label
             ><label class="block text-sm"
@@ -425,13 +434,20 @@
     label={$t('Delete provider')}
     onclose={() => (deleting = null)}
     dismissible={!busy}
-    ><h2 class="section-header">{$t('Delete provider')} · {deleting.label}</h2>
+    ><h2 class="section-header">
+      {$t('Delete provider')} · {displayAccount(
+        $accountPrivacy,
+        deleting.id,
+        deleting.id,
+        deleting.label,
+      )}
+    </h2>
     <p class="my-4 text-sm">
       {$t(
         'This removes this connection. Unshared keys are deleted and existing routes may become unavailable.',
       )}
     </p>
-    {#if error}<p class="alert-error" role="alert">{error}</p>{/if}
+    {#if error}<p class="alert-error" role="alert">{$accountPrivacy ? $t('Failed') : error}</p>{/if}
     <div class="card-actions">
       <button class="btn-secondary" disabled={busy} onclick={() => (deleting = null)}
         >{$t('Cancel')}</button
