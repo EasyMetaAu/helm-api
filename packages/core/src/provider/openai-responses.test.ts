@@ -6,8 +6,10 @@ import {
   createResponseWorkAdmission,
   runtimeResponseWorkAdmission,
 } from "../runtime/response-work-admission.js";
+import { preOutputClassifierFor } from "./failover-guard.js";
 import { DEFAULT_OPENAI_CODEX_CLIENT_VERSION } from "./oauth/codex-client-version.generated.js";
 import type { CodexModelInfo } from "./oauth/codex-model-info.js";
+import { createOAuthPoolClient } from "./oauth/pool.js";
 import { UpstreamError } from "./openai.js";
 import {
   aggregateResponsesStream,
@@ -4434,6 +4436,96 @@ describe("createCodexResponsesClient — native Responses WebSocket", () => {
     });
     expect(connect).toHaveBeenCalledTimes(1);
     expect(connection.sent).toHaveLength(2);
+  });
+
+  // Prod 2026-12-11: a websocket continuation (previous_response_id lives on the upstream
+  // connection) hit an in-band server_is_overloaded and failed at once — it is pinned
+  // to its account, and the pool never retried it. The status-less error event reaches
+  // the pool's pre-output guard while the connection stays registered, so a same-account
+  // retry reuses the same connection and the continuation still resolves.
+  it("retries a pinned websocket continuation on the same account and connection", async () => {
+    const OVERLOADED = {
+      type: "error",
+      sequence_number: 3,
+      error: {
+        type: "service_unavailable_error",
+        code: "server_is_overloaded",
+        message: "Our servers are currently overloaded. Please try again later.",
+      },
+    };
+    const connection = fakeConnection([
+      [
+        { type: "response.created", response: { id: "resp-parent" } },
+        {
+          type: "response.completed",
+          response: { id: "resp-parent", status: "completed", usage: {} },
+        },
+      ],
+      [{ type: "response.created", response: { id: "resp-failed" } }, OVERLOADED],
+      [
+        { type: "response.created", response: { id: "resp-retried" } },
+        {
+          type: "response.completed",
+          response: { id: "resp-retried", status: "completed", usage: {} },
+        },
+      ],
+    ]);
+    const connect = vi.fn(async () => connection);
+    const client = createCodexResponsesClient({
+      config: {
+        baseUrl: "https://chatgpt.com/backend-api/codex",
+        getAuthHeader: async () => `Bearer ${jwt("acct_ws_overload_retry")}`,
+        responsesWebSocketConnector: connect,
+      },
+    });
+    const sibling = vi.fn();
+    const delays: number[] = [];
+    const pool = createOAuthPoolClient({
+      members: [
+        { account: "a", priority: 0, schedulable: true, client },
+        {
+          account: "b",
+          priority: 1,
+          schedulable: true,
+          client: { ...client, nativePassthroughStream: sibling },
+        },
+      ],
+      nativeStreamPreambleClassifier: preOutputClassifierFor("openai_responses"),
+      sleep: async (ms) => {
+        delays.push(ms);
+      },
+    });
+    for await (const _ of pool.nativePassthroughStream?.(
+      carrier("ingress-ws-overload", {
+        model: "gpt-5.6-sol",
+        input: [],
+        stream: true,
+        store: false,
+      }),
+    ) ?? []) {
+      /* establish the parent on account a */
+    }
+    const chunks: string[] = [];
+    for await (const chunk of pool.nativePassthroughStream?.(
+      carrier("ingress-ws-overload", {
+        model: "gpt-5.6-sol",
+        input: [],
+        stream: true,
+        store: false,
+        previous_response_id: "resp-parent",
+      }),
+      { statefulAccount: "a" },
+    ) ?? [])
+      chunks.push(chunk);
+
+    expect(sibling).not.toHaveBeenCalled();
+    expect(connect).toHaveBeenCalledTimes(1);
+    expect(connection.closeCalls).toBe(0);
+    expect(connection.sent).toHaveLength(3);
+    expect(JSON.parse(connection.sent[2] ?? "{}").previous_response_id).toBe("resp-parent");
+    expect(delays).toEqual([1_000]);
+    expect(chunks.join("")).toContain("resp-retried");
+    expect(chunks.join("")).not.toContain("server_is_overloaded");
   });
 
   it("does not reconnect after an acknowledged websocket connection-limit error", async () => {

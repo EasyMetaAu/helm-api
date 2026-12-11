@@ -10,6 +10,17 @@ function record(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
+// An in-band overload event (`error` / `response.failed` frame) from a Responses
+// upstream: transient pressure on the serving account, not a request fault.
+export function isInBandOverloadEvent(raw: unknown): boolean {
+  const root = record(raw);
+  if (root?.type !== "error" && root?.type !== "response.failed") return false;
+  const candidate = record(root.error) ?? record(record(root.response)?.error);
+  return (
+    candidate?.code === "server_is_overloaded" || candidate?.type === "service_unavailable_error"
+  );
+}
+
 // Only call at the Codex pre-output boundary. A message in a fetch exception,
 // successful output, or post-send outcome-unknown envelope is not a rejection.
 export function isCodexCapacityRejection(error: unknown): error is UpstreamError {

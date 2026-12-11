@@ -49,7 +49,7 @@ import {
   runtimeResponseWorkAdmission,
 } from "../runtime/response-work-admission.js";
 import { type CodexRecoveryHistory, createCodexBufferedTurn } from "./codex-buffered-recovery.js";
-import { isCodexCapacityRejection } from "./codex-capacity.js";
+import { isCodexCapacityRejection, isInBandOverloadEvent } from "./codex-capacity.js";
 import { CODEX_RESPONSES_OUTCOME_UNKNOWN_CODE, preOutputClassifierFor } from "./failover-guard.js";
 import {
   type PreparedNativePassthroughRequest,
@@ -3867,7 +3867,11 @@ export function createCodexResponsesClient(deps: CodexResponsesClientDeps): Prov
                       }
                       recoveryHistory.set(sessionId, snapshot);
                     }
-                    if (!event.reusable) await closeWebSocketSession(sessionId);
+                    if (
+                      !event.reusable &&
+                      !(!bufferedOutputObserved && isInBandOverloadEvent(event.data))
+                    )
+                      await closeWebSocketSession(sessionId);
                     yield* buffered.frames;
                     return;
                   }
@@ -3875,11 +3879,14 @@ export function createCodexResponsesClient(deps: CodexResponsesClientDeps): Prov
                     preambleFrames.push(event.frame);
                     continue;
                   }
+                  // An overload before any output leaves the connection usable: keep it so
+                  // a same-account retry of a previous_response_id continuation can reuse it.
+                  const overloadBeforeOutput = !outputStarted && isInBandOverloadEvent(event.data);
                   if (!outputStarted) {
                     outputStarted = true;
                     yield* preambleFrames;
                   }
-                  if (event.terminal && !event.reusable) {
+                  if (event.terminal && !event.reusable && !overloadBeforeOutput) {
                     await closeWebSocketSession(sessionId);
                   }
                   yield event.frame;

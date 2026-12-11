@@ -40,6 +40,7 @@ import { AudioTranscriptionError } from "../audio-transcription.js";
 import {
   CodexCapacityRetryExhaustedError,
   isCodexCapacityRejection,
+  isInBandOverloadEvent,
   waitForCodexCapacityRetry,
 } from "../codex-capacity.js";
 import { hasStandaloneCodexHistory } from "../codex-turn-state-recovery.js";
@@ -72,6 +73,13 @@ export class PoolSelectionUnavailableError extends UpstreamError {
 }
 
 const RETRYABLE_ACCOUNT_FAILURE_COOLDOWN_MS = 30_000;
+// After an account answers server_is_overloaded, new work prefers its siblings for this
+// long. Soft only: pinned continuations keep using it, and it is still chosen when every
+// eligible account is equally overloaded.
+const OVERLOAD_AVOID_MS = 60_000;
+// Same-account retry for a continuation pinned to its account (previous_response_id,
+// websocket session, explicit pin): its context lives there, so a sibling cannot help.
+const PINNED_OVERLOAD_BACKOFF_MS = [1_000, 3_000, 5_000] as const;
 // Short account parks (generic 429 / in-memory cooldown) can be absorbed on the
 // original sticky account. A longer park must fail immediately with the original
 // CodexResponsesBeforeSendError so the client still sees response_create_not_sent.
@@ -107,24 +115,10 @@ function isRetryableTransientError(err: unknown): boolean {
 }
 
 function isInBandOverload(err: unknown): boolean {
-  if (!(err instanceof UpstreamError) || err.upstreamStatus !== null) return false;
-  const raw = err.providerRaw;
-  if (!raw || typeof raw !== "object") return false;
-  const root = raw as Record<string, unknown>;
-  if (root.type !== "error" && root.type !== "response.failed") return false;
-  const nested =
-    root.error && typeof root.error === "object" ? (root.error as Record<string, unknown>) : null;
-  const response =
-    root.response && typeof root.response === "object"
-      ? (root.response as Record<string, unknown>)
-      : null;
-  const responseError =
-    response?.error && typeof response.error === "object"
-      ? (response.error as Record<string, unknown>)
-      : null;
-  const candidate = nested ?? responseError;
   return (
-    candidate?.code === "server_is_overloaded" || candidate?.type === "service_unavailable_error"
+    err instanceof UpstreamError &&
+    err.upstreamStatus === null &&
+    isInBandOverloadEvent(err.providerRaw)
   );
 }
 
@@ -376,6 +370,7 @@ export function createOAuthPoolClient(deps: OAuthPoolDeps): OAuthPoolClient {
     { account: string; model: string; limitId: string | null; untilMs: number }
   >();
   const retryableAccountFailures = new Map<string, number>();
+  const overloadedUntil = new Map<string, number>();
   const credentialFailureReported = new Set<string>();
   let selectionCounter = 0;
 
@@ -424,7 +419,17 @@ export function createOAuthPoolClient(deps: OAuthPoolDeps): OAuthPoolClient {
   // `eligible` set so a pinned conversation is never diverted mid-flight.
   function preferHealthyTier(eligible: PoolEntry[], nowMs: number): PoolEntry[] {
     const healthy = eligible.filter((e) => !spendingWhileLimited(e.member, nowMs));
-    return healthy.length > 0 ? healthy : eligible;
+    const tier = healthy.length > 0 ? healthy : eligible;
+    const calm = tier.filter((e) => !recentlyOverloaded(e.member.account, nowMs));
+    return calm.length > 0 ? calm : tier;
+  }
+
+  function recentlyOverloaded(account: string, nowMs: number): boolean {
+    const until = overloadedUntil.get(account);
+    if (until === undefined) return false;
+    if (until > nowMs) return true;
+    overloadedUntil.delete(account);
+    return false;
   }
 
   function retryableAccountLimited(account: string, nowMs: number): boolean {
@@ -1265,7 +1270,9 @@ export function createOAuthPoolClient(deps: OAuthPoolDeps): OAuthPoolClient {
                           member.anthropicAccountUuid?.toLowerCase() !== assertedAccount
                         ? "identity_pin"
                         : !preferred.includes(entry)
-                          ? "credit_tier"
+                          ? recentlyOverloaded(member.account, nowMs)
+                            ? "cooldown"
+                            : "credit_tier"
                           : !capacityCandidates.includes(entry)
                             ? "capacity"
                             : opts.cursor && !capacityTier.candidates.includes(entry)
@@ -1670,6 +1677,8 @@ export function createOAuthPoolClient(deps: OAuthPoolDeps): OAuthPoolClient {
         first = await iterator.next(); // pre-first-(real-)chunk fault surfaces HERE
       } catch (err) {
         if (opts.accountPriorityCursor) opts.accountPriorityCursor.lastError = err;
+        if (isInBandOverload(err))
+          overloadedUntil.set(entry.member.account, now() + OVERLOAD_AVOID_MS);
         if (iterator) await iterator.return?.().catch(() => {});
         const invalidPreviousResponseId = isInvalidPreviousResponseIdFailure(stickyKey, err);
         signal?.throwIfAborted();
@@ -1717,6 +1726,19 @@ export function createOAuthPoolClient(deps: OAuthPoolDeps): OAuthPoolClient {
           }
         }
         if (budget.exhausted) throw err;
+        // A pinned continuation cannot move: retry it on its own account (bounded backoff,
+        // ignoring the multi-minute retry-after). The websocket connection stays
+        // registered after a status-less error frame, so the retry reuses it.
+        if (isInBandOverload(err) && statefulContinuation) {
+          const retried = await waitForOverloadRetry(budget, {
+            reason: "pinned_in_band_overload",
+            signal,
+            sleep,
+            backoffMs: PINNED_OVERLOAD_BACKOFF_MS,
+          });
+          if (!retried || !eligibleEntries(now(), undefined, model).includes(entry)) throw err;
+          continue;
+        }
         if (isInBandOverload(err) && !statefulContinuation) {
           if (!(await waitForOverloadRetry(budget, { reason: "in_band_overload", signal })))
             throw err;
