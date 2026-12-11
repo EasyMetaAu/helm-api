@@ -21,6 +21,9 @@ import {
   ModelsListSchema,
   OpenAIChatRequestSchema,
   RealtimeSessionSchema,
+  TraceIdQuerySchema,
+  TraceUsageQuerySchema,
+  TraceUsageResponseSchema,
   TtsSpeechRequestSchema,
   VideoExtensionRequestSchema,
   VideoGenerationRequestSchema,
@@ -102,6 +105,20 @@ const errorResponse = (description: string) => ({
 });
 
 export function buildOpenApiDocument(buildInfo?: BuildInfo): JsonSchema {
+  const traceUsageOperation = {
+    tags: ["Usage"],
+    security: [{ bearerAuth: [] }],
+    description:
+      "Committed telemetry for this bearer only. The time window [since, until) defaults to the last 90 days and may span at most 90 days. Missing traces return zero requests. Results follow first occurrence in the input.",
+    responses: {
+      "200": {
+        description: "Usage by trace",
+        content: { "application/json": { schema: component(TraceUsageResponseSchema) } },
+      },
+      "400": { description: "Invalid trace IDs, batch size or time window" },
+      "401": errorResponse("Missing or invalid API key"),
+    },
+  };
   return {
     openapi: "3.1.0",
     info: {
@@ -302,6 +319,33 @@ export function buildOpenApiDocument(buildInfo?: BuildInfo): JsonSchema {
             },
             "400": errorResponse("Unknown model / not available to this key"),
             "401": errorResponse("Missing or invalid API key"),
+          },
+        },
+      },
+      "/v1/usage/by-trace": {
+        get: {
+          ...traceUsageOperation,
+          summary: "Get usage for one client trace",
+          parameters: [
+            {
+              name: "trace_id",
+              in: "query",
+              required: true,
+              schema: component(TraceIdQuerySchema),
+            },
+            ...["since", "until"].map((name) => ({
+              name,
+              in: "query",
+              schema: { type: "string", format: "date-time" },
+            })),
+          ],
+        },
+        post: {
+          ...traceUsageOperation,
+          summary: "Get usage for up to 200 client traces",
+          requestBody: {
+            required: true,
+            content: { "application/json": { schema: component(TraceUsageQuerySchema) } },
           },
         },
       },

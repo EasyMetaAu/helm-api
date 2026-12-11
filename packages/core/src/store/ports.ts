@@ -23,6 +23,7 @@ import type {
   ReflectionUpsertInput,
   ResponsesToolTranslation,
   RoutingSignal,
+  TraceUsage,
 } from "@helm/shared";
 import type { ScoreConfig } from "../memory/forgetting/score.js";
 import type { BucketState } from "../ratelimit/token-bucket.js";
@@ -687,6 +688,12 @@ export interface TelemetryKeyUsage {
 }
 
 export interface TelemetryStore {
+  aggregateByTrace(
+    keyId: string,
+    traceIds: readonly string[],
+    startMs: number,
+    endMs: number,
+  ): Promise<TraceUsage[]>;
   insert(input: InsertTelemetryInput): Promise<{ id: string }>;
   /** Apply the final charge to the owned create decision once. */
   applyAsyncMediaCost?(input: ApplyAsyncMediaCostInput): Promise<boolean>;

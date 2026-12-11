@@ -224,6 +224,9 @@ class InMemoryTelemetryStore implements TelemetryStore {
   }
   // Dashboard token-accounting aggregate — a minimal in-memory roll-up over the
   // half-open window so the in-memory store satisfies the full port contract.
+  async aggregateByTrace() {
+    return [];
+  }
   async aggregate(
     startMs: number,
     endMs: number,

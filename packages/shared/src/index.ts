@@ -197,6 +197,7 @@ export {
 } from "./decision/schema.js";
 // Admin dashboard token-accounting aggregate query model.
 export { type StatsQuery, StatsQuerySchema } from "./decision/stats-query.js";
+export * from "./decision/trace-usage.js";
 export { decisionsProvider, JEV_DECISION_LANE, PinnedJevModelSchema } from "./decision-models.js";
 export {
   DecisionModelSchema,

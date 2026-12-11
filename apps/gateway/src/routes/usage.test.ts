@@ -69,11 +69,16 @@ function statsTelemetry(calls: AggregateCall[]): Pick<TelemetryStore, "aggregate
   };
 }
 
-function buildApp(rec: ApiKeyRecord | null, calls: AggregateCall[] = [], now = () => 10_000) {
+function buildApp(
+  rec: ApiKeyRecord | null,
+  calls: AggregateCall[] = [],
+  now = () => 10_000,
+  aggregateByTrace: TelemetryStore["aggregateByTrace"] = vi.fn(async () => []),
+) {
   const getByHash = vi.fn().mockResolvedValue(rec);
   const app = createApp({ logger: { log: () => {} } });
   app.use("/v1/usage/*", authMiddleware({ keyStore: { getByHash }, log: () => {} }));
-  registerUsageStatsRoute(app, { telemetry: statsTelemetry(calls), now });
+  registerUsageStatsRoute(app, { telemetry: { ...statsTelemetry(calls), aggregateByTrace }, now });
   return app;
 }
 
@@ -126,5 +131,52 @@ describe("GET /v1/usage/stats", () => {
     expect(calls).toEqual([
       { start: 0, end: 12_345, bucket: "day", tzOffsetMinutes: 0, keyId: "k1" },
     ]);
+  });
+});
+
+describe("usage by trace", () => {
+  const path = "/v1/usage/by-trace";
+  it("authenticates both methods and rejects batches above 200 before querying", async () => {
+    const app = buildApp(record());
+    expect((await app.request(path)).status).toBe(401);
+    expect((await app.request(path, { method: "POST" })).status).toBe(401);
+    const res = await app.request(path, {
+      method: "POST",
+      headers: { ...AUTH, "content-type": "application/json" },
+      body: JSON.stringify({ trace_ids: Array(201).fill("repeat") }),
+    });
+    expect(res.status).toBe(400);
+  });
+  it("scopes both lookups to the bearer and preserves the requested bounds", async () => {
+    const lookup = vi.fn<TelemetryStore["aggregateByTrace"]>().mockResolvedValue([]);
+    const app = buildApp(record(), [], () => 5000, lookup);
+    const one = await app.request(path + "?trace_id=sample&since=1970-01-01T00:00:01Z", {
+      headers: AUTH,
+    });
+    expect(one.status).toBe(200);
+    expect(await one.json()).toEqual({ results: [], generated_at: new Date(5000).toISOString() });
+    expect(lookup).toHaveBeenCalledWith("k1", ["sample"], 1000, 5001);
+    const batch = await app.request(path, {
+      method: "POST",
+      headers: AUTH,
+      body: JSON.stringify({
+        trace_ids: ["second", "first", "second"],
+        until: new Date(4000).toISOString(),
+      }),
+    });
+    expect(batch.status).toBe(200);
+    expect(lookup).toHaveBeenLastCalledWith("k1", ["second", "first"], 4000 - 90 * 86400000, 4000);
+    for (const query of [
+      "",
+      "?trace_id=x&key_id=other",
+      "?trace_id=x&trace_id=y",
+      "?trace_id=x&until=bad",
+      "?trace_id=x&since=1970-01-01T00:00:00.0001Z",
+      "?trace_id=x&until=1970-01-01T00:00:00.0015Z",
+      "?trace_id=x&since=1970-01-02T00:00:01Z",
+    ]) {
+      expect((await app.request(path + query, { headers: AUTH })).status).toBe(400);
+    }
+    expect(lookup).toHaveBeenCalledTimes(2);
   });
 });
