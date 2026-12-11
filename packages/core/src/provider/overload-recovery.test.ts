@@ -327,18 +327,30 @@ describe("bounded pre-output overload recovery", () => {
   ] as Array<{
     body: Record<string, unknown>;
     headers: Record<string, string>;
-  }>)("does not replay a strict-affinity request: %j", async (input) => {
+  }>)("retries a strict-affinity request only on its own account (bounded): %j", async (input) => {
+    // Its context (previous_response_id / turn state / websocket) lives on that account,
+    // so a sibling cannot help; the explicit pre-output overload is safe to resend there.
+    // No retry-after hint here, so the short 1s/3s backoff applies.
     let sends = 0;
     const account = member(async function* () {
       sends++;
       yield preamble + overload;
     });
+    const delays: number[] = [];
+    const pinnedPool = createOAuthPoolClient({
+      members: [account],
+      nativeStreamPreambleClassifier: preOutputClassifierFor("openai_responses"),
+      sleep: async (ms) => {
+        delays.push(ms);
+      },
+    });
     const inputCarrier = createNativePassthroughCarrier({ protocol: "openai_responses", ...input });
     await expect(
       (async () =>
-        drain(pool(account).nativePassthroughStream!(inputCarrier, { statefulAccount: "a" })))(),
-    ).rejects.toThrow();
-    expect(sends).toBeLessThanOrEqual(1);
+        drain(pinnedPool.nativePassthroughStream!(inputCarrier, { statefulAccount: "a" })))(),
+    ).rejects.toThrow(/busy/);
+    expect(sends).toBe(3);
+    expect(delays).toEqual([1_000, 3_000]);
   });
 
   it.each([
