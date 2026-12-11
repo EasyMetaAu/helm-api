@@ -4451,6 +4451,7 @@ describe("createCodexResponsesClient — native Responses WebSocket", () => {
         type: "service_unavailable_error",
         code: "server_is_overloaded",
         message: "Our servers are currently overloaded. Please try again later.",
+        headers: { "retry-after": "2", "retry-after-ms": "1500" },
       },
     };
     const connection = fakeConnection([
@@ -4480,7 +4481,9 @@ describe("createCodexResponsesClient — native Responses WebSocket", () => {
     });
     const sibling = vi.fn();
     const delays: number[] = [];
+    let nowMs = 1_000;
     const pool = createOAuthPoolClient({
+      now: () => nowMs,
       members: [
         { account: "a", priority: 0, schedulable: true, client },
         {
@@ -4493,6 +4496,7 @@ describe("createCodexResponsesClient — native Responses WebSocket", () => {
       nativeStreamPreambleClassifier: preOutputClassifierFor("openai_responses"),
       sleep: async (ms) => {
         delays.push(ms);
+        nowMs += ms;
       },
     });
     for await (const _ of pool.nativePassthroughStream?.(
@@ -4523,7 +4527,7 @@ describe("createCodexResponsesClient — native Responses WebSocket", () => {
     expect(connection.closeCalls).toBe(0);
     expect(connection.sent).toHaveLength(3);
     expect(JSON.parse(connection.sent[2] ?? "{}").previous_response_id).toBe("resp-parent");
-    expect(delays).toEqual([1_000]);
+    expect(delays).toEqual([1_500]);
     expect(chunks.join("")).toContain("resp-retried");
     expect(chunks.join("")).not.toContain("server_is_overloaded");
   });

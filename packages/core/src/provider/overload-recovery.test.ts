@@ -330,6 +330,7 @@ describe("bounded pre-output overload recovery", () => {
   }>)("retries a strict-affinity request only on its own account (bounded): %j", async (input) => {
     // Its context (previous_response_id / turn state / websocket) lives on that account,
     // so a sibling cannot help; the explicit pre-output overload is safe to resend there.
+    // No retry-after hint here, so the short 1s/3s backoff applies.
     let sends = 0;
     const account = member(async function* () {
       sends++;
@@ -348,8 +349,8 @@ describe("bounded pre-output overload recovery", () => {
       (async () =>
         drain(pinnedPool.nativePassthroughStream!(inputCarrier, { statefulAccount: "a" })))(),
     ).rejects.toThrow(/busy/);
-    expect(sends).toBe(4);
-    expect(delays).toEqual([1_000, 3_000, 5_000]);
+    expect(sends).toBe(3);
+    expect(delays).toEqual([1_000, 3_000]);
   });
 
   it.each([

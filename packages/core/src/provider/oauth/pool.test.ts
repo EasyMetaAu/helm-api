@@ -3676,10 +3676,26 @@ describe("createOAuthPoolClient — in-band pre-output failover (preamble then e
     expect(audits.map((audit) => audit.account)).toEqual(["a", "b"]);
   });
 
-  describe("pinned continuations and overloaded accounts (prod 2026-12-11)", () => {
-    const OVERLOADED =
-      'data: {"type":"error","error":{"type":"service_unavailable_error","code":"server_is_overloaded","message":"Our servers are currently overloaded."}}\n\n';
-    function flaky(account: string, priority: number, failures: number) {
+  describe("overload retry-after and pinned continuations (prod 2026-12-11)", () => {
+    // Codex sends the overload retry-after inside the error frame (prod: 322–348 s).
+    const overloaded = (retryAfterMs?: number) =>
+      `data: ${JSON.stringify({
+        type: "error",
+        error: {
+          type: "service_unavailable_error",
+          code: "server_is_overloaded",
+          message: "Our servers are currently overloaded.",
+          ...(retryAfterMs === undefined
+            ? {}
+            : {
+                headers: {
+                  "retry-after": String(Math.ceil(retryAfterMs / 1000)),
+                  "retry-after-ms": String(retryAfterMs),
+                },
+              }),
+        },
+      })}\n\n`;
+    function flaky(account: string, priority: number, failures: number, retryAfterMs?: number) {
       let calls = 0;
       const base = nativeStreamMember(account, priority, "preamble_then_output");
       const member: OAuthPoolMember = {
@@ -3691,7 +3707,7 @@ describe("createOAuthPoolClient — in-band pre-output failover (preamble then e
               calls += 1;
               yield PREAMBLE;
               if (calls <= failures) {
-                yield OVERLOADED;
+                yield overloaded(retryAfterMs);
                 return;
               }
               yield OUTPUT;
@@ -3700,53 +3716,87 @@ describe("createOAuthPoolClient — in-band pre-output failover (preamble then e
       };
       return { member, calls: () => calls };
     }
+    type NativeInput = Parameters<
+      NonNullable<ReturnType<typeof createOAuthPoolClient>["nativePassthroughStream"]>
+    >[0];
+    type NativeOpts = Parameters<
+      NonNullable<ReturnType<typeof createOAuthPoolClient>["nativePassthroughStream"]>
+    >[1];
     async function drainPool(
       pool: ReturnType<typeof createOAuthPoolClient>,
-      input: Parameters<
-        NonNullable<ReturnType<typeof createOAuthPoolClient>["nativePassthroughStream"]>
-      >[0],
-      opts?: Parameters<
-        NonNullable<ReturnType<typeof createOAuthPoolClient>["nativePassthroughStream"]>
-      >[1],
+      input: NativeInput,
+      opts?: NativeOpts,
     ): Promise<string[]> {
       const chunks: string[] = [];
       for await (const chunk of pool.nativePassthroughStream?.(input, opts) ?? [])
         chunks.push(chunk);
       return chunks;
     }
-
-    it("retries a pinned HTTP continuation on its own account after an in-band overload", async () => {
-      const a = flaky("a", 10, 1);
-      const b = flaky("b", 50, 0);
+    function clock() {
+      let nowMs = 1_000;
       const delays: number[] = [];
+      return {
+        now: () => nowMs,
+        advance: (ms: number) => {
+          nowMs += ms;
+        },
+        delays,
+        sleep: async (ms: number) => {
+          delays.push(ms);
+          nowMs += ms;
+        },
+      };
+    }
+    // The gateway passes the registry-recorded owner of previous_response_id.
+    const PINNED = { ...NATIVE, previous_response_id: "resp_on_a" };
+
+    it("waits out a short upstream retry-after, then resends a pinned continuation on its account", async () => {
+      const a = flaky("a", 10, 1, 2_000);
+      const b = flaky("b", 50, 0);
+      const c = clock();
       const pool = createOAuthPoolClient({
         members: [a.member, b.member],
         nativeStreamPreambleClassifier: responses,
-        sleep: async (ms) => {
-          delays.push(ms);
-        },
+        now: c.now,
+        sleep: c.sleep,
       });
-      // The gateway passes the registry-recorded owner of previous_response_id.
-      const chunks = await drainPool(
-        pool,
-        { ...NATIVE, previous_response_id: "resp_on_a" },
-        { statefulAccount: "a" },
-      );
+      expect(await drainPool(pool, PINNED, { statefulAccount: "a" })).toEqual([PREAMBLE, OUTPUT]);
       expect(a.calls()).toBe(2);
       expect(b.calls()).toBe(0);
-      expect(delays).toEqual([1_000]);
-      expect(chunks).toEqual([PREAMBLE, OUTPUT]);
+      expect(c.delays).toEqual([2_000]);
     });
 
-    it("retries a pinned websocket-session continuation on its own account too", async () => {
-      const a = flaky("a", 10, 1);
+    it("returns the upstream retry-after to the client instead of resending a pinned continuation early", async () => {
+      const a = flaky("a", 10, 9, 348_000);
       const b = flaky("b", 50, 0);
+      const c = clock();
       const pool = createOAuthPoolClient({
         members: [a.member, b.member],
         nativeStreamPreambleClassifier: responses,
-        sleep: async () => {},
+        now: c.now,
+        sleep: c.sleep,
       });
-      const body = { ...NATIVE, previous_response_id: "resp_on_a" };
+      await expect(drainPool(pool, PINNED, { statefulAccount: "a" })).rejects.toMatchObject({
+        providerRaw: {
+          error: { code: "response_create_not_sent" },
+          recovery: { reason: "oauth_affinity_unavailable", retry_after_ms: 348_000 },
+        },
+      });
+      expect(a.calls()).toBe(1);
+      expect(b.calls()).toBe(0);
+      expect(c.delays).toEqual([]);
+    });
+
+    it("applies to websocket-session continuations too", async () => {
+      const a = flaky("a", 10, 1, 1_500);
+      const c = clock();
+      const pool = createOAuthPoolClient({
+        members: [a.member, flaky("b", 50, 0).member],
+        nativeStreamPreambleClassifier: responses,
+        now: c.now,
+        sleep: c.sleep,
+      });
+      const body = PINNED;
       await expect(
         drainPool(
           pool,
@@ -3761,55 +3811,41 @@ describe("createOAuthPoolClient — in-band pre-output failover (preamble then e
         ),
       ).resolves.toEqual([PREAMBLE, OUTPUT]);
       expect(a.calls()).toBe(2);
-      expect(b.calls()).toBe(0);
+      expect(c.delays).toEqual([1_500]);
     });
 
-    it("surfaces a pinned overload after three same-account retries", async () => {
+    it("without a retry-after hint backs off 1s then 3s on the pinned account, then surfaces", async () => {
       const a = flaky("a", 10, 9);
-      const delays: number[] = [];
+      const c = clock();
       const pool = createOAuthPoolClient({
         members: [a.member, flaky("b", 50, 0).member],
         nativeStreamPreambleClassifier: responses,
-        sleep: async (ms) => {
-          delays.push(ms);
-        },
+        now: c.now,
+        sleep: c.sleep,
       });
-      await expect(
-        drainPool(pool, { ...NATIVE, previous_response_id: "resp_on_a" }, { statefulAccount: "a" }),
-      ).rejects.toThrow(/overloaded/);
-      expect(a.calls()).toBe(4);
-      expect(delays).toEqual([1_000, 3_000, 5_000]);
+      await expect(drainPool(pool, PINNED, { statefulAccount: "a" })).rejects.toThrow(/overloaded/);
+      expect(a.calls()).toBe(3);
+      expect(c.delays).toEqual([1_000, 3_000]);
     });
 
-    it("steers new requests away from a recently overloaded account, then recovers", async () => {
-      let nowMs = 1_000;
-      const a = flaky("a", 10, 1);
+    it("parks the account for the retry-after: new work goes to siblings until it passes", async () => {
+      const a = flaky("a", 10, 1, 348_000);
       const selected: string[] = [];
+      const c = clock();
       const pool = createOAuthPoolClient({
         members: [a.member, flaky("b", 50, 0).member],
         nativeStreamPreambleClassifier: responses,
         onSelect: (account) => selected.push(account),
-        now: () => nowMs,
+        now: c.now,
+        sleep: c.sleep,
       });
-      await drainPool(pool, NATIVE); // a overloads → rotates to b
-      await drainPool(pool, NATIVE); // a is avoided for new work
-      nowMs += 61_000;
-      await drainPool(pool, NATIVE); // avoidance expired
+      await drainPool(pool, NATIVE); // a overloads → b serves
+      c.advance(300_000);
+      await drainPool(pool, NATIVE); // still inside a's retry-after
+      c.advance(49_000);
+      await drainPool(pool, NATIVE); // retry-after passed
       expect(selected).toEqual(["a", "b", "b", "a"]);
-    });
-
-    it("still uses an overloaded account when it is the only one", async () => {
-      const a = flaky("a", 10, 1);
-      const selected: string[] = [];
-      const pool = createOAuthPoolClient({
-        members: [a.member],
-        nativeStreamPreambleClassifier: responses,
-        onSelect: (account) => selected.push(account),
-        sleep: async () => {},
-      });
-      await drainPool(pool, NATIVE);
-      await drainPool(pool, NATIVE);
-      expect(selected).toEqual(["a", "a"]);
+      expect(a.calls()).toBe(2);
     });
   });
 
