@@ -33,6 +33,7 @@ export const CURATED_OAUTH_MODELS: Record<string, string[]> = {
   // ChatGPT Codex set. The family alias is derived from Sol entitlement and is
   // never an independent authorization source.
   "openai-codex": [
+    "gpt-6.3-astra",
     "gpt-5.6",
     "gpt-5.6-sol",
     "gpt-5.6-terra",

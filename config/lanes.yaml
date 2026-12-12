@@ -293,6 +293,12 @@ gemini-pro:
     require_json: false
     require_vision: false
 
+gpt-6.3-astra:
+  purpose: GPT-6.3 Astra with the existing Astra lane as fallback
+  primary: openai-codex/gpt-6.3-astra
+  fallback: [gpt-astra]
+  constraints: { require_tools: false, require_json: false, require_vision: false }
+
 gpt-6.2-astra:
   purpose: GPT-6.2 Astra with the existing Astra lane as fallback
   primary: openai-codex/gpt-6.2-astra

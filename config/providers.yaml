@@ -224,6 +224,8 @@ providers:
       strategy: round_robin
       reset_timezone: Asia/Shanghai
     models:
+      - alias: openai/gpt-6.3-astra
+        provider_model: gpt-6.3-astra
       - alias: openai/gpt-6.2-astra
         provider_model: gpt-6.2-astra
       - alias: openai/gpt-6.2-sol

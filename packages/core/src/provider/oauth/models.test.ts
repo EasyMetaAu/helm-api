@@ -85,6 +85,7 @@ describe("discoverOAuthModels", () => {
 
   it("keeps the Codex curated fallback on currently verified subscription models", () => {
     expect(CURATED_OAUTH_MODELS["openai-codex"]).toEqual([
+      "gpt-6.3-astra",
       "gpt-5.6",
       "gpt-5.6-sol",
       "gpt-5.6-terra",
