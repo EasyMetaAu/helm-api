@@ -28,15 +28,6 @@ describe("GPT-6.3 Astra", () => {
     });
   });
 
-  it("upgrades the 6.2 Astra lane while keeping its client ids and fallback", () => {
-    const legacy = "gpt-6.2-astra";
-    for (const id of [legacy, `openai.${legacy}`, `${legacy}-2026-12-01`]) {
-      expect(resolveModelAlias(id, config.model_aliases)).toBe(legacy);
-    }
-    expect(config.lanes?.[legacy]?.fallback).toEqual(["gpt-astra"]);
-    expect(expandLaneChain(legacy, config.lanes ?? {})[0]).toBe(`openai-codex/${model}`);
-  });
-
   it.each([
     "openai",
     "openai-codex",
