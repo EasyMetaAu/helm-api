@@ -8,22 +8,23 @@ import { loadConfig } from "./loader.js";
 const cfg = loadConfig({ configDir: "config", env: {} });
 const catalog = loadRuntimeCatalog({ configDir: "config" });
 describe.each([
-  ["astra", "gpt-6.3-astra", 8, 40],
-  ["sol", "gpt-6.2-sol", 2, 10],
-] as const)("GPT-6.2 %s", (family, primary, input, output) => {
+  ["astra", 8, 40],
+  ["sol", 2, 10],
+] as const)("GPT-6.2 %s", (family, input, output) => {
   const model = `gpt-6.2-${family}`;
-  it("routes legacy client ids to the configured subscription primary and keeps paid Responses separate", () => {
+  it("maps versioned client ids to the family lane and keeps paid Responses separate", () => {
+    const lane = `gpt-${family}`;
+    expect(cfg.lanes?.[model]).toBeUndefined();
     for (const id of [
       model,
       `openai.${model}`,
       `${model}-2026-11-17`,
       `openai.${model}-2026-11-17`,
     ]) {
-      expect(resolveModelAlias(id, cfg.model_aliases)).toBe(model);
+      expect(resolveModelAlias(id, cfg.model_aliases)).toBe(lane);
     }
-    const chain = expandLaneChain(model, cfg.lanes ?? {});
-    expect(chain[0]).toBe(`openai-codex/${primary}`);
-    expect(cfg.lanes?.[model]?.fallback).toEqual([`gpt-${family}`]);
+    const chain = expandLaneChain(lane, cfg.lanes ?? {});
+    expect(chain[0]).toBe(cfg.lanes?.[lane]?.primary);
     expect(chain).not.toContain(`openai/${model}`);
     expect(cfg.providers.find((p) => p.name === "openai-responses")?.models).toContainEqual({
       alias: `openai/${model}`,

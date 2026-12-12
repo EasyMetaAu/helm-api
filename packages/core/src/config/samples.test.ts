@@ -111,6 +111,7 @@ describe("checked-in config samples", () => {
     const lanes = cfg.lanes ?? {};
     const aliases = cfg.model_aliases ?? {};
     const replacements = {
+      "gpt-6-astra": "gpt-astra",
       "gpt-6-sol": "gpt-sol",
       "gpt-5.6": "gpt-astra",
       "gpt-5.6-sol": "gpt-astra",
@@ -127,12 +128,12 @@ describe("checked-in config samples", () => {
       expect(lanes).not.toHaveProperty(old);
       expect(resolveModelAlias(old, aliases)).toBe(current);
       expect(resolveModelAlias(`${old}-20260101`, aliases)).toBe(current);
-      if (old === "gpt-6-sol") {
+      if (old === "gpt-6-sol" || old === "gpt-6-astra") {
         expect(resolveModelAlias(`openai.${old}`, aliases)).toBe(current);
         expect(resolveModelAlias(`openai.${old}-20260101`, aliases)).toBe(current);
       }
       const upstreamModels: Record<string, string> = {
-        "gpt-astra": "gpt-6-astra",
+        "gpt-astra": "gpt-6.3-astra",
         "gpt-luna": "gpt-6-luna",
         "gpt-sol": "gpt-6.1-sol",
       };
@@ -154,7 +155,7 @@ describe("checked-in config samples", () => {
       ...Object.keys(lanes).filter((name) => !leadingLanes.includes(name)),
     ]);
     for (const [model, lane] of Object.entries({
-      "gpt-6-astra": "gpt-astra",
+      "gpt-6.3-astra": "gpt-astra",
       "gpt-6-luna": "gpt-luna",
       "gpt-6.1-sol": "gpt-sol",
       "gpt-6.1-terra": "gpt-terra",
@@ -345,7 +346,7 @@ describe("checked-in config samples", () => {
     expect(lanes["gpt-terra"]?.fallback).toEqual([deepseek, "balanced"]);
     expect(lanes["gpt-luna"]?.primary).toBe("openai-codex/gpt-6-luna");
     expect(lanes["gpt-luna"]?.fallback).toEqual([deepseek, "economy"]);
-    expect(lanes["gpt-astra"]?.primary).toBe("openai-codex/gpt-6-astra");
+    expect(lanes["gpt-astra"]?.primary).toBe("openai-codex/gpt-6.3-astra");
     expect(lanes["gpt-astra"]?.fallback).toEqual([deepseek, "premium"]);
     // Always `deepseek-flash`: `deepseek-v4-pro` has no image input, so a vision
     // request skips the rung entirely and the fallback silently does nothing.

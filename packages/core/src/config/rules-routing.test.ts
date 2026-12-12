@@ -142,7 +142,7 @@ describe("shipped config rules drive routing", () => {
     );
 
     expect(result.decision.lane.selected_lane).toBe("gpt-astra");
-    expect(result.decision.lane.candidate_chain[0]).toBe("openai-codex/gpt-6-astra");
+    expect(result.decision.lane.candidate_chain[0]).toBe("openai-codex/gpt-6.3-astra");
     expect(result.decision.lane.candidate_chain).not.toContain("openai/gpt-5.6");
     expect(result.decision.requested_model).toBe("gpt-5.6");
   });
@@ -224,7 +224,7 @@ describe("shipped config rules drive routing", () => {
     const chain = result.decision.lane.candidate_chain;
     expect(result.decision.lane.selected_lane).toBe("premium");
     expect(chain.slice(0, 6)).toEqual([
-      "openai-codex/gpt-6-astra",
+      "openai-codex/gpt-6.3-astra",
       // The static same-protocol rung sits between the subscription model and the
       // generic chain, so a subscription outage degrades without a lossy translate.
       "deepseek-responses/deepseek-flash",
