@@ -407,3 +407,60 @@ it("does not drop untimed utterances", () => {
     ),
   ).toBeNull();
 });
+
+it("decodes Voice 3.0 JSONL, requires a normal final event and isolates credentials", async () => {
+  const config = { baseUrl: "https://voice.cn-beijing.volces.com", apiKey: "test" };
+  const request = {
+    model: "doubao-seed-tts-3.0",
+    voice: "multi_female_tuanzi_v3_uranus_bigtts",
+    input: "中",
+    sample_rate: 24000,
+    timestamps: "word",
+  };
+  const lines = [
+    { event: "ready", session_id: "id" },
+    { event: "audio", audio: "AQI=" },
+    { event: "alignment", text: "中", words: [{ word: "中", startTime: 0, endTime: 0.1 }] },
+  ]
+    .map((x) => JSON.stringify(x))
+    .join("\n");
+  const bytes = Buffer.from(
+    lines + '\n{"event":"final","is_final":true,"reason":"TTS_STREAM_FINAL_REASON_CLOSED"}',
+  );
+  const i = bytes.indexOf("中") + 1;
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(
+      new Response(
+        new ReadableStream({
+          start(c) {
+            c.enqueue(bytes.subarray(0, i));
+            c.enqueue(bytes.subarray(i));
+            c.close();
+          },
+        }),
+      ),
+    )
+    .mockResolvedValueOnce(new Response(lines));
+  const client = createDoubaoSpeechClient({ config, fetch });
+  expect(await client.ttsSpeech(request)).toMatchObject({
+    audio: new Uint8Array([1, 2]),
+    timestamps: [{ text: "中", endMs: 100 }],
+  });
+  expect(fetch.mock.calls[0]?.[0]).toBe(
+    config.baseUrl + "/api/v3/text-to-speech/" + request.voice + "/streaming",
+  );
+  expect(JSON.parse(fetch.mock.calls[0]?.[1].body)).toMatchObject({
+    model_id: request.model,
+    text: "中",
+    output_format: { format: "mp3", sample_rate: 24000 },
+  });
+  await expect(client.ttsSpeech(request)).rejects.toThrow();
+  await expect(
+    createDoubaoSpeechClient({
+      config: { ...config, baseUrl: "https://openspeech.bytedance.com" },
+      fetch,
+    }).ttsSpeech(request),
+  ).rejects.toThrow();
+  expect(fetch).toHaveBeenCalledTimes(2);
+});

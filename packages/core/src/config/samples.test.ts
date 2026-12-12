@@ -59,13 +59,15 @@ describe("checked-in config samples", () => {
     });
     expect(doubao?.models.map((m) => m.alias)).toEqual(["doubao/seed-tts-2.0", "doubao/bigmodel"]);
     const catalog = loadRuntimeCatalog({ configDir });
-    for (const [lane, alias] of [
-      ["doubao-speech", "doubao/seed-tts-2.0"],
-      ["doubao-transcription-file", "doubao/bigmodel"],
-    ] as const) {
+    for (const [lane, alias] of [["doubao-transcription-file", "doubao/bigmodel"]] as const) {
       expect(expandLaneChain(lane, cfg.lanes ?? {})).toEqual([alias]);
       expect(expandLaneChain("balanced", cfg.lanes ?? {})).not.toContain(alias);
     }
+    expect(expandLaneChain("doubao-speech", cfg.lanes ?? {})).toEqual([
+      "doubao-voice/seed-tts-3.0",
+      "doubao/seed-tts-2.0",
+    ]);
+    expect(catalog.get("doubao-voice/seed-tts-3.0")?.pricing.media?.rates[0]?.price).toBe(1.5);
     expect(catalog.get("doubao/seed-tts-2.0")?.capabilities.outputAudio).toBe(true);
     expect(catalog.get("doubao/bigmodel")?.capabilities.modalities).toEqual(["audio"]);
     expect(catalog.get("doubao/bigmodel")?.capabilities.supportsStreaming).toBe(false);
@@ -85,20 +87,22 @@ describe("checked-in config samples", () => {
     ).toBeUndefined();
   });
 
-  it("registers four Ark models in dedicated lanes without chat fallback or invented prices", () => {
+  it("registers Ark models in dedicated lanes without chat fallback or invented prices", () => {
     const cfg = loadConfig({ configDir, env: {} });
     const ark = cfg.providers.find((p) => p.type === "ark");
     expect(ark?.api_key_env).toBe("ARK_API_KEY");
-    expect(ark?.models).toHaveLength(5);
+    expect(ark?.models).toHaveLength(6);
     const capabilities = CapabilitiesOverrideSchema.parse(readYaml("capabilities.yaml"));
     for (const [lane, alias, capability] of [
       ["seedream-flash", "ark/seedream-5.0-flash", "outputImage"],
-      ["seedream-pro", "ark/seedream-5.0-pro", "outputImage"],
+      ["seedream-pro", "ark/seedream-5.5", "outputImage"],
       ["seedance-video", "ark/seedance-2.5", "outputVideo"],
       ["seedance-video-flash", "ark/seedance-2.5-flash", "outputVideo"],
       ["seed3d", "ark/seed3d-2.0", "outputThreeD"],
     ] as const) {
-      expect(expandLaneChain(lane, cfg.lanes ?? {})).toEqual([alias]);
+      expect(expandLaneChain(lane, cfg.lanes ?? {})).toEqual(
+        lane === "seedream-pro" ? [alias, "ark/seedream-5.0-pro"] : [alias],
+      );
       expect(capabilities[alias]?.[capability]).toBe(true);
     }
     expect(expandLaneChain("balanced", cfg.lanes ?? {}).some((a) => a.startsWith("ark/"))).toBe(
@@ -246,7 +250,7 @@ describe("checked-in config samples", () => {
     expect(lanes.economy?.fallback.slice(0, 5)).toEqual([
       "claude-haiku",
       "grok",
-      "openrouter/deepseek-v4-flash",
+      "openrouter/deepseek-v4.1-flash-1017",
       "openrouter/auto",
       "zenmux/auto",
     ]);
@@ -254,14 +258,14 @@ describe("checked-in config samples", () => {
     expect(lanes.balanced?.fallback.slice(0, 5)).toEqual([
       "claude-sonnet",
       "grok",
-      "openrouter/deepseek-v4-pro",
+      "openrouter/deepseek-v4-pro-0813",
       "zenmux/auto",
       "openrouter/auto",
     ]);
     expect(lanes.balanced?.fallback).not.toContain("anthropic/claude-sonnet-4-6");
     expect(lanes.premium?.primary).toBe("gpt-astra");
     expect(lanes.premium?.fallback).toEqual(["grok", "claude-opus", "balanced"]);
-    expect(lanes.grok).toMatchObject({ primary: "xai/grok-4.6", fallback: [] });
+    expect(lanes.grok).toMatchObject({ primary: "xai/grok-4.7", fallback: [] });
     expect(lanes["grok-fast"]).toMatchObject({ primary: "xai/grok-4.7-build-fast", fallback: [] });
     // task lanes
     expect(lanes.coding?.fallback).toEqual(["premium", "balanced"]);
@@ -271,7 +275,7 @@ describe("checked-in config samples", () => {
     expect(lanes.json?.primary).toBe("gpt-sol");
     expect(lanes.json?.fallback).toEqual([
       "claude-sonnet",
-      "openrouter/deepseek-v4-flash",
+      "openrouter/deepseek-v4.1-flash-1017",
       "balanced",
     ]);
     expect(lanes.vision?.constraints.require_vision).toBe(true);
@@ -424,10 +428,12 @@ describe("checked-in config samples", () => {
     for (const model of ["grok-imagine-video-1.5-preview", "grok-imagine-video"]) {
       expect(capabilities[`xai/${model}`]?.outputVideo).toBe(true);
       expect(capabilities[`xai/${model}`]?.outputImage).toBeUndefined();
-      expect(lanes[model]?.primary).toBe(`xai/${model}`);
-      expect(lanes[model]?.fallback).toEqual([]);
+      expect(lanes[model]?.primary).toBe("xai/grok-imagine-video-1.5");
+      expect(lanes[model]?.fallback).toEqual(
+        model === "grok-imagine-video" ? ["xai/grok-imagine-video"] : [],
+      );
     }
-    expect(lanes["grok-imagine-image-quality"]?.primary).toBe("xai/grok-imagine-image-quality");
+    expect(lanes["grok-imagine-image-quality"]?.primary).toBe("xai/grok-imagine-image-2.0");
     expect(lanes["grok-imagine-image-quality"]?.fallback).toEqual([]);
   });
 
@@ -471,10 +477,17 @@ describe("checked-in config samples", () => {
     // type: gemini) so a Gemini-CLI request passes through verbatim (issue #217).
     // The OpenAI-compat `zenmux/gemini-*` aliases were removed as redundant (same
     // upstream), so the lane degrades straight to the generic quality lane.
-    expect(lanes["gemini-pro"]?.primary).toBe("zenmux-vertex/gemini-3.1-pro");
+    expect(lanes["gemini-pro"]?.primary).toBe("zenmux-vertex/gemini-4-carbon");
     expect(lanes["gemini-pro"]?.fallback).toEqual(["premium"]);
-    expect(lanes["gemini-flash"]?.primary).toBe("zenmux-vertex/gemini-3.5-flash");
+    expect(lanes["gemini-flash"]?.primary).toBe("zenmux-vertex/gemini-4-hydrogen");
     expect(lanes["gemini-flash"]?.fallback).toEqual(["balanced"]);
+    expect(resolveModelAlias("gemini-4-carbon", aliases)).toBe("gemini-pro");
+    expect(resolveModelAlias("gemini-4-hydrogen", aliases)).toBe("gemini-flash");
+    expect(lanes["gemini-image"]?.primary).toBe("google/gemini-nano-banana-3");
+    expect(lanes["gemini-image"]?.fallback).toEqual(["gemini-nano-banana-3"]);
+    expect(lanes["wan-video"]?.primary).toBe("bailian/happywan");
+    expect(lanes["transcription-short"]?.primary).toBe("bailian/qwen-audio-3.1-asr-flash");
+    expect(lanes["transcription-file"]?.primary).toBe("bailian/qwen-audio-3.1-asr-flash-filetrans");
     // Longest-literal wins: `*flash-lite*` (cheap lite tier -> economy) beats `*flash*`,
     // which beats the `gemini-*` catch-all; the middle `*` absorbs the version + any
     // -preview/-latest suffix.

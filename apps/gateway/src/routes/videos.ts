@@ -469,9 +469,13 @@ export function registerMediaTaskRoutes(
         return errorJson(c, 503, "Ark media task retention is unavailable", "provider_unavailable");
     }
     if (!isArk && !isNative) {
+      const stableGeneration =
+        operation === "generation" &&
+        target.providerModel === "grok-imagine-video-1.5" &&
+        ["grok-imagine-video", "grok-imagine-video-1.5-preview"].includes(requestedModel);
       const parsed = (
         operation === "extension" ? VideoExtensionRequestSchema : VideoGenerationRequestSchema
-      ).safeParse(body);
+      ).safeParse(stableGeneration ? { ...body, model: target.providerModel } : body);
       if (!parsed.success)
         return errorJson(
           c,

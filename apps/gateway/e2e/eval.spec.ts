@@ -50,7 +50,7 @@ const UNCERTAIN = { ...AUTH, "x-helm-rules-threshold": "0.99" };
 // keyed DeepSeek Pro fallback through the local mock.
 const BALANCED_CONFIGURED_PRIMARY = "gpt-sol";
 const PREMIUM_CONFIGURED_PRIMARY = "gpt-astra";
-const QUALITY_EXECUTION_FALLBACK = "openrouter/deepseek-v4-pro";
+const QUALITY_EXECUTION_FALLBACK = "openrouter/deepseek-v4-pro-0813";
 
 // An intentionally ambiguous prompt: no strong Layer-1 keyword signal. Paired
 // with the UNCERTAIN header (rules threshold 0.99) the cascade is guaranteed to

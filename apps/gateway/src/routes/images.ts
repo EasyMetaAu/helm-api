@@ -116,7 +116,11 @@ function isArkImageModel(model: string): boolean {
   return ArkImageModelSchema.safeParse(model).success;
 }
 
-const GROK_IMAGE_MODELS = new Set(["grok-imagine-image", "grok-imagine-image-quality"]);
+const GROK_IMAGE_MODELS = new Set([
+  "grok-imagine-image",
+  "grok-imagine-image-quality",
+  "grok-imagine-image-2.0",
+]);
 
 function hasImageResult(body: Record<string, unknown>): boolean {
   if (!Array.isArray(body.data)) return false;
@@ -373,7 +377,11 @@ export function registerImagesRoute(app: Hono<AppEnv>, deps: ImagesRouteDeps): v
     }
 
     // 5) Resolve the model/lane → the ordered provider chain.
-    const chain = deps.resolveImageChain(model);
+    const optimize = generationBody?.optimize_prompt_options;
+    const chain =
+      optimize && typeof optimize === "object" && "mode" in optimize && optimize.mode === "fast"
+        ? deps.resolveImageChain(model, true)
+        : deps.resolveImageChain(model);
     if (!chain.ok) {
       return chain.status === 404
         ? errorJson(
@@ -694,6 +702,18 @@ export function registerImagesRoute(app: Hono<AppEnv>, deps: ImagesRouteDeps): v
         }
         const layered = generationBody?.layer_decomposition === true;
         const base64 = generationBody?.response_format === "b64_json";
+        if (layered && target.providerModel === "doubao-seedream-5-5-261028") {
+          const options = generationBody?.layer_decomposition_options;
+          const limit =
+            options &&
+            typeof options === "object" &&
+            "max_images" in options &&
+            typeof options.max_images === "number"
+              ? options.max_images
+              : 30;
+          if (validated.data.data.length > limit)
+            throw new Error("Seedream response exceeds requested layer count");
+        }
         if (
           validated.data.data.some(
             (item) =>

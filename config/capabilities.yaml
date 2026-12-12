@@ -152,6 +152,15 @@ xai/grok-imagine-image:
   outputImage: true
   maxContextTokens: 32768
   maxOutputTokens: null
+xai/grok-imagine-image-2.0:
+  supportsTools: false
+  jsonOutput: none
+  supportsVision: true
+  supportsStreaming: false
+  supportsCachedContent: false
+  outputImage: true
+  maxContextTokens: 32768
+  maxOutputTokens: null
 xai/grok-imagine-image-quality:
   supportsTools: false
   jsonOutput: none
@@ -159,6 +168,15 @@ xai/grok-imagine-image-quality:
   supportsStreaming: false
   supportsCachedContent: false
   outputImage: true
+  maxContextTokens: 32768
+  maxOutputTokens: null
+xai/grok-imagine-video-1.5:
+  supportsTools: false
+  jsonOutput: none
+  supportsVision: true
+  supportsStreaming: false
+  supportsCachedContent: false
+  outputVideo: true
   maxContextTokens: 32768
   maxOutputTokens: null
 xai/grok-imagine-video-1.5-preview:
@@ -491,6 +509,13 @@ deepseek-responses/deepseek-flash:
 # https://openrouter.ai/api/v1/models, 2026-06-04 — tools + structured_outputs
 # supported, text-only input). structured_outputs ⇒ jsonOutput: schema, so a strict
 # json_schema request lands here (cheap + native) rather than on official DeepSeek.
+openrouter/deepseek-v4-pro-0813:
+  supportsTools: true
+  jsonOutput: schema
+  supportsVision: false
+  supportsStreaming: true
+  maxContextTokens: 1048576
+  maxOutputTokens: 393216
 openrouter/deepseek-v4-pro:
   supportsTools: true
   jsonOutput: schema
@@ -498,6 +523,13 @@ openrouter/deepseek-v4-pro:
   supportsStreaming: true
   maxContextTokens: 1048576
   maxOutputTokens: 384000
+openrouter/deepseek-v4.1-flash-1017:
+  supportsTools: true
+  jsonOutput: schema
+  supportsVision: false
+  supportsStreaming: true
+  maxContextTokens: 1048576
+  maxOutputTokens: 943718
 openrouter/deepseek-v4-flash:
   supportsTools: true
   jsonOutput: schema
@@ -668,6 +700,18 @@ zenmux/gpt-5.5:
 # `zenmux/claude-*` aliases were removed). jsonOutput is load-bearing here: a missing
 # entry defaults to `none`, and a strict-JSON request would skip the candidate (the
 # issue-#217 failure mode).
+zenmux-vertex/gemini-4-hydrogen:
+  supportsTools: true
+  jsonOutput: schema
+  supportsVision: true
+  supportsStreaming: true
+  supportsCachedContent: true
+  reasoningEffort:
+    geminiThinkingConfig:
+      supported: true
+  modalities: [audio, video, document]
+  maxContextTokens: 1048576
+  maxOutputTokens: 65536
 zenmux-vertex/gemini-3.5-flash:
   supportsTools: true
   jsonOutput: schema
@@ -681,6 +725,18 @@ zenmux-vertex/gemini-3.5-flash:
   maxContextTokens: 1048576
   maxOutputTokens: 65536
 zenmux-vertex/gemini-3.1-flash-lite:
+  supportsTools: true
+  jsonOutput: schema
+  supportsVision: true
+  supportsStreaming: true
+  supportsCachedContent: true
+  reasoningEffort:
+    geminiThinkingConfig:
+      supported: true
+  modalities: [audio, video, document]
+  maxContextTokens: 1048576
+  maxOutputTokens: 65536
+zenmux-vertex/gemini-4-carbon:
   supportsTools: true
   jsonOutput: schema
   supportsVision: true
@@ -709,6 +765,15 @@ zenmux-vertex/gemini-3.1-pro:
 # capability filter would prune every request (context_too_small). jsonOutput:none
 # (no structured output) so a strict-JSON request prunes them; supportsVision:true
 # (they accept image INPUT for editing). Prompts are tiny, so 32k context never prunes.
+gemini-nano-banana-3:
+  supportsTools: false
+  jsonOutput: none
+  supportsVision: true
+  supportsStreaming: true
+  supportsCachedContent: false
+  outputImage: true
+  maxContextTokens: 131072
+  maxOutputTokens: 65536
 gemini-3.1-flash-image:
   supportsTools: false
   jsonOutput: none
@@ -740,6 +805,15 @@ gpt-image-2:
   maxContextTokens: 32768
   maxOutputTokens: 32768
 # ─── OFFICIAL image providers (cross-provider failover; mirror the relay entries) ───
+openai/gpt-image-2.6-sunburst:
+  supportsTools: false
+  jsonOutput: none
+  supportsVision: true
+  supportsStreaming: false
+  supportsCachedContent: false
+  outputImage: true
+  maxContextTokens: 32768
+  maxOutputTokens: 32768
 openai/gpt-image-2:
   supportsTools: false
   jsonOutput: none
@@ -749,6 +823,15 @@ openai/gpt-image-2:
   outputImage: true
   maxContextTokens: 32768
   maxOutputTokens: 32768
+google/gemini-nano-banana-3:
+  supportsTools: false
+  jsonOutput: none
+  supportsVision: true
+  supportsStreaming: true
+  supportsCachedContent: false
+  outputImage: true
+  maxContextTokens: 131072
+  maxOutputTokens: 65536
 google/gemini-3.1-flash-image:
   supportsTools: false
   jsonOutput: none
@@ -1069,6 +1152,14 @@ ark/seedream-5.0-flash:
   maxContextTokens: 0
   maxOutputTokens: null
 
+ark/seedream-5.5:
+  supportsTools: false
+  jsonOutput: none
+  supportsVision: true
+  supportsStreaming: false
+  outputImage: true
+  maxContextTokens: 0
+  maxOutputTokens: null
 ark/seedream-5.0-pro:
   supportsTools: false
   jsonOutput: none
@@ -1143,6 +1234,14 @@ bailian/qwen-image-2.1-turbo:
   maxOutputTokens: null
   outputImage: true
 
+bailian/happywan:
+  supportsTools: false
+  jsonOutput: none
+  supportsVision: false
+  supportsStreaming: false
+  maxContextTokens: 0
+  maxOutputTokens: null
+  outputVideo: true
 bailian/wan3.0-video:
   supportsTools: false
   jsonOutput: none
@@ -1161,6 +1260,14 @@ bailian/wan3.0-video-prime:
   maxOutputTokens: null
   outputVideo: true
 
+bailian/qwen-audio-3.1-asr-flash:
+  supportsTools: false
+  jsonOutput: none
+  supportsVision: false
+  supportsStreaming: true
+  maxContextTokens: 0
+  maxOutputTokens: null
+  modalities: [audio]
 bailian/qwen3-asr-flash:
   supportsTools: false
   jsonOutput: none
@@ -1368,6 +1475,14 @@ zenmux-anthropic/claude-haiku-5.5:
 zenmux-anthropic/claude-sonnet-5.5: *anthropic_api_claude_sonnet_5_5
 zenmux-anthropic/claude-opus-5.5: *anthropic_api_claude_opus_5_5
 
+doubao-voice/seed-tts-3.0:
+  supportsTools: false
+  jsonOutput: none
+  supportsVision: false
+  supportsStreaming: true
+  maxContextTokens: 0
+  maxOutputTokens: null
+  outputAudio: true
 doubao/seed-tts-2.0:
   supportsTools: false
   jsonOutput: none

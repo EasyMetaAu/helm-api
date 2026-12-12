@@ -548,3 +548,21 @@ describe("Seedance enrolled assets", () => {
     }
   });
 });
+
+it("keeps Seedream 5.5 limits isolated from 5.0", () => {
+  const model = "doubao-seedream-5-5-261028";
+  const body = { model, prompt: "lake", size: "3840x2160", background: "transparent" };
+  expect(ImageRequest.safeParse(body).success).toBe(true);
+  expect(ImageRequest.safeParse({ ...body, model: pro }).success).toBe(false);
+  expect(
+    ImageRequest.safeParse({ ...body, optimize_prompt_options: { mode: "fast" } }).success,
+  ).toBe(false);
+  const layer = {
+    model,
+    image: url,
+    layer_decomposition: true,
+    layer_decomposition_options: { max_images: 100, text_recognition: true },
+  };
+  expect(ImageRequest.safeParse(layer).success).toBe(true);
+  expect(ImageRequest.safeParse({ ...layer, model: flash }).success).toBe(false);
+});

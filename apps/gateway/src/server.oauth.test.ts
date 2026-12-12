@@ -827,6 +827,8 @@ describe("synthesizeOAuthProviders (Stage 3 account pool)", () => {
       alias: "xai/grok-imagine-image-quality",
       provider_model: "grok-imagine-image-quality",
     },
+    { alias: "xai/grok-imagine-image-2.0", provider_model: "grok-imagine-image-2.0" },
+    { alias: "xai/grok-imagine-video-1.5", provider_model: "grok-imagine-video-1.5" },
     {
       alias: "xai/grok-imagine-video-1.5-preview",
       provider_model: "grok-imagine-video-1.5-preview",

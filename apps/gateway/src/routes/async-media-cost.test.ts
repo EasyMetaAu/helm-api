@@ -19,6 +19,18 @@ const card = (
 });
 
 describe("asynchronous media prices", () => {
+  it("prices Qwen ASR 3.1 by input and output tokens, never by duration", () => {
+    const pricing = loadRuntimeCatalog({ configDir: "config" }).get(
+      "bailian/qwen-audio-3.1-asr-flash-filetrans",
+    )?.pricing.media;
+    if (!pricing) throw new Error("Missing Qwen ASR pricing");
+    const billing = { profile: "qwen-asr" as const, requestId: "req", pricing };
+    expect(
+      priceAsyncMediaResult(billing, { usage: { input_tokens: 1000, output_tokens: 100 } })?.cost
+        .amount,
+    ).toBeCloseTo(0.00107, 8);
+    expect(priceAsyncMediaResult(billing, { usage: { duration: 60 } })).toBeNull();
+  });
   const wan = card("wan3.0-video", [
     {
       direction: "input_and_output_video",

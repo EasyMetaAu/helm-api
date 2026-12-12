@@ -758,6 +758,8 @@ describe("loadRuntimeCatalog", () => {
       "openai-codex/gpt-image-2",
       "xai/grok-imagine-image",
       "xai/grok-imagine-image-quality",
+      "xai/grok-imagine-image-2.0",
+      "xai/grok-imagine-video-1.5",
       "xai/grok-imagine-video-1.5-preview",
       "xai/grok-imagine-video",
       "xai/grok-composer-2.5-fast",

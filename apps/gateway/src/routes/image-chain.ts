@@ -55,7 +55,10 @@ export type ImageAttempt = (target: ImageChainTarget) => Promise<ImageAttemptRes
 // chain of usable image targets (one per provider alias, BOTH kinds; the gemini-only
 // interactions route filters kinds itself). Built in server.ts over the registry +
 // catalog + lanes; returns a 404/503 marker when nothing resolves to an image model.
-export type ResolveImageChain = (model: string) =>
+export type ResolveImageChain = (
+  model: string,
+  fastOptimization?: boolean,
+) =>
   | {
       ok: true;
       /** Authoritative selection kind. A direct alias may still have the synthetic

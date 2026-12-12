@@ -46,13 +46,13 @@ export function echoResponse(model: string) {
 // gateway forwards the resolved provider_model upstream as `model`, so the mock
 // matches the bare wire id and forces execution fallback to the OpenRouter mirror.
 export const FAIL_PRIMARY_SENTINEL = "__HELM_FAIL_PRIMARY__";
-export const FAIL_PRIMARY_MODEL = "deepseek/deepseek-v4-flash";
+export const FAIL_PRIMARY_MODEL = "deepseek/deepseek-v4.1-flash-1017";
 
 // Image single-write steering: a sentinel in the image prompt fails ONLY the
-// `gemini-image` lane's PRIMARY (gemini-3.1-flash-image). The gateway must return
+// `gemini-image` lane's PRIMARY (gemini-nano-banana-3). The gateway must return
 // outcome_unknown without contacting a fallback provider.
 export const FAIL_IMAGE_PRIMARY_SENTINEL = "__HELM_FAIL_IMAGE_PRIMARY__";
-export const FAIL_IMAGE_PRIMARY_MODEL = "gemini-3.1-flash-image";
+export const FAIL_IMAGE_PRIMARY_MODEL = "gemini-nano-banana-3";
 export const COUNT_REJECT_SENTINEL = "__HELM_COUNT_REJECT__";
 
 // Extract the joined text of a Gemini generateContent body's contents[].parts[].text
@@ -550,7 +550,7 @@ export function createMockUpstream() {
   app.post("/images/generations", async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as Record<string, unknown>;
     const account = xaiAccount(c.req.header("authorization"));
-    if (body.model === "grok-imagine-image-quality") {
+    if (body.model === "grok-imagine-image-quality" || body.model === "grok-imagine-image-2.0") {
       videoCapture.images.push({ account, body });
     }
     return fixedJson({

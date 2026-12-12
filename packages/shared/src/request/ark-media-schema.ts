@@ -5,6 +5,7 @@ import { z } from "zod";
 export const ArkImageModelSchema = z.enum([
   "doubao-seedream-5-0-flash-260915",
   "doubao-seedream-5-0-pro-260628",
+  "doubao-seedream-5-5-261028",
 ]);
 export const ArkVideoModelSchema = z.enum([
   "doubao-seedance-2-5-260628",
@@ -44,11 +45,11 @@ const GenerationSize = PixelSize.refine((value) => {
   const [width = 0, height = 0] = value.split("x").map(Number);
   return (
     width * height >= 921600 &&
-    width * height <= 4624220 &&
+    width * height <= 8294400 &&
     width / height >= 1 / 16 &&
     width / height <= 16
   );
-}, "Size must have 921600–4624220 pixels and an aspect ratio between 1:16 and 16:1");
+}, "Size must have 921600–8294400 pixels and an aspect ratio between 1:16 and 16:1");
 const ImageFormat = z.enum(["png", "jpeg"]);
 const ImageSize = z.union([z.enum(["1K", "1.5K", "2K", "auto"]), GenerationSize]);
 
@@ -59,14 +60,43 @@ export const ArkImageGenerationRequestSchema = z
     image: z.union([ArkMediaUrlSchema, z.array(ArkMediaUrlSchema).min(1).max(10)]).optional(),
     size: ImageSize.optional(),
     layer_decomposition: z.boolean().optional(),
+    layer_decomposition_options: z
+      .strictObject({
+        max_images: z.number().int().min(2).max(100).optional(),
+        text_recognition: z.boolean().optional(),
+      })
+      .optional(),
     output_format: ImageFormat.optional(),
-    background: z.enum(["opaque", "transparent"]).optional(),
+    background: z.enum(["opaque", "transparent", "auto"]).optional(),
     response_format: z.enum(["url", "b64_json"]).optional(),
     watermark: z.boolean().optional(),
     stream: z.literal(false).optional(),
     optimize_prompt_options: z.strictObject({ mode: z.enum(["standard", "fast"]) }).optional(),
   })
   .superRefine((body, ctx) => {
+    const latest = body.model === "doubao-seedream-5-5-261028";
+    if (
+      !latest &&
+      body.size?.includes("x") &&
+      body.size.split("x").reduce((p, v) => p * Number(v), 1) > 4624220
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["size"],
+        message: "Seedream 5.0 allows at most 4624220 pixels",
+      });
+    if (!latest && body.background === "auto")
+      ctx.addIssue({
+        code: "custom",
+        path: ["background"],
+        message: "Auto background requires Seedream 5.5",
+      });
+    if (body.layer_decomposition_options && (!latest || !body.layer_decomposition))
+      ctx.addIssue({
+        code: "custom",
+        path: ["layer_decomposition_options"],
+        message: "Layer options require Seedream 5.5 decomposition",
+      });
     const images =
       body.image === undefined ? [] : typeof body.image === "string" ? [body.image] : body.image;
     if (body.layer_decomposition) {
@@ -94,7 +124,7 @@ export const ArkImageGenerationRequestSchema = z
     }
     if (
       body.background === "transparent" &&
-      (images.length !== 1 || body.output_format === "jpeg")
+      ((!latest && images.length !== 1) || body.output_format === "jpeg")
     ) {
       ctx.addIssue({
         code: "custom",
@@ -103,13 +133,13 @@ export const ArkImageGenerationRequestSchema = z
       });
     }
     if (
-      body.model === "doubao-seedream-5-0-flash-260915" &&
+      body.model !== "doubao-seedream-5-0-pro-260628" &&
       body.optimize_prompt_options?.mode === "fast"
     ) {
       ctx.addIssue({
         code: "custom",
         path: ["optimize_prompt_options", "mode"],
-        message: "Flash does not support fast prompt optimization",
+        message: "Only Seedream 5.0 Pro supports fast prompt optimization",
       });
     }
   });
@@ -251,7 +281,7 @@ const ImageResult = z
       .optional(),
     size: PixelSize,
     output_format: ImageFormat,
-    z_index: Count.max(16).optional(),
+    z_index: Count.max(99).optional(),
     bounding_box: z
       .strictObject({ absolute: Rectangle, normalized: NormalizedRectangle })
       .optional(),
@@ -275,7 +305,7 @@ export const ArkImageGenerationResponseSchema = z
   .looseObject({
     model: ArkImageModelSchema,
     created: Count,
-    data: z.array(ImageResult).min(1).max(17),
+    data: z.array(ImageResult).min(1).max(100),
     usage: z
       .looseObject({
         input_images: Count.optional(),
@@ -286,6 +316,12 @@ export const ArkImageGenerationResponseSchema = z
       .optional(),
   })
   .superRefine((body, ctx) => {
+    if (body.model !== "doubao-seedream-5-5-261028" && body.data.length > 17)
+      ctx.addIssue({
+        code: "custom",
+        path: ["data"],
+        message: "Seedream 5.0 allows at most 17 layers",
+      });
     const layered = body.data.some((item) => item.z_index !== undefined);
     if (
       layered ? body.data.some((item, index) => item.z_index !== index) : body.data.length !== 1

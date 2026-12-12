@@ -111,6 +111,8 @@
 # `gemini-*` catch-all (7) — declaration order is irrelevant. The middle `*` absorbs the
 # version, so a future 3.2/4 flash-lite needs no edit; the trailing `*` absorbs any
 # `-preview` / `-latest` / date suffix (gemini-3.1-flash-lite, gemini-3.5-flash, …).
+"gemini-4-carbon": gemini-pro
+"gemini-4-hydrogen": gemini-flash
 "gemini-*flash-lite*": economy
 "gemini-*flash*": gemini-flash
 "gemini-*pro*": gemini-pro
@@ -122,12 +124,9 @@
 # lane — that lane's primary is the one place to bump when Grok changes
 # version, so aliases never pin a version.
 #
-# Imagine/video stay on dedicated media lanes. Do NOT merge
-# `grok-imagine-video-1.5-preview` into `grok-imagine-video`: the latter is
-# prompt-only / extension; 1.5 is first-frame + reference_images. grok-build
-# now sends one wire id (`grok-imagine-video-1.5`) for both video tools; Helm
-# already rewrites that onto the 1.5-preview capability pool on the video
-# path, so the alias map must do the same. Longest-literal-wins:
+# Keep the legacy public names for both video workflows. The stable 1.5
+# wire model handles single images and references. Prompt-only generation and
+# extensions still use the base model. Longest-literal wins:
 # `grok-imagine-video-1.5*` (21) beats `grok-imagine-video*` (19) beats
 # `grok*` (4). Exact lane names still win before this map.
 "grok-imagine-image*": grok-imagine-image-quality

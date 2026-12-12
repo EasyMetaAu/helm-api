@@ -516,7 +516,11 @@ export function buildOpenApiDocument(buildInfo?: BuildInfo): JsonSchema {
                             type: "object",
                             properties: {
                               model: {
-                                enum: ["grok-imagine-image", "grok-imagine-image-quality"],
+                                enum: [
+                                  "grok-imagine-image",
+                                  "grok-imagine-image-quality",
+                                  "grok-imagine-image-2.0",
+                                ],
                               },
                             },
                             required: ["model"],

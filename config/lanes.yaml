@@ -35,7 +35,7 @@ economy:
   fallback:
     - claude-haiku
     - grok
-    - openrouter/deepseek-v4-flash
+    - openrouter/deepseek-v4.1-flash-1017
     - openrouter/auto
     - zenmux/auto
   constraints:
@@ -50,7 +50,7 @@ balanced:
   fallback:
     - claude-sonnet
     - grok
-    - openrouter/deepseek-v4-pro
+    - openrouter/deepseek-v4-pro-0813
     - zenmux/auto
     - openrouter/auto
   constraints:
@@ -92,7 +92,7 @@ json:
   primary: gpt-sol
   fallback:
     - claude-sonnet
-    - openrouter/deepseek-v4-flash
+    - openrouter/deepseek-v4.1-flash-1017
     - balanced
   constraints:
     require_json: true
@@ -111,13 +111,13 @@ tool_use:
     require_vision: false
 
 transcription-file:
-  primary: bailian/qwen3-asr-flash-filetrans
-  fallback: []
+  primary: bailian/qwen-audio-3.1-asr-flash-filetrans
+  fallback: [bailian/qwen3-asr-flash-filetrans]
 
 transcription-short:
-  primary: bailian/qwen3-asr-flash
+  primary: bailian/qwen-audio-3.1-asr-flash
   # Chat audio uses Bailian. Multipart uses the first file-transcription client.
-  fallback: [openai-transcription/gpt-transcribe]
+  fallback: [bailian/qwen3-asr-flash, openai-transcription/gpt-transcribe]
 
 vision:
   purpose: Multimodal / image understanding
@@ -205,7 +205,7 @@ claude-sonnet:
 
 gemini-flash:
   purpose: Google Gemini Flash tier — fast multimodal
-  primary: zenmux-vertex/gemini-3.5-flash
+  primary: zenmux-vertex/gemini-4-hydrogen
   fallback:
     - balanced
   constraints:
@@ -214,11 +214,10 @@ gemini-flash:
     require_vision: false
 
 gemini-image:
-  purpose: Gemini image — Google official → ZenMux Vertex flash → ZenMux pro
-  primary: google/gemini-3.1-flash-image
+  purpose: Gemini image — Nano Banana 3 via Google and ZenMux Vertex
+  primary: google/gemini-nano-banana-3
   fallback:
-    - gemini-3.1-flash-image
-    - gemini-3-pro-image
+    - gemini-nano-banana-3
   constraints:
     require_tools: false
     require_json: false
@@ -280,12 +279,10 @@ gemini-image:
 # #217), so a Gemini-CLI request passes through verbatim. A cross-protocol caller
 # (e.g. an OpenAI-Chat client pinning a gemini id) doesn't match the native target,
 # so the `zenmux-vertex` provider's translated path serves it — the OpenAI-compat
-# `zenmux/gemini-*` aliases (same upstream) were removed as redundant. gemini-3.1-pro
-# is the latest Pro ZenMux serves; gemini-3.5-flash the latest GA Flash; both fully
-# multimodal, degrading to the generic quality lane.
+# `zenmux/gemini-*` aliases (same upstream) were removed as redundant.
 gemini-pro:
   purpose: Google Gemini Pro tier — strong multimodal reasoning
-  primary: zenmux-vertex/gemini-3.1-pro
+  primary: zenmux-vertex/gemini-4-carbon
   fallback:
     - premium
   constraints:
@@ -373,7 +370,7 @@ typesafe/jev-router:
 
 grok:
   purpose: Stable Grok channel; update only this primary when Grok changes version
-  primary: xai/grok-4.6
+  primary: xai/grok-4.7
   fallback: []
   constraints:
     require_tools: false
@@ -394,7 +391,7 @@ grok-fast:
 # create is a paid single-write operation.
 grok-imagine-image-quality:
   purpose: Grok Imagine quality image generation via SuperGrok OAuth
-  primary: xai/grok-imagine-image-quality
+  primary: xai/grok-imagine-image-2.0
   fallback: []
   constraints:
     require_tools: false
@@ -403,8 +400,8 @@ grok-imagine-image-quality:
 
 grok-imagine-video:
   purpose: Grok Imagine multi-reference video generation via SuperGrok OAuth
-  primary: xai/grok-imagine-video
-  fallback: []
+  primary: xai/grok-imagine-video-1.5
+  fallback: [xai/grok-imagine-video]
   constraints:
     require_tools: false
     require_json: false
@@ -412,7 +409,7 @@ grok-imagine-video:
 
 grok-imagine-video-1.5-preview:
   purpose: Grok Imagine single-image video generation via SuperGrok OAuth
-  primary: xai/grok-imagine-video-1.5-preview
+  primary: xai/grok-imagine-video-1.5
   fallback: []
   constraints:
     require_tools: false
@@ -479,21 +476,21 @@ seedream-flash:
 
 seedream-pro:
   purpose: Ark dedicated media generation
-  primary: ark/seedream-5.0-pro
-  fallback: []
+  primary: ark/seedream-5.5
+  fallback: [ark/seedream-5.0-pro]
   constraints:
     require_tools: false
     require_json: false
     require_vision: false
 
 wan-video:
-  primary: bailian/wan3.0-video
-  fallback: []
+  primary: bailian/happywan
+  fallback: [bailian/wan3.0-video]
 
 # Voice-only lanes, kept outside all conversational fallback chains.
 doubao-speech:
-  primary: doubao/seed-tts-2.0
-  fallback: []
+  primary: doubao-voice/seed-tts-3.0
+  fallback: [doubao/seed-tts-2.0]
 doubao-transcription-file:
   primary: doubao/bigmodel
   fallback: []

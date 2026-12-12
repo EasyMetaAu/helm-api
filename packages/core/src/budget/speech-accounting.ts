@@ -22,6 +22,8 @@ function characterPrice(card: MediaPricing | undefined): number | null {
   return unit && fx ? (rate.price / unit) * fx : null;
 }
 export function quoteSpeech(card: MediaPricing | undefined, text: string): number | null {
+  // Voice 3.0 never reports usage or first-use clone fees in its JSONL response.
+  if (card?.providerModel === "doubao-seed-tts-3.0") return null;
   const price = characterPrice(card),
     bound = card?.billing?.maxCharactersPerInputCodepoint;
   if (price === null || bound === undefined || !card) return null;

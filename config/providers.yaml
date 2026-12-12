@@ -147,10 +147,14 @@ providers:
     base_url: https://zenmux.ai/api/vertex-ai/v1/publishers/google
     api_key_env: ZENMUX_API_KEY
     models:
+      - alias: zenmux-vertex/gemini-4-hydrogen
+        provider_model: gemini-4-hydrogen
       - alias: zenmux-vertex/gemini-3.5-flash
         provider_model: gemini-3.5-flash
       - alias: zenmux-vertex/gemini-3.1-flash-lite
         provider_model: gemini-3.1-flash-lite
+      - alias: zenmux-vertex/gemini-4-carbon
+        provider_model: gemini-4-carbon
       - alias: zenmux-vertex/gemini-3.1-pro
         provider_model: gemini-3.1-pro-preview
       # Native-Gemini IMAGE GENERATION models. Served ONLY via the dedicated
@@ -158,6 +162,8 @@ providers:
       # to a generateContent call with responseModalities:[TEXT,IMAGE] and maps the
       # inlineData response back to b64_json). BARE aliases so clients address them by
       # `gpt-image-2`-style model ids, consistent with the OpenAI image models.
+      - alias: gemini-nano-banana-3
+        provider_model: gemini-nano-banana-3
       - alias: gemini-3.1-flash-image
         provider_model: gemini-3.1-flash-image
       - alias: gemini-3-pro-image
@@ -192,8 +198,12 @@ providers:
     models:
       # deepseek/deepseek-v4-* — OpenRouter-hosted mirrors of the official
       # DeepSeek models; economy/balanced fallbacks when the primary is down.
+      - alias: openrouter/deepseek-v4-pro-0813
+        provider_model: deepseek/deepseek-v4-pro-0813
       - alias: openrouter/deepseek-v4-pro
         provider_model: deepseek/deepseek-v4-pro
+      - alias: openrouter/deepseek-v4.1-flash-1017
+        provider_model: deepseek/deepseek-v4.1-flash-1017
       - alias: openrouter/deepseek-v4-flash
         provider_model: deepseek/deepseek-v4-flash
       - alias: openrouter/jev-router
@@ -262,6 +272,8 @@ providers:
         provider_model: gpt-realtime-1.5
       - alias: openai/gpt-live-1-boulder-alpha
         provider_model: gpt-live-1-boulder-alpha
+      - alias: openai/gpt-image-2.6-sunburst
+        provider_model: gpt-image-2.6-sunburst
       - alias: openai/gpt-image-2
         provider_model: gpt-image-2
 
@@ -272,6 +284,8 @@ providers:
     base_url: https://generativelanguage.googleapis.com/v1beta
     api_key_env: GEMINI_API_KEY
     models:
+      - alias: google/gemini-nano-banana-3
+        provider_model: gemini-nano-banana-3
       - alias: google/gemini-3.1-flash-image
         provider_model: gemini-3.1-flash-image
       - alias: google/gemini-3-pro-image
@@ -394,6 +408,8 @@ providers:
     models:
       - alias: ark/seedream-5.0-flash
         provider_model: doubao-seedream-5-0-flash-260915
+      - alias: ark/seedream-5.5
+        provider_model: doubao-seedream-5-5-261028
       - alias: ark/seedream-5.0-pro
         provider_model: doubao-seedream-5-0-pro-260628
       - alias: ark/seedance-2.5-flash
@@ -416,6 +432,8 @@ providers:
   # Optional native media providers. No client is created until its env key is set.
   # Replace media_account_id with an operator-owned stable account label before use.
   # Workspace-specific Ali endpoints must use the same account origin with /api/v1.
+  # Set the Beijing workspace URL for HappyWan and Qwen Audio 3.1 ASR.
+  # Shared DashScope installations use the compatible legacy lane entries.
   - name: bailian
     type: bailian-media
     base_url: https://dashscope.aliyuncs.com/api/v1
@@ -430,10 +448,14 @@ providers:
         provider_model: qwen-image-2.1-pro
       - alias: bailian/qwen-image-2.1-turbo
         provider_model: qwen-image-2.1-turbo
+      - alias: bailian/happywan
+        provider_model: happywan
       - alias: bailian/wan3.0-video
         provider_model: wan3.0-video
       - alias: bailian/wan3.0-video-prime
         provider_model: wan3.0-video-prime
+      - alias: bailian/qwen-audio-3.1-asr-flash
+        provider_model: qwen-audio-3.1-asr-flash
       - alias: bailian/qwen3-asr-flash
         provider_model: qwen3-asr-flash
       - alias: bailian/qwen3-asr-flash-filetrans
@@ -508,3 +530,13 @@ providers:
       # Standard asynchronous recording ASR 2.0; wire model_name=bigmodel.
       - alias: doubao/bigmodel
         provider_model: bigmodel
+
+  # Voice 3.0 has a separate origin and credential scope.
+  - name: doubao-voice
+    type: doubao-speech
+    base_url: https://voice.cn-beijing.volces.com
+    api_key_env: DOUBAO_VOICE_API_KEY
+    media_account_id: doubao-voice-default
+    models:
+      - alias: doubao-voice/seed-tts-3.0
+        provider_model: doubao-seed-tts-3.0

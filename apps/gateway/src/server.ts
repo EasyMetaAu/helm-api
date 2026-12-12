@@ -99,6 +99,9 @@ import {
   makeTlsImpersonationFetch,
   maybeEnqueueDecayJobs,
   maybeEnqueueIdleObserverJobs,
+  needsLegacyFileAsr,
+  needsLegacyShortAsr,
+  needsWan3,
   nextPriority,
   type OAuthPoolClient,
   type OAuthPoolMember,
@@ -122,6 +125,7 @@ import {
   postDecisions,
   preOutputClassifierFor,
   pruneRetainedMemory,
+  qwenAsrTokenCost,
   type ReflectorDeps,
   type ProviderRegistryConfig as RegistryProviderConfig,
   type ResponsesSSEEvent,
@@ -4975,7 +4979,7 @@ export async function buildServer(
         budgetGate,
         settleBudget: settleKeyBudget,
         accounting: transcriptionAccounting,
-        resolve: (model) => {
+        resolve: (model, raw, spendCapped) => {
           const matches = config.providers
             .filter((p) => p.type === "bailian-media")
             .flatMap((p) => p.models.filter((m) => m.provider_model === model));
@@ -4989,7 +4993,18 @@ export async function buildServer(
           const aliases = isLane ? expandLaneChain(selection, lanes) : [selection];
           for (const alias of aliases) {
             const target = registry.resolve(alias);
-            if (!target.ok || target.value.providerModel !== "qwen3-asr-flash") continue;
+            if (
+              !target.ok ||
+              !["qwen3-asr-flash", "qwen-audio-3.1-asr-flash"].includes(target.value.providerModel)
+            )
+              continue;
+            if (
+              isLane &&
+              target.value.providerModel === "qwen-audio-3.1-asr-flash" &&
+              aliases.includes("bailian/qwen3-asr-flash") &&
+              (sharedDashScope || spendCapped || needsLegacyShortAsr(raw))
+            )
+              continue;
             if (
               config.providers.find((p) => p.name === target.value.providerName)?.type !==
               "bailian-media"
@@ -5031,10 +5046,21 @@ export async function buildServer(
             ],
             served: status === "ok" ? { alias: target.alias, providerModel: target.model } : null,
             finalErrorClass: status === "ok" ? null : "upstream_error",
-            usage: null,
+            usage: spend?.usage ?? null,
             policyReason: "audio_transcription",
           });
-          await writeQueue.enqueueTelemetry({ decision, apiKeyId: keyId, createdAt: new Date() });
+          const usage = spend?.usage;
+          const mediaCost =
+            target.pricing &&
+            typeof usage?.input_tokens === "number" &&
+            typeof usage.output_tokens === "number"
+              ? qwenAsrTokenCost(target.pricing, usage.input_tokens, usage.output_tokens)
+              : null;
+          await writeQueue.enqueueTelemetry({
+            decision: mediaCost ? { ...decision, media_cost: mediaCost } : decision,
+            apiKeyId: keyId,
+            createdAt: new Date(),
+          });
           logger.log("info", "media.asr_usage", {
             trace_id: traceId,
             alias: target.alias,
@@ -5921,10 +5947,23 @@ export async function buildServer(
   // TEXT gemini alias that merely has nativePassthrough is NOT an image model → null).
   // Wire IDs are accepted only when exactly one configured Ark alias owns them.
   // Ambiguous IDs remain unresolved; callers can use an explicit alias or lane.
+  const sharedDashScope = config.providers.some(
+    (p) => p.name === "bailian" && p.base_url?.startsWith("https://dashscope.aliyuncs.com/"),
+  );
   const resolveMediaSelection = (model: string): string => {
     if (Object.hasOwn(lanes, model) || registry.resolve(model).ok) return model;
+    if (
+      model === "grok-imagine-image-2.0" &&
+      lanes["grok-imagine-image-quality"]?.primary === "xai/grok-imagine-image-2.0"
+    )
+      return "grok-imagine-image-quality";
     const matches = config.providers
-      .filter((p) => ["ark", "bailian-media", "minimax-media"].includes(p.type))
+      .filter(
+        (p) =>
+          ["ark", "bailian-media", "minimax-media"].includes(p.type) ||
+          (p.type === "doubao-speech" && model === "doubao-seed-tts-3.0") ||
+          (p.type === "openai" && model === "gpt-image-2.6-sunburst"),
+      )
       .flatMap((p) => p.models.filter((m) => m.provider_model === model));
     return matches.length === 1 ? (matches[0]?.alias ?? model) : model;
   };
@@ -5965,13 +6004,19 @@ export async function buildServer(
   // after any paid provider call begins, image-chain never advances. All-unavailable
   // → 503; nothing resolvable → 404. Shared by both model-pinned image routes; this is
   // keeps the existing 503/404 distinction without permitting paid POST replay.
-  const resolveImageChain: ResolveImageChain = (model) => {
+  const resolveImageChain: ResolveImageChain = (model, fastOptimization = false) => {
     const selection = resolveMediaSelection(model);
     const isLane = Object.hasOwn(lanes, selection);
     const aliases = isLane ? expandLaneChain(selection, lanes) : [selection];
     const targets: ImageChainTarget[] = [];
     let sawUnavailable = false;
     for (const alias of aliases) {
+      if (
+        aliases.includes("ark/seedream-5.5") &&
+        aliases.includes("ark/seedream-5.0-pro") &&
+        alias === (fastOptimization ? "ark/seedream-5.5" : "ark/seedream-5.0-pro")
+      )
+        continue;
       const t = resolveImageTarget(alias);
       if (t === null) continue; // not an image model → drop (lane hygiene)
       if (!("client" in t)) {
@@ -5984,7 +6029,7 @@ export async function buildServer(
     return {
       ok: true,
       isLane,
-      laneName: isLane ? model : "image",
+      laneName: isLane ? selection : "image",
       candidateChain: targets.map((t) => t.alias),
       targets,
     };
@@ -6040,17 +6085,35 @@ export async function buildServer(
   const resolveVideoTarget = (
     model: string,
     operation: VideoCreateOperation,
+    body: Record<string, unknown>,
   ): VideoCreateTarget | null => {
     const selectionModel =
       model === "grok-imagine-video-1.5"
         ? "grok-imagine-video-1.5-preview"
-        : model === "xai/grok-imagine-video-1.5"
-          ? "xai/grok-imagine-video-1.5-preview"
-          : resolveMediaSelection(model);
+        : resolveMediaSelection(model);
     const aliases = Object.hasOwn(lanes, selectionModel)
       ? expandLaneChain(selectionModel, lanes)
       : [selectionModel];
     for (const alias of aliases) {
+      if (
+        alias === "bailian/happywan" &&
+        aliases.includes("bailian/wan3.0-video") &&
+        (sharedDashScope || needsWan3(body))
+      )
+        continue;
+      // Keep the base subscription contract for text-only creates and extensions.
+      if (
+        alias === "xai/grok-imagine-video-1.5" &&
+        aliases.includes("xai/grok-imagine-video") &&
+        (operation === "extension" ||
+          !(
+            "image" in body ||
+            "images" in body ||
+            "reference_images" in body ||
+            "last_frame" in body
+          ))
+      )
+        continue;
       const slash = alias.indexOf("/");
       const prefix = slash > 0 ? alias.slice(0, slash) : "";
       // Direct Grok access remains subscription-only. An explicit Helm relay
@@ -6168,7 +6231,7 @@ export async function buildServer(
     log: (event, fields) => logger.log("info", event, fields),
     resolver: {
       create: async (body, _identity, operation) =>
-        typeof body.model === "string" ? resolveVideoTarget(body.model, operation) : null,
+        typeof body.model === "string" ? resolveVideoTarget(body.model, operation, body) : null,
       poll: async (record) => {
         if (!record.providerName) return null;
         const binding = boundProvider(
@@ -6209,11 +6272,23 @@ export async function buildServer(
       ...mediaRoutes,
       transcriptionAccounting,
       resolver: {
-        create: async (body) => {
+        create: async (body, identity) => {
           if (typeof body.model !== "string") return null;
           const selection = resolveMediaSelection(body.model);
           const isLane = Object.hasOwn(lanes, selection);
-          for (const alias of isLane ? expandLaneChain(selection, lanes) : [selection]) {
+          const aliases = isLane ? expandLaneChain(selection, lanes) : [selection];
+          for (const alias of aliases) {
+            if (
+              alias === "bailian/qwen-audio-3.1-asr-flash-filetrans" &&
+              aliases.includes("bailian/qwen3-asr-flash-filetrans") &&
+              (sharedDashScope ||
+                needsLegacyFileAsr(body) ||
+                (identity.caps?.budget?.spendUsd != null &&
+                  body.input &&
+                  typeof body.input === "object" &&
+                  "file_url" in body.input))
+            )
+              continue;
             const target = registry.resolve(alias);
             if (!target.ok) continue;
             const p = config.providers.find((p) => p.name === target.value.providerName);
@@ -6282,10 +6357,22 @@ export async function buildServer(
     rateLimiter,
     budgetGate,
     settleBudget: settleKeyBudget,
-    resolve: (model) => {
+    resolve: (model, _identity, voice, format) => {
       const selection = resolveMediaSelection(model);
       const isLane = Object.hasOwn(lanes, selection);
-      for (const alias of isLane ? expandLaneChain(selection, lanes) : [selection]) {
+      const aliases = isLane ? expandLaneChain(selection, lanes) : [selection];
+      for (const alias of aliases) {
+        if (
+          aliases.includes("doubao-voice/seed-tts-3.0") &&
+          aliases.includes("doubao/seed-tts-2.0")
+        ) {
+          const v3 = voice?.includes("_v3_uranus_");
+          if (
+            (alias === "doubao-voice/seed-tts-3.0" && !v3) ||
+            (alias === "doubao/seed-tts-2.0" && v3)
+          )
+            continue;
+        }
         const target = registry.resolve(alias);
         if (!target.ok || catalog.get(alias)?.capabilities.outputAudio !== true) continue;
         const p = config.providers.find((p) => p.name === target.value.providerName);
@@ -6300,6 +6387,9 @@ export async function buildServer(
             openSpeechSession: client.openSpeechSession,
           },
           ...(p.type === "bailian-media" ? { defaultSampleRate: 22050 } : {}),
+          ...(target.value.providerModel === "doubao-seed-tts-3.0"
+            ? { defaultSampleRate: format === "opus" ? 48000 : 24000 }
+            : {}),
           pricing: catalog.get(alias)?.pricing.media,
           model: target.value.providerModel,
           alias,
