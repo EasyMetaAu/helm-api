@@ -70,7 +70,7 @@ describe("audio speech route", () => {
     const result = await x.call();
     expect(result.status).toBe(200);
     expect([...new Uint8Array(await result.arrayBuffer())]).toEqual([1, 2]);
-    expect(x.resolve).toHaveBeenCalledWith("speech-fast", x.identity);
+    expect(x.resolve).toHaveBeenCalledWith("speech-fast", x.identity, "voice", "mp3");
     expect(x.speech.mock.calls[0]?.[0].model).toBe("speech-2.8-hd");
     expect(x.release).toHaveBeenCalledTimes(1);
   });

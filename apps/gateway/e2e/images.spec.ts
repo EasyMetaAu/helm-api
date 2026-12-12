@@ -51,15 +51,14 @@ test.describe("images e2e", () => {
     request,
   }) => {
     // `gemini-image` is a cross-provider lane (Google official
-    // google/gemini-3.1-flash-image → ZenMux gemini-3.1-flash-image →
-    // gemini-3-pro-image). A normal request serves the official primary…
+    // Nano Banana 3 → ZenMux Nano Banana 3). A normal request serves the official primary…
     const ok = await request.post("/v1/images/generations", {
       headers: AUTH,
       data: { model: "gemini-image", prompt: "a kite" },
     });
     expect(ok.status()).toBe(200);
     expect(ok.headers()["x-helm-lane"]).toBe("gemini-image");
-    expect(ok.headers()["x-helm-final-model"]).toBe("google/gemini-3.1-flash-image");
+    expect(ok.headers()["x-helm-final-model"]).toBe("google/gemini-nano-banana-3");
 
     // Once the primary POST has started, an ambiguous provider failure must not
     // create a second paid image through another provider.

@@ -441,13 +441,12 @@ export async function pollNativeMediaTask(
           identity.keyId,
         );
         const usage = AudioTranscriptionResultSchema.shape.usage.safeParse(result.usage).data;
-        const duration = usage?.type === "duration" ? usage : undefined;
         if (
           spend &&
           (spend.state === "reserved" ||
-            (spend.state === "outcome_unknown" && spend.usage === null && duration))
+            (spend.state === "outcome_unknown" && spend.usage === null && usage))
         ) {
-          await accounting?.markAsyncOutcome(spend, false, duration);
+          await accounting?.markAsyncOutcome(spend, false, usage);
         }
       } catch {
         deps.log?.("media.transcription_accounting_failed", { operation_id: binding.operationId });
@@ -461,7 +460,7 @@ export async function pollNativeMediaTask(
           (binding.profile === "minimax" && binding.mediaBilling.profile === "minimax"))) ||
         (kind === "transcription" &&
           binding.profile === "bailian" &&
-          binding.mediaBilling.profile === "fun-asr"))
+          ["fun-asr", "qwen-asr"].includes(binding.mediaBilling.profile)))
     ) {
       await applyAsyncMediaCost(
         deps,

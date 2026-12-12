@@ -1,4 +1,4 @@
-import type { ResponsesRegistryRecord } from "@helm/core";
+import { qwenAsrTokenCost, type ResponsesRegistryRecord } from "@helm/core";
 import { type DecisionRecord, type MediaPricing, MediaPricingSchema } from "@helm/shared";
 import { z } from "zod";
 import type { VideoCreateTarget, VideosRouteDeps } from "./videos.js";
@@ -19,7 +19,7 @@ export const AsyncMediaBillingSchema = z.discriminatedUnion("profile", [
     pricing: TaskPricing,
   }),
   z.strictObject({
-    profile: z.enum(["minimax", "fun-asr"]),
+    profile: z.enum(["minimax", "fun-asr", "qwen-asr"]),
     requestId,
     pricing: TaskPricing,
   }),
@@ -54,7 +54,7 @@ export function captureAsyncMediaBilling(
         };
     } else if (
       target.nativeTask?.profile === "bailian" &&
-      ["wan3.0-video", "wan3.0-video-prime"].includes(target.providerModel)
+      ["happywan", "wan3.0-video", "wan3.0-video-prime"].includes(target.providerModel)
     ) {
       const input = z
         .object({ media: z.array(z.object({ type: z.string() })).optional() })
@@ -78,9 +78,9 @@ export function captureAsyncMediaBilling(
   } else if (
     kind === "transcription" &&
     target.nativeTask?.profile === "bailian" &&
-    target.providerModel === "fun-asr"
+    ["fun-asr", "qwen-audio-3.1-asr-flash-filetrans"].includes(target.providerModel)
   ) {
-    binding = { ...base, profile: "fun-asr" };
+    binding = { ...base, profile: target.providerModel === "fun-asr" ? "fun-asr" : "qwen-asr" };
   }
   return AsyncMediaBillingSchema.safeParse(binding).data;
 }
@@ -181,6 +181,12 @@ export function priceAsyncMediaResult(
         amountFor(output, usage.output_seconds) +
         amountFor(images, usage.input_image_count);
       break;
+    }
+    case "qwen-asr": {
+      const parsed = z.object({ input_tokens: count, output_tokens: count }).safeParse(raw.usage);
+      if (!parsed.success) return null;
+      const cost = qwenAsrTokenCost(pricing, parsed.data.input_tokens, parsed.data.output_tokens);
+      return cost ? { cost, completionTokens: parsed.data.output_tokens } : null;
     }
     case "fun-asr": {
       const parsed = z.object({ duration: seconds }).safeParse(raw.usage);

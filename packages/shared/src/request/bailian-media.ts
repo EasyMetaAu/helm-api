@@ -112,18 +112,19 @@ const WanMediaSchema = z
   .strict();
 export const BailianVideoRequestSchema = z
   .object({
-    model: z.enum(["wan3.0-video", "wan3.0-video-prime"]),
+    model: z.enum(["happywan", "wan3.0-video", "wan3.0-video-prime"]),
     input: z
       .object({
         prompt: z.string().trim().min(1).max(20000).optional(),
-        media: z.array(WanMediaSchema).min(1).max(22).optional(),
+        media: z.array(WanMediaSchema).min(1).max(70).optional(),
       })
       .strict(),
     parameters: z
       .object({
         resolution: z.enum(["480P", "720P", "1080P"]).optional(),
         ratio: RatioSchema.optional(),
-        duration: z.union([z.literal(-1), z.number().int().min(2).max(30)]).optional(),
+        duration: z.union([z.literal(-1), z.number().int().min(2).max(45)]).optional(),
+        reference_task_type: z.enum(["auto", "reference", "edit", "extend"]).optional(),
         audio: z.boolean().optional(),
         seed: z.number().int().min(-1).max(2147483647).optional(),
         prompt_extend: z.boolean().optional(),
@@ -138,13 +139,38 @@ export const BailianVideoRequestSchema = z
     const count = (type: string) => media.filter((m) => m.type === type).length;
     const issue = (message: string) =>
       ctx.addIssue({ code: "custom", path: ["input", "media"], message });
+    const happy = body.model === "happywan";
+    const params = body.parameters;
+    const task = params?.reference_task_type;
+    if (!happy && (task || (params?.duration ?? 0) > 30 || media.length > 22))
+      issue("Unsupported Wan 3.0 parameters");
+    if (
+      happy &&
+      (params?.seed !== undefined ||
+        params?.prompt_extend !== undefined ||
+        count("file") ||
+        count("link"))
+    )
+      issue("Unsupported HappyWan parameters");
+    if (task && task !== "auto" && !media.some((m) => m.type.startsWith("reference_")))
+      issue("Expected reference media");
+    if (
+      task === "edit" &&
+      (!count("reference_video") || params?.ratio !== "adaptive" || (params.duration ?? -1) !== -1)
+    )
+      issue("Invalid edit parameters");
+    if (
+      task === "extend" &&
+      (params?.ratio !== "adaptive" || count("reference_video") !== media.length)
+    )
+      issue("Invalid extend parameters");
     if (!body.input.prompt && media.length === 0) issue("prompt or media is required");
     for (const [type, max] of [
       ["first_frame", 1],
       ["last_frame", 1],
-      ["reference_image", 10],
-      ["reference_video", 5],
-      ["reference_audio", 5],
+      ["reference_image", happy ? 50 : 10],
+      ["reference_video", happy ? 10 : 5],
+      ["reference_audio", happy ? 10 : 5],
       ["file", 1],
       ["link", 1],
     ] as const) {
@@ -377,7 +403,7 @@ export const BailianTaskResponseSchema = z
 
 export const BailianShortAsrRequestSchema = z
   .object({
-    model: z.literal("qwen3-asr-flash"),
+    model: z.enum(["qwen3-asr-flash", "qwen-audio-3.1-asr-flash"]),
     messages: z
       .array(
         z.union([

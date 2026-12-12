@@ -31,7 +31,7 @@ export interface ShortAsrTarget {
   pricing?: MediaPricing;
 }
 export interface ShortAsrDeps extends Pick<AudioSpeechRouteDeps, "budgetGate" | "settleBudget"> {
-  resolve(model: string): ShortAsrTarget | null;
+  resolve(model: string, raw: object, spendCapped: boolean): ShortAsrTarget | null;
   accounting?: TranscriptionAccounting;
   record?(
     target: ShortAsrTarget,
@@ -46,6 +46,27 @@ const NativeDuration = z.object({
   usage: z.object({ seconds: z.number().finite().nonnegative() }),
 });
 
+const NativeTokens = z.object({
+  usage: z.object({
+    prompt_tokens: z.number().int().nonnegative(),
+    completion_tokens: z.number().int().nonnegative(),
+    total_tokens: z.number().int().nonnegative(),
+  }),
+});
+function nativeUsage(raw: unknown): AudioTranscriptionResult["usage"] {
+  const tokens = NativeTokens.safeParse(raw);
+  if (tokens.success) {
+    const { prompt_tokens, completion_tokens, total_tokens } = tokens.data.usage;
+    return {
+      type: "tokens",
+      input_tokens: prompt_tokens,
+      output_tokens: completion_tokens,
+      total_tokens,
+    };
+  }
+  const duration = NativeDuration.safeParse(raw);
+  return duration.success ? { type: "duration", seconds: duration.data.usage.seconds } : undefined;
+}
 /** Called after the existing Chat auth, rate, concurrency and bounded body middleware. */
 export async function handleBailianAsrChat(
   c: Context<AppEnv>,
@@ -54,7 +75,7 @@ export async function handleBailianAsrChat(
 ): Promise<Response | null> {
   if (!raw || typeof raw !== "object" || !("model" in raw) || typeof raw.model !== "string")
     return null;
-  const target = deps.resolve(raw.model);
+  const target = deps.resolve(raw.model, raw, c.get("identity").caps?.budget?.spendUsd != null);
   if (!target) return null;
   const identity = c.get("identity");
   let spend: MediaSpendRecord | undefined;
@@ -206,11 +227,10 @@ export async function handleBailianAsrChat(
           spend ? { ...body, stream_options: { include_usage: true } } : body,
           { signal: AbortSignal.any([signal, abort.signal]) },
         );
-        let seconds: number | undefined;
+        let usage: AudioTranscriptionResult["usage"];
         for await (const frame of splitSSEFrames(upstream)) {
           const payload = parseSSEData<Record<string, unknown>>(frame.data);
-          const duration = NativeDuration.safeParse(payload);
-          if (duration.success) seconds = duration.data.usage.seconds;
+          usage = nativeUsage(payload) ?? usage;
           // Bailian emits billing usage in a separate empty-choices footer.
           // A caller that did not opt in receives the same content and terminator.
           if (
@@ -223,10 +243,7 @@ export async function handleBailianAsrChat(
             continue;
           await out.write(frame.raw);
         }
-        await settle(
-          "ok",
-          seconds === undefined ? undefined : { usage: { type: "duration", seconds } },
-        );
+        await settle("ok", { usage });
       } catch (error) {
         await settle("error", undefined, false, error);
         if (!abort.signal.aborted)
@@ -240,13 +257,7 @@ export async function handleBailianAsrChat(
   }
   try {
     const result = await client.chatCompletion(body, { signal });
-    const duration = NativeDuration.safeParse(result);
-    await settle(
-      "ok",
-      duration.success
-        ? { usage: { type: "duration", seconds: duration.data.usage.seconds } }
-        : undefined,
-    );
+    await settle("ok", { usage: nativeUsage(result) });
     return c.json({
       ...result,
       ...(spend

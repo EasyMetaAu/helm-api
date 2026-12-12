@@ -6,6 +6,7 @@ import {
 } from "@helm/shared";
 import { z } from "zod";
 import { readSSE } from "../protocol/streaming.js";
+import { runtimeResponseWorkAdmission } from "../runtime/response-work-admission.js";
 import { MediaHttpError } from "./media-http.js";
 import {
   type SpeechClient,
@@ -38,48 +39,140 @@ const Packet = z.object({
     .optional(),
   usage: z.object({ text_words: z.number().nonnegative() }).optional(),
 });
+const VoiceEvent = z.discriminatedUnion("event", [
+  z.object({ event: z.literal("ready"), session_id: z.string().min(1) }),
+  z.object({ event: z.literal("audio"), audio: z.string().min(1) }),
+  Packet.shape.sentence.unwrap().extend({ event: z.literal("alignment") }),
+  z.object({
+    event: z.literal("final"),
+    is_final: z.literal(true),
+    reason: z.literal("TTS_STREAM_FINAL_REASON_CLOSED"),
+  }),
+  z.object({ event: z.literal("error") }),
+]);
+// Voice 3.0 sends newline-delimited JSON, including a final line without a newline.
+async function* voicePackets(body: ReadableStream<Uint8Array>, deps: OpenAIClientDeps) {
+  const admission = deps.responseWorkAdmission ?? runtimeResponseWorkAdmission();
+  const claim = admission.acquire(0);
+  if (!claim.ok)
+    throw new MediaHttpError("unknown", "upstream_error", "Speech response capacity exceeded");
+  const reader = body.getReader(),
+    decoder = new TextDecoder("utf-8", { fatal: true });
+  let tail = "",
+    ready = false,
+    final = false;
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (!claim.lease.resize(Buffer.byteLength(tail) + (value?.byteLength ?? 0)).ok)
+        throw new Error("Speech response capacity exceeded");
+      const lines = (tail + decoder.decode(value, { stream: !done })).split("\n");
+      tail = done ? "" : (lines.pop() ?? "");
+      if (Buffer.byteLength(tail) > 4194304) throw new Error("Speech event too large");
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        if (final || Buffer.byteLength(line) > 4194304) throw new Error("Invalid speech event");
+        const event = VoiceEvent.parse(JSON.parse(line));
+        if (event.event === "error")
+          throw new MediaHttpError("unknown", "upstream_error", "Voice synthesis failed");
+        if (event.event === "ready" && !ready) {
+          ready = true;
+          continue;
+        }
+        if (!ready || event.event === "ready") throw new Error("Unexpected speech event");
+        if (event.event === "audio") yield { code: 0, data: event.audio };
+        if (event.event === "alignment") yield { code: 0, sentence: event };
+        if (event.event === "final") final = true;
+      }
+      if (done) break;
+    }
+    if (final) yield { code: 20000000 };
+  } finally {
+    reader.releaseLock();
+    claim.lease.release();
+  }
+}
+async function* speechPackets(
+  body: ReadableStream<Uint8Array>,
+  deps: OpenAIClientDeps,
+  voice3: boolean,
+): AsyncIterable<unknown> {
+  if (voice3) {
+    yield* voicePackets(body, deps);
+    return;
+  }
+  for await (const frame of readSSE(body, 4 * 1024 * 1024, deps.responseWorkAdmission)) {
+    if (frame.data) yield JSON.parse(frame.data);
+  }
+}
 export function createDoubaoSpeechClient(deps: OpenAIClientDeps): SpeechClient {
   const client: SpeechClient = {
     async *streamSpeech(raw, opts) {
       const req = MediaSpeechRequestSchema.parse(raw);
+      const voice3 = req.model === "doubao-seed-tts-3.0";
+      const base = deps.config.baseUrl.replace(/\/$/, "");
       if (
-        req.model !== "seed-tts-2.0" ||
+        voice3 &&
+        (base !== "https://voice.cn-beijing.volces.com" ||
+          !/^[a-zA-Z0-9_-]+$/.test(req.voice) ||
+          (req.response_format === "opus" && req.sample_rate !== 48000))
+      )
+        throw new SpeechParameterError("Invalid Voice 3.0 origin, voice or sample rate");
+      if (
+        (!voice3 && req.model !== "seed-tts-2.0") ||
         !["mp3", "pcm", "opus"].includes(req.response_format) ||
         ![8000, 16000, 22050, 24000, 32000, 44100, 48000].includes(req.sample_rate)
       )
-        throw new SpeechParameterError("unsupported Doubao 2.0 model or audio format/sample rate");
+        throw new SpeechParameterError("unsupported Doubao model or audio format/sample rate");
       const signal = AbortSignal.any([
         AbortSignal.timeout(deps.config.timeoutMs ?? 120000),
         ...(opts?.signal ? [opts.signal] : []),
       ]);
       signal.throwIfAborted();
       const id = crypto.randomUUID();
-      const body = JSON.stringify({
-        user: { uid: id },
-        req_params: {
-          text: req.input,
-          speaker: req.voice,
-          audio_params: {
-            format: req.response_format === "opus" ? "ogg_opus" : req.response_format,
-            sample_rate: req.sample_rate,
-            speech_rate: Math.round((req.speed - 1) * 100),
-            ...(req.timestamps ? { enable_subtitle: true } : {}),
-          },
-        },
-      });
+      const format = req.response_format === "opus" ? "ogg_opus" : req.response_format;
+      const body = JSON.stringify(
+        voice3
+          ? {
+              text: req.input,
+              model_id: req.model,
+              output_format: { format, sample_rate: req.sample_rate },
+              voice_settings: { speed: req.speed },
+              ...(req.timestamps ? { enable_subtitle: true } : {}),
+            }
+          : {
+              user: { uid: id },
+              req_params: {
+                text: req.input,
+                speaker: req.voice,
+                audio_params: {
+                  format,
+                  sample_rate: req.sample_rate,
+                  speech_rate: Math.round((req.speed - 1) * 100),
+                  ...(req.timestamps ? { enable_subtitle: true } : {}),
+                },
+              },
+            },
+      );
       let response: Response;
       try {
         response = await (deps.fetch ?? globalThis.fetch)(
-          `${deps.config.baseUrl.replace(/\/$/, "")}/api/v3/tts/unidirectional/sse`,
+          voice3
+            ? base + "/api/v3/text-to-speech/" + encodeURIComponent(req.voice) + "/streaming"
+            : base + "/api/v3/tts/unidirectional/sse",
           {
             method: "POST",
             redirect: "error",
             headers: {
               "Content-Type": "application/json",
               "X-Api-Key": deps.config.apiKey ?? "",
-              "X-Api-Resource-Id": "seed-tts-2.0",
-              "X-Api-Request-Id": id,
-              "X-Control-Require-Usage-Tokens-Return": "text_words",
+              ...(voice3
+                ? { "X-Request-Id": id }
+                : {
+                    "X-Api-Resource-Id": "seed-tts-2.0",
+                    "X-Api-Request-Id": id,
+                    "X-Control-Require-Usage-Tokens-Return": "text_words",
+                  }),
             },
             body,
             signal,
@@ -125,13 +218,7 @@ export function createDoubaoSpeechClient(deps: OpenAIClientDeps): SpeechClient {
           format: req.response_format,
           sampleRate: req.sample_rate,
         };
-        for await (const frame of readSSE(
-          response.body,
-          4 * 1024 * 1024,
-          deps.responseWorkAdmission,
-        )) {
-          if (!frame.data) continue;
-          const rawPacket: unknown = JSON.parse(frame.data);
+        for await (const rawPacket of speechPackets(response.body, deps, voice3)) {
           const packet = Packet.parse(rawPacket);
           if (packet.code !== 0 && packet.code !== 20000000)
             throw new MediaHttpError(

@@ -206,6 +206,18 @@ it("routes configured Ark models through SDK, enforces key boundaries and restor
       "doubao-seedream-5-0-flash-260915",
       "doubao-seedream-5-0-pro-260628",
     ]);
+    for (const [mode, wire] of [
+      ["standard", "doubao-seedream-5-5-261028"],
+      ["fast", "doubao-seedream-5-0-pro-260628"],
+    ]) {
+      const result = await post("/v1/images/generations", {
+        model: "seedream-pro",
+        prompt: "Apple",
+        optimize_prompt_options: { mode },
+      });
+      expect(result.status, await result.text()).toBe(200);
+      expect(calls.at(-1)?.body.model).toBe(wire);
+    }
     const beforeFlashValidation = calls.length;
     for (const resolution of ["480p", "720p", "1080p"]) {
       const result = await post("/v1/videos/validate", {
@@ -243,7 +255,7 @@ it("routes configured Ark models through SDK, enforces key boundaries and restor
       expect(result.status, JSON.stringify(body)).toBe(200);
       expect(body.status).toBe("done");
     }
-    expect(calls.filter((call) => call.method === "POST")).toHaveLength(6);
+    expect(calls.filter((call) => call.method === "POST")).toHaveLength(8);
     const assetBody = {
       ...video,
       watermark: false,

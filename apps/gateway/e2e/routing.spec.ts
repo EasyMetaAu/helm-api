@@ -26,8 +26,8 @@ const AUTH = { Authorization: `Bearer ${TEST_KEY}`, "Content-Type": "application
 const ECONOMY_CONFIGURED_PRIMARY = "gpt-luna";
 const PREMIUM_CONFIGURED_PRIMARY = "gpt-astra";
 const BALANCED_CONFIGURED_PRIMARY = "gpt-sol";
-const ECONOMY_EXECUTION_FALLBACK = "openrouter/deepseek-v4-flash";
-const QUALITY_EXECUTION_FALLBACK = "openrouter/deepseek-v4-pro";
+const ECONOMY_EXECUTION_FALLBACK = "openrouter/deepseek-v4.1-flash-1017";
+const QUALITY_EXECUTION_FALLBACK = "openrouter/deepseek-v4-pro-0813";
 // Paid OpenAI aliases are absent from shipped lanes but deliberately remain
 // available to a custom-model key as explicit, operator-controlled targets.
 const EXPLICIT_DIRECT_OPENAI_ALIAS = "openai/gpt-5.6-luna";
@@ -39,8 +39,8 @@ const ECONOMY_NEXT = "openrouter/auto";
 // The upstream WIRE model ids the gateway sends (config/providers.yaml
 // `provider_model`), echoed back by the mock as `model`.
 // The routing ALIAS is surfaced separately via `x-helm-final-model`.
-const ECONOMY_EXECUTION_FALLBACK_WIRE = "deepseek/deepseek-v4-flash";
-const QUALITY_EXECUTION_FALLBACK_WIRE = "deepseek/deepseek-v4-pro";
+const ECONOMY_EXECUTION_FALLBACK_WIRE = "deepseek/deepseek-v4.1-flash-1017";
+const QUALITY_EXECUTION_FALLBACK_WIRE = "deepseek/deepseek-v4-pro-0813";
 const ECONOMY_NEXT_WIRE = "openrouter/auto";
 
 async function expectConfiguredLanePrimary(

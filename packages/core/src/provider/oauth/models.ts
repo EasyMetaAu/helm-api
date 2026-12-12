@@ -52,6 +52,8 @@ export const CURATED_OAUTH_MODELS: Record<string, string[]> = {
 export const GROK_OAUTH_MEDIA_MODELS = [
   "grok-imagine-image",
   "grok-imagine-image-quality",
+  "grok-imagine-image-2.0",
+  "grok-imagine-video-1.5",
   "grok-imagine-video-1.5-preview",
   "grok-imagine-video",
 ] as const;

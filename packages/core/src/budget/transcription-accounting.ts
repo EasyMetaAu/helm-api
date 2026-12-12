@@ -112,6 +112,44 @@ export function reportedTranscriptionCost(card: MediaPricing, seconds: number): 
     return null;
   return seconds * rate.price * fx;
 }
+export function qwenAsrTokenCost(card: Omit<MediaPricing, "notes">, input: number, output: number) {
+  if (
+    !["qwen-audio-3.1-asr-flash", "qwen-audio-3.1-asr-flash-filetrans"].includes(
+      card.providerModel,
+    ) ||
+    card.conditionalFees?.length ||
+    card.rates.length !== 2
+  )
+    return null;
+  const price = (direction: "input" | "output") =>
+    card.rates.find(
+      (rate) =>
+        rate.direction === direction &&
+        rate.unit === "million_tokens" &&
+        !rate.freeQuantity &&
+        Object.keys(rate.conditions).length === 0,
+    )?.price;
+  const a = price("input"),
+    b = price("output");
+  if (
+    a === undefined ||
+    b === undefined ||
+    !Number.isSafeInteger(input) ||
+    !Number.isSafeInteger(output) ||
+    input < 0 ||
+    output < 0
+  )
+    return null;
+  const amount = (a * input + b * output) / 1_000_000;
+  const fx = card.currency === "USD" ? 1 : card.billing?.usdPerCurrencyUnit;
+  return {
+    amount,
+    currency: card.currency,
+    cost_usd: fx === undefined ? null : amount * fx,
+    basis: card.basis,
+    verified_on: card.verifiedOn,
+  };
+}
 interface TranscriptionReservation {
   id: string;
   keyId: string;
@@ -136,7 +174,7 @@ export interface TranscriptionAccounting {
   markAsyncOutcome(
     record: MediaSpendRecord,
     notSent: boolean,
-    usage?: Extract<AudioTranscriptionResult["usage"], { type: "duration" }>,
+    usage?: AudioTranscriptionResult["usage"],
   ): Promise<MediaSpendRecord | null>;
   release?(record: MediaSpendRecord): Promise<void>;
   settle(
@@ -253,10 +291,14 @@ export function createTranscriptionAccounting(
     async settle(record, pricing, result, notSent = false) {
       if (!store.settleMediaSpend) throw new SpeechAccountingError("media_accounting_unavailable");
       const usage = result?.usage;
-      const cost =
-        usage?.type === "duration" && pricing?.providerModel === record.providerModel
-          ? reportedTranscriptionCost(pricing, usage.seconds * (usage.channels ?? 1))
-          : null;
+      let cost: number | null = null;
+      if (pricing?.providerModel === record.providerModel) {
+        if (usage?.type === "duration")
+          cost = reportedTranscriptionCost(pricing, usage.seconds * (usage.channels ?? 1));
+        if (usage?.type === "tokens")
+          cost =
+            qwenAsrTokenCost(pricing, usage.input_tokens, usage.output_tokens)?.cost_usd ?? null;
+      }
       return store.settleMediaSpend(
         record.id,
         record.keyId,

@@ -93,6 +93,7 @@ export function createMediaHttpTransport(deps: OpenAIClientDeps, profile: "baili
       body?: Record<string, unknown>;
       sdkImage?: boolean;
       compatible?: boolean;
+      disableDashScopeSse?: boolean;
       asyncTask?: boolean;
       parse: (value: unknown) => Record<string, unknown>;
       /** Explicit API rejection. Task failures in output/task are valid poll results. */
@@ -175,6 +176,7 @@ export function createMediaHttpTransport(deps: OpenAIClientDeps, profile: "baili
       const headers = new Headers(cfg.extraHeaders?.());
       headers.set("authorization", authorization);
       headers.set("content-type", "application/json");
+      if (args.disableDashScopeSse) headers.set("x-dashscope-sse", "disable");
       if (args.asyncTask) headers.set("x-dashscope-async", "enable");
       else headers.delete("x-dashscope-async");
 

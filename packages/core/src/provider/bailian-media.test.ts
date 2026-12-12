@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { createResponseWorkAdmission } from "../runtime/response-work-admission.js";
-import { parseBailianShortAsrRequest } from "./bailian-asr.js";
+import { createBailianAsrClient, parseBailianShortAsrRequest } from "./bailian-asr.js";
 import {
   createBailianMediaClient,
   normalizeBailianTask,
   normalizeBailianTranscription,
   normalizeBailianVideo,
   parseBailianCreated,
+  validateBailianTranscription,
+  validateBailianVideo,
 } from "./bailian-media.js";
 
 const config = { baseUrl: "https://workspace.example.test/api/v1", apiKey: "offline-secret" };
@@ -308,4 +310,76 @@ describe("short ASR Chat profile", () => {
       ).toThrow();
     }
   });
+});
+
+it("accepts HappyWan's 45 second tier and guards Wan-only options", () => {
+  const request = { input: video.input, parameters: { duration: 45 } };
+  expect(validateBailianVideo(request, "happywan").parameters?.duration).toBe(45);
+  expect(() => validateBailianVideo(request, "wan3.0-video")).toThrow();
+  expect(() => validateBailianVideo({ ...request, parameters: { seed: 1 } }, "happywan")).toThrow();
+  expect(() =>
+    validateBailianVideo({ ...request, parameters: { reference_task_type: "extend" } }, "happywan"),
+  ).toThrow();
+});
+it("translates legacy file requests without silently dropping options", () => {
+  const model = "qwen-audio-3.1-asr-flash-filetrans";
+  const file_url = "https://cdn.example/test.mp3";
+  expect(
+    validateBailianTranscription({ input: { file_url }, parameters: { language: "zh" } }, model),
+  ).toEqual({ model, input: { file_urls: [file_url] }, parameters: { language_hints: ["zh"] } });
+  expect(() =>
+    validateBailianTranscription({ input: { file_url }, parameters: { enable_itn: true } }, model),
+  ).toThrow();
+});
+it("translates short Qwen Audio results and cumulative edits into chat events", async () => {
+  const model = "qwen-audio-3.1-asr-flash";
+  const body = {
+    model,
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "input_audio", input_audio: { data: "https://cdn.example/test.wav?x=1" } },
+        ],
+      },
+    ],
+  };
+  const packet = {
+    request_id: "id",
+    output: { text: "correct", sentence: { sentence_end: true } },
+    usage: { input_tokens: 3, output_tokens: 2, total_tokens: 5 },
+  };
+  const fetch = vi
+    .fn()
+    .mockResolvedValueOnce(Response.json(packet))
+    .mockResolvedValueOnce(
+      new Response(
+        'data: {"request_id":"id","output":{"text":"wrong","sentence":{"sentence_end":false}}}\n\ndata: ' +
+          JSON.stringify(packet) +
+          "\n\n",
+      ),
+    );
+  const client = createBailianAsrClient({ config, fetch });
+  expect(await client.chatCompletion(body)).toMatchObject({
+    choices: [{ message: { content: "correct" } }],
+    usage: { prompt_tokens: 3, completion_tokens: 2 },
+  });
+  expect(fetch.mock.calls[0]?.[0].toString()).toContain(
+    "/api/v1/services/aigc/multimodal-generation/generation",
+  );
+  expect(JSON.parse(fetch.mock.calls[0]?.[1].body)).toEqual({
+    model,
+    input: { messages: body.messages },
+    parameters: { format: "wav" },
+  });
+  let events = "";
+  for await (const chunk of client.chatCompletionStream({
+    ...body,
+    stream_options: { include_usage: true },
+  }))
+    events += chunk;
+  expect(events).not.toContain("wrong");
+  expect(events.match(/correct/g)).toHaveLength(1);
+  expect(events).toContain("[DONE]");
+  expect(fetch).toHaveBeenCalledTimes(2);
 });

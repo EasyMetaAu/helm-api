@@ -338,14 +338,14 @@ test("start, owner isolation, OAuth pinning, and restart recovery stay on one du
   const imageBody = await image.json();
   expect(image.status, JSON.stringify(imageBody)).toBe(200);
   expect(imageBody).toMatchObject({
-    model: "grok-imagine-image-quality",
+    model: "grok-imagine-image-2.0",
     data: [{ b64_json: expect.any(String) }],
   });
   expect((await videoCapture()).images).toEqual([
     {
       account: expect.stringMatching(/^[ab]$/),
       body: expect.objectContaining({
-        model: "grok-imagine-image-quality",
+        model: "grok-imagine-image-2.0",
         resolution: "1k",
       }),
     },

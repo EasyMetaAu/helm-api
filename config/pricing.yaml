@@ -727,10 +727,18 @@ deepseek-responses/deepseek-flash:
   cacheReadPerMTokUsd: 0.0056
 # OpenRouter-hosted DeepSeek mirrors use official DeepSeek API-equivalent rates.
 # When the relay returns usage.cost, that real upstream-billed value still wins.
+openrouter/deepseek-v4-pro-0813:
+  inputPerMTokUsd: 0.55
+  outputPerMTokUsd: 2
+  cacheReadPerMTokUsd: 0.3
 openrouter/deepseek-v4-pro:
   inputPerMTokUsd: 0.435
   outputPerMTokUsd: 0.87
   cacheReadPerMTokUsd: 0.003625
+openrouter/deepseek-v4.1-flash-1017:
+  inputPerMTokUsd: 0.045
+  outputPerMTokUsd: 0.25
+  cacheReadPerMTokUsd: 0.0025
 openrouter/deepseek-v4-flash:
   inputPerMTokUsd: 0.14
   outputPerMTokUsd: 0.28
@@ -1160,6 +1168,10 @@ zenmux/gpt-5.5:
 # `zenmux/gemini-*` / `zenmux/claude-*` entries were removed. Cost is fail-open (a
 # missing key only nulls cost_usd, never blocks); the flash-lite/haiku rates have no
 # prior sibling. Values below follow Google's official Gemini API rate card.
+zenmux-vertex/gemini-4-hydrogen:
+  inputPerMTokUsd: 1.5
+  outputPerMTokUsd: 7.5
+  cacheReadPerMTokUsd: 0.075
 zenmux-vertex/gemini-3.5-flash:
   inputPerMTokUsd: 1.5
   outputPerMTokUsd: 9.0
@@ -1192,6 +1204,10 @@ zenmux-vertex/gemini-3.1-flash-lite:
       cacheReadPerMTokUsd: 0.045
       audioInputPerMTokUsd: 0.9
       audioCacheReadPerMTokUsd: 0.09
+zenmux-vertex/gemini-4-carbon:
+  inputPerMTokUsd: 4
+  outputPerMTokUsd: 20
+  cacheReadPerMTokUsd: 0.2
 zenmux-vertex/gemini-3.1-pro:
   inputPerMTokUsd: 2.0
   outputPerMTokUsd: 12.0
@@ -1223,6 +1239,10 @@ zenmux-vertex/gemini-3.1-pro:
 # IMAGE models: Gemini bills candidate TEXT/thinking and IMAGE output at different
 # rates. outputPerMTokUsd is text/thinking; imageOutputPerMTokUsd is IMAGE. The
 # response normalizer preserves candidatesTokensDetails so mixed responses are exact.
+gemini-nano-banana-3:
+  inputPerMTokUsd: 1.5
+  outputPerMTokUsd: 7.5
+  imageOutputPerMTokUsd: 30.0
 gemini-3.1-flash-image:
   inputPerMTokUsd: 0.5
   outputPerMTokUsd: 3.0
@@ -1250,10 +1270,18 @@ gpt-image-2:
   cacheReadPerMTokUsd: 1.25
 # OFFICIAL image providers (cross-provider failover). Same model = same rates as the
 # relay entries; OpenAI-direct gpt-image-2 verified live 196 out tok ≈ $0.006.
+openai/gpt-image-2.6-sunburst:
+  inputPerMTokUsd: 5.0
+  outputPerMTokUsd: 30.0
+  cacheReadPerMTokUsd: 1.25
 openai/gpt-image-2:
   inputPerMTokUsd: 5.0
   outputPerMTokUsd: 30.0
   cacheReadPerMTokUsd: 1.25
+google/gemini-nano-banana-3:
+  inputPerMTokUsd: 1.5
+  outputPerMTokUsd: 7.5
+  imageOutputPerMTokUsd: 30.0
 google/gemini-3.1-flash-image:
   inputPerMTokUsd: 0.5
   outputPerMTokUsd: 3.0
@@ -1481,12 +1509,24 @@ xai/grok-imagine-image:
   cacheReadPerMTokUsd: null
   cacheWritePerMTokUsd: null
   imageOutputPerImageUsd: 0.02
+xai/grok-imagine-image-2.0:
+  inputPerMTokUsd: null
+  outputPerMTokUsd: null
+  cacheReadPerMTokUsd: null
+  cacheWritePerMTokUsd: null
+  imageOutputPerImageUsd: 0.04
 xai/grok-imagine-image-quality:
   inputPerMTokUsd: null
   outputPerMTokUsd: null
   cacheReadPerMTokUsd: null
   cacheWritePerMTokUsd: null
   imageOutputPerImageUsd: 0.05
+xai/grok-imagine-video-1.5:
+  inputPerMTokUsd: null
+  outputPerMTokUsd: null
+  cacheReadPerMTokUsd: null
+  cacheWritePerMTokUsd: null
+  videoOutputPerSecondUsd: 0.08
 xai/grok-imagine-video-1.5-preview:
   inputPerMTokUsd: null
   outputPerMTokUsd: null
@@ -1518,6 +1558,25 @@ ark/seedream-5.0-flash:
       - {"direction": "output", "unit": "image", "price": 0.12, "conditions": {}}
     notes:
       - "Only successfully output images are billed."
+ark/seedream-5.5:
+  inputPerMTokUsd: null
+  outputPerMTokUsd: null
+  media:
+    currency: "CNY"
+    region: "cn-beijing"
+    providerModel: "doubao-seedream-5-5-261028"
+    basis: "official_list_price"
+    verifiedOn: "2026-12-12"
+    source: "https://ark.volcengine.com/region:cn-beijing/docs/ark/model-pricing?lang=zh"
+    rates:
+      - {"direction": "input", "unit": "image", "price": 0.05, "conditions": {}}
+      - {"direction": "output", "unit": "image", "price": 0.13, "conditions": {"mode": "single_image", "pixelsLte": 2610000}}
+      - {"direction": "output", "unit": "image", "price": 0.23, "conditions": {"mode": "single_image", "pixelsGt": 2610000, "pixelsLte": 4630000}}
+      - {"direction": "output", "unit": "image", "price": 0.52, "conditions": {"mode": "single_image", "pixelsGt": 4630000, "pixelsLte": 8300000}}
+      - {"direction": "output", "unit": "layer", "price": 0.13, "conditions": {"mode": "layer_decomposition", "pixelsLte": 2610000}}
+      - {"direction": "output", "unit": "layer", "price": 0.23, "conditions": {"mode": "layer_decomposition", "pixelsGt": 2610000, "pixelsLte": 4630000}}
+      - {"direction": "output", "unit": "layer", "price": 0.52, "conditions": {"mode": "layer_decomposition", "pixelsGt": 4630000, "pixelsLte": 8300000}}
+    notes: ["Every input and successful output layer is billed."]
 ark/seedream-5.0-pro:
   inputPerMTokUsd: null
   outputPerMTokUsd: null
@@ -1657,6 +1716,21 @@ bailian/qwen-image-2.1-turbo:
       - {"direction": "output", "unit": "image", "price": 0.1, "conditions": {}}
     notes:
       - "Input free under pricing page general rule for models without input pricing; charge successful output count."
+bailian/happywan:
+  inputPerMTokUsd: null
+  outputPerMTokUsd: null
+  media:
+    currency: "CNY"
+    region: "cn-beijing"
+    providerModel: "happywan"
+    basis: "official_list_price"
+    verifiedOn: "2026-12-12"
+    source: https://help.aliyun.com/zh/model-studio/happywan
+    rates:
+      - {"direction": "input_and_output_video", "unit": "second", "price": 0.3, "conditions": {"outputResolution": "480P"}}
+      - {"direction": "input_and_output_video", "unit": "second", "price": 0.6, "conditions": {"outputResolution": "720P"}}
+      - {"direction": "input_and_output_video", "unit": "second", "price": 1.2, "conditions": {"outputResolution": "1080P"}}
+    notes: ["Combined input and output video seconds at the output resolution."]
 bailian/wan3.0-video:
   inputPerMTokUsd: null
   outputPerMTokUsd: null
@@ -1691,6 +1765,20 @@ bailian/wan3.0-video-prime:
     notes:
       - "Bill actual input video seconds + successful output video seconds at output-resolution tier."
       - "Failed generation not billed. Do not silently treat limited-time promotion as permanent."
+bailian/qwen-audio-3.1-asr-flash:
+  inputPerMTokUsd: null
+  outputPerMTokUsd: null
+  media:
+    currency: "CNY"
+    region: "cn-beijing"
+    providerModel: "qwen-audio-3.1-asr-flash"
+    basis: "official_list_price"
+    verifiedOn: "2026-12-12"
+    source: "https://docs.bailian.console.aliyun.com/zh/model-studio/model-pricing#0fa27e11f4nq5"
+    rates:
+      - {"direction": "input", "unit": "million_tokens", "price": 0.8, "conditions": {}}
+      - {"direction": "output", "unit": "million_tokens", "price": 2.7, "conditions": {}}
+    notes: ["Input and output tokens are metered separately."]
 bailian/qwen3-asr-flash:
   inputPerMTokUsd: null
   outputPerMTokUsd: null
@@ -2007,6 +2095,24 @@ zenmux-anthropic/claude-opus-5.5:
   inferenceGeoMultipliers: { global: 1 }
 
 # Official Doubao Voice postpaid list prices. Native CNY cards do not imply USD readiness.
+doubao-voice/seed-tts-3.0:
+  inputPerMTokUsd: null
+  outputPerMTokUsd: null
+  media:
+    currency: CNY
+    region: cn
+    providerModel: "doubao-seed-tts-3.0"
+    basis: official_list_price
+    verifiedOn: "2026-12-12"
+    source: https://www.volcengine.com/docs/doubao-voice/billing-instructions
+    rates:
+      - direction: input
+        unit: ten_thousand_billable_characters
+        price: 1.5
+        conditions: {}
+    billing:
+      maxCharactersPerInputCodepoint: 2
+    notes: ["Han characters count twice. Voice activation fees are excluded."]
 doubao/seed-tts-2.0:
   inputPerMTokUsd: null
   outputPerMTokUsd: null

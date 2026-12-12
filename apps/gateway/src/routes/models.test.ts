@@ -136,7 +136,15 @@ describe("GET /v1/models", () => {
     expect(response.status).toBe(200);
     const body = (await response.json()) as ModelsList;
     const models = body.data.filter((item) => item.type === "model");
-    expect(models).toHaveLength(31);
+    expect(models).toHaveLength(35);
+    expect(mediaAliases).toEqual(
+      expect.arrayContaining([
+        "ark/seedream-5.5",
+        "bailian/happywan",
+        "bailian/qwen-audio-3.1-asr-flash",
+        "doubao-voice/seed-tts-3.0",
+      ]),
+    );
     expect(models.map((model) => model.id).sort()).toEqual([...mediaAliases].sort());
     for (const model of models) {
       expect(model.pricing).toEqual(runtimeCatalog.get(model.id)?.pricing);

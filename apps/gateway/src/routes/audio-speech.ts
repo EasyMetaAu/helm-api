@@ -49,6 +49,8 @@ export interface AudioSpeechRouteDeps {
   resolve(
     model: string,
     identity: MessagesIdentity,
+    voice?: string,
+    format?: string,
   ): SpeechSelection | null | Promise<SpeechSelection | null>;
   concurrencyGate: ConcurrencyGatePort;
   rateLimiter?: GeminiRateLimiterPort;
@@ -149,11 +151,13 @@ export async function resolveSpeechSelection(
   deps: AudioSpeechRouteDeps,
   model: string,
   identity: MessagesIdentity,
+  voice?: string,
+  format?: string,
 ): Promise<SpeechSelection> {
   const blocked = createBlockedModelMatcher(identity.caps?.blockedModels);
   if (blocked?.matches(model))
     throw new SpeechAdmissionError(403, "model_not_allowed", "speech model is blocked");
-  const selection = await deps.resolve(model, identity);
+  const selection = await deps.resolve(model, identity, voice, format);
   if (!selection)
     throw new SpeechAdmissionError(503, "provider_unavailable", "speech lane is unavailable");
   if (
@@ -286,7 +290,13 @@ export function registerAudioSpeechRoute(app: Hono<AppEnv>, deps: AudioSpeechRou
           "unsupported_parameter",
           "timestamps require non-streaming JSON output; use WebSocket for timestamp events",
         );
-      const selection = await resolveSpeechSelection(deps, parsed.data.model, identity);
+      const selection = await resolveSpeechSelection(
+        deps,
+        parsed.data.model,
+        identity,
+        parsed.data.voice,
+        parsed.data.response_format,
+      );
       const sampleRateProvided =
         typeof requestBody === "object" && requestBody !== null && "sample_rate" in requestBody;
       const req = {

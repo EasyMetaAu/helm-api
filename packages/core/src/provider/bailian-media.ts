@@ -8,6 +8,7 @@ import {
   parseBailianTranscriptionRequest,
   parseBailianVideoRequest,
 } from "@helm/shared";
+import { z } from "zod";
 import { fetchPublicResultJson } from "./gemini.js";
 import { createMediaHttpTransport, mediaTaskPath, parseMediaInput } from "./media-http.js";
 import type { OpenAIClientDeps, ProviderCallOptions } from "./openai.js";
@@ -94,8 +95,65 @@ export const validateBailianImage = (body: Record<string, unknown>, wireModel: s
   parseBailianImageRequest({ ...body, model: wireModel });
 export const validateBailianVideo = (body: Record<string, unknown>, wireModel: string) =>
   parseBailianVideoRequest({ ...body, model: wireModel });
-export const validateBailianTranscription = (body: Record<string, unknown>, wireModel: string) =>
-  parseBailianTranscriptionRequest({ ...body, model: wireModel });
+export function needsWan3(body: Record<string, unknown>) {
+  const { parameters, input } = body;
+  return (
+    !!(
+      parameters &&
+      typeof parameters === "object" &&
+      ("seed" in parameters || "prompt_extend" in parameters)
+    ) ||
+    !!(
+      input &&
+      typeof input === "object" &&
+      "media" in input &&
+      Array.isArray(input.media) &&
+      input.media.some(
+        (item: unknown) =>
+          item &&
+          typeof item === "object" &&
+          "type" in item &&
+          (item.type === "file" || item.type === "link"),
+      )
+    )
+  );
+}
+export function needsLegacyFileAsr(body: Record<string, unknown>) {
+  const p = body.parameters;
+  return !!(
+    p &&
+    typeof p === "object" &&
+    ("enable_itn" in p || "enable_words" in p || "enable_punctuation_prediction" in p)
+  );
+}
+const BailianLegacyFile = z.strictObject({
+  model: z.literal("qwen-audio-3.1-asr-flash-filetrans"),
+  input: z.strictObject({ file_url: z.string() }),
+  parameters: z
+    .strictObject({
+      channel_id: z.array(z.number()).optional(),
+      language: z.string().min(1).optional(),
+    })
+    .optional(),
+});
+export function validateBailianTranscription(body: Record<string, unknown>, wireModel: string) {
+  if (wireModel === "qwen-audio-3.1-asr-flash-filetrans") {
+    const legacy = BailianLegacyFile.safeParse({ ...body, model: wireModel });
+    if (legacy.success) {
+      const { input, parameters } = legacy.data;
+      return parseBailianTranscriptionRequest({
+        model: wireModel,
+        input: { file_urls: [input.file_url] },
+        parameters: parameters && {
+          channel_id: parameters.channel_id,
+          language_hints: parameters.language ? [parameters.language] : undefined,
+        },
+      });
+    }
+    if (needsLegacyFileAsr(body)) throw new Error("Unsupported ASR option");
+  }
+  return parseBailianTranscriptionRequest({ ...body, model: wireModel });
+}
 export function parseBailianCreated(value: unknown): string | null {
   const result = BailianTaskResponseSchema.safeParse(value);
   return result.success ? result.data.output.task_id : null;
@@ -135,6 +193,12 @@ export function normalizeBailianTranscription(
       if (parsed.duration !== undefined)
         usage = { ...parsed, type: "duration", seconds: parsed.duration };
     }
+    if (
+      wireModel === "qwen-audio-3.1-asr-flash-filetrans" &&
+      usage?.input_tokens !== undefined &&
+      usage.output_tokens !== undefined
+    )
+      usage = { ...usage, type: "tokens" };
     if (wireModel === "qwen3-asr-flash-filetrans" && usage !== undefined) {
       const parsed = BailianQwenTranscriptionUsageSchema.parse(usage);
       if (parsed.seconds !== undefined) usage = { ...parsed, type: "duration" };

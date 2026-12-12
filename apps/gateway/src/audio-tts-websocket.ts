@@ -288,7 +288,13 @@ export function mountAudioTtsWebSocket({
                 "speech session already started",
               );
             started = true;
-            selection = await resolveSpeechSelection(deps, command.request.model, account);
+            selection = await resolveSpeechSelection(
+              deps,
+              command.request.model,
+              account,
+              command.request.voice,
+              command.request.response_format,
+            );
             if (!selection.client.openSpeechSession)
               throw new SpeechAdmissionError(
                 422,

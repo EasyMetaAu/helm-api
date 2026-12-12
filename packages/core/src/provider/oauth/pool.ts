@@ -1213,7 +1213,6 @@ export function createOAuthPoolClient(deps: OAuthPoolDeps): OAuthPoolClient {
 
   function mediaModel(req: Record<string, unknown>): string | null {
     const model = req.model;
-    if (model === "grok-imagine-video-1.5") return "grok-imagine-video-1.5-preview";
     return typeof model === "string" && model.length > 0 ? model : null;
   }
 
