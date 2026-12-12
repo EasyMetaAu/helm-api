@@ -269,7 +269,7 @@ it("integrates native images/video/ASR/speech with ownership and restart boundar
       }
     }
     expect(calls.splice(0).map((c) => [c.path, c.body.model])).toEqual([
-      ["/v1/chat/completions", "MiniMax-M3.1-Flash"],
+      ["/v1/chat/completions", "MiniMax-M4"],
       ["/v1/images/generations", "MiniMax-H3-Image"],
       ["/v1/images/edits", "MiniMax-H3-Image"],
       ["/v1/t2a_v2", "speech-2.8-hd"],

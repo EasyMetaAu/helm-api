@@ -1920,7 +1920,7 @@ export function guardResponsesConnector(
 }
 
 function miniMaxChatModel(model: string): boolean {
-  return model === "MiniMax-M3.1-Flash" || model === "MiniMax-M3";
+  return model === "MiniMax-M4" || model === "MiniMax-M3.1-Flash" || model === "MiniMax-M3";
 }
 
 function createProviderClient(

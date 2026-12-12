@@ -67,7 +67,21 @@ describe("native media model pricing configuration", () => {
       outputPerMTokUsd: 0.6,
       cacheReadPerMTokUsd: 0.015,
     });
-    const media = models.filter((m) => m !== text);
+    const m4 = models.find((m) => m.provider_model === "MiniMax-M4");
+    expect(m4?.alias).toBe("minimax/MiniMax-M4");
+    expect(m4 && catalog.get(m4.alias)).toMatchObject({
+      capabilities: {
+        maxContextTokens: 1_000_000,
+        maxOutputTokens: 262_144,
+        supportsTools: true,
+        supportsVision: true,
+        supportsStreaming: true,
+        modalities: ["video"],
+        requestCompatibility: { openaiChat: { maxTokensField: "max_completion_tokens" } },
+      },
+      pricing: { inputPerMTokUsd: 0.8, outputPerMTokUsd: 3.1, cacheReadPerMTokUsd: 0.05 },
+    });
+    const media = models.filter((m) => m !== text && m !== m4);
     expect(media.map((m) => m.alias).sort()).toEqual(Object.keys(expected).sort());
     for (const model of media) {
       const pricing = catalog.get(model.alias)?.pricing;

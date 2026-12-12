@@ -1848,6 +1848,10 @@ bailian/cosyvoice-v3.5-flash:
     notes:
       - "Han characters count as 2; other characters incl punctuation/spaces count as 1; SSML tags excluded. Output not billed."
 # MiniMax international list prices: https://platform.minimax.io/docs/pricing/overview
+minimax/MiniMax-M4:
+  inputPerMTokUsd: 0.80
+  outputPerMTokUsd: 3.10
+  cacheReadPerMTokUsd: 0.05
 minimax/MiniMax-M3.1-Flash:
   inputPerMTokUsd: 0.15
   outputPerMTokUsd: 0.60
