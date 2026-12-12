@@ -8,11 +8,11 @@ import { loadConfig } from "./loader.js";
 const cfg = loadConfig({ configDir: "config", env: {} });
 const catalog = loadRuntimeCatalog({ configDir: "config" });
 describe.each([
-  ["astra", 8, 40],
-  ["sol", 2, 10],
-] as const)("GPT-6.2 %s", (family, input, output) => {
+  ["astra", "gpt-6.3-astra", 8, 40],
+  ["sol", "gpt-6.2-sol", 2, 10],
+] as const)("GPT-6.2 %s", (family, primary, input, output) => {
   const model = `gpt-6.2-${family}`;
-  it("routes explicit requests to the new subscription model and registers paid Responses separately", () => {
+  it("routes legacy client ids to the configured subscription primary and keeps paid Responses separate", () => {
     for (const id of [
       model,
       `openai.${model}`,
@@ -22,7 +22,8 @@ describe.each([
       expect(resolveModelAlias(id, cfg.model_aliases)).toBe(model);
     }
     const chain = expandLaneChain(model, cfg.lanes ?? {});
-    expect(chain[0]).toBe(`openai-codex/${model}`);
+    expect(chain[0]).toBe(`openai-codex/${primary}`);
+    expect(cfg.lanes?.[model]?.fallback).toEqual([`gpt-${family}`]);
     expect(chain).not.toContain(`openai/${model}`);
     expect(cfg.providers.find((p) => p.name === "openai-responses")?.models).toContainEqual({
       alias: `openai/${model}`,
