@@ -103,6 +103,46 @@ openai-codex/codex-auto-review:
   outputPerMTokUsd: null
   cacheReadPerMTokUsd: null
   cacheWritePerMTokUsd: null
+# GPT-6.3 and GPT-6.2: https://developers.openai.com/api/docs/pricing (2026-12-12).
+# GPT-6.3 supports Standard, Batch, Fast, and Priority pricing. It has no
+# Ultrafast rate card. Cache writes use 30-minute retention.
+openai/gpt-6.3-astra: &gpt63_astra_prices
+  inputPerMTokUsd: 8
+  outputPerMTokUsd: 40
+  cacheReadPerMTokUsd: 0.4
+  cacheWritePerMTokUsd: 10
+  contextTiers:
+    - minPromptTokens: 272001
+      inputPerMTokUsd: 16
+      outputPerMTokUsd: 60
+      cacheReadPerMTokUsd: 0.8
+      cacheWritePerMTokUsd: 20
+  inferenceGeoMultipliers: { global: 1, us: 1.1, eu: 1.1 }
+  serviceTiers:
+    batch:
+      inputPerMTokUsd: 4
+      outputPerMTokUsd: 20
+      cacheReadPerMTokUsd: 0.2
+      cacheWritePerMTokUsd: 5
+      contextTiers:
+        - minPromptTokens: 272001
+          inputPerMTokUsd: 8
+          outputPerMTokUsd: 30
+          cacheReadPerMTokUsd: 0.4
+          cacheWritePerMTokUsd: 10
+    fast: &gpt63_astra_fast
+      inputPerMTokUsd: 16
+      outputPerMTokUsd: 80
+      cacheReadPerMTokUsd: 0.8
+      cacheWritePerMTokUsd: 20
+      contextTiers:
+        - minPromptTokens: 272001
+          inputPerMTokUsd: 32
+          outputPerMTokUsd: 120
+          cacheReadPerMTokUsd: 1.6
+          cacheWritePerMTokUsd: 40
+    priority: *gpt63_astra_fast
+openai-codex/gpt-6.3-astra: *gpt63_astra_prices
 # GPT-6.2: https://developers.openai.com/api/docs/pricing (2026-11-18).
 # Ultrafast is 3x through 2027-02-28 Pacific; change to 6x on March 1.
 # Cache writes use 30-minute retention. No published Flex rate for these models.

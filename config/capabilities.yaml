@@ -180,10 +180,41 @@ xai/grok-imagine-video:
   maxContextTokens: 32768
   maxOutputTokens: null
 #
+# GPT-6.3 API: https://developers.openai.com/api/docs/models/gpt-6.3-astra
 # GPT-6.2 API: https://developers.openai.com/api/docs/models/gpt-6.2-astra
 # https://developers.openai.com/api/docs/models/gpt-6.2-sol
 # Codex routing uses max_context_window from the release-pinned model catalog.
 # context_window and auto_compact_token_limit govern client history management.
+openai/gpt-6.3-astra: &gpt63_api_caps
+  requestCompatibility:
+    openaiChat:
+      maxTokensField: max_completion_tokens
+  supportsTools: true
+  supportsVision: true
+  supportsStreaming: true
+  modalities: [audio]
+  jsonOutput: schema
+  reasoningEffort:
+    openaiReasoning:
+      supported: true
+      levels: [low, medium, high, xhigh, max]
+  maxContextTokens: 1050000
+  maxOutputTokens: 128000
+openai-codex/gpt-6.3-astra:
+  requestCompatibility:
+    openaiChat:
+      maxTokensField: max_completion_tokens
+  supportsTools: true
+  supportsVision: true
+  supportsStreaming: true
+  modalities: [audio]
+  jsonOutput: schema
+  reasoningEffort:
+    openaiReasoning:
+      supported: true
+      levels: [low, medium, high, xhigh, max]
+  maxContextTokens: 872000
+  maxOutputTokens: 128000
 openai/gpt-6.2-astra: &gpt62_api_caps
   requestCompatibility:
     openaiChat:

@@ -5,6 +5,10 @@
 >
 > **体积控制规则（必须遵守）**：本文件只保留**最近 10 条**可追踪记录。完整原文可经 git history 回溯。
 
+## 2026-12-12 · GPT-6.3 Astra 配置（docs/04、07、10）
+
+OpenAI 官方模型页与价格页确认 `gpt-6.3-astra` 支持 Responses、Chat Completions、文本/图片/音频输入，标准上下文窗口为 1,050,000，超过 272,000 tokens 使用长上下文价格。Helm 新增独立的 `gpt-6.3-astra` lane、OpenAI API 与 Codex 订阅别名、音频能力和 Standard/Batch/Fast/Priority 费率。现有 `gpt-astra` 默认 lane 保持原有 GPT-6 Astra 供应链，显式 GPT-6.3 请求才使用新 lane。Codex 客户端目录同步至 `rust-v0.177.3`，该版本首次收录 GPT-6.3 Astra，订阅目录最低客户端版本为 `0.177.0`。
+
 ---
 
 ## 2026-12-11 · 按客户端关联号对账（docs/06、12）
