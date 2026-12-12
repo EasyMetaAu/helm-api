@@ -10,16 +10,17 @@ const catalog = loadRuntimeCatalog({ configDir: "config" });
 const model = "gpt-6.3-astra";
 
 describe("GPT-6.3 Astra", () => {
-  it("routes explicit ids to the subscription lane and registers the official API model", () => {
+  it("routes versioned ids to the Astra family lane and registers the official API model", () => {
+    expect(config.lanes?.[model]).toBeUndefined();
     for (const id of [
       model,
       `openai.${model}`,
       `${model}-2026-12-11`,
       `openai.${model}-2026-12-11`,
     ]) {
-      expect(resolveModelAlias(id, config.model_aliases)).toBe(model);
+      expect(resolveModelAlias(id, config.model_aliases)).toBe("gpt-astra");
     }
-    expect(expandLaneChain(model, config.lanes ?? {})[0]).toBe(`openai-codex/${model}`);
+    expect(expandLaneChain("gpt-astra", config.lanes ?? {})[0]).toBe(`openai-codex/${model}`);
     expect(
       config.providers.find((provider) => provider.name === "openai-responses")?.models,
     ).toContainEqual({
