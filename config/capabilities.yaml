@@ -1260,6 +1260,23 @@ bailian/cosyvoice-v3.5-flash:
   maxOutputTokens: null
   outputAudio: true
 
+# https://platform.minimax.io/docs/api-reference/text-chat-openai
+minimax/MiniMax-M4:
+  supportsTools: true
+  supportsForcedToolChoice: false
+  jsonOutput: none
+  supportsVision: true
+  modalities: [video]
+  supportsStreaming: true
+  maxContextTokens: 1000000
+  maxOutputTokens: 262144
+  reasoningEffort:
+    openaiReasoning: { supported: true, levels: [low, medium, high, xhigh, max] }
+  requestCompatibility:
+    openaiChat:
+      maxTokensField: max_completion_tokens
+      unsupportedSamplingParameters: [temperature, top_p]
+
 minimax/MiniMax-M3.1-Flash:
   supportsTools: true
   supportsForcedToolChoice: false

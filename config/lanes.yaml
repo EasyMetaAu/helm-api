@@ -420,7 +420,7 @@ grok-imagine-video-1.5-preview:
     require_vision: false
 
 minimax-text:
-  primary: minimax/MiniMax-M3.1-Flash
+  primary: minimax/MiniMax-M4
   fallback: []
 
 minimax-image:
