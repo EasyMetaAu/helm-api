@@ -79,6 +79,8 @@ import {
 import {
   isFetchTransportError,
   isPreConnectError,
+  numericRetryAfterMs,
+  OVERLOAD_MAX_DELAY_MS,
   withConnectionRetry,
   withOverloadRetry,
 } from "./retry.js";
@@ -1862,7 +1864,14 @@ export function createAnthropicClient(deps: AnthropicClientDeps): ProviderClient
               shouldRetry: isPreConnectError,
             },
           ),
-        { signal: external },
+        {
+          signal: external,
+          // Retry-After is a minimum. Return long waits to the caller intact
+          // instead of allowing the shared overload scheduler to shorten them.
+          shouldRetry: ({ headers }) =>
+            headers.get("x-should-retry") !== "false" &&
+            (numericRetryAfterMs(headers.get("retry-after")) ?? 0) <= OVERLOAD_MAX_DELAY_MS,
+        },
       );
     } catch (error) {
       if (external?.aborted || !isFetchTransportError(error)) throw error;
@@ -1897,7 +1906,12 @@ export function createAnthropicClient(deps: AnthropicClientDeps): ProviderClient
       identityContext,
       identityRequestId,
     );
-    if (result.res.status === 401 && cfg.onUnauthorized !== undefined) {
+    if (
+      result.res.status === 401 &&
+      cfg.onUnauthorized !== undefined &&
+      result.res.headers.get("x-should-retry") !== "false" &&
+      numericRetryAfterMs(result.res.headers.get("retry-after")) === null
+    ) {
       await result.res.body?.cancel().catch(() => {});
       cfg.onUnauthorized();
       return await request(

@@ -5368,6 +5368,135 @@ describe("createExecute — native protocol passthrough (#217)", () => {
     expect(okRow?.provider_model).toBe("claude-x");
   });
 
+  it.each([
+    false,
+    true,
+  ])("preserves resumed Claude history and resolves the gateway alias again (stream=%s)", async (stream) => {
+    const history = [
+      { type: "thinking", thinking: "earlier reasoning", signature: "signed-history" },
+      { type: "text", text: "first answer" },
+    ];
+    const sent: Record<string, unknown>[] = [];
+    const provider = createAnthropicClient({
+      config: { baseUrl: "https://api.anthropic.com", apiKey: "fixture" },
+      fetch: async (_url, init) => {
+        const body: Record<string, unknown> = JSON.parse(String(init?.body));
+        sent.push(body);
+        if (body.stream)
+          return new Response(
+            'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"ok"}}\n\n' +
+              'event: message_stop\ndata: {"type":"message_stop"}\n\n',
+            { headers: { "content-type": "text/event-stream" } },
+          );
+        return Response.json({ ...NATIVE_RESP, model: "claude-sonnet-5-5", content: history });
+      },
+    });
+    const execute = createExecute({
+      defaultProvider: provider,
+      providers: new Map([["anthro", provider]]),
+      registry: protocolRegistry({
+        "team-sonnet": {
+          providerName: "anthro",
+          providerModel: "claude-sonnet-5-5",
+          targetProviderProtocol: "anthropic_messages",
+        },
+      }),
+      breaker: breaker(),
+      catalog: new Map(),
+      now: clock(),
+      signal: new AbortController().signal,
+      nativeProtocolPassthroughEnabled: () => true,
+    });
+    const send = (messages: unknown[], streaming: boolean) => {
+      const body = {
+        model: "team-sonnet",
+        max_tokens: 256,
+        stream: streaming,
+        messages,
+        system: [
+          { type: "text", text: "shared instructions", cache_control: { type: "ephemeral" } },
+        ],
+        metadata: { user_id: JSON.stringify({ session_id: "resumed-session" }) },
+      };
+      return execute(
+        plan([body.model]),
+        anthropicReq({
+          requested_model: body.model,
+          stream: streaming,
+          native_request: createNativePassthroughCarrier({
+            protocol: "anthropic_messages",
+            body,
+            rawBody: JSON.stringify(body),
+            headers: {},
+          }),
+        }),
+      );
+    };
+    const first = { role: "user", content: "start" };
+    const initial = await send([first], false);
+    expect(initial.body).toMatchObject({ content: history });
+    const resumed = [
+      first,
+      { role: "assistant", content: history },
+      { role: "user", content: "continue" },
+    ];
+    const result = await send(resumed, stream);
+    if (result.stream)
+      for await (const _ of result.stream) {
+        /* drain */
+      }
+    expect(result.final).toMatchObject({
+      status: "ok",
+      alias: "team-sonnet",
+      providerModel: "claude-sonnet-5-5",
+    });
+    expect(sent.map((body) => body.model)).toEqual(["claude-sonnet-5-5", "claude-sonnet-5-5"]);
+    expect(sent[1]).toMatchObject({
+      messages: resumed,
+      metadata: { user_id: JSON.stringify({ session_id: "resumed-session" }) },
+      system: sent[0]?.system,
+    });
+    expect(sent[1]?.system).toEqual([
+      { type: "text", text: "shared instructions", cache_control: { type: "ephemeral" } },
+    ]);
+  });
+
+  it.each([
+    ["a", 529, "busy"],
+    ["a:free", 429, "limited"],
+    ["a", 400, "tool result content could not be processed"],
+  ] as const)("stops model fallback on an explicit Anthropic retry refusal (%s, %i)", async (alias, status, message) => {
+    const provider = anthropicProvider(NATIVE_RESP);
+    provider.nativePassthrough.mockRejectedValueOnce(
+      new UpstreamError(
+        "upstream_error",
+        message,
+        { error: { type: "invalid_request_error", message } },
+        status,
+        { "x-should-retry": "false" },
+      ),
+    );
+    const target = {
+      providerName: "anthro",
+      providerModel: "claude-x",
+      targetProviderProtocol: "anthropic_messages",
+    } as const;
+    const execute = createExecute({
+      defaultProvider: provider,
+      providers: new Map([["anthro", provider]]),
+      registry: protocolRegistry({ [alias]: target, b: { ...target, providerModel: "claude-y" } }),
+      breaker: breaker(),
+      catalog: new Map(),
+      now: clock(),
+      signal: new AbortController().signal,
+      nativeProtocolPassthroughEnabled: () => true,
+    });
+    const out = await execute(plan([alias, "b"]), anthropicReq());
+    expect(provider.nativePassthrough).toHaveBeenCalledTimes(1);
+    expect(out.final.status).toBe("error");
+    expect(out.attempts[0]?.error_detail?.provider_headers).toEqual({ "x-should-retry": "false" });
+  });
+
   it("preserves a native role rejection instead of retrying through translation", async () => {
     const provider = anthropicProvider(NATIVE_RESP);
     const upstreamError = { error: { type: "invalid_request_error", message: "unsupported role" } };

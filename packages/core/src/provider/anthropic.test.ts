@@ -2682,6 +2682,79 @@ describe("createAnthropicClient", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    [529, "x-should-retry", "false", "stream"],
+    [503, "x-should-retry", "false", "json"],
+    [401, "x-should-retry", "false", "count"],
+    [401, "retry-after", "2", "count"],
+    [529, "retry-after", "120", "json"],
+    [503, "retry-after", "11", "stream"],
+  ] as const)("preserves %i with %s=%s without replaying %s", async (status, name, value, mode) => {
+    vi.useFakeTimers();
+    try {
+      const error = { type: "error", error: { message: "busy" } };
+      const fetch = vi.fn(async () => Response.json(error, { status, headers: { [name]: value } }));
+      const refresh = vi.fn();
+      const client = createAnthropicClient({
+        config: {
+          baseUrl: "https://api.anthropic.com",
+          getAuthHeader: async () => "Bearer fixture",
+          onUnauthorized: refresh,
+        },
+        fetch,
+      });
+      const body = {
+        model: "claude-test",
+        messages: [{ role: "user", content: "hi" }],
+        stream: mode === "stream",
+      };
+      const result =
+        mode === "stream"
+          ? client.nativePassthroughStream?.(body)[Symbol.asyncIterator]().next()
+          : mode === "count"
+            ? client.countTokens?.(body)
+            : client.nativePassthrough?.(body);
+      const assertion = expect(result).rejects.toMatchObject({
+        upstreamStatus: status,
+        upstreamHeaders: { [name]: value },
+        providerRaw: error,
+      });
+      await vi.runAllTimersAsync();
+      await assertion;
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(refresh).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("waits the full ten-second Retry-After before retrying an Anthropic overload", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(null, { status: 529, headers: { "retry-after": "10" } }),
+        )
+        .mockResolvedValueOnce(Response.json({ id: "ok" }));
+      const client = createAnthropicClient({
+        config: { baseUrl: "https://api.anthropic.com", apiKey: "fixture" },
+        fetch,
+      });
+      const result = client.nativePassthrough?.({
+        model: "claude-test",
+        messages: [{ role: "user", content: "hi" }],
+      });
+      await vi.advanceTimersByTimeAsync(9999);
+      expect(fetch).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      await expect(result).resolves.toEqual({ id: "ok" });
+      expect(fetch).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   // Anthropic 529 "Overloaded" is the loudest source of transient capacity failures.
   // Surfacing the first one burns a fallback candidate (or 502s a single-candidate
   // chain) for a blip the client would have survived with a short pause.

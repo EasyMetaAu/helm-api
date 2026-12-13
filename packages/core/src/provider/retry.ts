@@ -126,7 +126,7 @@ const OVERLOAD_BACKOFF_MS = [1_000, 3_000] as const;
 // Upper bound on an upstream-supplied Retry-After. A provider asking for 10 minutes
 // must not hold the client's socket open — past this we give up and let the executor
 // fall back to another candidate, which is the faster path to an answer.
-const OVERLOAD_MAX_DELAY_MS = 10_000;
+export const OVERLOAD_MAX_DELAY_MS = 10_000;
 const MAX_NUMERIC_RETRY_AFTER_MS = 24 * 60 * 60_000;
 
 export function numericRetryAfterMs(value: string | null | undefined): number | null {
@@ -243,6 +243,8 @@ export async function waitForOverloadRetry(
 }
 
 export interface OverloadRetryOptions<T> {
+  /** A provider may veto a replay before the original error body is discarded. */
+  shouldRetry?: (response: Response) => boolean;
   budget?: OverloadRetryBudget;
   signal?: AbortSignal;
   /** Injected for tests; default sleeps real time and resolves early on abort. */
@@ -272,6 +274,7 @@ export async function withOverloadRetry<T = Response>(
   for (;;) {
     const res = pick(result);
     if (res.ok || opts.signal?.aborted || !OVERLOAD_STATUSES.has(res.status)) return result;
+    if (opts.shouldRetry?.(res) === false) return result;
     // Preserve the last response body when there is no retry left.
     if (budget.attempt < OVERLOAD_BACKOFF_MS.length) {
       await res.body?.cancel().catch(() => {});

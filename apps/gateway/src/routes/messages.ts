@@ -676,8 +676,28 @@ export function registerMessagesRoute(app: Hono<AppEnv>, deps: MessagesRouteDeps
     const captureSessionResponse =
       captureRecord !== undefined && sessionCaptureEnabled(captureRecord);
 
-    // 4) Protocol Adapter (outbound): stream vs non-stream, isomorphic shape.
-    if (ir.stream === true) {
+    // Only the last attempted upstream can advise the client on a failed run.
+    // Never copy arbitrary diagnostic headers or a previous candidate's hints.
+    let retryAdvice = false;
+    if (result.routingFailure) {
+      const last = result.decision.provider_attempts.findLast((attempt) => !attempt.skipped);
+      if (last?.target_provider_protocol === "anthropic_messages") {
+        const headers = last.error_detail?.provider_headers;
+        const retry = headers?.["x-should-retry"];
+        const wait = headers?.["retry-after"];
+        if (retry === "false" || retry === "true") {
+          c.header("x-should-retry", retry);
+          retryAdvice = true;
+        }
+        if (wait && /^\d+$/.test(wait) && Number.isSafeInteger(Number(wait))) {
+          c.header("retry-after", wait);
+          retryAdvice = true;
+        }
+      }
+    }
+    // A known failure with retry advice needs an HTTP error before SSE starts.
+    // collect() reports the same routing failure and records the failed request.
+    if (ir.stream === true && !retryAdvice) {
       // Claim the concurrency lease (issue #93): the guard middleware fires as
       // soon as this Response is returned, but the slot must stay held until
       // the stream body fully drains — release in the stream's own finally.

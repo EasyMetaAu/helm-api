@@ -190,6 +190,61 @@ describe("POST /v1/messages — auth + credential extraction edges", () => {
   });
 });
 
+it.each([
+  false,
+  true,
+])("returns only validated retry directives on terminal upstream failure (stream=%s)", async (stream) => {
+  const { deps } = makeDeps({ isStream: stream });
+  const failure = new PipelineError("all_providers_failed", "busy", "trace");
+  const attempt = {
+    target_provider_protocol: "anthropic_messages",
+    status: "error",
+    skipped: false,
+    error_detail: {
+      message: "busy",
+      upstream_status: 529,
+      provider_headers: {
+        "x-should-retry": "false",
+        "retry-after": "120",
+        "set-cookie": "private",
+      },
+    },
+  };
+  const app = buildApp({
+    ...deps,
+    pipeline: {
+      run: async () => ({
+        decision: { final: { status: "error" }, provider_attempts: [attempt] } as never,
+        routingFailure: failure,
+        collect: async () => {
+          throw failure;
+        },
+        streamIR: () => {
+          throw failure;
+        },
+      }),
+    },
+  });
+  const post = () =>
+    app.request("/v1/messages", {
+      method: "POST",
+      headers: AUTH,
+      body: JSON.stringify({ ...REQ_BODY, stream }),
+    });
+  const res = await post();
+  expect(res.headers.get("x-should-retry")).toBe("false");
+  expect(res.headers.get("retry-after")).toBe("120");
+  expect(res.headers.has("set-cookie")).toBe(false);
+  expect(res.status).toBe(502);
+  expect(await res.json()).toMatchObject({ type: "error" });
+  attempt.error_detail.provider_headers["retry-after"] = "not-a-number";
+  attempt.error_detail.provider_headers["x-should-retry"] = "untrusted";
+  const invalid = await post();
+  expect(invalid.headers.has("x-should-retry")).toBe(false);
+  expect(invalid.headers.has("retry-after")).toBe(false);
+  await invalid.text();
+});
+
 describe("POST /v1/messages/count_tokens — guard rejections", () => {
   it("rejects an unauthenticated count_tokens request with 401", async () => {
     const { deps, order } = makeDeps({ authed: false });
