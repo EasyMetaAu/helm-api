@@ -253,3 +253,9 @@ Helm 可能把请求路由到第三方 relay，因此仍保留凭证/租户隔�
 
 字符串池比较只能证明字段名是否出现，不能证明字段何时、在哪类请求中生成，也不能确认 SSE 分支结构。这一点比以往的审核弱；Helm 的处理方式不变：只放行已审核头，未知字段一律剥离，不生成或仿造客户端字段。全程只读取公开制品，没有执行下载的 CLI，也没有访问账号。[官方制品元数据](https://registry.npmjs.org/@anthropic-ai%2Fclaude-code-darwin-arm64/2.1.341)
 
+
+## 2026-12-14 · Claude Code 2.1.346 发布核验
+
+核对[官方 Darwin arm64 平台包](https://registry.npmjs.org/@anthropic-ai%2Fclaude-code-darwin-arm64/2.1.346)的 npm SHA512 integrity。安装文件与包内二进制的 SHA256 均为 `65f4f3b6c732e4207d2aec33a56242f7d56174de531c76ac7ac5af402dc62136`。仍可找到 SDK 版本字符串 `0.128.0`、十个已审查的头名称，以及 Messages、count_tokens 和流式事件相关字符串。字符串存在无法证明实际调用条件。本次保留原有白名单，不扩大向上游转发的字段范围。
+
+对照[官方更新记录](https://github.com/anthropics/claude-code/releases/tag/v2.1.346)与[网关协议](https://code.claude.com/docs/en/llm-gateway-protocol)，新增加的应用来源信息属于可选元数据。原生请求测试验证已有字段能够保留，缺省时仍缺省。本机 CLI 对隔离的模拟上游完成了上文的会话恢复验证。另以模拟错误检查 `x-should-retry: false` 及 `Retry-After: 120` 两种情况，单个上游分别收到一次请求，Messages 在流开始前返回带相应提示的 HTTP 错误。
