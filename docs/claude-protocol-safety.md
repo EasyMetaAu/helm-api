@@ -65,6 +65,26 @@ Helm 使用 `fetch`，并没有使用 Claude Code 内嵌的 Stainless SDK。因�
 
 Helm 可能把请求路由到第三方 relay，因此仍保留凭证/租户隔离和已审核字段白名单。未知 `anthropic-*` 不会因为名字相似就自动信任；这比官方针对受信 Anthropic 上游建议的开放字段列表更保守，是明确的兼容性限制。远程容器/会话、签名/attestation 等字段本次不自动放行。新增必要协议头需审查其目的地、凭证含义和隐私影响。
 
+## 恢复使用网关别名的会话
+
+如果网关只接受自定义别名，建议在 Claude Code 的设置中使用 [`modelOverrides`](https://code.claude.com/docs/en/model-config#override-model-ids-per-version)，启动和恢复时加载同一份设置。下面的示例假设 Helm 已有一个可供当前密钥使用的 `team-sonnet` 别名，指向 `claude-sonnet-5-5`。
+
+```json
+{
+  "modelOverrides": {
+    "claude-sonnet-5-5": "team-sonnet"
+  }
+}
+```
+
+本地使用 Claude Code 2.1.346 的 `--bare -p` 模式连接 Helm Messages 路由和模拟上游。只在首次启动时传 `--model team-sonnet`，第二次只用 `--resume`，客户端发来了上游模型名。采用上面的映射后，首次指定 `--model claude-sonnet-5-5`，第二次仅恢复会话，两轮发到网关的模型都是 `team-sonnet`。恢复后的上游请求保留了前一轮回复、思考签名、相同的系统内容和缓存标记。此检查验证请求内容，无法证明真实上游缓存命中。
+
+## 网关如何处理重试提示
+
+遇到 Anthropic 的 503 或 529，Helm 会在重发前先检查 [上游响应头](https://code.claude.com/docs/en/llm-gateway-protocol#response-headers)。明确的 `x-should-retry: false` 禁止当前客户端重发，错误传到执行器后也会停止模型回退。`Retry-After` 使用整数秒，正数不超过 10 秒时按指定时间等待，超过 10 秒就将错误交回路由层，不会把等待缩短为 10 秒。单独的等待提示不禁止其他候选模型接手。
+
+如果路由最终失败，`/v1/messages` 只从最后实际尝试的 Anthropic 上游传回合法的重试提示。此时即使请求了流式响应，也会在开始 SSE 前返回带提示的 HTTP 错误。流已经开始后的处理不变。
+
 ## 协议审核与发布门禁
 
 `config/claude-protocol-review.json` 记录经检查的 CLI 发布版本、平台包 SHA512 integrity、二进制 SHA256、观测到的 SDK 版本和已审查字段。SDK 版本仅作为研究证据，不会被复制为 Helm 发出的身份。

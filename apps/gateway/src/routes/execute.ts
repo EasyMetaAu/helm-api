@@ -2672,7 +2672,12 @@ export function createExecute(deps: ExecuteAdapterDeps) {
           // skip to the next candidate, do NOT record a breaker failure (free-tier
           // throttling is not a provider-health signal). Distinct log field from
           // execution-fallback: skip_reason 'free_429', error_class 'rate_limited'.
-          if (isFreeAlias(alias) && upstreamStatusOf(err) === 429) {
+          const retryRefused =
+            target.targetProviderProtocol === "anthropic_messages" &&
+            err instanceof UpstreamError &&
+            err.upstreamHeaders?.["x-should-retry"] === "false";
+          const freeThrottle = isFreeAlias(alias) && upstreamStatusOf(err) === 429;
+          if (freeThrottle && !retryRefused) {
             onlyContextOrCapabilitySkips = false;
             attempts.push({
               alias,
@@ -2733,7 +2738,7 @@ export function createExecute(deps: ExecuteAdapterDeps) {
           // source protocol cannot supply, another candidate may still serve the
           // request. Do not surface this as a terminal client 400 and do not fault
           // provider health.
-          if (isReasoningHistoryRejection(err)) {
+          if (!retryRefused && isReasoningHistoryRejection(err)) {
             capabilityPruned = true;
             attempts.push({
               alias,
@@ -2749,7 +2754,7 @@ export function createExecute(deps: ExecuteAdapterDeps) {
             return undefined;
           }
 
-          if (isCandidateSpecificProtocolRejection(err, needsForcedToolChoice)) {
+          if (!retryRefused && isCandidateSpecificProtocolRejection(err, needsForcedToolChoice)) {
             capabilityPruned = true;
             attempts.push({
               alias,
@@ -2806,6 +2811,7 @@ export function createExecute(deps: ExecuteAdapterDeps) {
           // timeout) that survived the pool's sibling retry means the WHOLE pool is down →
           // record it so the breaker backs the alias off, just like a configured provider.
           if (
+            !freeThrottle &&
             !(err instanceof PoolSelectionUnavailableError) &&
             !(isOAuthSubscriptionAlias(alias) && isAccountScopedFault(err))
           ) {
@@ -2832,6 +2838,26 @@ export function createExecute(deps: ExecuteAdapterDeps) {
             error_detail: errorDetailOf(err),
             ...attemptTelemetry,
           });
+          // The Anthropic provider has already settled its account selection.
+          // An explicit refusal also forbids replaying this request on another model.
+          if (retryRefused) {
+            return {
+              attempts,
+              final: {
+                status: "error",
+                error: makeHelmError({
+                  error_class: "all_providers_failed",
+                  message: clientErrorMessage(
+                    attempts.at(-1)?.error_detail,
+                    "upstream declined retry",
+                  ),
+                  trace_id: correlationTraceId(req),
+                }),
+              },
+              body: null,
+              stream: null,
+            };
+          }
           // An EXHAUSTED overload budget deliberately does NOT stop the chain. The
           // budget bounds how long ONE request may SLEEP on overload backoffs, and
           // that bound is already enforced where it belongs: waitForOverloadRetry
