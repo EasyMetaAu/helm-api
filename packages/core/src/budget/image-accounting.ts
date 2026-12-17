@@ -52,7 +52,7 @@ function qwenImageCost(card: MediaPricing, inputImages: number, response: unknow
           ? "2k"
           : null;
   if (
-    !resolutionClass ||
+    (reportedType !== undefined && !resolutionClass) ||
     (pixelTier !== null && pixelTier !== resolutionClass) ||
     (usage?.input_image_count !== undefined && usage.input_image_count !== inputImages) ||
     (usage?.output_image_count !== undefined && usage.output_image_count !== outputImages)
@@ -60,13 +60,23 @@ function qwenImageCost(card: MediaPricing, inputImages: number, response: unknow
     return null;
 
   const inputRate = imageRate(card, "input", "image", unconditional);
-  const outputRate = imageRate(
-    card,
-    "output",
-    "image",
-    (conditions) =>
-      Object.keys(conditions).length === 1 && conditions.resolutionClass === resolutionClass,
-  );
+  const tierRate = (tier: string) =>
+    imageRate(
+      card,
+      "output",
+      "image",
+      (conditions) => Object.keys(conditions).length === 1 && conditions.resolutionClass === tier,
+    );
+  let outputRate: MediaPriceRate | undefined;
+  if (card.providerModel.startsWith("qwen-image-2.1-"))
+    outputRate = imageRate(card, "output", "image", unconditional);
+  else if (resolutionClass) outputRate = tierRate(resolutionClass);
+  else {
+    const low = tierRate("1k"),
+      high = tierRate("2k");
+    if (!low || !high || low.price !== high.price || high.freeQuantity) return null;
+    outputRate = low;
+  }
   if (!inputRate || !outputRate || outputRate.freeQuantity) return null;
   return (
     Math.max(0, inputImages - (inputRate.freeQuantity ?? 0)) * inputRate.price +
@@ -160,7 +170,16 @@ export function priceQwenImage(
   request: Record<string, unknown>,
   response: unknown,
 ): NativeImageCost | null {
-  if (card?.providerModel !== "qwen-image-3.0-pro") return null;
+  if (
+    !card ||
+    ![
+      "qwen-image-3.0-pro",
+      "qwen-image-3.0",
+      "qwen-image-2.1-pro",
+      "qwen-image-2.1-turbo",
+    ].includes(card.providerModel)
+  )
+    return null;
   const inputImages = imageInputCount(request);
   return inputImages === null
     ? null

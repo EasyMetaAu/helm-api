@@ -454,6 +454,8 @@ providers:
         provider_model: wan3.0-video
       - alias: bailian/wan3.0-video-prime
         provider_model: wan3.0-video-prime
+      - alias: bailian/qwen-audio-3.1-realtime-flash
+        provider_model: qwen-audio-3.1-realtime-flash
       - alias: bailian/qwen-audio-3.1-asr-flash
         provider_model: qwen-audio-3.1-asr-flash
       - alias: bailian/qwen3-asr-flash

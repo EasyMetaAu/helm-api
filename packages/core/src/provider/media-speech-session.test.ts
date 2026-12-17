@@ -287,3 +287,31 @@ describe("speech sessions", () => {
     await expect(queue[Symbol.asyncIterator]().next()).rejects.toThrow("backpressure");
   });
 });
+
+it("retains final Qwen TTS token totals without counting sentence-end twice", async () => {
+  const s = socket();
+  const pending = createBailianSpeechClient(
+    { config: { baseUrl: "https://example.test" } },
+    { url: "wss://example.test/inference", connect: async () => s.transport },
+  ).openSpeechSession({ ...config, model: "qwen-audio-3.1-tts-flash" });
+  await new Promise((r) => setTimeout(r, 0));
+  const task_id = (s.sent[0]?.header as { task_id: string }).task_id;
+  s.input.push(JSON.stringify({ header: { event: "task-started", task_id } }));
+  const session = await pending;
+  await session.append("hello");
+  await session.finish();
+  for (const event of ["result-generated", "task-finished"])
+    s.input.push(
+      JSON.stringify({
+        header: { event, task_id },
+        payload: {
+          output: { type: "sentence-end" },
+          usage: { characters: 22, input_tokens: 12, output_tokens: 29 },
+        },
+      }),
+    );
+  const chunks = [];
+  for await (const e of session.events) if (e.type === "usage") chunks.push(e.usage);
+  expect(chunks.reduce((n, c) => n + (c.input_tokens ?? 0), 0)).toBe(12);
+  expect(chunks.reduce((n, c) => n + (c.output_tokens ?? 0), 0)).toBe(29);
+});

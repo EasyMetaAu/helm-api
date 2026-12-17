@@ -1,14 +1,12 @@
 # 媒体模型价格配置
 
-最近核验：2026-11-20。各模型核验日期见价卡的 `verifiedOn`。全部 25 个模型的价格已写入运行时读取的
-[`config/pricing.yaml`](../config/pricing.yaml)，字段为 `pricing.media`，不是仅供阅读的价格表。
-价卡包含 59 个计费分档；MiniMax 两个 TTS 模型还分别带有克隆/设计声线的条件费用。
+各模型核验日期见价卡的 `verifiedOn`。网关从 [价格配置](../config/pricing.yaml) 读取 `pricing.media`。订阅折算、动态路由、汇率和统计限制见[模型费用统计](model-cost-coverage.md)。
 
 ## 生效与读取
 
 - `loadRuntimeCatalog` 在启动时读取 generated catalog 与 `pricing.yaml`；手动项优先，`media` 价卡整体覆盖。
 - 新版本启动后，有 `allow_custom_model` 权限的 key 可在 `GET /v1/models` 的具体模型条目读取 `pricing.media`。普通 key 的 lane 条目不暴露供应商价格；lane 可能回退到其他模型，不能标成单一模型价。
-- 修改挂载配置的部署应合并这 25 个模型条目，保留其他自定义覆盖，然后重启。仅更新镜像不会自动替换外部挂载的旧 `pricing.yaml`。
+- 修改挂载配置的部署应按模型合并价卡，保留其他自定义覆盖，然后重启。仅更新镜像不会自动替换外部挂载的旧 `pricing.yaml`。
 - `media.currency` 为原币种；`inputPerMTokUsd` / `outputPerMTokUsd` 继续为 null。null 是缺少该单位的价格，不表示免费。单独的零元媒体维度会明确写 `price: 0`。
 - 非法币种、单位、条件字段、负价、空价卡、错误促销算式均拒绝加载，不会悄悄丢弃错误字段。
 
@@ -44,14 +42,14 @@ Seed3D 的 Token 换算与每文件价格是同一笔费用的两种表示，不
 | wan3.0-video-prime | 对应分辨率分别 ¥0.45 / ¥0.90 / ¥1.80 每秒 |
 | qwen3-asr-flash、qwen3-asr-flash-filetrans、qwen-audio-3.0-asr-flash-filetrans、fun-asr | ¥0.00022/输入音频秒 |
 | paraformer-v2、paraformer-8k-v2 | ¥0.00008/输入音频秒 |
-| qwen-audio-3.1-asr-flash-filetrans | 输入 ¥0.80/百万 Token，输出 ¥2.70/百万 Token |
+| qwen-audio-3.1-realtime-flash | 文本输入/输出 ¥1.50 / ¥4.50，音频输入/输出 ¥6 / ¥12，均按百万 Token |
+| qwen-audio-3.1-asr-flash、qwen-audio-3.1-asr-flash-filetrans | 输入 ¥0.80/百万 Token，输出 ¥2.70/百万 Token |
 | qwen-audio-3.1-tts-flash | 输入 ¥1.50/百万 Token，输出 ¥12/百万 Token |
 | qwen-audio-3.0-tts-plus | ¥1.40/万计费字符 |
 | cosyvoice-v3.5-plus / flash | 分别 ¥1.50 / ¥0.80 每万计费字符 |
 
 万相按**输入视频秒数 + 成功输出视频秒数**计费，以输出分辨率选档。
-普通 wan3.0-video 官网有限时七折：¥0.21 / ¥0.42 / ¥0.84 每秒；保存在 `promotion`，不覆盖正式单价。
-官网未公布结束时间，`endDate: null` 表示未知，不代表永久有效；prime 不套用此优惠。
+Prime 降档时使用任务创建时保存的标准模型价卡。未采用已结束的七折活动价格。
 
 按字符计价的百炼 TTS：汉字计 2，其他字符（含标点、空格）计 1，SSML 标签不计。
 3.1 的 Token 计价不能套用 3.0 的秒价或字符价；费用计算需要对应的实际用量。

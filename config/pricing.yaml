@@ -15,8 +15,8 @@
 # SUBSCRIPTION / AGGREGATOR MODEL PRICING (drop-openai-crs-relay 2026-06-03).
 # Keyed by the routing ALIAS (== catalog modelKey), USD per 1M tokens. Lives in
 # this manual layer, not the generated catalog (see capabilities.yaml header).
-# Cost telemetry only — never drives selection. DeepSeek rates were verified
-# against the official API price card on 2026-07-14.
+# Cost telemetry only — never drives selection. DeepSeek direct and OpenRouter rates
+# were checked separately on 2026-12-17.
 # SuperGrok is flat-fee and has no per-token subscription bill. Per the operator's
 # decision, Grok uses xAI's public API rates as an API-equivalent estimate for
 # telemetry AND API-key budget settlement. Grok 4.6 rates and its >=200K context
@@ -87,7 +87,7 @@ xai/grok-4.7-build-fast:
   outputPerMTokUsd: 12.0
   cacheReadPerMTokUsd: 1.0
   contextTiers:
-    - minPromptTokens: 200001
+    - minPromptTokens: 200000
       inputPerMTokUsd: 6.0
       outputPerMTokUsd: 18.0
       cacheReadPerMTokUsd: 1.5
@@ -246,55 +246,56 @@ openai-codex/gpt-6.2-sol: *gpt62_sol_prices
 # Astra rate card for telemetry and historical cost reconstruction.
 # Fast/Ultrafast and regional rates rechecked 2026-11-14 against:
 # https://developers.openai.com/api/docs/pricing
-openai-codex/gpt-6-astra:
-  inputPerMTokUsd: 10.0
-  outputPerMTokUsd: 50.0
-  cacheReadPerMTokUsd: 1.0
+openai-codex/gpt-6-astra: &openai_codex_gpt_6_astra
+  inputPerMTokUsd: 10
+  outputPerMTokUsd: 50
+  cacheReadPerMTokUsd: 1
   cacheWritePerMTokUsd: 12.5
   contextTiers:
     - minPromptTokens: 272001
-      inputPerMTokUsd: 20.0
-      outputPerMTokUsd: 75.0
-      cacheReadPerMTokUsd: 2.0
-      cacheWritePerMTokUsd: 25.0
+      inputPerMTokUsd: 20
+      outputPerMTokUsd: 75
+      cacheReadPerMTokUsd: 2
+      cacheWritePerMTokUsd: 25
   inferenceGeoMultipliers:
     global: 1
     us: 1.1
     eu: 1.1
   serviceTiers:
-    flex:
-      inputPerMTokUsd: 5.0
-      outputPerMTokUsd: 25.0
+    flex: &openai_codex_gpt_6_astra_flex
+      inputPerMTokUsd: 5
+      outputPerMTokUsd: 25
       cacheReadPerMTokUsd: 0.5
       cacheWritePerMTokUsd: 6.25
       contextTiers:
         - minPromptTokens: 272001
-          inputPerMTokUsd: 10.0
+          inputPerMTokUsd: 10
           outputPerMTokUsd: 37.5
-          cacheReadPerMTokUsd: 1.0
+          cacheReadPerMTokUsd: 1
           cacheWritePerMTokUsd: 12.5
+    batch: *openai_codex_gpt_6_astra_flex
     priority:
-      inputPerMTokUsd: 20.0
-      outputPerMTokUsd: 100.0
-      cacheReadPerMTokUsd: 2.0
-      cacheWritePerMTokUsd: 25.0
+      inputPerMTokUsd: 20
+      outputPerMTokUsd: 100
+      cacheReadPerMTokUsd: 2
+      cacheWritePerMTokUsd: 25
       contextTiers:
         - minPromptTokens: 272001
-          inputPerMTokUsd: 40.0
-          outputPerMTokUsd: 150.0
-          cacheReadPerMTokUsd: 4.0
-          cacheWritePerMTokUsd: 50.0
+          inputPerMTokUsd: 40
+          outputPerMTokUsd: 150
+          cacheReadPerMTokUsd: 4
+          cacheWritePerMTokUsd: 50
     fast:
-      inputPerMTokUsd: 20.0
-      outputPerMTokUsd: 100.0
-      cacheReadPerMTokUsd: 2.0
-      cacheWritePerMTokUsd: 25.0
+      inputPerMTokUsd: 20
+      outputPerMTokUsd: 100
+      cacheReadPerMTokUsd: 2
+      cacheWritePerMTokUsd: 25
       contextTiers:
         - minPromptTokens: 272001
-          inputPerMTokUsd: 40.0
-          outputPerMTokUsd: 150.0
-          cacheReadPerMTokUsd: 4.0
-          cacheWritePerMTokUsd: 50.0
+          inputPerMTokUsd: 40
+          outputPerMTokUsd: 150
+          cacheReadPerMTokUsd: 4
+          cacheWritePerMTokUsd: 50
     ultrafast:
       inputPerMTokUsd: 60
       outputPerMTokUsd: 300
@@ -312,7 +313,7 @@ openai-codex/gpt-6-astra:
 # >272K full-request context rates, Flex 0.5x, Fast/priority 2x, Ultrafast 6x.
 # Ultrafast verified against the official price card on 2026-11-14.
 # https://developers.openai.com/api/docs/pricing
-openai-codex/gpt-6.1-sol:
+openai-codex/gpt-6.1-sol: &openai_codex_gpt_6_1_sol
   inputPerMTokUsd: 2
   outputPerMTokUsd: 10
   cacheReadPerMTokUsd: 0.1
@@ -328,7 +329,7 @@ openai-codex/gpt-6.1-sol:
     us: 1.1
     eu: 1.1
   serviceTiers:
-    flex:
+    flex: &openai_codex_gpt_6_1_sol_flex
       inputPerMTokUsd: 1
       outputPerMTokUsd: 5
       cacheReadPerMTokUsd: 0.05
@@ -339,6 +340,7 @@ openai-codex/gpt-6.1-sol:
           outputPerMTokUsd: 7.5
           cacheReadPerMTokUsd: 0.1
           cacheWritePerMTokUsd: 2.5
+    batch: *openai_codex_gpt_6_1_sol_flex
     priority:
       inputPerMTokUsd: 4
       outputPerMTokUsd: 20
@@ -376,14 +378,14 @@ openai-codex/gpt-6.1-sol:
 # Standard / Flex / Fast; >272K full-request context surcharge. Codex rates are
 # API-equivalent estimates, not subscription charges. Cache writes use 30m rates;
 # 12h retention ($2.50/MTok standard short context) is not separately modeled.
-openai-codex/gpt-6.1-terra:
-  inputPerMTokUsd: 1.0
-  outputPerMTokUsd: 5.0
+openai-codex/gpt-6.1-terra: &openai_codex_gpt_6_1_terra
+  inputPerMTokUsd: 1
+  outputPerMTokUsd: 5
   cacheReadPerMTokUsd: 0.05
   cacheWritePerMTokUsd: 1.25
   contextTiers:
     - minPromptTokens: 272001
-      inputPerMTokUsd: 2.0
+      inputPerMTokUsd: 2
       outputPerMTokUsd: 7.5
       cacheReadPerMTokUsd: 0.1
       cacheWritePerMTokUsd: 2.5
@@ -392,40 +394,41 @@ openai-codex/gpt-6.1-terra:
     us: 1.1
     eu: 1.1
   serviceTiers:
-    flex:
+    flex: &openai_codex_gpt_6_1_terra_flex
       inputPerMTokUsd: 0.5
       outputPerMTokUsd: 2.5
       cacheReadPerMTokUsd: 0.025
       cacheWritePerMTokUsd: 0.625
       contextTiers:
         - minPromptTokens: 272001
-          inputPerMTokUsd: 1.0
+          inputPerMTokUsd: 1
           outputPerMTokUsd: 3.75
           cacheReadPerMTokUsd: 0.05
           cacheWritePerMTokUsd: 1.25
+    batch: *openai_codex_gpt_6_1_terra_flex
     priority:
-      inputPerMTokUsd: 2.0
-      outputPerMTokUsd: 10.0
+      inputPerMTokUsd: 2
+      outputPerMTokUsd: 10
       cacheReadPerMTokUsd: 0.1
       cacheWritePerMTokUsd: 2.5
       contextTiers:
         - minPromptTokens: 272001
-          inputPerMTokUsd: 4.0
-          outputPerMTokUsd: 15.0
+          inputPerMTokUsd: 4
+          outputPerMTokUsd: 15
           cacheReadPerMTokUsd: 0.2
-          cacheWritePerMTokUsd: 5.0
+          cacheWritePerMTokUsd: 5
     fast:
-      inputPerMTokUsd: 2.0
-      outputPerMTokUsd: 10.0
+      inputPerMTokUsd: 2
+      outputPerMTokUsd: 10
       cacheReadPerMTokUsd: 0.1
       cacheWritePerMTokUsd: 2.5
       contextTiers:
         - minPromptTokens: 272001
-          inputPerMTokUsd: 4.0
-          outputPerMTokUsd: 15.0
+          inputPerMTokUsd: 4
+          outputPerMTokUsd: 15
           cacheReadPerMTokUsd: 0.2
-          cacheWritePerMTokUsd: 5.0
-openai-codex/gpt-6-sol:
+          cacheWritePerMTokUsd: 5
+openai-codex/gpt-6-sol: &openai_codex_gpt_6_sol
   inputPerMTokUsd: 2
   outputPerMTokUsd: 10
   cacheReadPerMTokUsd: 0.2
@@ -437,7 +440,7 @@ openai-codex/gpt-6-sol:
       cacheReadPerMTokUsd: 0.4
       cacheWritePerMTokUsd: 5
   serviceTiers:
-    flex:
+    flex: &openai_codex_gpt_6_sol_flex
       inputPerMTokUsd: 1
       outputPerMTokUsd: 5
       cacheReadPerMTokUsd: 0.1
@@ -448,6 +451,7 @@ openai-codex/gpt-6-sol:
           outputPerMTokUsd: 7.5
           cacheReadPerMTokUsd: 0.2
           cacheWritePerMTokUsd: 2.5
+    batch: *openai_codex_gpt_6_sol_flex
     priority:
       inputPerMTokUsd: 4
       outputPerMTokUsd: 20
@@ -470,7 +474,7 @@ openai-codex/gpt-6-sol:
           outputPerMTokUsd: 30
           cacheReadPerMTokUsd: 0.8
           cacheWritePerMTokUsd: 10
-openai-codex/gpt-6-luna:
+openai-codex/gpt-6-luna: &openai_codex_gpt_6_luna
   inputPerMTokUsd: 0.1
   outputPerMTokUsd: 0.5
   cacheReadPerMTokUsd: 0.01
@@ -486,7 +490,7 @@ openai-codex/gpt-6-luna:
     us: 1.1
     eu: 1.1
   serviceTiers:
-    flex:
+    flex: &openai_codex_gpt_6_luna_flex
       inputPerMTokUsd: 0.05
       outputPerMTokUsd: 0.25
       cacheReadPerMTokUsd: 0.005
@@ -497,6 +501,7 @@ openai-codex/gpt-6-luna:
           outputPerMTokUsd: 0.375
           cacheReadPerMTokUsd: 0.01
           cacheWritePerMTokUsd: 0.125
+    batch: *openai_codex_gpt_6_luna_flex
     priority:
       inputPerMTokUsd: 0.2
       outputPerMTokUsd: 1
@@ -519,122 +524,115 @@ openai-codex/gpt-6-luna:
           outputPerMTokUsd: 1.5
           cacheReadPerMTokUsd: 0.04
           cacheWritePerMTokUsd: 0.5
-openai-codex/gpt-5.6:
-  inputPerMTokUsd: 5.0
-  outputPerMTokUsd: 30.0
+openai-codex/gpt-5.6-sol: &gpt56_sol
+  inputPerMTokUsd: 5
+  outputPerMTokUsd: 30
   cacheReadPerMTokUsd: 0.5
   cacheWritePerMTokUsd: 6.25
   contextTiers:
     - minPromptTokens: 272001
-      inputPerMTokUsd: 10.0
-      outputPerMTokUsd: 45.0
-      cacheReadPerMTokUsd: 1.0
+      inputPerMTokUsd: 10
+      outputPerMTokUsd: 45
+      cacheReadPerMTokUsd: 1
       cacheWritePerMTokUsd: 12.5
   serviceTiers:
-    flex:
+    flex: &gpt56_sol_flex
       inputPerMTokUsd: 2.5
-      outputPerMTokUsd: 15.0
+      outputPerMTokUsd: 15
       cacheReadPerMTokUsd: 0.25
       cacheWritePerMTokUsd: 3.125
       contextTiers:
         - minPromptTokens: 272001
-          inputPerMTokUsd: 5.0
+          inputPerMTokUsd: 5
           outputPerMTokUsd: 22.5
           cacheReadPerMTokUsd: 0.5
           cacheWritePerMTokUsd: 6.25
-    priority:
-      inputPerMTokUsd: 10.0
-      outputPerMTokUsd: 60.0
-      cacheReadPerMTokUsd: 1.0
+    batch: *gpt56_sol_flex
+    priority: &gpt56_sol_priority
+      inputPerMTokUsd: 10
+      outputPerMTokUsd: 60
+      cacheReadPerMTokUsd: 1
       cacheWritePerMTokUsd: 12.5
-      maxPromptTokens: 272000
-openai-codex/gpt-5.6-sol:
-  inputPerMTokUsd: 5.0
-  outputPerMTokUsd: 30.0
-  cacheReadPerMTokUsd: 0.5
-  cacheWritePerMTokUsd: 6.25
-  contextTiers:
-    - minPromptTokens: 272001
-      inputPerMTokUsd: 10.0
-      outputPerMTokUsd: 45.0
-      cacheReadPerMTokUsd: 1.0
-      cacheWritePerMTokUsd: 12.5
-  serviceTiers:
-    flex:
-      inputPerMTokUsd: 2.5
-      outputPerMTokUsd: 15.0
-      cacheReadPerMTokUsd: 0.25
-      cacheWritePerMTokUsd: 3.125
       contextTiers:
         - minPromptTokens: 272001
-          inputPerMTokUsd: 5.0
-          outputPerMTokUsd: 22.5
-          cacheReadPerMTokUsd: 0.5
-          cacheWritePerMTokUsd: 6.25
-    priority:
-      inputPerMTokUsd: 10.0
-      outputPerMTokUsd: 60.0
-      cacheReadPerMTokUsd: 1.0
-      cacheWritePerMTokUsd: 12.5
-      maxPromptTokens: 272000
-openai-codex/gpt-5.6-terra:
-  inputPerMTokUsd: 2.5
-  outputPerMTokUsd: 15.0
-  cacheReadPerMTokUsd: 0.25
-  cacheWritePerMTokUsd: 3.125
+          inputPerMTokUsd: 20
+          outputPerMTokUsd: 90
+          cacheReadPerMTokUsd: 2
+          cacheWritePerMTokUsd: 25
+    fast: *gpt56_sol_priority
+openai-codex/gpt-5.6: *gpt56_sol
+openai-codex/gpt-5.6-terra: &gpt56_terra
+  inputPerMTokUsd: 2
+  outputPerMTokUsd: 12
+  cacheReadPerMTokUsd: 0.2
+  cacheWritePerMTokUsd: 2.5
   contextTiers:
     - minPromptTokens: 272001
-      inputPerMTokUsd: 5.0
-      outputPerMTokUsd: 22.5
-      cacheReadPerMTokUsd: 0.5
-      cacheWritePerMTokUsd: 6.25
+      inputPerMTokUsd: 4
+      outputPerMTokUsd: 18
+      cacheReadPerMTokUsd: 0.4
+      cacheWritePerMTokUsd: 5
   serviceTiers:
-    flex:
-      inputPerMTokUsd: 1.25
-      outputPerMTokUsd: 7.5
-      cacheReadPerMTokUsd: 0.125
-      cacheWritePerMTokUsd: 1.5625
+    flex: &gpt56_terra_flex
+      inputPerMTokUsd: 1
+      outputPerMTokUsd: 6
+      cacheReadPerMTokUsd: 0.1
+      cacheWritePerMTokUsd: 1.25
       contextTiers:
         - minPromptTokens: 272001
-          inputPerMTokUsd: 2.5
-          outputPerMTokUsd: 11.25
-          cacheReadPerMTokUsd: 0.25
-          cacheWritePerMTokUsd: 3.125
-    priority:
-      inputPerMTokUsd: 5.0
-      outputPerMTokUsd: 30.0
-      cacheReadPerMTokUsd: 0.5
-      cacheWritePerMTokUsd: 6.25
-      maxPromptTokens: 272000
-openai-codex/gpt-5.6-luna:
-  inputPerMTokUsd: 1.0
-  outputPerMTokUsd: 6.0
-  cacheReadPerMTokUsd: 0.1
-  cacheWritePerMTokUsd: 1.25
+          inputPerMTokUsd: 2
+          outputPerMTokUsd: 9
+          cacheReadPerMTokUsd: 0.2
+          cacheWritePerMTokUsd: 2.5
+    batch: *gpt56_terra_flex
+    priority: &gpt56_terra_priority
+      inputPerMTokUsd: 4
+      outputPerMTokUsd: 24
+      cacheReadPerMTokUsd: 0.4
+      cacheWritePerMTokUsd: 5
+      contextTiers:
+        - minPromptTokens: 272001
+          inputPerMTokUsd: 8
+          outputPerMTokUsd: 36
+          cacheReadPerMTokUsd: 0.8
+          cacheWritePerMTokUsd: 10
+    fast: *gpt56_terra_priority
+openai-codex/gpt-5.6-luna: &gpt56_luna
+  inputPerMTokUsd: 0.2
+  outputPerMTokUsd: 1.2
+  cacheReadPerMTokUsd: 0.02
+  cacheWritePerMTokUsd: 0.25
   contextTiers:
     - minPromptTokens: 272001
-      inputPerMTokUsd: 2.0
-      outputPerMTokUsd: 9.0
-      cacheReadPerMTokUsd: 0.2
-      cacheWritePerMTokUsd: 2.5
+      inputPerMTokUsd: 0.4
+      outputPerMTokUsd: 1.7999999999999998
+      cacheReadPerMTokUsd: 0.04
+      cacheWritePerMTokUsd: 0.5
   serviceTiers:
-    flex:
-      inputPerMTokUsd: 0.5
-      outputPerMTokUsd: 3.0
-      cacheReadPerMTokUsd: 0.05
-      cacheWritePerMTokUsd: 0.625
+    flex: &gpt56_luna_flex
+      inputPerMTokUsd: 0.1
+      outputPerMTokUsd: 0.6
+      cacheReadPerMTokUsd: 0.01
+      cacheWritePerMTokUsd: 0.125
       contextTiers:
         - minPromptTokens: 272001
-          inputPerMTokUsd: 1.0
-          outputPerMTokUsd: 4.5
-          cacheReadPerMTokUsd: 0.1
-          cacheWritePerMTokUsd: 1.25
-    priority:
-      inputPerMTokUsd: 2.0
-      outputPerMTokUsd: 12.0
-      cacheReadPerMTokUsd: 0.2
-      cacheWritePerMTokUsd: 2.5
-      maxPromptTokens: 272000
+          inputPerMTokUsd: 0.2
+          outputPerMTokUsd: 0.8999999999999999
+          cacheReadPerMTokUsd: 0.02
+          cacheWritePerMTokUsd: 0.25
+    batch: *gpt56_luna_flex
+    priority: &gpt56_luna_priority
+      inputPerMTokUsd: 0.4
+      outputPerMTokUsd: 2.4
+      cacheReadPerMTokUsd: 0.04
+      cacheWritePerMTokUsd: 0.5
+      contextTiers:
+        - minPromptTokens: 272001
+          inputPerMTokUsd: 0.8
+          outputPerMTokUsd: 3.5999999999999996
+          cacheReadPerMTokUsd: 0.08
+          cacheWritePerMTokUsd: 1
+    fast: *gpt56_luna_priority
 # RETIRED 2026-09-16 — no lane and no alias point here any more. The rate card
 # stays because `pnpm pricing:reprice` looks the served alias up in the catalog and
 # skips the row (`pricing_entry_missing`) when it is absent; deleting this would
@@ -700,444 +698,62 @@ openai-codex/gpt-5.4-mini:
       inputPerMTokUsd: 1.5
       outputPerMTokUsd: 9.0
       cacheReadPerMTokUsd: 0.15
-deepseek/deepseek-v4-pro:
-  inputPerMTokUsd: 0.435
-  outputPerMTokUsd: 0.87
-  cacheReadPerMTokUsd: 0.003625
-deepseek/deepseek-v4-flash:
-  inputPerMTokUsd: 0.14
-  outputPerMTokUsd: 0.28
-  cacheReadPerMTokUsd: 0.0028
-# DeepSeek's native Responses endpoint. Rates from the official pricing page
-# (2026-09-17), converted from CNY per MTok at ~7.1. DeepSeek bills two tiers —
-# PEAK (Beijing weekdays 09:00-12:00 and 14:00-18:00) and IDLE at half that. A
-# single rate card cannot express the split, so PEAK is recorded: a budget must
-# never UNDER-charge, and an idle-hour request is then merely over-estimated.
-#   flash  peak: in 2 / out 8 / cache-hit 0.04 CNY  -> 0.2817 / 1.1268 / 0.0056 USD
-#   v4-pro peak: in 9 / out 27 / cache-hit 0.30 CNY -> 1.2676 / 3.8028 / 0.0423 USD
-# v4-pro is kept priced although no lane routes to it (see lanes.yaml): an explicit
-# custom-model request can still pin it, and served history must stay repriceable.
-deepseek-responses/deepseek-v4-pro:
-  inputPerMTokUsd: 1.2676
-  outputPerMTokUsd: 3.8028
-  cacheReadPerMTokUsd: 0.0423
-deepseek-responses/deepseek-flash:
-  inputPerMTokUsd: 0.2817
-  outputPerMTokUsd: 1.1268
-  cacheReadPerMTokUsd: 0.0056
-# OpenRouter-hosted DeepSeek mirrors use official DeepSeek API-equivalent rates.
+# DeepSeek official peak rates (USD/MTok), verified 2026-12-17.
+# https://api-docs.deepseek.com/quick_start/pricing/ . Off-peak is half price.
+# Keep the conservative peak estimate for budgets. Billed usage.cost wins.
+deepseek/deepseek-v4-pro: &deepseek_pro
+  inputPerMTokUsd: 1.32
+  outputPerMTokUsd: 3.96
+  cacheReadPerMTokUsd: 0.044
+deepseek/deepseek-v4-flash: &deepseek_flash
+  inputPerMTokUsd: 0.30
+  outputPerMTokUsd: 1.20
+  cacheReadPerMTokUsd: 0.006
+deepseek-responses/deepseek-v4-pro: *deepseek_pro
+deepseek-responses/deepseek-flash: *deepseek_flash
+# OpenRouter estimates from https://openrouter.ai/api/v1/models (2026-12-17).
 # When the relay returns usage.cost, that real upstream-billed value still wins.
 openrouter/deepseek-v4-pro-0813:
-  inputPerMTokUsd: 0.55
-  outputPerMTokUsd: 2
-  cacheReadPerMTokUsd: 0.3
+  inputPerMTokUsd: 0.66
+  outputPerMTokUsd: 1.98
+  cacheReadPerMTokUsd: 0.022
 openrouter/deepseek-v4-pro:
-  inputPerMTokUsd: 0.435
-  outputPerMTokUsd: 0.87
-  cacheReadPerMTokUsd: 0.003625
+  inputPerMTokUsd: 0.888188
+  outputPerMTokUsd: 1.5082
+  cacheReadPerMTokUsd: 0.2
 openrouter/deepseek-v4.1-flash-1017:
   inputPerMTokUsd: 0.045
   outputPerMTokUsd: 0.25
   cacheReadPerMTokUsd: 0.0025
 openrouter/deepseek-v4-flash:
-  inputPerMTokUsd: 0.14
-  outputPerMTokUsd: 0.28
-  cacheReadPerMTokUsd: 0.0028
+  inputPerMTokUsd: 0.09
+  outputPerMTokUsd: 0.18
+  cacheReadPerMTokUsd: 0.018
 # Claude pricing now lives under the native `zenmux-anthropic/claude-*` aliases
 # (issue #217); the OpenAI-compat `zenmux/claude-*` entries were removed.
 # Official GPT-6 Astra pricing (developers.openai.com/api/docs/pricing,
 # checked 2026-09-05): $10/$1/$12.50/$50 per 1M input/cached/cache-write/output;
 # >272K input uses the published $20/$2/$25/$75 long-context band. Flex is 50%
 # and priority is 2x, matching the existing OpenAI service-tier representation.
-openai/gpt-6-astra:
-  inputPerMTokUsd: 10.0
-  outputPerMTokUsd: 50.0
-  cacheReadPerMTokUsd: 1.0
-  cacheWritePerMTokUsd: 12.5
-  contextTiers:
-    - minPromptTokens: 272001
-      inputPerMTokUsd: 20.0
-      outputPerMTokUsd: 75.0
-      cacheReadPerMTokUsd: 2.0
-      cacheWritePerMTokUsd: 25.0
-  inferenceGeoMultipliers:
-    global: 1
-    us: 1.1
-    eu: 1.1
-  serviceTiers:
-    flex:
-      inputPerMTokUsd: 5.0
-      outputPerMTokUsd: 25.0
-      cacheReadPerMTokUsd: 0.5
-      cacheWritePerMTokUsd: 6.25
-      contextTiers:
-        - minPromptTokens: 272001
-          inputPerMTokUsd: 10.0
-          outputPerMTokUsd: 37.5
-          cacheReadPerMTokUsd: 1.0
-          cacheWritePerMTokUsd: 12.5
-    priority:
-      inputPerMTokUsd: 20.0
-      outputPerMTokUsd: 100.0
-      cacheReadPerMTokUsd: 2.0
-      cacheWritePerMTokUsd: 25.0
-      contextTiers:
-        - minPromptTokens: 272001
-          inputPerMTokUsd: 40.0
-          outputPerMTokUsd: 150.0
-          cacheReadPerMTokUsd: 4.0
-          cacheWritePerMTokUsd: 50.0
-    fast:
-      inputPerMTokUsd: 20.0
-      outputPerMTokUsd: 100.0
-      cacheReadPerMTokUsd: 2.0
-      cacheWritePerMTokUsd: 25.0
-      contextTiers:
-        - minPromptTokens: 272001
-          inputPerMTokUsd: 40.0
-          outputPerMTokUsd: 150.0
-          cacheReadPerMTokUsd: 4.0
-          cacheWritePerMTokUsd: 50.0
-    ultrafast:
-      inputPerMTokUsd: 60
-      outputPerMTokUsd: 300
-      cacheReadPerMTokUsd: 6
-      cacheWritePerMTokUsd: 75
-      contextTiers:
-        - minPromptTokens: 272001
-          inputPerMTokUsd: 120
-          outputPerMTokUsd: 450
-          cacheReadPerMTokUsd: 12
-          cacheWritePerMTokUsd: 150
+openai/gpt-6-astra: *openai_codex_gpt_6_astra
 # GPT-6 Sol/Luna API-equivalent rates: https://developers.openai.com/api/docs/pricing
 # Verified 2026-09-28; full-request long-context rates apply above 272K input.
 # GPT-6.1 Sol (2026-09-30): cached input 5%, cache writes 1.25x;
 # >272K full-request context rates, Flex 0.5x, Fast/priority 2x, Ultrafast 6x.
 # Ultrafast verified against the official price card on 2026-11-14.
 # https://developers.openai.com/api/docs/pricing
-openai/gpt-6.1-sol:
-  inputPerMTokUsd: 2
-  outputPerMTokUsd: 10
-  cacheReadPerMTokUsd: 0.1
-  cacheWritePerMTokUsd: 2.5
-  contextTiers:
-    - minPromptTokens: 272001
-      inputPerMTokUsd: 4
-      outputPerMTokUsd: 15
-      cacheReadPerMTokUsd: 0.2
-      cacheWritePerMTokUsd: 5
-  inferenceGeoMultipliers:
-    global: 1
-    us: 1.1
-    eu: 1.1
-  serviceTiers:
-    flex:
-      inputPerMTokUsd: 1
-      outputPerMTokUsd: 5
-      cacheReadPerMTokUsd: 0.05
-      cacheWritePerMTokUsd: 1.25
-      contextTiers:
-        - minPromptTokens: 272001
-          inputPerMTokUsd: 2
-          outputPerMTokUsd: 7.5
-          cacheReadPerMTokUsd: 0.1
-          cacheWritePerMTokUsd: 2.5
-    priority:
-      inputPerMTokUsd: 4
-      outputPerMTokUsd: 20
-      cacheReadPerMTokUsd: 0.2
-      cacheWritePerMTokUsd: 5
-      contextTiers:
-        - minPromptTokens: 272001
-          inputPerMTokUsd: 8
-          outputPerMTokUsd: 30
-          cacheReadPerMTokUsd: 0.4
-          cacheWritePerMTokUsd: 10
-    fast:
-      inputPerMTokUsd: 4
-      outputPerMTokUsd: 20
-      cacheReadPerMTokUsd: 0.2
-      cacheWritePerMTokUsd: 5
-      contextTiers:
-        - minPromptTokens: 272001
-          inputPerMTokUsd: 8
-          outputPerMTokUsd: 30
-          cacheReadPerMTokUsd: 0.4
-          cacheWritePerMTokUsd: 10
-    ultrafast:
-      inputPerMTokUsd: 12
-      outputPerMTokUsd: 60
-      cacheReadPerMTokUsd: 0.6
-      cacheWritePerMTokUsd: 15
-      contextTiers:
-        - minPromptTokens: 272001
-          inputPerMTokUsd: 24
-          outputPerMTokUsd: 90
-          cacheReadPerMTokUsd: 1.2
-          cacheWritePerMTokUsd: 30
+openai/gpt-6.1-sol: *openai_codex_gpt_6_1_sol
 # GPT-6.1 Terra: https://developers.openai.com/api/docs/pricing (2026-10-27).
 # Standard / Flex / Fast; >272K full-request context surcharge. Codex rates are
 # API-equivalent estimates, not subscription charges. Cache writes use 30m rates;
 # 12h retention ($2.50/MTok standard short context) is not separately modeled.
-openai/gpt-6.1-terra:
-  inputPerMTokUsd: 1.0
-  outputPerMTokUsd: 5.0
-  cacheReadPerMTokUsd: 0.05
-  cacheWritePerMTokUsd: 1.25
-  contextTiers:
-    - minPromptTokens: 272001
-      inputPerMTokUsd: 2.0
-      outputPerMTokUsd: 7.5
-      cacheReadPerMTokUsd: 0.1
-      cacheWritePerMTokUsd: 2.5
-  inferenceGeoMultipliers:
-    global: 1
-    us: 1.1
-    eu: 1.1
-  serviceTiers:
-    flex:
-      inputPerMTokUsd: 0.5
-      outputPerMTokUsd: 2.5
-      cacheReadPerMTokUsd: 0.025
-      cacheWritePerMTokUsd: 0.625
-      contextTiers:
-        - minPromptTokens: 272001
-          inputPerMTokUsd: 1.0
-          outputPerMTokUsd: 3.75
-          cacheReadPerMTokUsd: 0.05
-          cacheWritePerMTokUsd: 1.25
-    priority:
-      inputPerMTokUsd: 2.0
-      outputPerMTokUsd: 10.0
-      cacheReadPerMTokUsd: 0.1
-      cacheWritePerMTokUsd: 2.5
-      contextTiers:
-        - minPromptTokens: 272001
-          inputPerMTokUsd: 4.0
-          outputPerMTokUsd: 15.0
-          cacheReadPerMTokUsd: 0.2
-          cacheWritePerMTokUsd: 5.0
-    fast:
-      inputPerMTokUsd: 2.0
-      outputPerMTokUsd: 10.0
-      cacheReadPerMTokUsd: 0.1
-      cacheWritePerMTokUsd: 2.5
-      contextTiers:
-        - minPromptTokens: 272001
-          inputPerMTokUsd: 4.0
-          outputPerMTokUsd: 15.0
-          cacheReadPerMTokUsd: 0.2
-          cacheWritePerMTokUsd: 5.0
-openai/gpt-6-sol:
-  inputPerMTokUsd: 2
-  outputPerMTokUsd: 10
-  cacheReadPerMTokUsd: 0.2
-  cacheWritePerMTokUsd: 2.5
-  contextTiers:
-    - minPromptTokens: 272001
-      inputPerMTokUsd: 4
-      outputPerMTokUsd: 15
-      cacheReadPerMTokUsd: 0.4
-      cacheWritePerMTokUsd: 5
-  serviceTiers:
-    flex:
-      inputPerMTokUsd: 1
-      outputPerMTokUsd: 5
-      cacheReadPerMTokUsd: 0.1
-      cacheWritePerMTokUsd: 1.25
-      contextTiers:
-        - minPromptTokens: 272001
-          inputPerMTokUsd: 2
-          outputPerMTokUsd: 7.5
-          cacheReadPerMTokUsd: 0.2
-          cacheWritePerMTokUsd: 2.5
-    priority:
-      inputPerMTokUsd: 4
-      outputPerMTokUsd: 20
-      cacheReadPerMTokUsd: 0.4
-      cacheWritePerMTokUsd: 5
-      contextTiers:
-        - minPromptTokens: 272001
-          inputPerMTokUsd: 8
-          outputPerMTokUsd: 30
-          cacheReadPerMTokUsd: 0.8
-          cacheWritePerMTokUsd: 10
-    fast:
-      inputPerMTokUsd: 4
-      outputPerMTokUsd: 20
-      cacheReadPerMTokUsd: 0.4
-      cacheWritePerMTokUsd: 5
-      contextTiers:
-        - minPromptTokens: 272001
-          inputPerMTokUsd: 8
-          outputPerMTokUsd: 30
-          cacheReadPerMTokUsd: 0.8
-          cacheWritePerMTokUsd: 10
-openai/gpt-6-luna:
-  inputPerMTokUsd: 0.1
-  outputPerMTokUsd: 0.5
-  cacheReadPerMTokUsd: 0.01
-  cacheWritePerMTokUsd: 0.125
-  contextTiers:
-    - minPromptTokens: 272001
-      inputPerMTokUsd: 0.2
-      outputPerMTokUsd: 0.75
-      cacheReadPerMTokUsd: 0.02
-      cacheWritePerMTokUsd: 0.25
-  inferenceGeoMultipliers:
-    global: 1
-    us: 1.1
-    eu: 1.1
-  serviceTiers:
-    flex:
-      inputPerMTokUsd: 0.05
-      outputPerMTokUsd: 0.25
-      cacheReadPerMTokUsd: 0.005
-      cacheWritePerMTokUsd: 0.0625
-      contextTiers:
-        - minPromptTokens: 272001
-          inputPerMTokUsd: 0.1
-          outputPerMTokUsd: 0.375
-          cacheReadPerMTokUsd: 0.01
-          cacheWritePerMTokUsd: 0.125
-    priority:
-      inputPerMTokUsd: 0.2
-      outputPerMTokUsd: 1
-      cacheReadPerMTokUsd: 0.02
-      cacheWritePerMTokUsd: 0.25
-      contextTiers:
-        - minPromptTokens: 272001
-          inputPerMTokUsd: 0.4
-          outputPerMTokUsd: 1.5
-          cacheReadPerMTokUsd: 0.04
-          cacheWritePerMTokUsd: 0.5
-    fast:
-      inputPerMTokUsd: 0.2
-      outputPerMTokUsd: 1
-      cacheReadPerMTokUsd: 0.02
-      cacheWritePerMTokUsd: 0.25
-      contextTiers:
-        - minPromptTokens: 272001
-          inputPerMTokUsd: 0.4
-          outputPerMTokUsd: 1.5
-          cacheReadPerMTokUsd: 0.04
-          cacheWritePerMTokUsd: 0.5
-openai/gpt-5.6:
-  inputPerMTokUsd: 5.0
-  outputPerMTokUsd: 30.0
-  cacheReadPerMTokUsd: 0.5
-  cacheWritePerMTokUsd: 6.25
-  contextTiers:
-    - minPromptTokens: 272001
-      inputPerMTokUsd: 10.0
-      outputPerMTokUsd: 45.0
-      cacheReadPerMTokUsd: 1.0
-      cacheWritePerMTokUsd: 12.5
-  serviceTiers:
-    flex:
-      inputPerMTokUsd: 2.5
-      outputPerMTokUsd: 15.0
-      cacheReadPerMTokUsd: 0.25
-      cacheWritePerMTokUsd: 3.125
-      contextTiers:
-        - minPromptTokens: 272001
-          inputPerMTokUsd: 5.0
-          outputPerMTokUsd: 22.5
-          cacheReadPerMTokUsd: 0.5
-          cacheWritePerMTokUsd: 6.25
-    priority:
-      inputPerMTokUsd: 10.0
-      outputPerMTokUsd: 60.0
-      cacheReadPerMTokUsd: 1.0
-      cacheWritePerMTokUsd: 12.5
-      maxPromptTokens: 272000
-openai/gpt-5.6-sol:
-  inputPerMTokUsd: 5.0
-  outputPerMTokUsd: 30.0
-  cacheReadPerMTokUsd: 0.5
-  cacheWritePerMTokUsd: 6.25
-  contextTiers:
-    - minPromptTokens: 272001
-      inputPerMTokUsd: 10.0
-      outputPerMTokUsd: 45.0
-      cacheReadPerMTokUsd: 1.0
-      cacheWritePerMTokUsd: 12.5
-  serviceTiers:
-    flex:
-      inputPerMTokUsd: 2.5
-      outputPerMTokUsd: 15.0
-      cacheReadPerMTokUsd: 0.25
-      cacheWritePerMTokUsd: 3.125
-      contextTiers:
-        - minPromptTokens: 272001
-          inputPerMTokUsd: 5.0
-          outputPerMTokUsd: 22.5
-          cacheReadPerMTokUsd: 0.5
-          cacheWritePerMTokUsd: 6.25
-    priority:
-      inputPerMTokUsd: 10.0
-      outputPerMTokUsd: 60.0
-      cacheReadPerMTokUsd: 1.0
-      cacheWritePerMTokUsd: 12.5
-      maxPromptTokens: 272000
-openai/gpt-5.6-terra:
-  inputPerMTokUsd: 2.5
-  outputPerMTokUsd: 15.0
-  cacheReadPerMTokUsd: 0.25
-  cacheWritePerMTokUsd: 3.125
-  contextTiers:
-    - minPromptTokens: 272001
-      inputPerMTokUsd: 5.0
-      outputPerMTokUsd: 22.5
-      cacheReadPerMTokUsd: 0.5
-      cacheWritePerMTokUsd: 6.25
-  serviceTiers:
-    flex:
-      inputPerMTokUsd: 1.25
-      outputPerMTokUsd: 7.5
-      cacheReadPerMTokUsd: 0.125
-      cacheWritePerMTokUsd: 1.5625
-      contextTiers:
-        - minPromptTokens: 272001
-          inputPerMTokUsd: 2.5
-          outputPerMTokUsd: 11.25
-          cacheReadPerMTokUsd: 0.25
-          cacheWritePerMTokUsd: 3.125
-    priority:
-      inputPerMTokUsd: 5.0
-      outputPerMTokUsd: 30.0
-      cacheReadPerMTokUsd: 0.5
-      cacheWritePerMTokUsd: 6.25
-      maxPromptTokens: 272000
-openai/gpt-5.6-luna:
-  inputPerMTokUsd: 1.0
-  outputPerMTokUsd: 6.0
-  cacheReadPerMTokUsd: 0.1
-  cacheWritePerMTokUsd: 1.25
-  contextTiers:
-    - minPromptTokens: 272001
-      inputPerMTokUsd: 2.0
-      outputPerMTokUsd: 9.0
-      cacheReadPerMTokUsd: 0.2
-      cacheWritePerMTokUsd: 2.5
-  serviceTiers:
-    flex:
-      inputPerMTokUsd: 0.5
-      outputPerMTokUsd: 3.0
-      cacheReadPerMTokUsd: 0.05
-      cacheWritePerMTokUsd: 0.625
-      contextTiers:
-        - minPromptTokens: 272001
-          inputPerMTokUsd: 1.0
-          outputPerMTokUsd: 4.5
-          cacheReadPerMTokUsd: 0.1
-          cacheWritePerMTokUsd: 1.25
-    priority:
-      inputPerMTokUsd: 2.0
-      outputPerMTokUsd: 12.0
-      cacheReadPerMTokUsd: 0.2
-      cacheWritePerMTokUsd: 2.5
-      maxPromptTokens: 272000
+openai/gpt-6.1-terra: *openai_codex_gpt_6_1_terra
+openai/gpt-6-sol: *openai_codex_gpt_6_sol
+openai/gpt-6-luna: *openai_codex_gpt_6_luna
+openai/gpt-5.6: *gpt56_sol
+openai/gpt-5.6-sol: *gpt56_sol
+openai/gpt-5.6-terra: *gpt56_terra
+openai/gpt-5.6-luna: *gpt56_luna
 # RETIRED 2026-09-16 alongside openai-codex/gpt-5.5 — the providers.yaml alias is
 # gone; this rate card is kept for the same reprice reason.
 zenmux/gpt-5.5:
@@ -1172,6 +788,16 @@ zenmux-vertex/gemini-4-hydrogen:
   inputPerMTokUsd: 1.5
   outputPerMTokUsd: 7.5
   cacheReadPerMTokUsd: 0.075
+  serviceTiers:
+    flex:
+      inputPerMTokUsd: 0.75
+      outputPerMTokUsd: 3.75
+      cacheReadPerMTokUsd: 0.0375
+    priority:
+      inputPerMTokUsd: 2.7
+      outputPerMTokUsd: 13.5
+      cacheReadPerMTokUsd: 0.135
+  cacheWritePerMTokUsd: 1.875
 zenmux-vertex/gemini-3.5-flash:
   inputPerMTokUsd: 1.5
   outputPerMTokUsd: 9.0
@@ -1208,6 +834,15 @@ zenmux-vertex/gemini-4-carbon:
   inputPerMTokUsd: 4
   outputPerMTokUsd: 20
   cacheReadPerMTokUsd: 0.2
+  serviceTiers:
+    flex:
+      inputPerMTokUsd: 2
+      outputPerMTokUsd: 10
+      cacheReadPerMTokUsd: 0.1
+    priority:
+      inputPerMTokUsd: 7.2
+      outputPerMTokUsd: 36
+      cacheReadPerMTokUsd: 0.36
 zenmux-vertex/gemini-3.1-pro:
   inputPerMTokUsd: 2.0
   outputPerMTokUsd: 12.0
@@ -1264,20 +899,15 @@ gemini-3-pro-image:
 # output $30/M. The generated image is billed as usage.output_tokens (image_tokens).
 # Worked example: a 1024 low-quality image = 196 output
 # tokens → 196 × $30/M + 15 × $5/M ≈ $0.006.
-gpt-image-2:
+gpt-image-2: &gpt_image_2
   inputPerMTokUsd: 5.0
   outputPerMTokUsd: 30.0
   cacheReadPerMTokUsd: 1.25
-# OFFICIAL image providers (cross-provider failover). Same model = same rates as the
-# relay entries; OpenAI-direct gpt-image-2 verified live 196 out tok ≈ $0.006.
-openai/gpt-image-2.6-sunburst:
-  inputPerMTokUsd: 5.0
-  outputPerMTokUsd: 30.0
-  cacheReadPerMTokUsd: 1.25
-openai/gpt-image-2:
-  inputPerMTokUsd: 5.0
-  outputPerMTokUsd: 30.0
-  cacheReadPerMTokUsd: 1.25
+  imageInputPerMTokUsd: 8
+  imageCacheReadPerMTokUsd: 2
+openai/gpt-image-2.6-sunburst: *gpt_image_2
+openai-codex/gpt-image-2: *gpt_image_2
+openai/gpt-image-2: *gpt_image_2
 google/gemini-nano-banana-3:
   inputPerMTokUsd: 1.5
   outputPerMTokUsd: 7.5
@@ -1474,6 +1104,7 @@ anthropic/claude-haiku-4-5-20251001: &anthropic_api_claude_haiku_4_5_20251001
   cacheReadPerMTokUsd: 0.1
   cacheWritePerMTokUsd: 1.25
   cacheWrite1hPerMTokUsd: 2.0
+anthropic/claude-haiku-4-5: *anthropic_api_claude_haiku_4_5_20251001
 zenmux/auto:
   inputPerMTokUsd: null
   outputPerMTokUsd: null
@@ -1489,10 +1120,7 @@ openrouter/auto:
 # id `deepseek-v4-flash` directly to the primary (official DeepSeek), so eval_usd
 # resolves via this bare key (same numbers as deepseek/deepseek-v4-flash).
 # See classify.ts / route-request eval_usd.
-deepseek-v4-flash:
-  inputPerMTokUsd: 0.14
-  outputPerMTokUsd: 0.28
-  cacheReadPerMTokUsd: 0.0028
+deepseek-v4-flash: *deepseek_flash
 
 # Public API-equivalent media rate cards, verified 2026-10-12:
 # https://docs.x.ai/developers/models/grok-imagine-image
@@ -1501,8 +1129,8 @@ deepseek-v4-flash:
 # https://docs.x.ai/developers/models/grok-imagine-video
 # The official 1.5 card explicitly lists the 1.5-preview alias.
 # These are USD per output image / output video second, NOT per million tokens.
-# Subscription bills remain flat-fee. Media usage settlement is not implemented;
-# preserve unknown token cost and existing fail-closed spend-cap admission.
+# Subscriptions remain flat-fee. Successful image count gives an output estimate
+# at the base rate. Preserve fail-closed spend-cap admission.
 xai/grok-imagine-image:
   inputPerMTokUsd: null
   outputPerMTokUsd: null
@@ -1540,7 +1168,8 @@ xai/grok-imagine-video:
   cacheWritePerMTokUsd: null
   videoOutputPerSecondUsd: 0.05
 
-# Native media official list prices, verified 2026-10-14. See docs/media-pricing.md.
+# Native media list prices. CNY reporting FX is the 2026-12-16 ECB USD/EUR divided by CNY/EUR.
+# Override per account before deployment when an operator rate is in use.
 # Native currency and billing units are preserved; USD token fields remain unknown.
 # Temporary promotions are metadata, not permanent rates or budget settlement.
 ark/seedream-5.0-flash:
@@ -1548,6 +1177,7 @@ ark/seedream-5.0-flash:
   outputPerMTokUsd: null
   media:
     currency: "CNY"
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
     region: "cn-beijing"
     providerModel: "doubao-seedream-5-0-flash-260915"
     basis: "official_list_price"
@@ -1563,6 +1193,7 @@ ark/seedream-5.5:
   outputPerMTokUsd: null
   media:
     currency: "CNY"
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
     region: "cn-beijing"
     providerModel: "doubao-seedream-5-5-261028"
     basis: "official_list_price"
@@ -1582,6 +1213,7 @@ ark/seedream-5.0-pro:
   outputPerMTokUsd: null
   media:
     currency: "CNY"
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
     region: "cn-beijing"
     providerModel: "doubao-seedream-5-0-pro-260628"
     basis: "official_list_price"
@@ -1602,6 +1234,7 @@ ark/seedance-2.5-flash:
   outputPerMTokUsd: null
   media:
     currency: "CNY"
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
     region: "cn-beijing"
     providerModel: "doubao-seedance-2-5-flash-261115"
     basis: "official_list_price"
@@ -1621,6 +1254,7 @@ ark/seedance-2.5:
   outputPerMTokUsd: null
   media:
     currency: "CNY"
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
     region: "cn-beijing"
     providerModel: "doubao-seedance-2-5-260628"
     basis: "official_list_price"
@@ -1645,6 +1279,7 @@ ark/seed3d-2.0:
   outputPerMTokUsd: null
   media:
     currency: "CNY"
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
     region: "cn-beijing"
     providerModel: "doubao-seed3d-2-0-260328"
     basis: "official_list_price"
@@ -1659,6 +1294,7 @@ bailian/qwen-image-3.0-pro:
   outputPerMTokUsd: null
   media:
     currency: "CNY"
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
     region: "cn-beijing"
     providerModel: "qwen-image-3.0-pro"
     basis: "official_list_price"
@@ -1675,6 +1311,7 @@ bailian/qwen-image-3.0:
   outputPerMTokUsd: null
   media:
     currency: "CNY"
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
     region: "cn-beijing"
     providerModel: "qwen-image-3.0"
     basis: "official_list_price"
@@ -1691,6 +1328,7 @@ bailian/qwen-image-2.1-pro:
   outputPerMTokUsd: null
   media:
     currency: "CNY"
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
     region: "cn-beijing"
     providerModel: "qwen-image-2.1-pro"
     basis: "official_list_price"
@@ -1706,6 +1344,7 @@ bailian/qwen-image-2.1-turbo:
   outputPerMTokUsd: null
   media:
     currency: "CNY"
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
     region: "cn-beijing"
     providerModel: "qwen-image-2.1-turbo"
     basis: "official_list_price"
@@ -1721,6 +1360,7 @@ bailian/happywan:
   outputPerMTokUsd: null
   media:
     currency: "CNY"
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
     region: "cn-beijing"
     providerModel: "happywan"
     basis: "official_list_price"
@@ -1736,23 +1376,25 @@ bailian/wan3.0-video:
   outputPerMTokUsd: null
   media:
     currency: "CNY"
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
     region: "cn-beijing"
     providerModel: "wan3.0-video"
     basis: "official_list_price"
     verifiedOn: "2026-11-20"
     source: "https://docs.bailian.console.aliyun.com/zh/model-studio/model-pricing#wan30video_cn_h3"
     rates:
-      - {"direction": "input_and_output_video", "unit": "second", "price": 0.3, "conditions": {"outputResolution": "480P"}, "promotion": {"multiplier": 0.7, "effectivePrice": 0.21, "endDate": null, "status": "official page says limited-time; no end date stated"}}
-      - {"direction": "input_and_output_video", "unit": "second", "price": 0.6, "conditions": {"outputResolution": "720P"}, "promotion": {"multiplier": 0.7, "effectivePrice": 0.42, "endDate": null, "status": "official page says limited-time; no end date stated"}}
-      - {"direction": "input_and_output_video", "unit": "second", "price": 1.2, "conditions": {"outputResolution": "1080P"}, "promotion": {"multiplier": 0.7, "effectivePrice": 0.84, "endDate": null, "status": "official page says limited-time; no end date stated"}}
+      - {"direction": "input_and_output_video", "unit": "second", "price": 0.3, "conditions": {"outputResolution": "480P"}}
+      - {"direction": "input_and_output_video", "unit": "second", "price": 0.6, "conditions": {"outputResolution": "720P"}}
+      - {"direction": "input_and_output_video", "unit": "second", "price": 1.2, "conditions": {"outputResolution": "1080P"}}
     notes:
       - "Bill actual input video seconds + successful output video seconds at output-resolution tier."
-      - "Failed generation not billed. Do not silently treat limited-time promotion as permanent."
+      - "Failed generation not billed."
 bailian/wan3.0-video-prime:
   inputPerMTokUsd: null
   outputPerMTokUsd: null
   media:
     currency: "CNY"
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
     region: "cn-beijing"
     providerModel: "wan3.0-video-prime"
     basis: "official_list_price"
@@ -1765,11 +1407,29 @@ bailian/wan3.0-video-prime:
     notes:
       - "Bill actual input video seconds + successful output video seconds at output-resolution tier."
       - "Failed generation not billed. Do not silently treat limited-time promotion as permanent."
+bailian/qwen-audio-3.1-realtime-flash:
+  inputPerMTokUsd: null
+  outputPerMTokUsd: null
+  media:
+    currency: "CNY"
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
+    region: "cn-beijing"
+    providerModel: "qwen-audio-3.1-realtime-flash"
+    basis: "official_list_price"
+    verifiedOn: "2026-12-17"
+    source: "https://help.aliyun.com/zh/model-studio/model-pricing#qwen-audio-realtime"
+    rates:
+      - {"direction": "input_text", "unit": "million_tokens", "price": 1.5, "conditions": {}}
+      - {"direction": "input_audio", "unit": "million_tokens", "price": 6, "conditions": {}}
+      - {"direction": "output_text", "unit": "million_tokens", "price": 4.5, "conditions": {}}
+      - {"direction": "output_audio", "unit": "million_tokens", "price": 12, "conditions": {}}
+    notes: ["Beijing list prices. Account-specific introductory credits are excluded."]
 bailian/qwen-audio-3.1-asr-flash:
   inputPerMTokUsd: null
   outputPerMTokUsd: null
   media:
     currency: "CNY"
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
     region: "cn-beijing"
     providerModel: "qwen-audio-3.1-asr-flash"
     basis: "official_list_price"
@@ -1784,6 +1444,7 @@ bailian/qwen3-asr-flash:
   outputPerMTokUsd: null
   media:
     currency: "CNY"
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
     region: "cn-beijing"
     providerModel: "qwen3-asr-flash"
     basis: "official_list_price"
@@ -1798,6 +1459,7 @@ bailian/qwen3-asr-flash-filetrans:
   outputPerMTokUsd: null
   media:
     currency: "CNY"
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
     region: "cn-beijing"
     providerModel: "qwen3-asr-flash-filetrans"
     basis: "official_list_price"
@@ -1812,6 +1474,7 @@ bailian/qwen-audio-3.0-asr-flash-filetrans:
   outputPerMTokUsd: null
   media:
     currency: "CNY"
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
     region: "cn-beijing"
     providerModel: "qwen-audio-3.0-asr-flash-filetrans"
     basis: "official_list_price"
@@ -1826,6 +1489,7 @@ bailian/fun-asr:
   outputPerMTokUsd: null
   media:
     currency: "CNY"
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
     region: "cn-beijing"
     providerModel: "fun-asr"
     basis: "official_list_price"
@@ -1840,6 +1504,7 @@ bailian/paraformer-v2:
   outputPerMTokUsd: null
   media:
     currency: "CNY"
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
     region: "cn-beijing"
     providerModel: "paraformer-v2"
     basis: "official_list_price"
@@ -1854,6 +1519,7 @@ bailian/paraformer-8k-v2:
   outputPerMTokUsd: null
   media:
     currency: "CNY"
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
     region: "cn-beijing"
     providerModel: "paraformer-8k-v2"
     basis: "official_list_price"
@@ -1868,6 +1534,7 @@ bailian/qwen-audio-3.1-asr-flash-filetrans:
   outputPerMTokUsd: null
   media:
     currency: "CNY"
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
     region: "cn-beijing"
     providerModel: "qwen-audio-3.1-asr-flash-filetrans"
     basis: "official_list_price"
@@ -1883,6 +1550,7 @@ bailian/qwen-audio-3.1-tts-flash:
   outputPerMTokUsd: null
   media:
     currency: "CNY"
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
     region: "cn-beijing"
     providerModel: "qwen-audio-3.1-tts-flash"
     basis: "official_list_price"
@@ -1898,6 +1566,7 @@ bailian/qwen-audio-3.0-tts-plus:
   outputPerMTokUsd: null
   media:
     currency: "CNY"
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
     region: "cn-beijing"
     providerModel: "qwen-audio-3.0-tts-plus"
     basis: "official_list_price"
@@ -1912,6 +1581,7 @@ bailian/cosyvoice-v3.5-plus:
   outputPerMTokUsd: null
   media:
     currency: "CNY"
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
     region: "cn-beijing"
     providerModel: "cosyvoice-v3.5-plus"
     basis: "official_list_price"
@@ -1926,6 +1596,7 @@ bailian/cosyvoice-v3.5-flash:
   outputPerMTokUsd: null
   media:
     currency: "CNY"
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
     region: "cn-beijing"
     providerModel: "cosyvoice-v3.5-flash"
     basis: "official_list_price"
@@ -2111,6 +1782,7 @@ doubao-voice/seed-tts-3.0:
         price: 1.5
         conditions: {}
     billing:
+      usdPerCurrencyUnit: 0.1489915510209763
       maxCharactersPerInputCodepoint: 2
     notes: ["Han characters count twice. Voice activation fees are excluded."]
 doubao/seed-tts-2.0:
@@ -2129,16 +1801,18 @@ doubao/seed-tts-2.0:
         price: 3
         conditions: {}
     billing:
+      usdPerCurrencyUnit: 0.1489915510209763
       maxCharactersPerInputCodepoint: 1
     notes:
       - "Voice 2.0 postpaid: CNY 3 per 10000 characters; Han, letters, punctuation, spaces and SSML tags count."
-      - "Use native text_words. USD admission requires explicit reference FX; no FX is assumed here."
+      - "Use native text_words and the configured reference FX."
 
 doubao/bigmodel:
   inputPerMTokUsd: null
   outputPerMTokUsd: null
   media:
     currency: CNY
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
     region: cn
     providerModel: bigmodel
     basis: official_list_price
@@ -2151,7 +1825,7 @@ doubao/bigmodel:
         conditions: {}
     notes:
       - "Recording ASR 2.0 resource volc.seedasr.auc: CNY 0.8/hour divided by 3600; not the older turbo resource price."
-      - "Native audio_info.duration is milliseconds. No invoice rounding or reference FX is invented."
+      - "Native audio_info.duration is milliseconds. Invoice rounding is not inferred."
       - "Asynchronous URL ASR spend-capped admission remains unavailable until duration reservation is implemented."
 
 openai-transcription/gpt-transcribe:
@@ -2168,3 +1842,47 @@ openai-transcription/gpt-transcribe:
       - {"direction": "input_audio", "unit": "second", "price": 0.000075, "conditions": {}}
     notes:
       - "Public rate USD 0.0045 per input minute. No verified rounding or reservation bound."
+
+# OpenAI realtime public API prices. Subscription amounts are API equivalents.
+openai/gpt-realtime: &gpt_realtime
+  inputPerMTokUsd: null
+  outputPerMTokUsd: null
+  media:
+    currency: USD
+    region: global
+    providerModel: gpt-realtime
+    basis: official_list_price
+    verifiedOn: "2026-12-17"
+    source: https://developers.openai.com/api/docs/pricing
+    notes: ["Only responses observed on an attached sideband are measurable."]
+    rates:
+      - {direction: input_text, unit: million_tokens, price: 4, conditions: {}}
+      - {direction: input_audio, unit: million_tokens, price: 32, conditions: {}}
+      - {direction: input_image, unit: million_tokens, price: 5, conditions: {}}
+      - {direction: cached_input_text, unit: million_tokens, price: 0.4, conditions: {}}
+      - {direction: cached_input_audio, unit: million_tokens, price: 0.4, conditions: {}}
+      - {direction: cached_input_image, unit: million_tokens, price: 0.5, conditions: {}}
+      - {direction: output_text, unit: million_tokens, price: 16, conditions: {}}
+      - {direction: output_audio, unit: million_tokens, price: 64, conditions: {}}
+openai-codex/gpt-realtime: *gpt_realtime
+openai/gpt-realtime-1.5: &gpt_realtime_1_5
+  inputPerMTokUsd: null
+  outputPerMTokUsd: null
+  media:
+    currency: USD
+    region: global
+    providerModel: gpt-realtime-1.5
+    basis: official_list_price
+    verifiedOn: "2026-12-17"
+    source: https://developers.openai.com/api/docs/pricing
+    notes: ["Only responses observed on an attached sideband are measurable."]
+    rates:
+      - {direction: input_text, unit: million_tokens, price: 4, conditions: {}}
+      - {direction: input_audio, unit: million_tokens, price: 32, conditions: {}}
+      - {direction: input_image, unit: million_tokens, price: 5, conditions: {}}
+      - {direction: cached_input_text, unit: million_tokens, price: 0.4, conditions: {}}
+      - {direction: cached_input_audio, unit: million_tokens, price: 0.4, conditions: {}}
+      - {direction: cached_input_image, unit: million_tokens, price: 0.5, conditions: {}}
+      - {direction: output_text, unit: million_tokens, price: 16, conditions: {}}
+      - {direction: output_audio, unit: million_tokens, price: 64, conditions: {}}
+openai-codex/gpt-realtime-1.5: *gpt_realtime_1_5

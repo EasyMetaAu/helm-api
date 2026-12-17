@@ -1,4 +1,5 @@
 import type { CatalogEntry, Pricing } from "@helm/shared";
+import { z } from "zod";
 
 // Cost conversion: provider token usage × catalog pricing (docs/07 "cost breakdown").
 // Framework-/network-free (principle 1). Pricing is quoted per MILLION tokens
@@ -421,6 +422,28 @@ export function resolveCompactionPricing(
   };
 }
 
+const imageCount = z.int().nonnegative();
+const imageInputDetails = z.object({
+  usage: z.object({
+    input_tokens: imageCount,
+    input_tokens_details: z.object({
+      text_tokens: imageCount,
+      image_tokens: imageCount,
+      cached_tokens: imageCount.default(0),
+      cached_tokens_details: z
+        .object({ image_tokens: imageCount, text_tokens: imageCount.optional() })
+        .optional(),
+    }),
+  }),
+});
+const generatedImages = z.object({
+  data: z
+    .array(
+      z.union([z.object({ url: z.string().min(1) }), z.object({ b64_json: z.string().min(1) })]),
+    )
+    .min(1),
+});
+
 // Resolve one served attempt's USD cost from a raw upstream response body: prefer
 // the upstream-billed cost when present (authoritative — overrides the estimate,
 // and works even with no catalog entry), otherwise estimate from token usage ×
@@ -431,10 +454,41 @@ export function resolveCompactionPricing(
 export function resolveCostUsd(pricing: Pricing | undefined, body: unknown): number | null {
   const billed = billedCostFromBody(body);
   if (billed !== null) return billed;
+  if (pricing?.imageOutputPerImageUsd != null) {
+    const parsed = generatedImages.safeParse(body);
+    return parsed.success ? parsed.data.data.length * pricing.imageOutputPerImageUsd : null;
+  }
   const usage = usageFromBody(body);
   // A successful body with no usage is not a measured free request. Preserve the
   // honest null sentinel; explicit zero token fields still survive as real zeroes.
   const { serviceTier: _serviceTier, inferenceGeo: _inferenceGeo, ...tokenUsage } = usage;
   if (Object.values(tokenUsage).every((value) => value === undefined)) return null;
-  return computeCostUsd(pricing, usage);
+  const base = computeCostUsd(pricing, usage);
+  if (base === null || pricing?.imageInputPerMTokUsd == null || pricing.inputPerMTokUsd == null)
+    return base;
+  // Replace the text component for image input tokens, including cached images.
+  const parsed = imageInputDetails.safeParse(body);
+  if (!parsed.success) return base;
+  const { input_tokens, input_tokens_details: d } = parsed.data.usage;
+  const cached =
+    d.cached_tokens_details?.image_tokens ??
+    (d.cached_tokens === 0 || !d.image_tokens ? 0 : d.text_tokens === 0 ? d.cached_tokens : null);
+  if (
+    cached === null ||
+    d.image_tokens + d.text_tokens !== input_tokens ||
+    cached > d.image_tokens ||
+    cached > d.cached_tokens ||
+    d.cached_tokens - cached > d.text_tokens ||
+    (d.cached_tokens_details?.text_tokens !== undefined &&
+      d.cached_tokens_details.text_tokens + cached !== d.cached_tokens)
+  )
+    return null;
+  if (cached && (pricing.imageCacheReadPerMTokUsd == null || pricing.cacheReadPerMTokUsd == null))
+    return null;
+  return (
+    base +
+    ((d.image_tokens - cached) * (pricing.imageInputPerMTokUsd - pricing.inputPerMTokUsd) +
+      cached * ((pricing.imageCacheReadPerMTokUsd ?? 0) - (pricing.cacheReadPerMTokUsd ?? 0))) /
+      1e6
+  );
 }

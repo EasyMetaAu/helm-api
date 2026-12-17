@@ -31,6 +31,12 @@ export const MediaPriceRateSchema = z
       "output_video",
       "input_image",
       "input_audio",
+      "input_text",
+      "cached_input_text",
+      "cached_input_audio",
+      "cached_input_image",
+      "output_text",
+      "output_audio",
     ]),
     unit: z.enum([
       "image",

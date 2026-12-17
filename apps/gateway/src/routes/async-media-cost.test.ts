@@ -147,9 +147,42 @@ it.each([false, true])("captures and settles Flash usage with input video=%s", (
     });
     expect(result?.cost.amount).toBeCloseTo(hasInputVideo ? 2.8 : 4.6);
     expect(result?.cost.currency).toBe("CNY");
-    expect(result?.cost.cost_usd).toBeNull();
+    expect(result?.cost.cost_usd).toBeGreaterThan(0);
   }
   expect(
     priceAsyncMediaResult(billing, { resolution: "1080p", usage: { completion_tokens: 100000 } }),
   ).toBeNull();
+});
+
+it("prices the served Wan model, billable file duration and successful Seed3D file", () => {
+  const catalog = loadRuntimeCatalog({ configDir: "config" });
+  const get = (alias: string) => {
+    const card = catalog.get(alias)?.pricing.media;
+    if (!card) throw Error(alias);
+    return card;
+  };
+  const prime = {
+    profile: "wan" as const,
+    requestId: "id",
+    hasInputVideo: false,
+    pricing: get("bailian/wan3.0-video-prime"),
+    standardPricing: get("bailian/wan3.0-video"),
+  };
+  const usage = { SR: 720, served_model: "wan3.0-video", output_video_duration: 10 };
+  expect(priceAsyncMediaResult(prime, { usage })?.cost.amount).toBe(6);
+  expect(priceAsyncMediaResult({ ...prime, standardPricing: undefined }, { usage })).toBeNull();
+  expect(
+    priceAsyncMediaResult(
+      { profile: "fun-asr", requestId: "id", pricing: get("bailian/qwen3-asr-flash-filetrans") },
+      { usage: { seconds: 10 } },
+    )?.cost.amount,
+  ).toBeCloseTo(0.0022);
+  const d = { profile: "seed3d" as const, requestId: "id", pricing: get("ark/seed3d-2.0") };
+  expect(
+    priceAsyncMediaResult(d, {
+      status: "succeeded",
+      content: { file_url: "https://example.org/f.glb" },
+    })?.cost.amount,
+  ).toBe(2.4);
+  expect(priceAsyncMediaResult(d, { status: "failed" })).toBeNull();
 });

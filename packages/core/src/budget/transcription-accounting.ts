@@ -100,7 +100,7 @@ export function reportedTranscriptionCost(card: MediaPricing, seconds: number): 
   const rate = card.rates[0];
   const fx = card.currency === "USD" ? 1 : card.billing?.usdPerCurrencyUnit;
   if (
-    !["qwen3-asr-flash", "fun-asr"].includes(card.providerModel) ||
+    !["qwen3-asr-flash", "fun-asr", "gpt-transcribe"].includes(card.providerModel) ||
     !fx ||
     card.rates.length !== 1 ||
     rate?.direction !== "input_audio" ||
@@ -114,13 +114,13 @@ export function reportedTranscriptionCost(card: MediaPricing, seconds: number): 
 }
 export function qwenAsrTokenCost(card: Omit<MediaPricing, "notes">, input: number, output: number) {
   if (
-    !["qwen-audio-3.1-asr-flash", "qwen-audio-3.1-asr-flash-filetrans"].includes(
-      card.providerModel,
-    ) ||
-    card.conditionalFees?.length ||
-    card.rates.length !== 2
+    !["qwen-audio-3.1-asr-flash", "qwen-audio-3.1-asr-flash-filetrans"].includes(card.providerModel)
   )
     return null;
+  return speechTokenCost(card, input, output);
+}
+export function speechTokenCost(card: Omit<MediaPricing, "notes">, input: number, output: number) {
+  if (card.conditionalFees?.length || card.rates.length !== 2) return null;
   const price = (direction: "input" | "output") =>
     card.rates.find(
       (rate) =>

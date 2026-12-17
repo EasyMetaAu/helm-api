@@ -116,6 +116,7 @@ async function main(): Promise<void> {
           server,
           registry: next.realtimeCallRegistry,
           resolveKey: next.resolveRealtimeKey,
+          prepareBailian: next.prepareBailian,
           memoryAdmission: next.websocketIngressAdmission,
         });
       }

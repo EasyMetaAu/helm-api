@@ -589,9 +589,8 @@ describe("default config activates capability filter + cost (alias-namespace ali
     expect(out.final.status).toBe("ok");
     const served = out.attempts.find((a) => a.status === "ok");
     expect(served).toBeDefined();
-    // pricing: input 0.435/MTok, output 0.87/MTok; usage 1000 prompt + 500 compl.
-    // cost = 1000/1e6*0.435 + 500/1e6*0.87 = 0.000435 + 0.000435 = 0.00087.
+    // 1,000 input at $1.32/M and 500 output at $3.96/M.
     expect(served?.cost_usd).not.toBeNull();
-    expect(served?.cost_usd).toBeCloseTo(0.00087, 9);
+    expect(served?.cost_usd).toBeCloseTo(0.0033, 9);
   });
 });

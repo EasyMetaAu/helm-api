@@ -1260,6 +1260,15 @@ bailian/wan3.0-video-prime:
   maxOutputTokens: null
   outputVideo: true
 
+bailian/qwen-audio-3.1-realtime-flash:
+  supportsTools: false
+  jsonOutput: none
+  supportsVision: false
+  supportsStreaming: true
+  maxContextTokens: 0
+  maxOutputTokens: null
+  modalities: [audio]
+  outputAudio: true
 bailian/qwen-audio-3.1-asr-flash:
   supportsTools: false
   jsonOutput: none

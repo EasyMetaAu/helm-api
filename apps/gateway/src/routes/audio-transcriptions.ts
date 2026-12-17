@@ -22,6 +22,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { AppEnv } from "../app.js";
 import type { ConcurrencyGatePort } from "../middleware/concurrency.js";
 import { requestSignal } from "../middleware/limits.js";
+import { estimateRecordingUsd } from "./audio-estimate.js";
 import {
   type AudioSpeechRouteDeps,
   acquireSpeechLease,
@@ -382,7 +383,8 @@ export function registerAudioTranscriptionsRoute(
             result,
             errorCode,
             errorDetail,
-            costUsd: spend?.costUsd,
+            costUsd:
+              spend?.costUsd ?? (result ? estimateRecordingUsd(selection, result.usage) : null),
             operationId: spend ? (callerOperationId ?? spend.id) : undefined,
           });
         } catch {

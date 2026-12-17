@@ -339,7 +339,7 @@ export interface InsertTelemetryInput {
 export interface ApplyAsyncMediaCostInput {
   requestId: string;
   keyId: string;
-  kind: "video" | "transcription";
+  kind: "video" | "transcription" | "three-d";
   providerAlias: string;
   providerName: string;
   providerModel: string;

@@ -99,6 +99,8 @@ export function accumulateSpeechUsage(
 ): MediaSpeechUsage {
   const usage = { ...previous };
   for (const key of [
+    "input_tokens",
+    "output_tokens",
     "usage_characters",
     "usage_voice_count",
     "audio_length",

@@ -203,6 +203,8 @@ export const PricingSchema = z.object({
   imageOutputPerMTokUsd: NullablePriceSchema.optional(),
   // Media rate-card metadata, in native billing units. These do not imply token
   // pricing or enable media spend admission/settlement.
+  imageInputPerMTokUsd: NullablePriceSchema.optional(),
+  imageCacheReadPerMTokUsd: NullablePriceSchema.optional(),
   imageOutputPerImageUsd: NullablePriceSchema.optional(),
   videoOutputPerSecondUsd: NullablePriceSchema.optional(),
   // Gemini Flash-Lite prices AUDIO prompt/cache tokens differently from
@@ -267,6 +269,8 @@ export const PricingOverrideEntrySchema = z
     cacheWritePerMTokUsd: z.number().nonnegative().nullable().optional(),
     cacheWrite1hPerMTokUsd: NullablePriceSchema.optional(),
     imageOutputPerMTokUsd: NullablePriceSchema.optional(),
+    imageInputPerMTokUsd: NullablePriceSchema.optional(),
+    imageCacheReadPerMTokUsd: NullablePriceSchema.optional(),
     imageOutputPerImageUsd: NullablePriceSchema.optional(),
     videoOutputPerSecondUsd: NullablePriceSchema.optional(),
     audioInputPerMTokUsd: NullablePriceSchema.optional(),

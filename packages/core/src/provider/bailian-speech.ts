@@ -6,6 +6,7 @@ import {
 } from "@helm/shared";
 import { z } from "zod";
 import {
+  accumulateSpeechUsage,
   type SpeechClient,
   SpeechParameterError,
   type SpeechSocketConnector,
@@ -37,7 +38,13 @@ const Control = z.object({
             .optional(),
         })
         .optional(),
-      usage: z.object({ characters: z.number().nonnegative() }).optional(),
+      usage: z
+        .object({
+          characters: z.number().nonnegative().optional(),
+          input_tokens: z.int().nonnegative().optional(),
+          output_tokens: z.int().nonnegative().optional(),
+        })
+        .optional(),
     })
     .optional(),
 });
@@ -135,7 +142,7 @@ export function createBailianSpeechClient(
                   words,
                 }),
               });
-            if (payload.usage) {
+            if (payload.usage?.characters !== undefined) {
               if (payload.usage.characters < billedCharacters)
                 throw new Error("speech cumulative usage decreased");
               emit({
@@ -145,7 +152,12 @@ export function createBailianSpeechClient(
               billedCharacters = payload.usage.characters;
             }
           }
-          if (header.event === "task-finished") return "completed";
+          if (header.event === "task-finished") {
+            const { input_tokens, output_tokens } = payload?.usage ?? {};
+            if (input_tokens !== undefined && output_tokens !== undefined)
+              emit({ type: "usage", usage: { input_tokens, output_tokens } });
+            return "completed";
+          }
         },
       });
     },
@@ -168,10 +180,7 @@ export function createBailianSpeechClient(
       let usage: MediaSpeechUsage | undefined;
       for await (const event of client.streamSpeech(req, opts)) {
         if (event.type === "timestamp") timestamps.push(event.timestamp);
-        if (event.type === "usage")
-          usage = {
-            usage_characters: (usage?.usage_characters ?? 0) + (event.usage.usage_characters ?? 0),
-          };
+        if (event.type === "usage") usage = accumulateSpeechUsage(usage, event.usage);
         if (event.type === "audio") {
           size += event.audio.length;
           if (size > 16 * 1024 * 1024) throw new Error("speech response exceeds limit");

@@ -80,6 +80,7 @@ unknown top-level request fields are not guaranteed to survive schema parsing.
 | Anthropic token count | `POST /v1/messages/count_tokens` | JSON |
 | Anthropic CLI event acknowledgement | `POST /api/event_logging/batch` | JSON |
 | OpenAI Responses | `POST /v1/responses`, `POST /responses`, `POST /openai/v1/responses` | JSON, Responses SSE, or WebSocket upgrade |
+| [Bailian Qwen Audio Realtime](bailian-realtime.md) | `GET /v1/realtime?model=qwen-audio-3.1-realtime-flash` | Direct WebSocket with native JSON events |
 | OpenAI Realtime V1/V2 | `POST /v1/realtime/calls`, then `/v1/realtime?call_id=...` | WebRTC SDP + WebSocket sideband |
 | OpenAI Realtime V3 | `POST /v1/live`, then `/v1/live/{call_id}` | WebRTC SDP + Frameless WebSocket sideband |
 | Gemini GenerateContent | `POST /v1beta/models/{model}:generateContent` and `POST /models/{model}:generateContent` | JSON |

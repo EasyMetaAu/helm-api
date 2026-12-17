@@ -14,12 +14,13 @@ export const AsyncMediaBillingSchema = z.discriminatedUnion("profile", [
   }),
   z.strictObject({
     profile: z.literal("wan"),
+    standardPricing: TaskPricing.optional(),
     requestId,
     hasInputVideo: z.boolean().nullable(),
     pricing: TaskPricing,
   }),
   z.strictObject({
-    profile: z.enum(["minimax", "fun-asr", "qwen-asr"]),
+    profile: z.enum(["minimax", "fun-asr", "qwen-asr", "seed3d", "doubao-asr"]),
     requestId,
     pricing: TaskPricing,
   }),
@@ -32,6 +33,7 @@ export function captureAsyncMediaBilling(
   body: Record<string, unknown>,
   requestId: string,
   card: MediaPricing | undefined,
+  standard?: MediaPricing,
 ): AsyncMediaBilling | undefined {
   if (!card || card.providerModel !== target.providerModel || card.conditionalFees?.length)
     return undefined;
@@ -67,7 +69,17 @@ export function captureAsyncMediaBilling(
           : media.some(({ type }) => type === "file" || type === "link")
             ? null
             : false;
-        binding = { ...base, profile: "wan", hasInputVideo };
+        let standardPricing: z.infer<typeof TaskPricing> | undefined;
+        if (
+          target.providerModel === "wan3.0-video-prime" &&
+          standard?.providerModel === "wan3.0-video" &&
+          !standard.conditionalFees?.length &&
+          standard.region === card.region
+        ) {
+          const { notes: _, ...snapshot } = standard;
+          standardPricing = snapshot;
+        }
+        binding = { ...base, profile: "wan", hasInputVideo, standardPricing };
       }
     } else if (
       target.nativeTask?.profile === "minimax" &&
@@ -78,9 +90,32 @@ export function captureAsyncMediaBilling(
   } else if (
     kind === "transcription" &&
     target.nativeTask?.profile === "bailian" &&
-    ["fun-asr", "qwen-audio-3.1-asr-flash-filetrans"].includes(target.providerModel)
+    [
+      "fun-asr",
+      "qwen3-asr-flash-filetrans",
+      "paraformer-v2",
+      "paraformer-8k-v2",
+      "qwen-audio-3.0-asr-flash-filetrans",
+      "qwen-audio-3.1-asr-flash-filetrans",
+    ].includes(target.providerModel)
   ) {
-    binding = { ...base, profile: target.providerModel === "fun-asr" ? "fun-asr" : "qwen-asr" };
+    binding = {
+      ...base,
+      profile:
+        target.providerModel === "qwen-audio-3.1-asr-flash-filetrans" ? "qwen-asr" : "fun-asr",
+    };
+  } else if (
+    kind === "three-d" &&
+    target.providerType === "ark" &&
+    target.providerModel === "doubao-seed3d-2-0-260328"
+  ) {
+    binding = { ...base, profile: "seed3d" };
+  } else if (
+    kind === "transcription" &&
+    target.nativeTask?.profile === "doubao" &&
+    target.providerModel === "bigmodel"
+  ) {
+    binding = { ...base, profile: "doubao-asr" };
   }
   return AsyncMediaBillingSchema.safeParse(binding).data;
 }
@@ -88,6 +123,7 @@ export function captureAsyncMediaBilling(
 const seconds = z.number().nonnegative();
 const count = z.number().int().nonnegative();
 const wanUsage = z.object({
+  served_model: z.string().optional(),
   SR: z.union([
     z.literal(480),
     z.literal(720),
@@ -132,10 +168,21 @@ export function priceAsyncMediaResult(
   billing: AsyncMediaBilling,
   raw: Record<string, unknown>,
 ): { cost: NonNullable<DecisionRecord["media_cost"]>; completionTokens?: number } | null {
-  const { pricing } = billing;
+  let { pricing } = billing;
   let amount: number;
   let completionTokens: number | undefined;
   switch (billing.profile) {
+    case "seed3d": {
+      if (
+        raw.status !== "succeeded" ||
+        !z.object({ file_url: z.string().min(1) }).safeParse(raw.content).success
+      )
+        return null;
+      const rate = matchingRate(pricing.rates, "output", "successful_3d_file", {});
+      if (!rate) return null;
+      amount = amountFor(rate, 1);
+      break;
+    }
     case "seedance": {
       const data = z
         .object({
@@ -156,7 +203,16 @@ export function priceAsyncMediaResult(
     case "wan": {
       const parsed = wanUsage.safeParse(raw.usage);
       if (!parsed.success) return null;
-      const { SR, input_video_duration, output_video_duration } = parsed.data;
+      const { SR, input_video_duration, output_video_duration, served_model } = parsed.data;
+      if (served_model !== undefined && served_model !== pricing.providerModel) {
+        if (
+          pricing.providerModel !== "wan3.0-video-prime" ||
+          served_model !== "wan3.0-video" ||
+          billing.standardPricing?.providerModel !== served_model
+        )
+          return null;
+        pricing = billing.standardPricing;
+      }
       const inputSeconds = input_video_duration ?? (billing.hasInputVideo === false ? 0 : null);
       if (inputSeconds === null || (billing.hasInputVideo && inputSeconds === 0)) return null;
       const rate = matchingRate(pricing.rates, "input_and_output_video", "second", {
@@ -188,12 +244,21 @@ export function priceAsyncMediaResult(
       const cost = qwenAsrTokenCost(pricing, parsed.data.input_tokens, parsed.data.output_tokens);
       return cost ? { cost, completionTokens: parsed.data.output_tokens } : null;
     }
+    case "doubao-asr":
     case "fun-asr": {
-      const parsed = z.object({ duration: seconds }).safeParse(raw.usage);
+      const parsed = z
+        .object({ duration: seconds.optional(), seconds: seconds.optional() })
+        .safeParse(billing.profile === "doubao-asr" ? raw.audio_info : raw.usage);
       const rate = matchingRate(pricing.rates, "input_audio", "second", {});
       if (!parsed.success || !rate) return null;
       const rounding = pricing.billing?.roundingSeconds;
-      const duration = parsed.data.duration;
+      const duration =
+        billing.profile === "doubao-asr"
+          ? parsed.data.duration === undefined
+            ? undefined
+            : parsed.data.duration / 1000
+          : (parsed.data.seconds ?? parsed.data.duration);
+      if (duration === undefined) return null;
       amount = amountFor(rate, rounding ? Math.ceil(duration / rounding) * rounding : duration);
       break;
     }
@@ -216,7 +281,7 @@ export function priceAsyncMediaResult(
 export async function applyAsyncMediaCost(
   deps: VideosRouteDeps,
   record: ResponsesRegistryRecord,
-  kind: "video" | "transcription",
+  kind: "video" | "transcription" | "three-d",
   billing: AsyncMediaBilling,
   raw: Record<string, unknown>,
   observedAt: number,

@@ -15,6 +15,7 @@ import {
 import WebSocket, { WebSocketServer } from "ws";
 import { codexWebSocketAgent } from "./codex-responses-websocket.js";
 import type { RealtimeWebSocketUpgradeServer } from "./realtime-websocket.js";
+import { estimateVoiceUsd, voiceCharacters } from "./routes/audio-estimate.js";
 import {
   type AudioSpeechRouteDeps,
   acquireSpeechLease,
@@ -154,7 +155,8 @@ export function mountAudioTtsWebSocket({
         usage: MediaSpeechUsage | undefined;
       let spend: MediaSpendRecord | undefined;
       let textLimit: number | undefined,
-        textCharacters = 0;
+        textCharacters = 0,
+        voiceUnits = 0;
       let done = false,
         started = false;
       let unbilledFailure = false;
@@ -211,7 +213,9 @@ export function mountAudioTtsWebSocket({
               status,
               requestId: traceId,
               traceId,
-              costUsd: spend?.costUsd,
+              costUsd:
+                spend?.costUsd ??
+                (status === "completed" ? estimateVoiceUsd(selection, voiceUnits) : null),
               operationId: spend?.id,
               errorDetail:
                 upstreamFailure === undefined ? undefined : errorDetailOf(upstreamFailure),
@@ -423,6 +427,8 @@ export function mountAudioTtsWebSocket({
                   "speech session input bound exceeded",
                 );
               textCharacters = next;
+              if (selection?.model === "doubao-seed-tts-3.0")
+                voiceUnits += voiceCharacters(command.text);
               await session.append(command.text);
             } else await session[command.type]();
           }

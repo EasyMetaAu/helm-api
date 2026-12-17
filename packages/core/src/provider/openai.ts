@@ -107,6 +107,7 @@ export interface RealtimeCallRequest {
 }
 
 export interface RealtimeSidebandTarget {
+  meter?: { observe(usage: unknown): void; finish(): void };
   /** Host-owned diagnostic sink, bound to the authenticated call owner. */
   recordError?: (error: unknown) => Promise<void>;
   assertCurrent?: () => void;
@@ -282,6 +283,8 @@ export interface ProviderClient {
   threeDRetrieve?(requestId: string, opts?: ProviderCallOptions): Promise<Record<string, unknown>>;
   ttsSpeech?: import("./media-speech.js").SpeechClient["ttsSpeech"];
   ttsVoices?(opts?: ProviderCallOptions): Promise<Record<string, unknown>>;
+  /** Direct audio session, independent of the SDP sideband ticket registry. */
+  bailianRealtime?(): Promise<RealtimeSidebandTarget>;
   realtimeCall?(req: RealtimeCallRequest, opts?: ProviderCallOptions): Promise<RealtimeCallResult>;
   responsesInputTokens?(
     req: ChatCompletionRequest,

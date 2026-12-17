@@ -168,3 +168,108 @@ describe("current model pricing", () => {
     }
   });
 });
+
+it("prices the 5.6 family and updated DeepSeek tiers consistently", () => {
+  for (const prefix of ["openai", "openai-codex"])
+    for (const [model, input, output] of [
+      ["gpt-5.6-terra", 2, 12],
+      ["gpt-5.6-luna", 0.2, 1.2],
+      ["gpt-5.6-sol", 5, 30],
+    ] as const) {
+      const pricing = catalog.get(`${prefix}/${model}`)?.pricing;
+      for (const [service_tier, mult] of [
+        ["default", 1],
+        ["fast", 2],
+        ["priority", 2],
+        ["batch", 0.5],
+        ["flex", 0.5],
+      ] as const) {
+        expect(
+          resolveCostUsd(pricing, {
+            service_tier,
+            usage: { input_tokens: 300000, output_tokens: 10 },
+          }),
+        ).toBeCloseTo(((300000 * input * 2 + 10 * output * 1.5) * mult) / 1e6, 10);
+      }
+    }
+  for (const alias of [
+    "deepseek/deepseek-v4-flash",
+    "deepseek-responses/deepseek-flash",
+    "deepseek-v4-flash",
+  ])
+    expect(catalog.get(alias)?.pricing).toMatchObject({
+      inputPerMTokUsd: 0.3,
+      outputPerMTokUsd: 1.2,
+      cacheReadPerMTokUsd: 0.006,
+    });
+  for (const [, entry] of catalog)
+    if (entry.pricing.media?.currency === "CNY")
+      expect(entry.pricing.media.billing?.usdPerCurrencyUnit, entry.modelKey).toBeGreaterThan(0);
+});
+
+it("counts image output and distinguishes cached image inputs from text", () => {
+  const body = { data: [{ url: "https://example.org/a" }, { url: "https://example.org/b" }] };
+  expect(resolveCostUsd(catalog.get("xai/grok-imagine-image")?.pricing, body)).toBe(0.04);
+  expect(
+    resolveCostUsd(catalog.get("xai/grok-imagine-image")?.pricing, {
+      ...body,
+      usage: { cost: 0.027 },
+    }),
+  ).toBe(0.027);
+  const usage = {
+    input_tokens: 20,
+    output_tokens: 5,
+    input_tokens_details: {
+      text_tokens: 8,
+      image_tokens: 12,
+      cached_tokens: 5,
+      cached_tokens_details: { text_tokens: 2, image_tokens: 3 },
+    },
+  };
+  for (const alias of [
+    "openai/gpt-image-2",
+    "openai-codex/gpt-image-2",
+    "openai/gpt-image-2.6-sunburst",
+    "gpt-image-2",
+  ])
+    expect(resolveCostUsd(catalog.get(alias)?.pricing, { usage })).toBeCloseTo(
+      (6 * 5 + 9 * 8 + 2 * 1.25 + 3 * 2 + 5 * 30) / 1e6,
+      12,
+    );
+});
+
+it("checks all configured provider mappings and OpenRouter estimates against the published snapshot", async () => {
+  const { loadConfig } = await import("../config/loader.js");
+  const providers = loadConfig({ configDir: "config", env: {} }).providers;
+  const missing = [];
+  for (const { models } of providers)
+    for (const { alias, provider_model } of models) {
+      const prices = catalog.get(alias)?.pricing;
+      if (prices?.media) {
+        expect(prices.media.providerModel, alias).toEqual(provider_model);
+        if (prices.media.currency === "CNY")
+          expect(prices.media.billing?.usdPerCurrencyUnit, alias).toBeGreaterThan(0);
+      } else if (prices?.inputPerMTokUsd == null || prices.outputPerMTokUsd == null)
+        missing.push(alias);
+    }
+  expect(missing.sort()).toEqual([
+    "openai/gpt-live-1-boulder-alpha",
+    "openrouter/auto",
+    "openrouter/jev-router",
+    "zenmux/auto",
+  ]);
+  for (const [model, input, output, cache] of [
+    ["deepseek-v4-pro", 0.888188, 1.5082, 0.2],
+    ["deepseek-v4-pro-0813", 0.66, 1.98, 0.022],
+    ["deepseek-v4-flash", 0.09, 0.18, 0.018],
+    ["deepseek-v4.1-flash-1017", 0.045, 0.25, 0.0025],
+  ] as const) {
+    const prices = catalog.get("openrouter/" + model)?.pricing;
+    expect(prices).toMatchObject({
+      inputPerMTokUsd: input,
+      outputPerMTokUsd: output,
+      cacheReadPerMTokUsd: cache,
+    });
+    expect(resolveCostUsd(prices, { usage: { cost: 0.025 } })).toBe(0.025);
+  }
+});

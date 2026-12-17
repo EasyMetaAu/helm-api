@@ -459,8 +459,9 @@ export async function pollNativeMediaTask(
         ((binding.profile === "bailian" && binding.mediaBilling.profile === "wan") ||
           (binding.profile === "minimax" && binding.mediaBilling.profile === "minimax"))) ||
         (kind === "transcription" &&
-          binding.profile === "bailian" &&
-          ["fun-asr", "qwen-asr"].includes(binding.mediaBilling.profile)))
+          ((binding.profile === "bailian" &&
+            ["fun-asr", "qwen-asr"].includes(binding.mediaBilling.profile)) ||
+            (binding.profile === "doubao" && binding.mediaBilling.profile === "doubao-asr"))))
     ) {
       await applyAsyncMediaCost(
         deps,
