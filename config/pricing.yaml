@@ -1886,3 +1886,18 @@ openai/gpt-realtime-1.5: &gpt_realtime_1_5
       - {direction: output_text, unit: million_tokens, price: 16, conditions: {}}
       - {direction: output_audio, unit: million_tokens, price: 64, conditions: {}}
 openai-codex/gpt-realtime-1.5: *gpt_realtime_1_5
+
+bailian/qwen3-asr-flash-realtime:
+  inputPerMTokUsd: null
+  outputPerMTokUsd: null
+  media:
+    currency: CNY
+    billing: {usdPerCurrencyUnit: 0.1489915510209763}
+    region: cn-beijing
+    providerModel: qwen3-asr-flash-realtime
+    basis: official_list_price
+    verifiedOn: "2026-12-17"
+    source: https://help.aliyun.com/zh/model-studio/model-pricing
+    notes: ["Estimate from PCM seconds only after session.finished."]
+    rates:
+      - {direction: input_audio, unit: second, price: 0.00033, conditions: {}}

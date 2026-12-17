@@ -271,6 +271,7 @@ import {
 } from "./oauth/quota-reset-period.js";
 import { boundedOAuthFetch } from "./oauth/refresh-fetch.js";
 import { createResetCreditGuard, resetCreditGuardHash } from "./oauth/reset-credit-guard.js";
+import { ASR_MODEL } from "./realtime-asr.js";
 import { createRealtimeCallRegistry, type RealtimeCallRegistry } from "./realtime-call-registry.js";
 import { createRealtimeMeter } from "./realtime-meter.js";
 import { createResponsesRegistry } from "./responses-registry.js";
@@ -2044,9 +2045,9 @@ function createProviderClient(
     }
     return {
       ...createBailianMediaClient(deps),
-      async bailianRealtime() {
+      async bailianRealtime(model) {
         if (!("apiKey" in cred)) throw new Error("Bailian requires an API key");
-        return bailianRealtimeTarget(base.baseUrl, cred.apiKey, proxy);
+        return bailianRealtimeTarget(base.baseUrl, cred.apiKey, proxy, model);
       },
       shortAsr: createBailianAsrClient(deps),
       ...createBailianSpeechClient(deps, transport),
@@ -5834,7 +5835,15 @@ export async function buildServer(
 
   const recordRealtime = async (
     model: string,
-    { keyId, alias, usage, mediaCost, servingAccount, failed, latencyMs }: RealtimeRecord,
+    {
+      keyId,
+      alias,
+      usage,
+      mediaCost,
+      servingAccount,
+      failed,
+      latencyMs,
+    }: Omit<RealtimeRecord, "model">,
   ) => {
     const error = failed ? "upstream_error" : null;
     const decision = buildImageDecision({
@@ -5881,28 +5890,28 @@ export async function buildServer(
       const result = await budgetGate.check({ keyId, caps, nowMs });
       return !result.overBudget && reserveRequest(keyId, caps, nowMs);
     },
-    resolve: async () => {
+    resolve: async (model) => {
       await syncManagedProviders();
       const matches = config.providers
         .filter((p) => p.type === "bailian-media")
-        .flatMap((p) => p.models.filter((m) => m.provider_model === BAILIAN_REALTIME_MODEL));
+        .flatMap((p) => p.models.filter((m) => m.provider_model === model));
       if (matches.length !== 1 || !matches[0]) return null;
       const alias = matches[0].alias;
       const resolved = registry.resolve(alias);
-      if (!resolved.ok || resolved.value.providerModel !== BAILIAN_REALTIME_MODEL) return null;
+      if (!resolved.ok || resolved.value.providerModel !== model) return null;
       const name = resolved.value.providerName;
       const bindings = managedBindings.get(name);
       if (bindings) await bindings.accounts.refresh();
       if (managedProviders.owns(name) && !bindings?.accounts.configured()) return null;
-      const client = boundProvider(name, BAILIAN_REALTIME_MODEL)?.client;
+      const client = boundProvider(name, model)?.client;
       if (!client?.bailianRealtime) return null;
       return {
         alias,
         pricing: catalog.get(alias)?.pricing.media,
-        connect: client.bailianRealtime.bind(client),
+        connect: client.bailianRealtime.bind(client, model),
       };
     },
-    record: (result) => recordRealtime(BAILIAN_REALTIME_MODEL, result),
+    record: (result) => recordRealtime(result.model, result),
     onFailure: (stage) => logger.log("error", "realtime.accounting_failed", { stage }),
   });
 
@@ -6506,6 +6515,7 @@ export async function buildServer(
         if (
           !target.ok ||
           target.value.providerModel === BAILIAN_REALTIME_MODEL ||
+          target.value.providerModel === ASR_MODEL ||
           catalog.get(alias)?.capabilities.outputAudio !== true
         )
           continue;

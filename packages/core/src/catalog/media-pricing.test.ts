@@ -13,6 +13,7 @@ const expected = {
   "ark/seedream-5.0-flash": [0, 0.12],
   "ark/seedream-5.5": [0.05, 0.13, 0.23, 0.52, 0.13, 0.23, 0.52],
   "bailian/happywan": [0.3, 0.6, 1.2],
+  "bailian/qwen3-asr-flash-realtime": [0.00033],
   "bailian/qwen-audio-3.1-realtime-flash": [1.5, 6, 4.5, 12],
   "bailian/qwen-audio-3.1-asr-flash": [0.8, 2.7],
   "ark/seedream-5.0-pro": [0.02, 0.3, 0.6, 0.15, 0.3],
@@ -97,22 +98,23 @@ describe("native media model pricing configuration", () => {
       expect(pricing?.media, model.alias).toMatchObject({
         providerModel: model.provider_model,
         currency: model.alias.startsWith("minimax/") ? "USD" : "CNY",
-        verifiedOn:
-          model.provider_model === "qwen-audio-3.1-realtime-flash"
-            ? "2026-12-17"
-            : ["ark/seedream-5.5", "bailian/happywan", "bailian/qwen-audio-3.1-asr-flash"].includes(
-                  model.alias,
-                )
-              ? "2026-12-12"
-              : model.provider_model.startsWith("MiniMax-H3-Image")
-                ? "2026-12-01"
-                : model.alias === "ark/seedance-2.5-flash"
-                  ? "2026-11-27"
-                  : updatedCards.has(model.alias)
-                    ? "2026-11-20"
-                    : model.alias === "bailian/paraformer-v2"
-                      ? "2026-11-16"
-                      : "2026-10-14",
+        verifiedOn: ["qwen3-asr-flash-realtime", "qwen-audio-3.1-realtime-flash"].includes(
+          model.provider_model,
+        )
+          ? "2026-12-17"
+          : ["ark/seedream-5.5", "bailian/happywan", "bailian/qwen-audio-3.1-asr-flash"].includes(
+                model.alias,
+              )
+            ? "2026-12-12"
+            : model.provider_model.startsWith("MiniMax-H3-Image")
+              ? "2026-12-01"
+              : model.alias === "ark/seedance-2.5-flash"
+                ? "2026-11-27"
+                : updatedCards.has(model.alias)
+                  ? "2026-11-20"
+                  : model.alias === "bailian/paraformer-v2"
+                    ? "2026-11-16"
+                    : "2026-10-14",
         basis: "official_list_price",
       });
       expect(

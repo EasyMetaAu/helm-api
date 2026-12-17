@@ -1,6 +1,6 @@
 # 模型费用统计
 
-2026-12-17 核对默认配置的 85 个供应商映射，其中 81 个有固定价或分档价。三个动态路由 `zenmux/auto`、`openrouter/auto`、`openrouter/jev-router` 采用上游实际费用。`openai/gpt-live-1-boulder-alpha` 没有可核实的公开单价。订阅账号动态提供的 `codex-auto-review` 和 `grok-composer-2.5-fast` 同样没有可核实的单价。无价格或无有效用量时保留未知，只有明确的免费项才记零。
+2026-12-17 核对默认配置的 86 个供应商映射，其中 82 个有固定价或分档价。三个动态路由 `zenmux/auto`、`openrouter/auto`、`openrouter/jev-router` 采用上游实际费用。`openai/gpt-live-1-boulder-alpha` 没有可核实的公开单价。订阅账号动态提供的 `codex-auto-review` 和 `grok-composer-2.5-fast` 同样没有可核实的单价。无价格或无有效用量时保留未知，只有明确的免费项才记零。
 
 ## 统计口径
 

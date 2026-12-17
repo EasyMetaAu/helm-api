@@ -284,7 +284,7 @@ export interface ProviderClient {
   ttsSpeech?: import("./media-speech.js").SpeechClient["ttsSpeech"];
   ttsVoices?(opts?: ProviderCallOptions): Promise<Record<string, unknown>>;
   /** Direct audio session, independent of the SDP sideband ticket registry. */
-  bailianRealtime?(): Promise<RealtimeSidebandTarget>;
+  bailianRealtime?(model?: string): Promise<RealtimeSidebandTarget>;
   realtimeCall?(req: RealtimeCallRequest, opts?: ProviderCallOptions): Promise<RealtimeCallResult>;
   responsesInputTokens?(
     req: ChatCompletionRequest,
