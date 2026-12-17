@@ -28,6 +28,7 @@ import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { AppEnv } from "../app.js";
 import type { ConcurrencyGatePort } from "../middleware/concurrency.js";
 import { requestSignal } from "../middleware/limits.js";
+import { estimateVoiceUsd, voiceCharacters } from "./audio-estimate.js";
 import { clientErrorMessage } from "./client-error.js";
 import { errorDetailOf } from "./execute.js";
 import type { GeminiRateLimiterPort } from "./gemini.js";
@@ -365,7 +366,11 @@ export function registerAudioSpeechRoute(app: Hono<AppEnv>, deps: AudioSpeechRou
             status,
             requestId,
             traceId,
-            costUsd: spend?.costUsd,
+            costUsd:
+              spend?.costUsd ??
+              (status === "completed" && selection.model === "doubao-seed-tts-3.0"
+                ? estimateVoiceUsd(selection, voiceCharacters(req.input))
+                : null),
             operationId: spend?.id,
             errorDetail: error === undefined ? undefined : errorDetailOf(error),
           });
