@@ -1,3 +1,4 @@
+import type { MediaPricing } from "@helm/shared";
 import { describe, expect, it } from "vitest";
 import { priceSpeech, quoteSpeech } from "./speech-accounting.js";
 
@@ -42,4 +43,22 @@ describe("speech price and reservation", () => {
   it("does not pretend CNY is USD", () => {
     expect(priceSpeech({ ...card, currency: "CNY" }, { usage_characters: 100 })).toBeNull();
   });
+});
+
+it("prices Qwen TTS with actual token counts independently from characters", () => {
+  const pricing: MediaPricing = {
+    ...card,
+    providerModel: "qwen-audio-3.1-tts-flash",
+    currency: "CNY",
+    conditionalFees: undefined,
+    billing: { usdPerCurrencyUnit: 0.15 },
+    rates: [
+      { direction: "input", unit: "million_tokens", price: 1.5, conditions: {} },
+      { direction: "output", unit: "million_tokens", price: 12, conditions: {} },
+    ],
+  };
+  expect(
+    priceSpeech(pricing, { input_tokens: 12, output_tokens: 29, usage_characters: 22 }),
+  ).toBeCloseTo(0.000366 * 0.15, 12);
+  expect(priceSpeech(pricing, { usage_characters: 22 })).toBeNull();
 });

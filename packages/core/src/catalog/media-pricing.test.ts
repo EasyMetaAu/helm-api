@@ -13,6 +13,7 @@ const expected = {
   "ark/seedream-5.0-flash": [0, 0.12],
   "ark/seedream-5.5": [0.05, 0.13, 0.23, 0.52, 0.13, 0.23, 0.52],
   "bailian/happywan": [0.3, 0.6, 1.2],
+  "bailian/qwen-audio-3.1-realtime-flash": [1.5, 6, 4.5, 12],
   "bailian/qwen-audio-3.1-asr-flash": [0.8, 2.7],
   "ark/seedream-5.0-pro": [0.02, 0.3, 0.6, 0.15, 0.3],
   "ark/seedance-2.5-flash": [46, 46, 28, 28],
@@ -84,6 +85,11 @@ describe("native media model pricing configuration", () => {
       },
       pricing: { inputPerMTokUsd: 0.8, outputPerMTokUsd: 3.1, cacheReadPerMTokUsd: 0.05 },
     });
+    expect(
+      catalog
+        .get("bailian/qwen-audio-3.1-realtime-flash")
+        ?.pricing.media?.rates.map((r) => r.direction),
+    ).toEqual(["input_text", "input_audio", "output_text", "output_audio"]);
     const media = models.filter((m) => m !== text && m !== m4);
     expect(media.map((m) => m.alias).sort()).toEqual(Object.keys(expected).sort());
     for (const model of media) {
@@ -91,21 +97,22 @@ describe("native media model pricing configuration", () => {
       expect(pricing?.media, model.alias).toMatchObject({
         providerModel: model.provider_model,
         currency: model.alias.startsWith("minimax/") ? "USD" : "CNY",
-        verifiedOn: [
-          "ark/seedream-5.5",
-          "bailian/happywan",
-          "bailian/qwen-audio-3.1-asr-flash",
-        ].includes(model.alias)
-          ? "2026-12-12"
-          : model.provider_model.startsWith("MiniMax-H3-Image")
-            ? "2026-12-01"
-            : model.alias === "ark/seedance-2.5-flash"
-              ? "2026-11-27"
-              : updatedCards.has(model.alias)
-                ? "2026-11-20"
-                : model.alias === "bailian/paraformer-v2"
-                  ? "2026-11-16"
-                  : "2026-10-14",
+        verifiedOn:
+          model.provider_model === "qwen-audio-3.1-realtime-flash"
+            ? "2026-12-17"
+            : ["ark/seedream-5.5", "bailian/happywan", "bailian/qwen-audio-3.1-asr-flash"].includes(
+                  model.alias,
+                )
+              ? "2026-12-12"
+              : model.provider_model.startsWith("MiniMax-H3-Image")
+                ? "2026-12-01"
+                : model.alias === "ark/seedance-2.5-flash"
+                  ? "2026-11-27"
+                  : updatedCards.has(model.alias)
+                    ? "2026-11-20"
+                    : model.alias === "bailian/paraformer-v2"
+                      ? "2026-11-16"
+                      : "2026-10-14",
         basis: "official_list_price",
       });
       expect(
@@ -133,12 +140,12 @@ describe("native media model pricing configuration", () => {
       price: 42,
       conditions: { resolution: "480p", hasInputVideo: true },
     });
+    expect(card("bailian/wan3.0-video")?.rates[0]?.promotion).toBeUndefined();
     expect(card("ark/seed3d-2.0")?.rates).toHaveLength(1);
     expect(card("bailian/wan3.0-video")?.rates[0]).toMatchObject({
       direction: "input_and_output_video",
       unit: "second",
       price: 0.3,
-      promotion: { multiplier: 0.7, effectivePrice: 0.21, endDate: null },
     });
     expect(card("bailian/qwen-audio-3.1-asr-flash-filetrans")?.rates[0]?.unit).toBe(
       "million_tokens",

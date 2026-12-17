@@ -46,6 +46,8 @@ export interface ConcurrencyGatePort {
     keyId: string;
     limit: number | null;
     signal: AbortSignal;
+    /** A long-lived socket releases its own local slot on close. */
+    maxHoldMs?: number;
   }): Promise<ConcurrencyAcquireResult>;
 }
 
@@ -60,7 +62,7 @@ export function createConcurrencyGate(deps: ConcurrencyGateDeps): ConcurrencyGat
   // Memory capacity belongs to this process, not the distributed API-key store.
   const globalSemaphore = createKeyedSemaphore();
   return {
-    async acquire({ keyId, limit, signal }) {
+    async acquire({ keyId, limit, signal, maxHoldMs }) {
       const cfg = deps.getConfig();
       let keyRelease: (() => void | Promise<void>) | undefined;
       let globalRelease: (() => void) | undefined;
@@ -77,6 +79,7 @@ export function createConcurrencyGate(deps: ConcurrencyGateDeps): ConcurrencyGat
                 : cfg.minSize,
             timeoutMs: cfg.waitTimeoutMs,
             signal,
+            maxHoldMs,
           });
           if (!result.ok)
             return {

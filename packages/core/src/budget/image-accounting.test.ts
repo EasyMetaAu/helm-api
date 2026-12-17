@@ -177,3 +177,33 @@ it("prices MiniMax image token partitions and leaves inconsistent usage unknown"
   expect(priceMiniMaxImage(rate, model, { usage: { ...usage, input_tokens: 999 } })).toBeNull();
   expect(priceMiniMaxImage(rate, model, {})).toBeNull();
 });
+
+it("counts actual Qwen 2.1 images and flat 3.0 output rates even without a resolution", () => {
+  for (const [model, price] of [
+    ["qwen-image-2.1-pro", 0.25],
+    ["qwen-image-2.1-turbo", 0.1],
+    ["qwen-image-3.0", 0.18],
+  ] as const) {
+    const pricing = card(model, [
+      {
+        direction: "input",
+        unit: "image",
+        price: model.endsWith("3.0") ? 0.02 : 0,
+        conditions: {},
+      },
+      ...(model.endsWith("3.0")
+        ? [{ resolutionClass: "1k" as const }, { resolutionClass: "2k" as const }]
+        : [{}]
+      ).map((conditions) => ({
+        direction: "output" as const,
+        unit: "image" as const,
+        price,
+        conditions,
+      })),
+    ]);
+    expect(
+      priceQwenImage(pricing, { image: source }, { data: [{ url: source }, { url: source }] })
+        ?.amount,
+    ).toBeCloseTo(price * 2 + (model.endsWith("3.0") ? 0.02 : 0), 9);
+  }
+});

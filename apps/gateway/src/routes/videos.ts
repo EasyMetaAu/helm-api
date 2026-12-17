@@ -579,6 +579,9 @@ export function registerMediaTaskRoutes(
             upstreamBody,
             helmRequestId,
             deps.mediaPricing?.(target.providerAlias),
+            target.providerModel === "wan3.0-video-prime"
+              ? deps.mediaPricing?.(target.providerAlias.split("/")[0] + "/wan3.0-video")
+              : undefined,
           )
         : undefined;
     const recordStart = async (
@@ -955,8 +958,8 @@ export function registerMediaTaskRoutes(
       return errorJson(c, 502, "video poll returned an invalid response", "upstream_error");
     }
     if (
-      kind === "video" &&
-      arkBinding?.mediaBilling?.profile === "seedance" &&
+      ((kind === "video" && arkBinding?.mediaBilling?.profile === "seedance") ||
+        (kind === "three-d" && arkBinding?.mediaBilling?.profile === "seed3d")) &&
       upstream.status === "succeeded" &&
       typeof upstream.updated_at === "number" &&
       upstream.updated_at >= Math.floor(record.createdAt / 1000) &&

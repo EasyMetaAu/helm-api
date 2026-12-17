@@ -736,8 +736,10 @@ export function registerImagesRoute(app: Hono<AppEnv>, deps: ImagesRouteDeps): v
           target.providerModel,
           upstream,
         );
-      } else if (generationBody !== null && target.providerModel === "qwen-image-3.0-pro") {
-        mediaCost = priceQwenImage(deps.mediaPricing?.(target.alias), generationBody, upstream);
+      } else if (generationBody !== null && target.providerModel.startsWith("qwen-image-")) {
+        const card = deps.mediaPricing?.(target.alias);
+        if (card?.providerModel === target.providerModel)
+          mediaCost = priceQwenImage(card, generationBody, upstream);
       }
       if (!hasImageResult(upstream)) {
         throw new Error("image create returned no image result");

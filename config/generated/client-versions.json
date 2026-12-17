@@ -2,15 +2,15 @@
   "schemaVersion": 1,
   "versions": {
     "grok": "1.0.112",
-    "claude": "2.1.346",
-    "codex": "0.177.4"
+    "claude": "2.1.351",
+    "codex": "0.178.0"
   },
   "sources": {
     "grok": "https://x.ai/cli/stable",
     "claude": "https://registry.npmjs.org/@anthropic-ai/claude-code/latest",
     "codex": "https://api.github.com/repos/openai/codex/releases/latest",
-    "codexModels": "https://raw.githubusercontent.com/openai/codex/rust-v0.177.4/codex-rs/models-manager/models.json"
+    "codexModels": "https://raw.githubusercontent.com/openai/codex/rust-v0.178.0/codex-rs/models-manager/models.json"
   },
-  "codexTag": "rust-v0.177.4",
+  "codexTag": "rust-v0.178.0",
   "catalogSha256": "789146664aec8637684e93d678fd591e168d812cbc0c57355fdd67d182b0a869"
 }

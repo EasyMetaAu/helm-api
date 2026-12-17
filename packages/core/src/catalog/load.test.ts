@@ -420,9 +420,8 @@ describe("loadRuntimeCatalog", () => {
         cacheReadPerMTokUsd: cache,
       });
       for (const prompt of [199_999, 200_000, 200_001]) {
-        const [i, o, c] = (model === "xai/grok-4.7" ? prompt >= 200_000 : prompt > 200_000)
-          ? [longInput, longOutput, longCache]
-          : [input, output, cache];
+        const [i, o, c] =
+          prompt >= 200_000 ? [longInput, longOutput, longCache] : [input, output, cache];
         expect(
           resolveCostUsd(entry?.pricing, {
             usage: {
@@ -518,11 +517,11 @@ describe("loadRuntimeCatalog", () => {
     const catalog = loadRuntimeCatalog({ configDir: "config" });
 
     expect(catalog.get("deepseek/deepseek-v4-flash")?.pricing).toMatchObject({
-      inputPerMTokUsd: 0.14,
-      outputPerMTokUsd: 0.28,
-      cacheReadPerMTokUsd: 0.0028,
+      inputPerMTokUsd: 0.3,
+      outputPerMTokUsd: 1.2,
+      cacheReadPerMTokUsd: 0.006,
     });
-    expect(catalog.get("deepseek/deepseek-v4-pro")?.pricing.cacheReadPerMTokUsd).toBe(0.003625);
+    expect(catalog.get("deepseek/deepseek-v4-pro")?.pricing.cacheReadPerMTokUsd).toBe(0.044);
     expect(catalog.get("openai-codex/gpt-5.4-mini")?.pricing.cacheReadPerMTokUsd).toBe(0.075);
     const gpt6 = catalog.get("openai-codex/gpt-6-astra");
     expect(gpt6).toMatchObject({
@@ -550,7 +549,7 @@ describe("loadRuntimeCatalog", () => {
     ).toBeCloseTo((800 * 10 + 200 * 1 + 50 * 50) / 1_000_000, 12);
     expect(catalog.get("openai-codex/gpt-image-2")).toMatchObject({
       capabilities: { outputImage: true },
-      pricing: { inputPerMTokUsd: null, outputPerMTokUsd: null },
+      pricing: { inputPerMTokUsd: 5, outputPerMTokUsd: 30 },
     });
     expect(catalog.get("zenmux-vertex/gemini-3.5-flash")?.pricing.cacheReadPerMTokUsd).toBe(0.15);
     expect(catalog.get("zenmux-vertex/gemini-3.5-flash")?.pricing.serviceTiers).toEqual({
@@ -755,7 +754,6 @@ describe("loadRuntimeCatalog", () => {
       "minimax/speech-2.8-turbo",
       "doubao/seed-tts-2.0",
       "doubao/bigmodel",
-      "openai-codex/gpt-image-2",
       "xai/grok-imagine-image",
       "xai/grok-imagine-image-quality",
       "xai/grok-imagine-image-2.0",
@@ -773,12 +771,20 @@ describe("loadRuntimeCatalog", () => {
         (alias) => !(alias in pricing) && !intentionallyUnpriced.has(alias),
       ),
     ).toEqual([]);
-    // Price-only keys are dynamic Codex auto-review and the bare eval model.
+    // Price-only keys for dynamic models and the bare eval model.
     expect(
       Object.keys(pricing)
         .filter((alias) => !(alias in capabilities))
         .sort(),
-    ).toEqual(["deepseek-v4-flash", "openai-codex/codex-auto-review"]);
+    ).toEqual([
+      "anthropic/claude-haiku-4-5",
+      "deepseek-v4-flash",
+      "openai-codex/codex-auto-review",
+      "openai-codex/gpt-realtime",
+      "openai-codex/gpt-realtime-1.5",
+      "openai/gpt-realtime",
+      "openai/gpt-realtime-1.5",
+    ]);
     const unexpectedUnpriced = Object.keys(capabilities).filter((alias) => {
       const rates = catalog.get(alias)?.pricing;
       return (

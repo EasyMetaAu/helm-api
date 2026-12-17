@@ -84,7 +84,7 @@ describe("checked-in config samples", () => {
     expect(catalog.get("doubao/bigmodel")?.pricing.media?.billing?.roundingSeconds).toBeUndefined();
     expect(
       catalog.get("doubao/seed-tts-2.0")?.pricing.media?.billing?.usdPerCurrencyUnit,
-    ).toBeUndefined();
+    ).toBeGreaterThan(0);
   });
 
   it("registers Ark models in dedicated lanes without chat fallback or invented prices", () => {

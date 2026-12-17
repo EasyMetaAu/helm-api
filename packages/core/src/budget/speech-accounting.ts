@@ -6,6 +6,7 @@ import type {
 } from "@helm/shared";
 import type { BudgetStore } from "../store/ports.js";
 import { windowMsFor } from "./gate.js";
+import { speechTokenCost } from "./transcription-accounting.js";
 import type { BudgetCaps, BudgetConfig } from "./types.js";
 
 function characterPrice(card: MediaPricing | undefined): number | null {
@@ -38,6 +39,12 @@ export function priceSpeech(
   card: MediaPricing | undefined,
   usage: MediaSpeechUsage | undefined,
 ): number | null {
+  if (
+    card?.providerModel === "qwen-audio-3.1-tts-flash" &&
+    usage?.input_tokens !== undefined &&
+    usage.output_tokens !== undefined
+  )
+    return speechTokenCost(card, usage.input_tokens, usage.output_tokens)?.cost_usd ?? null;
   const price = characterPrice(card);
   if (price === null || !card || usage?.usage_characters === undefined) return null;
   const voices = usage.usage_voice_count ?? 0;

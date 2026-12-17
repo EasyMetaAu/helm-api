@@ -7,6 +7,11 @@ import {
   UpstreamError,
 } from "@helm/core";
 import WebSocket, { WebSocketServer } from "ws";
+import {
+  BAILIAN_REALTIME_MODEL,
+  type BailianSession,
+  type createBailianRealtime,
+} from "./bailian-realtime.js";
 import { codexWebSocketAgent } from "./codex-responses-websocket.js";
 import { HelmHttpError } from "./middleware/error-handler.js";
 import type { RealtimeCallRegistry } from "./realtime-call-registry.js";
@@ -31,6 +36,7 @@ export interface RealtimeWebSocketBridgeOptions {
   server: RealtimeWebSocketUpgradeServer;
   registry: RealtimeCallRegistry;
   resolveKey(credential: string | null, userAgent?: string): Promise<string | null>;
+  prepareBailian?: ReturnType<typeof createBailianRealtime>;
   memoryAdmission?: BodyMemoryAdmission;
   /** Optional test/embedding limit for bytes retained by `ws` before `message`. */
   maxPayloadBytes?: number;
@@ -41,8 +47,10 @@ export interface RealtimeWebSocketBridgeOptions {
 }
 
 interface PendingUpstream {
+  meter?: RealtimeSidebandTarget["meter"];
   socket: WebSocket;
   pending: Array<{ data: WebSocket.RawData; isBinary: boolean }>;
+  scrubText(text: string): string;
   stopQueue(): void;
   recordError(error: unknown): void;
 }
@@ -56,20 +64,27 @@ class UpstreamUpgradeError extends UpstreamError {
   }
 }
 
-function callIdFromUrl(raw: string | undefined): string | null {
+function realtimeRoute(
+  raw: string | undefined,
+): { callId: string } | { model: string | null } | null {
   if (!raw) return null;
   try {
     const url = new URL(raw, "http://helm.internal");
-    if (url.pathname === "/v1/realtime") return url.searchParams.get("call_id");
+    if (url.pathname === "/v1/realtime") {
+      const params = url.searchParams;
+      if (params.has("model")) return { model: params.size === 1 ? params.get("model") : null };
+      const callId = params.get("call_id");
+      return callId === null ? null : { callId };
+    }
     const live = /^\/v1\/live\/([^/]+)$/.exec(url.pathname);
-    return live ? decodeURIComponent(live[1] ?? "") : null;
+    return live ? { callId: decodeURIComponent(live[1] ?? "") } : null;
   } catch {
     return null;
   }
 }
 
 export function isRealtimeWebSocketPath(raw: string | undefined): boolean {
-  return callIdFromUrl(raw) !== null;
+  return realtimeRoute(raw) !== null;
 }
 
 function bearer(request: IncomingMessage): string | null {
@@ -109,12 +124,14 @@ async function openUpstream(
   target: RealtimeSidebandTarget,
   maxPayload: number,
   userAgent: string | undefined,
+  signal?: AbortSignal,
 ): Promise<PendingUpstream> {
   for (let attempt = 0; ; attempt += 1) {
     try {
       target.assertCurrent?.();
       const headers = new Headers(await target.headers());
       target.assertCurrent?.();
+      signal?.throwIfAborted();
       const scrub = providerErrorScrubber(
         { baseUrl: target.url },
         headers.get("Authorization") ?? undefined,
@@ -132,6 +149,7 @@ async function openUpstream(
           perMessageDeflate: false,
           maxPayload,
           handshakeTimeout: 60_000,
+          signal,
         });
         const queue = (data: WebSocket.RawData, isBinary: boolean) => {
           pendingBytes += rawBytes(data);
@@ -144,8 +162,10 @@ async function openUpstream(
         socket.on("message", queue);
         socket.once("open", () =>
           resolve({
+            meter: target.meter,
             socket,
             pending,
+            scrubText: (text) => scrub(text) as string,
             stopQueue: () => socket.off("message", queue),
             recordError: (error) =>
               recordError(
@@ -222,7 +242,7 @@ export function installRealtimeWebSocketBridge(
   const preflightControllers = new Set<AbortController>();
   let closed = false;
 
-  const bind = (client: WebSocket, pending: PendingUpstream) => {
+  const bind = (client: WebSocket, pending: PendingUpstream, session?: BailianSession) => {
     const upstream = pending.socket;
     pending.stopQueue();
     upstreams.add(upstream);
@@ -232,9 +252,12 @@ export function installRealtimeWebSocketBridge(
       if (idleTimer !== undefined) clearTimeout(idleTimer);
       idleTimer = undefined;
     };
-    const closeBoth = (code: number, reason: string) => {
+    const closeBoth = (code: number, reason: string, failed = code === 1011 || code === 1013) => {
       if (closing) return;
       closing = true;
+      session?.signal.removeEventListener("abort", onLeaseLoss);
+      session?.finish(failed);
+      pending.meter?.finish();
       clearIdleTimer();
       const forwardedCode = forwardedCloseCode(code);
       if (client.readyState === WebSocket.OPEN) client.close(forwardedCode, reason);
@@ -242,6 +265,8 @@ export function installRealtimeWebSocketBridge(
       if (upstream.readyState === WebSocket.OPEN) upstream.close(forwardedCode, reason);
       else if (upstream.readyState !== WebSocket.CLOSED) upstream.terminate();
     };
+    const onLeaseLoss = () => closeBoth(1013, "realtime lease lost");
+    session?.signal.addEventListener("abort", onLeaseLoss, { once: true });
     const armIdleTimer = () => {
       clearIdleTimer();
       idleTimer = setTimeout(() => {
@@ -251,9 +276,32 @@ export function installRealtimeWebSocketBridge(
       idleTimer.unref?.();
     };
     const relay = (destination: WebSocket, data: WebSocket.RawData, isBinary: boolean) => {
-      if (destination === client && !isBinary) {
+      if (closing) return;
+      if (session) {
+        const text = data.toString();
+        if (isBinary || !session.observe(text, destination === client)) {
+          closeBoth(destination === client ? 1011 : 1007, "expected JSON event");
+          return;
+        }
+        if (destination === client) {
+          const safe = pending.scrubText(text);
+          if (safe !== text) data = Buffer.from(safe);
+        }
+        if (destination.bufferedAmount + rawBytes(data) > websocketMaxPayloadBytes) {
+          closeBoth(1013, "realtime peer too slow");
+          return;
+        }
+      } else if (destination === client && !isBinary) {
         try {
           const raw: unknown = JSON.parse(data.toString());
+          if (raw && typeof raw === "object" && "type" in raw && raw.type === "response.done") {
+            const response = "response" in raw ? raw.response : null;
+            pending.meter?.observe(
+              response && typeof response === "object" && "usage" in response
+                ? response.usage
+                : null,
+            );
+          }
           if (raw && typeof raw === "object" && "type" in raw && raw.type === "error") {
             pending.recordError(
               new UpstreamError("upstream_error", "realtime upstream error", raw),
@@ -287,9 +335,15 @@ export function installRealtimeWebSocketBridge(
       armIdleTimer();
       relay(client, data, isBinary);
     });
-    client.on("close", (code, reason) => closeBoth(code, reason.toString()));
-    upstream.on("close", (code, reason) => closeBoth(code, reason.toString()));
-    client.on("error", () => closeBoth(1011, "realtime client error"));
+    client.on("close", (code, reason) => closeBoth(code, session ? "" : reason.toString(), false));
+    upstream.on("close", (code, reason) =>
+      closeBoth(
+        session && code === 1006 ? 1011 : code,
+        session ? "" : reason.toString(),
+        ![1000, 1001, 1005].includes(code),
+      ),
+    );
+    client.on("error", () => closeBoth(1011, "realtime client error", false));
     upstream.on("error", () => closeBoth(1011, "realtime upstream error"));
     upstream.on("close", () => {
       clearIdleTimer();
@@ -300,8 +354,8 @@ export function installRealtimeWebSocketBridge(
   };
 
   const onUpgrade: UpgradeListener = (request, socket, head) => {
-    const callId = callIdFromUrl(request.url);
-    if (callId === null) return;
+    const route = realtimeRoute(request.url);
+    if (!route) return;
     if (websocketServer.clients.size + preflightControllers.size >= websocketMaxConnections) {
       const onRejectedSocketError = () => socket.destroy();
       socket.once("error", onRejectedSocketError);
@@ -320,6 +374,47 @@ export function installRealtimeWebSocketBridge(
     socket.on("error", onSocketError);
     socket.on("close", onSocketClose);
     void (async () => {
+      if ("model" in route) {
+        if (!route.model) return rejectUpgrade(socket, 400, "expected a single model parameter");
+        if (route.model !== BAILIAN_REALTIME_MODEL || !options.prepareBailian)
+          return rejectUpgrade(socket, 404, "unknown realtime model");
+        const session = await options.prepareBailian(
+          bearer(request),
+          request.headers["user-agent"],
+          preflightController.signal,
+        );
+        if ("status" in session) return rejectUpgrade(socket, session.status, session.message);
+        let upstream: PendingUpstream | undefined;
+        let attached = false;
+        try {
+          upstream = await openUpstream(
+            session.target,
+            websocketMaxPayloadBytes,
+            undefined,
+            session.signal,
+          );
+          const pending = upstream;
+          if (
+            closed ||
+            socket.destroyed ||
+            session.signal.aborted ||
+            pending.socket.readyState !== WebSocket.OPEN
+          )
+            throw new Error("realtime connection unavailable");
+          websocketServer.handleUpgrade(request, socket, head, (client) => {
+            bind(client, pending, session);
+            attached = true;
+            websocketServer.emit("connection", client, request);
+          });
+        } finally {
+          if (!attached) {
+            upstream?.socket.terminate();
+            session.finish(true);
+          }
+        }
+        return;
+      }
+      const { callId } = route;
       const keyId = await options.resolveKey(bearer(request), request.headers["user-agent"]);
       if (!keyId) {
         await rejectUpgrade(socket, 401, "missing or invalid API key");
@@ -365,6 +460,13 @@ export function installRealtimeWebSocketBridge(
     })()
       .catch(async (cause: unknown) => {
         if (socket.destroyed) return;
+        if ("model" in route) {
+          const status = cause instanceof HelmHttpError ? cause.helm.http_status : 502;
+          await rejectUpgrade(socket, status, "realtime connection unavailable").catch(() =>
+            socket.destroy(),
+          );
+          return;
+        }
         const message = cause instanceof Error ? cause.message : "realtime websocket failed";
         await rejectUpgrade(
           socket,

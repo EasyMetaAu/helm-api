@@ -54,6 +54,11 @@ export interface RealtimeRouteDeps {
   rateLimiter?: GeminiRateLimiterPort;
   concurrencyGate?: ConcurrencyGatePort;
   memoryAdmission?: BodyMemoryAdmission;
+  createMeter?: (
+    keyId: string,
+    alias: string,
+    model: string,
+  ) => import("@helm/core").RealtimeSidebandTarget["meter"];
   recordError?: (input: {
     keyId: string;
     requestId: string;
@@ -268,6 +273,11 @@ export function registerRealtimeRoutes(app: Hono<AppEnv>, deps: RealtimeRouteDep
         { signal: requestSignal(c) },
       );
       result.sideband.recordError = recordError;
+      result.sideband.meter = deps.createMeter?.(
+        identity.keyId,
+        target.alias,
+        target.providerModel,
+      );
       deps.registry.put(result.callId, identity.keyId, result.sideband);
       return new Response(result.sdp, {
         status: result.status,

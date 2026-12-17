@@ -201,6 +201,12 @@ import { createApp } from "./app.js";
 import { ArkAssetGrants } from "./ark-asset-grants.js";
 import { ArkAssetLibrary } from "./ark-asset-library.js";
 import { createSpeechSocketConnector } from "./audio-tts-websocket.js";
+import {
+  BAILIAN_REALTIME_MODEL,
+  bailianRealtimeTarget,
+  createBailianRealtime,
+  type RealtimeRecord,
+} from "./bailian-realtime.js";
 import { readBuildInfo } from "./build-info.js";
 import { createCodexResponsesWebSocketConnector } from "./codex-responses-websocket.js";
 import { INTERNAL_API_KEY_ID } from "./internal-key.js";
@@ -266,6 +272,7 @@ import {
 import { boundedOAuthFetch } from "./oauth/refresh-fetch.js";
 import { createResetCreditGuard, resetCreditGuardHash } from "./oauth/reset-credit-guard.js";
 import { createRealtimeCallRegistry, type RealtimeCallRegistry } from "./realtime-call-registry.js";
+import { createRealtimeMeter } from "./realtime-meter.js";
 import { createResponsesRegistry } from "./responses-registry.js";
 import { responsesWebSocketPreflightPending } from "./responses-websocket.js";
 import { readApiKeyPools } from "./routes/admin/api-key-pools.js";
@@ -358,6 +365,7 @@ export interface ServerHandle {
   responsesMemoryAdmission?: BodyMemoryAdmission;
   websocketIngressAdmission?: BodyMemoryAdmission;
   realtimeCallRegistry?: RealtimeCallRegistry;
+  prepareBailian?: ReturnType<typeof createBailianRealtime>;
   resolveRealtimeKey?: (credential: string | null, userAgent?: string) => Promise<string | null>;
   // Stop background workers (e.g. the Agentic Signals scheduler). Optional and
   // safe to skip — the timers are unref'd so they never block process exit.
@@ -2036,6 +2044,10 @@ function createProviderClient(
     }
     return {
       ...createBailianMediaClient(deps),
+      async bailianRealtime() {
+        if (!("apiKey" in cred)) throw new Error("Bailian requires an API key");
+        return bailianRealtimeTarget(base.baseUrl, cred.apiKey, proxy);
+      },
       shortAsr: createBailianAsrClient(deps),
       ...createBailianSpeechClient(deps, transport),
       mediaOnly: true,
@@ -4563,23 +4575,24 @@ export async function buildServer(
         priority,
       );
   });
+  const reserveRequest = async (keyId: string, caps: BudgetCaps, nowMs: number) => {
+    // The fixed-week gate has already reserved this request.
+    if (caps.requests === null || caps.weeklyAnchor != null) return true;
+    if (!store.budget.reserveRequest) throw new Error("request reservation unavailable");
+    return store.budget.reserveRequest(
+      keyId,
+      caps.requests,
+      (caps.windowSeconds ?? budgetConfig.defaultWindowSeconds) * 1000,
+      nowMs,
+    );
+  };
   registerDecisionsRoute(app, {
     jevLaneTarget: () => lanes[JEV_DECISION_LANE]?.primary,
     keyStore,
     rateLimiter,
     concurrencyGate,
     budgetGate,
-    reserveRequest: async (keyId, caps, nowMs) => {
-      // The fixed-week gate has already reserved this request.
-      if (caps.requests === null || caps.weeklyAnchor != null) return true;
-      if (!store.budget.reserveRequest) throw new Error("request reservation unavailable");
-      return store.budget.reserveRequest(
-        keyId,
-        caps.requests,
-        (caps.windowSeconds ?? budgetConfig.defaultWindowSeconds) * 1000,
-        nowMs,
-      );
-    },
+    reserveRequest,
     timeoutMs: config.runtime.request_timeout_ms,
     invoke: (input, signal) =>
       decisionsProvider(input.model) === "openrouter"
@@ -5798,6 +5811,101 @@ export async function buildServer(
     };
   };
 
+  const authenticateRealtime = async (credential: string | null, userAgent?: string) => {
+    const identity = await resolveIdentity(credential);
+    if (!identity) return null;
+    const result = evaluateClientPolicy(identity.caps?.clientPolicy, userAgent);
+    if (!result.allowed) {
+      logger.log("warn", "client_policy_denied", {
+        key_id: identity.keyId,
+        client: result.client,
+        reason: result.reason,
+      });
+      throw new HelmHttpError(
+        makeHelmError({
+          error_class: "client_not_allowed",
+          message: "This API key does not allow this client.",
+          trace_id: randomUUID(),
+        }),
+      );
+    }
+    return identity;
+  };
+
+  const recordRealtime = async (
+    model: string,
+    { keyId, alias, usage, mediaCost, servingAccount, failed, latencyMs }: RealtimeRecord,
+  ) => {
+    const error = failed ? "upstream_error" : null;
+    const decision = buildImageDecision({
+      requestId: randomUUID(),
+      traceId: randomUUID(),
+      keyPrefix: null,
+      requested: model,
+      selectedLane: "realtime",
+      candidateChain: [alias],
+      policyReason: "realtime",
+      attempts: [
+        {
+          alias,
+          skipped: false,
+          skip_reason: null,
+          status: failed ? "error" : "ok",
+          error_class: error,
+          error_detail: null,
+          latency_ms: latencyMs,
+          cost_usd: mediaCost?.cost_usd ?? null,
+        },
+      ],
+      served: failed ? null : { alias, providerModel: model },
+      finalErrorClass: error,
+      usage,
+    });
+    if (mediaCost) {
+      decision.media_cost = mediaCost;
+      decision.cost_breakdown = {
+        eval_usd: null,
+        completion_usd: mediaCost.cost_usd,
+        total_usd: mediaCost.cost_usd,
+      };
+    }
+    stampServingAccount(decision, servingAccount);
+    await writeQueue.enqueueTelemetry({ decision, apiKeyId: keyId, createdAt: new Date() });
+  };
+  const prepareBailian = createBailianRealtime({
+    authenticate: authenticateRealtime,
+    concurrencyGate,
+    defaultTpm: () => (rateLimitConfig.enabled ? rateLimitConfig.default.tpm : 0),
+    rate: async (probe) => (await rateLimiter.check(probe)).allowed,
+    reserve: async (keyId, caps, nowMs) => {
+      const result = await budgetGate.check({ keyId, caps, nowMs });
+      return !result.overBudget && reserveRequest(keyId, caps, nowMs);
+    },
+    resolve: async () => {
+      await syncManagedProviders();
+      const matches = config.providers
+        .filter((p) => p.type === "bailian-media")
+        .flatMap((p) => p.models.filter((m) => m.provider_model === BAILIAN_REALTIME_MODEL));
+      if (matches.length !== 1 || !matches[0]) return null;
+      const alias = matches[0].alias;
+      const resolved = registry.resolve(alias);
+      if (!resolved.ok || resolved.value.providerModel !== BAILIAN_REALTIME_MODEL) return null;
+      const name = resolved.value.providerName;
+      const bindings = managedBindings.get(name);
+      if (bindings) await bindings.accounts.refresh();
+      if (managedProviders.owns(name) && !bindings?.accounts.configured()) return null;
+      const client = boundProvider(name, BAILIAN_REALTIME_MODEL)?.client;
+      if (!client?.bailianRealtime) return null;
+      return {
+        alias,
+        pricing: catalog.get(alias)?.pricing.media,
+        connect: client.bailianRealtime.bind(client),
+      };
+    },
+    record: (result) => recordRealtime(BAILIAN_REALTIME_MODEL, result),
+    onFailure: (stage) => logger.log("error", "realtime.accounting_failed", { stage }),
+  });
+
   const realtimeCallRegistry = createRealtimeCallRegistry();
   const resolveRealtimeTarget = (
     requestedModel: string,
@@ -5851,6 +5959,27 @@ export async function buildServer(
     registry: realtimeCallRegistry,
     budgetGate,
     resolve: resolveRealtimeTarget,
+    createMeter: (keyId, alias, model) => {
+      const meter = createRealtimeMeter(model, catalog.get(alias)?.pricing.media);
+      const started = Date.now();
+      return {
+        observe: meter.observe,
+        finish() {
+          const totals = meter.result();
+          if (totals.usage)
+            void recordRealtime(model, {
+              keyId,
+              alias,
+              failed: false,
+              servingAccount: null,
+              latencyMs: Date.now() - started,
+              ...totals,
+            }).catch(() =>
+              logger.log("error", "realtime.accounting_failed", { stage: "telemetry" }),
+            );
+        },
+      };
+    },
     recordError: async ({ keyId, requestId, traceId, alias, model, error }) => {
       const detail = errorDetailOf(error);
       const decision = buildImageDecision({
@@ -6374,7 +6503,12 @@ export async function buildServer(
             continue;
         }
         const target = registry.resolve(alias);
-        if (!target.ok || catalog.get(alias)?.capabilities.outputAudio !== true) continue;
+        if (
+          !target.ok ||
+          target.value.providerModel === BAILIAN_REALTIME_MODEL ||
+          catalog.get(alias)?.capabilities.outputAudio !== true
+        )
+          continue;
         const p = config.providers.find((p) => p.name === target.value.providerName);
         if (!p || !["bailian-media", "minimax-media", "doubao-speech"].includes(p.type)) continue;
         const binding = boundProvider(target.value.providerName, target.value.providerModel);
@@ -6911,26 +7045,9 @@ export async function buildServer(
     responsesMemoryAdmission: requestBodyMemoryAdmission,
     websocketIngressAdmission,
     realtimeCallRegistry,
-    resolveRealtimeKey: async (credential, userAgent) => {
-      const identity = await resolveIdentity(credential);
-      if (!identity) return null;
-      const result = evaluateClientPolicy(identity.caps?.clientPolicy, userAgent);
-      if (!result.allowed) {
-        logger.log("warn", "client_policy_denied", {
-          key_id: identity.keyId,
-          client: result.client,
-          reason: result.reason,
-        });
-        throw new HelmHttpError(
-          makeHelmError({
-            error_class: "client_not_allowed",
-            message: "This API key does not allow this client.",
-            trace_id: randomUUID(),
-          }),
-        );
-      }
-      return identity.keyId;
-    },
+    resolveRealtimeKey: async (credential, userAgent) =>
+      (await authenticateRealtime(credential, userAgent))?.keyId ?? null,
+    prepareBailian,
     closeResponsesWebSocketSession: async (sessionId) => {
       await Promise.all(
         [...providerClients.values()].map(

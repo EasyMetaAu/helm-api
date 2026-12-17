@@ -58,7 +58,9 @@ describe("Realtime websocket bridge", () => {
 
     const gateway = await listeningServer();
     const registry = createRealtimeCallRegistry();
+    const meter = { observe: vi.fn(), finish: vi.fn() };
     registry.put("rtc_1", "key-1", {
+      meter,
       url: `ws://127.0.0.1:${upstreamHttp.port}/v1/realtime?call_id=rtc_1`,
       headers: async () => ({ Authorization: "Bearer upstream", "User-Agent": "upstream-profile" }),
       forwardClientUserAgent,
@@ -94,9 +96,19 @@ describe("Realtime websocket bridge", () => {
     const [binary, isBinary] = (await binaryMessage) as [WebSocket.RawData, boolean];
     expect(isBinary).toBe(true);
     expect([...new Uint8Array(binary as Buffer)]).toEqual([1, 2, 3]);
+    const sent = once(client, "message");
+    client.send(
+      JSON.stringify({
+        type: "response.done",
+        response: { usage: { input_tokens: 12 }, output: "private" },
+      }),
+    );
+    await sent;
+    expect(meter.observe).toHaveBeenCalledExactlyOnceWith({ input_tokens: 12 });
     const closed = once(client, "close");
     client.close();
     await closed;
+    await vi.waitFor(() => expect(meter.finish).toHaveBeenCalledTimes(1));
   });
 
   it("rejects a call created by another Helm key", async () => {

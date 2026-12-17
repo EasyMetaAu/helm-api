@@ -16,6 +16,8 @@ export type MediaSpeechRequest = z.infer<typeof MediaSpeechRequestSchema>;
 export const MediaSpeechUsageSchema = z.object({
   text_words: z.number().nonnegative().optional(),
   audio_length: z.number().nonnegative().optional(),
+  input_tokens: z.int().nonnegative().optional(),
+  output_tokens: z.int().nonnegative().optional(),
   usage_characters: z.number().nonnegative().optional(),
   usage_voice_count: z.number().nonnegative().optional(),
 });
