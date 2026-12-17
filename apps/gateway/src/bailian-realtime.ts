@@ -7,6 +7,7 @@ import {
 import type { MediaPricing } from "@helm/shared";
 import { z } from "zod";
 import type { ConcurrencyGatePort } from "./middleware/concurrency.js";
+import { ASR_MODEL, createRealtimeAsr } from "./realtime-asr.js";
 import { createRealtimeMeter, type RealtimeTotals } from "./realtime-meter.js";
 import type { MessagesIdentity } from "./routes/messages.js";
 import { type ServingAccount, withServingAccountCapture } from "./runtime/serving-account.js";
@@ -17,16 +18,20 @@ export function bailianRealtimeTarget(
   baseUrl: string,
   apiKey: string,
   proxy?: RealtimeSidebandTarget["proxy"],
+  model = BAILIAN_REALTIME_MODEL,
 ): RealtimeSidebandTarget {
   const url = new URL("/api-ws/v1/realtime", baseUrl);
   if (url.protocol !== "https:" || !apiKey) throw new Error("Invalid Bailian configuration");
   url.protocol = "wss:";
-  url.searchParams.set("model", BAILIAN_REALTIME_MODEL);
+  if (model !== BAILIAN_REALTIME_MODEL && model !== ASR_MODEL)
+    throw Error("unsupported realtime model");
+  url.searchParams.set("model", model);
   return { url: url.href, proxy, headers: async () => ({ Authorization: `Bearer ${apiKey}` }) };
 }
 
 const Event = z.object({ type: z.string().min(1) }).loose();
 export type RealtimeRecord = RealtimeTotals & {
+  model: string;
   keyId: string;
   alias: string;
   servingAccount: ServingAccount | null;
@@ -35,7 +40,7 @@ export type RealtimeRecord = RealtimeTotals & {
 };
 interface Dependencies {
   authenticate(key: string | null, userAgent?: string): Promise<MessagesIdentity | null>;
-  resolve(): Promise<{
+  resolve(model: string): Promise<{
     alias: string;
     pricing?: MediaPricing;
     connect(): Promise<RealtimeSidebandTarget>;
@@ -60,17 +65,14 @@ export function createBailianRealtime(deps: Dependencies) {
     key: string | null,
     userAgent: string | undefined,
     signal: AbortSignal,
+    model = BAILIAN_REALTIME_MODEL,
   ): Promise<BailianSession | { status: number; message: string }> => {
     const identity = await deps.authenticate(key, userAgent);
     if (!identity) return { status: 401, message: "missing or invalid API key" };
     const { keyId, caps } = identity;
     const blocked = createBlockedModelMatcher(caps?.blockedModels);
     const forbidden = { status: 403, message: "realtime model not allowed for this key" };
-    if (
-      !caps?.allowCustomModel ||
-      caps.allowedLanes != null ||
-      blocked?.matches(BAILIAN_REALTIME_MODEL)
-    )
+    if (!caps?.allowCustomModel || caps.allowedLanes != null || blocked?.matches(model))
       return forbidden;
     // Neither the turn count nor the token cost is known before a duplex stream starts.
     if (
@@ -105,7 +107,7 @@ export function createBailianRealtime(deps: Dependencies) {
     try {
       const active = lease.signal ? AbortSignal.any([signal, lease.signal]) : signal;
       active.throwIfAborted();
-      const binding = await deps.resolve();
+      const binding = await deps.resolve(model);
       if (!binding) return { status: 503, message: "Bailian realtime unavailable" };
       if (blocked?.matches(binding.alias)) return forbidden;
       const now = Date.now();
@@ -113,7 +115,8 @@ export function createBailianRealtime(deps: Dependencies) {
         return { status: 429, message: "request budget exceeded" };
       active.throwIfAborted();
       const { result: target, servingAccount } = await withServingAccountCapture(binding.connect);
-      const meter = createRealtimeMeter(BAILIAN_REALTIME_MODEL, binding.pricing);
+      const meter = createRealtimeMeter(model, binding.pricing);
+      const asr = model === ASR_MODEL ? createRealtimeAsr(binding.pricing) : null;
       let failed = false;
       let finished = false;
       handedOff = true;
@@ -130,6 +133,15 @@ export function createBailianRealtime(deps: Dependencies) {
           const parsed = Event.safeParse(raw);
           if (!parsed.success) return false;
           const event = parsed.data;
+          if (asr) {
+            if (
+              fromUpstream &&
+              (event.type === "error" ||
+                event.type === "conversation.item.input_audio_transcription.failed")
+            )
+              failed = true;
+            return asr.observe(event, fromUpstream);
+          }
           if (!fromUpstream) return true;
           if (event.type === "error") failed = true;
           if (event.type === "response.done") {
@@ -155,7 +167,8 @@ export function createBailianRealtime(deps: Dependencies) {
           void release();
           void deps
             .record({
-              ...meter.result(),
+              ...(asr?.result() ?? meter.result()),
+              model,
               keyId,
               alias: binding.alias,
               servingAccount,

@@ -51,13 +51,17 @@ function fixture(
   caps: MessagesIdentity["caps"] = {},
   url = "ws://127.0.0.1:1",
   gate?: ConcurrencyGatePort,
+  requested = model,
 ) {
   const release = vi.fn();
   const record = vi.fn(async () => {});
   const lease = new AbortController();
   const resolve = vi.fn(async () => ({
-    alias,
-    pricing: { ...card, billing: { usdPerCurrencyUnit: 0.15 } },
+    alias: "bailian/" + requested,
+    pricing:
+      requested !== model
+        ? loadRuntimeCatalog({ configDir: "config" }).get("bailian/" + requested)?.pricing.media
+        : { ...card, billing: { usdPerCurrencyUnit: 0.15 } },
     connect: async () => {
       markServingAccount("pool", "owner-id", [alias]);
       return {
@@ -349,4 +353,99 @@ it("prices only observed OpenAI sideband usage including cached audio and image 
       });
       expect(meter.result().mediaCost).toBeNull();
     }
+});
+
+it("routes one manual turn to native ASR, rejects generation and meters only PCM seconds", async () => {
+  const asr = "qwen3-asr-flash-realtime";
+  const target = bailianRealtimeTarget(
+    "https://workspace.cn-beijing.maas.aliyuncs.com/api/v1",
+    "test",
+    undefined,
+    asr,
+  );
+  expect(new URL(target.url).searchParams.get("model")).toBe(asr);
+  const { prepare, record } = fixture({}, undefined, undefined, asr);
+  const session = await prepare("helm-test", undefined, new AbortController().signal, asr);
+  if ("status" in session) throw Error(session.message);
+  const send = (type: string, fields: object = {}, up = false) =>
+    session.observe(JSON.stringify({ event_id: "id", type, ...fields }), up);
+  const update = {
+    turn_detection: null,
+    input_audio_format: "pcm",
+    sample_rate: 16000,
+    input_audio_transcription: { language: "en" },
+  };
+  expect(send("input_audio_buffer.commit")).toBe(false);
+  expect(
+    send("session.update", { session: { ...update, turn_detection: { type: "smart_turn_v2" } } }),
+  ).toBe(false);
+  expect(send("session.update", { session: update })).toBe(true);
+  expect(send("response.create")).toBe(false);
+  expect(send("input_audio_buffer.append", { audio: "bad" })).toBe(false);
+  expect(send("input_audio_buffer.append", { audio: Buffer.alloc(3200).toString("base64") })).toBe(
+    true,
+  );
+  expect(send("input_audio_buffer.commit")).toBe(true);
+  expect(send("input_audio_buffer.commit")).toBe(false);
+  expect(send("session.finish")).toBe(true);
+  expect(send("response.audio.delta", {}, true)).toBe(false);
+  expect(
+    send("conversation.item.input_audio_transcription.text", { text: "demo", stash: "!" }, true),
+  ).toBe(true);
+  expect(
+    send("conversation.item.input_audio_transcription.completed", { transcript: "demo!" }, true),
+  ).toBe(true);
+  expect(send("session.finished", {}, true)).toBe(true);
+  session.finish(false);
+  expect(record).toHaveBeenCalledWith(
+    expect.objectContaining({
+      alias: "bailian/" + asr,
+      mediaCost: expect.objectContaining({ amount: expect.closeTo(0.000033, 12) }),
+    }),
+  );
+  expect(JSON.stringify(record.mock.calls)).not.toContain("demo");
+  const blocked = fixture({ blockedModels: [asr] }).prepare;
+  expect(await blocked("helm-test", undefined, new AbortController().signal, asr)).toMatchObject({
+    status: 403,
+  });
+});
+
+it("lets server VAD segment while held and flushes with session.finish without client commit", async () => {
+  const model = "qwen3-asr-flash-realtime";
+  const { prepare } = fixture({}, undefined, undefined, model);
+  const session = await prepare("helm-test", undefined, new AbortController().signal, model);
+  if ("status" in session) throw Error(session.message);
+  const send = (type: string, fields: object = {}, up = false) =>
+    session.observe(JSON.stringify({ event_id: "id", type, ...fields }), up);
+  expect(
+    send("session.update", {
+      session: {
+        turn_detection: { type: "server_vad", threshold: 0, silence_duration_ms: 800 },
+        input_audio_format: "pcm",
+        sample_rate: 16000,
+      },
+    }),
+  ).toBe(true);
+  for (let i = 0; i < 2; i++) {
+    expect(send("input_audio_buffer.append", { audio: "AAA=" })).toBe(true);
+    expect(
+      send(
+        "conversation.item.input_audio_transcription.text",
+        { text: "sample", stash: "!" },
+        true,
+      ),
+    ).toBe(true);
+    expect(
+      send(
+        "conversation.item.input_audio_transcription.completed",
+        { transcript: "sample!" },
+        true,
+      ),
+    ).toBe(true);
+  }
+  expect(send("input_audio_buffer.commit")).toBe(false);
+  expect(send("session.finish")).toBe(true);
+  expect(send("input_audio_buffer.append", { audio: "AAA=" })).toBe(false);
+  expect(send("session.finished", {}, true)).toBe(true);
+  session.finish(false);
 });

@@ -14,6 +14,7 @@ import {
 } from "./bailian-realtime.js";
 import { codexWebSocketAgent } from "./codex-responses-websocket.js";
 import { HelmHttpError } from "./middleware/error-handler.js";
+import { ASR_MODEL } from "./realtime-asr.js";
 import type { RealtimeCallRegistry } from "./realtime-call-registry.js";
 import { type BodyMemoryAdmission, createBodyMemoryAdmission } from "./runtime/memory-admission.js";
 import { websocketUpstreamError } from "./websocket-upstream-error.js";
@@ -376,12 +377,16 @@ export function installRealtimeWebSocketBridge(
     void (async () => {
       if ("model" in route) {
         if (!route.model) return rejectUpgrade(socket, 400, "expected a single model parameter");
-        if (route.model !== BAILIAN_REALTIME_MODEL || !options.prepareBailian)
+        if (
+          (route.model !== BAILIAN_REALTIME_MODEL && route.model !== ASR_MODEL) ||
+          !options.prepareBailian
+        )
           return rejectUpgrade(socket, 404, "unknown realtime model");
         const session = await options.prepareBailian(
           bearer(request),
           request.headers["user-agent"],
           preflightController.signal,
+          route.model,
         );
         if ("status" in session) return rejectUpgrade(socket, session.status, session.message);
         let upstream: PendingUpstream | undefined;

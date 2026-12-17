@@ -136,7 +136,7 @@ describe("GET /v1/models", () => {
     expect(response.status).toBe(200);
     const body = (await response.json()) as ModelsList;
     const models = body.data.filter((item) => item.type === "model");
-    expect(models).toHaveLength(40);
+    expect(models).toHaveLength(41);
     expect(mediaAliases).toEqual(
       expect.arrayContaining([
         "ark/seedream-5.5",
