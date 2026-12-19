@@ -203,6 +203,40 @@ thread lane constraints into the Capability Filter. Runtime capability checks ar
 derived from the normalized request and model catalog. Changing a lane constraint
 alone therefore does not alter candidate filtering today.
 
+### Native protocol selection within a candidate
+
+Each conversational lane keeps its primary and fallback order. Helm resolves the
+authorized candidate first. If that provider serves the same wire model through
+the incoming protocol, Helm uses that endpoint. Chat uses its normal serializer.
+Messages, Responses and Gemini use the existing native passthrough checks.
+When conversion is needed, Helm prefers an eligible OpenAI Responses endpoint
+on **the same candidate**, then its configured default protocol. An upstream error follows the usual retry and
+failover policy. Helm never sends a second generation to discover protocol support.
+
+Declare additional endpoints at the top level of `providers.yaml`. For example,
+an OpenAI Chat server may also expose Anthropic Messages at `/v1/messages`:
+
+```yaml
+native_endpoints:
+  - provider: local
+    base_url: https://inference.example.org/v1
+    type: anthropic
+    path: ""
+    models: [example-model]
+```
+
+The provider name, active base URL and upstream model ID must match exactly.
+The path is a base path on that origin. The client appends its usual suffix.
+Use `openai`, `anthropic`, `openai-responses-generic`, `deepseek-responses` or
+`gemini` for the target client. Duplicate assignments for a model and protocol
+fail validation. Set `supports_tools: false` or `supports_json_schema: false`
+when that endpoint has narrower support. Existing capability checks still apply.
+The registry uses the active accounts, including admin-managed API key pools.
+OAuth subscriptions and dedicated media endpoints keep their own transports.
+Restart after editing the YAML. Disabling `native_protocol_passthrough` also
+disables alternate endpoint selection. Check `source_protocol`,
+`target_provider_protocol` and `provider_model` in the request record.
+
 ### Lane-wide account priority (opt-in)
 
 `shared_account_priority` is an optional **boolean** on a lane. Absent or `false`

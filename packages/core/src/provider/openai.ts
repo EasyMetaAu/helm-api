@@ -4,7 +4,12 @@
 // injected config (env-sourced) and are never logged or echoed. See docs/02.
 
 import { Buffer } from "node:buffer";
-import type { OutboundRequestAudit, ResponsesToolTranslation } from "@helm/shared";
+import type {
+  HelmConfig,
+  OutboundRequestAudit,
+  Protocol,
+  ResponsesToolTranslation,
+} from "@helm/shared";
 import {
   type Capabilities,
   type NativePassthroughInput,
@@ -203,6 +208,12 @@ export interface ProviderCallOptions {
 }
 
 export interface ProviderClient {
+  /** Explicit same-provider transports by source wire and exact upstream model. */
+  nativeEndpoints?: ReadonlyMap<Protocol, ReadonlyMap<string, ProviderClient>>;
+  nativeEndpointLimits?: Pick<
+    NonNullable<HelmConfig["native_endpoints"]>[number],
+    "supports_tools" | "supports_json_schema"
+  >;
   accountPriority?: import("./account-priority.js").AccountPriorityPool;
   /** Internal Ark asset authorization binding; never expose in API responses or logs. */
   arkAssetScope?: string;

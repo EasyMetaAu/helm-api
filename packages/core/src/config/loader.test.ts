@@ -390,3 +390,36 @@ describe("loadConfig", () => {
     }
   });
 });
+
+describe("native endpoints", () => {
+  const rule = {
+    provider: "openai",
+    base_url: "https://api.openai.com/v1",
+    type: "openai-responses-generic",
+    path: "/v1",
+    models: ["text"],
+  };
+  const load = (rules: unknown[]) =>
+    loadConfig({
+      configDir: "config",
+      env: {},
+      readFile: fakeReadFile({
+        ...VALID_YAML,
+        "config/providers.yaml":
+          VALID_YAML["config/providers.yaml"] + "native_endpoints: " + JSON.stringify(rules) + "\n",
+      }),
+    });
+  it("preserves explicitly configured per-model routes", () =>
+    expect(load([rule]).native_endpoints).toEqual([rule]));
+  it.each([
+    "//external.test",
+    "/a/../b",
+    "/a?key=value",
+    "https://external.test",
+    "/foo%2fbar",
+    "/x#y",
+  ])("rejects unsafe endpoint path %s", (path) =>
+    expect(() => load([{ ...rule, path }])).toThrow(ConfigError));
+  it("rejects ambiguous protocol assignments", () =>
+    expect(() => load([rule, { ...rule, type: "deepseek-responses" }])).toThrow(ConfigError));
+});

@@ -119,6 +119,7 @@ export {
   ForgettingSchema,
   type HelmConfig,
   HelmConfigSchema,
+  inferTargetProviderProtocol,
   isInternalProvider,
   isOAuthPreset,
   type MemoryConfig,

@@ -69,7 +69,9 @@ export const ProviderModelSchema = z.object({
   provider_model: z.string().min(1),
 });
 
-function inferTargetProviderProtocol(type: string): z.infer<typeof TargetProviderProtocolSchema> {
+export function inferTargetProviderProtocol(
+  type: string,
+): z.infer<typeof TargetProviderProtocolSchema> {
   if (type === "openai-responses") return "openai_responses";
   if (type === "openai-responses-generic" || type === "openai_responses_generic")
     return "openai_responses";
@@ -427,10 +429,62 @@ export const RuntimeConfigSchema = z.object({
 // (behaviour identical to today). Resolver: @helm/core model-alias.resolveModelAlias.
 export const ModelAliasesSchema = z.record(z.string().min(1), z.string().min(1));
 
+// Alternate wires share the provider's origin, model ID, credentials and access policy.
+// An exact base URL pins the declaration to the intended deployment across admin edits.
+const NativeEndpointsSchema = z
+  .array(
+    z.strictObject({
+      provider: z.string().trim().min(1),
+      base_url: z.url().refine((v) => {
+        const u = new URL(v);
+        return (
+          ["https:", "http:"].includes(u.protocol) &&
+          !u.username &&
+          !u.password &&
+          !u.search &&
+          !u.hash
+        );
+      }),
+      type: z.enum([
+        "openai",
+        "anthropic",
+        "openai-responses-generic",
+        "deepseek-responses",
+        "gemini",
+      ]),
+      // Empty path denotes the origin itself (Anthropic appends /v1/messages).
+      path: z.string().regex(/^(?:\/[a-zA-Z0-9_-][a-zA-Z0-9._~-]*)*$/),
+      models: z.array(z.string().trim().min(1)).min(1),
+      supports_tools: z.literal(false).optional(),
+      supports_json_schema: z.literal(false).optional(),
+    }),
+  )
+  .superRefine((entries, ctx) => {
+    const seen = new Set<string>();
+    entries.forEach((entry, i) => {
+      for (const model of entry.models) {
+        const key = JSON.stringify([
+          entry.provider,
+          entry.base_url,
+          inferTargetProviderProtocol(entry.type),
+          model,
+        ]);
+        if (seen.has(key))
+          ctx.addIssue({
+            code: "custom",
+            message: "duplicate native endpoint for provider, model and protocol",
+            path: [i, "models"],
+          });
+        seen.add(key);
+      }
+    });
+  });
+
 export const HelmConfigSchema = z.object({
   server: ServerConfigSchema,
   auth: AuthConfigSchema,
   providers: z.array(ProviderConfigSchema).min(1),
+  native_endpoints: NativeEndpointsSchema.optional(),
   runtime: RuntimeConfigSchema,
   // classifier config (config/classifier.yaml). Defaulted so the existing
   // server/auth/providers/runtime yaml load is not broken if classifier.yaml is

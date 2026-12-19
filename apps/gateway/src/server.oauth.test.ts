@@ -3298,3 +3298,67 @@ it("configured subscription clients read timezone changes live without replacing
   }
   expect(fetchSpy).toHaveBeenCalledTimes(2);
 });
+
+it("binds native endpoints only to the original local provider and exact model", async () => {
+  const p = ProviderConfigSchema.parse({
+    name: "local",
+    type: "openai",
+    base_url: "http://192.168.1.8:8088/v1",
+    models: [{ alias: "local/m", provider_model: "m" }],
+  });
+  const routes = [
+    {
+      provider: "local",
+      base_url: p.base_url!,
+      type: "anthropic" as const,
+      path: "",
+      models: ["m", "removed"],
+    },
+    {
+      provider: "local",
+      base_url: p.base_url!,
+      type: "openai-responses-generic" as const,
+      path: "/v1",
+      models: ["m"],
+    },
+  ];
+  const build = (base_url: string) =>
+    buildProviderClients([{ ...p, base_url }], "http://not-used", 5000, undefined, {}, routes).get(
+      "local",
+    );
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+    Response.json({
+      id: "msg",
+      type: "message",
+      role: "assistant",
+      content: [{ type: "text", text: "ok" }],
+      stop_reason: "end_turn",
+      usage: { input_tokens: 1, output_tokens: 1 },
+    }),
+  );
+  try {
+    const target = build(p.base_url!)?.nativeEndpoints?.get("anthropic_messages");
+    expect([...(target?.keys() ?? [])]).toEqual(["m"]);
+    expect(build("http://192.168.1.9:8088/v1")?.nativeEndpoints).toBeUndefined();
+    await target?.get("m")?.nativePassthrough?.({
+      model: "m",
+      max_tokens: 10,
+      messages: [{ role: "user", content: "hi" }],
+    });
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("http://192.168.1.8:8088/v1/messages");
+    const headers = new Headers(fetchMock.mock.calls[0]?.[1]?.headers);
+    expect(headers.has("x-api-key")).toBe(false);
+    expect(headers.has("authorization")).toBe(false);
+    fetchMock.mockResolvedValueOnce(
+      Response.json({ id: "resp_1", object: "response", status: "completed", output: [] }),
+    );
+    await build(p.base_url!)
+      ?.nativeEndpoints?.get("openai_responses")
+      ?.get("m")
+      ?.nativePassthrough?.({ model: "m", input: "hi" });
+    expect(fetchMock.mock.calls[1]?.[0]).toBe("http://192.168.1.8:8088/v1/responses");
+    expect(new Headers(fetchMock.mock.calls[1]?.[1]?.headers).has("authorization")).toBe(false);
+  } finally {
+    fetchMock.mockRestore();
+  }
+});

@@ -25,7 +25,26 @@ it("manages custom providers end to end without env keys, applies edits live and
     let raw = "";
     for await (const c of req) raw += c;
     const body = JSON.parse(raw);
-    calls.push({ url: req.url, auth: req.headers.authorization, body });
+    calls.push({
+      url: req.url,
+      auth: req.headers.authorization ?? String(req.headers["x-api-key"]),
+      body,
+    });
+    if (req.url === "/coding/v1/messages") {
+      res.setHeader("content-type", "application/json");
+      res.end(
+        JSON.stringify({
+          id: "msg",
+          type: "message",
+          model: body.model,
+          role: "assistant",
+          content: [{ type: "text", text: "native" }],
+          stop_reason: "end_turn",
+          usage: { input_tokens: 1, output_tokens: 1 },
+        }),
+      );
+      return;
+    }
     if (body.stream) {
       res.writeHead(200, { "content-type": "text/event-stream" });
       res.end(
@@ -54,7 +73,8 @@ it("manages custom providers end to end without env keys, applies edits live and
   for (const [file, content] of Object.entries({
     "server.yaml": "host: 127.0.0.1\nport: 8099\nbase_path: /",
     "providers.yaml":
-      "providers: [{name: placeholder, api_key_env: UNUSED_MANAGED_TEST_KEY}, {name: dormant, api_key_env: DORMANT_TEST_KEY, api_key_pool: {id: dormant, credential_type: compatible}, models: [{alias: dormant/pro, provider_model: wire-pro}]}]",
+      "providers: [{name: placeholder, api_key_env: UNUSED_MANAGED_TEST_KEY}, {name: dormant, api_key_env: DORMANT_TEST_KEY, api_key_pool: {id: dormant, credential_type: compatible}, models: [{alias: dormant/pro, provider_model: wire-pro}]}]" +
+      `\nnative_endpoints: [{provider: kimi, base_url: "http://127.0.0.1:${address.port}/coding/v1", type: anthropic, path: /coding, models: [wire-pro]}]`,
     "lanes.yaml": "balanced: {primary: kimi/pro}",
     "auth.yaml":
       "require_api_key: true\nbootstrap: {generate_if_missing: false, print_once: false, persist_to: unused}",
@@ -230,6 +250,25 @@ it("manages custom providers end to end without env keys, applies edits live and
     expect(calls.at(-1)).toMatchObject({
       url: "/coding/v1/chat/completions",
       auth: "Bearer vendor-kimi-private-key",
+      body: { model: "wire-pro", temperature: 0.25 },
+    });
+    const native = await request("/v1/messages", {
+      method: "POST",
+      headers: {
+        "x-api-key": "helm_managed_test",
+        "anthropic-version": "2023-06-01",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "balanced",
+        max_tokens: 32,
+        messages: [{ role: "user", content: "hi" }],
+      }),
+    });
+    expect(await native.text()).toContain("native");
+    expect(calls.at(-1)).toMatchObject({
+      url: "/coding/v1/messages",
+      auth: "vendor-kimi-private-key",
       body: { model: "wire-pro", temperature: 0.25 },
     });
     const replicaChat = () =>

@@ -263,3 +263,7 @@ Helm 可能把请求路由到第三方 relay，因此仍保留凭证/租户隔�
 ## 2026-12-17 · Claude Code 2.1.351 发布核验
 
 核验[官方 Darwin arm64 包](https://registry.npmjs.org/@anthropic-ai%2Fclaude-code-darwin-arm64/2.1.351)的 npm SHA512 和二进制 SHA256，结果记录在 `config/claude-protocol-review.json`。静态检查确认十个已审核头、SDK 版本字符串 `0.128.0`、Messages、count_tokens、message_start、content_block_delta 和 message_stop 仍在包内。未执行下载的 CLI。字符串不能证明实际发送条件，原有头白名单保持不变。
+
+## 2026-12-19 · Claude Code 2.1.353 发布核验
+
+[Darwin arm64 平台包](https://registry.npmjs.org/@anthropic-ai%2Fclaude-code-darwin-arm64/2.1.353)的 SHA512 与 npm 发布记录一致。包内 `package/claude` 的 SHA256 已写入 `config/claude-protocol-review.json`。静态核对发现十个已审核的请求头、SDK 版本 `0.128.0`、Messages、count_tokens、content_block_start、input_json_delta 和 message_stop 字符串。未执行下载的程序。结合[版本说明](https://github.com/anthropics/claude-code/releases/tag/v2.1.353)，保留现有请求头白名单。静态信息不能证明客户端实际发送了哪些字段。

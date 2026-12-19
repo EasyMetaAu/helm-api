@@ -171,6 +171,7 @@ import type {
   ClassifierConfig,
   DecisionRecord,
   ErrorClass,
+  HelmConfig,
   InternalRequest,
   NativePassthroughInput,
   OAuthQuotaWindow,
@@ -185,6 +186,7 @@ import {
   decisionsProvider,
   ErrorClassSchema,
   evaluateClientPolicy,
+  inferTargetProviderProtocol,
   isInternalProvider,
   isMiniMaxImageModel,
   isNativePassthroughCarrier,
@@ -1809,6 +1811,49 @@ export function buildCredential(
   return { apiKey };
 }
 
+// Attach only sibling transports for the same live credential boundary. A managed
+// endpoint edit, model removal or provider takeover must not resurrect a YAML client.
+function bindNativeEndpoints(
+  p: ProviderConfigShared,
+  client: ProviderClient,
+  routes: HelmConfig["native_endpoints"],
+  build: (wire: ProviderConfigShared) => ProviderClient,
+) {
+  if (
+    !routes ||
+    p.oauth ||
+    client.mediaOnly ||
+    !["openai", "anthropic", "openai-responses-generic", "deepseek-responses", "gemini"].includes(
+      p.type,
+    )
+  )
+    return;
+  const endpoints = new Map<TargetProviderProtocol, Map<string, ProviderClient>>();
+  for (const rule of routes) {
+    if (rule.provider !== p.name || rule.base_url !== p.base_url) continue;
+    const protocol = inferTargetProviderProtocol(rule.type);
+    if (protocol === p.targetProviderProtocol) continue;
+    const models = p.models.filter((m) => rule.models.includes(m.provider_model));
+    if (!models.length) continue;
+    const wire = build({
+      ...p,
+      type: rule.type,
+      models,
+      base_url: new URL(rule.base_url).origin + rule.path,
+      target_provider_protocol: protocol,
+      targetProviderProtocol: protocol,
+    });
+    wire.nativeEndpointLimits = {
+      supports_tools: rule.supports_tools,
+      supports_json_schema: rule.supports_json_schema,
+    };
+    const byModel = endpoints.get(protocol) ?? new Map<string, ProviderClient>();
+    for (const m of models) byModel.set(m.provider_model, wire);
+    endpoints.set(protocol, byModel);
+  }
+  if (endpoints.size) client.nativeEndpoints = endpoints;
+}
+
 // Build one OpenAI-compatible client per configured provider, keyed by provider
 // NAME, so the executor can dispatch each resolved candidate to the right
 // upstream (cross-provider fallback). Credentials come ONLY from env (principle 7
@@ -1826,6 +1871,7 @@ export function buildProviderClients(
   // Per-account proxy settings (issue #38 follow-up). Optional so the existing
   // unit tests stay valid; when absent, every account egresses directly.
   accountSettings: AccountSettingsMap = {},
+  routes?: HelmConfig["native_endpoints"],
 ): Map<string, ProviderClient> {
   const clients = new Map<string, ProviderClient>();
   for (const p of providers) {
@@ -1859,6 +1905,17 @@ export function buildProviderClients(
         undefined,
         undefined,
         accountEnvironmentResolver(p, oauthCtx, proxy),
+      ),
+    );
+    bindNativeEndpoints(p, clients.get(p.name)!, routes, (wire) =>
+      createProviderClient(
+        wire,
+        { baseUrl: wire.base_url!, timeoutMs },
+        cred,
+        proxy,
+        undefined,
+        undefined,
+        fastMode,
       ),
     );
   }
@@ -3591,6 +3648,7 @@ export async function buildServer(
   // CONFIGURED providers (config/providers.yaml) + the primary client. These come
   // from immutable config. Preset credentials are rebuilt only when their account
   // generation changes; unchanged transports retain their stateful WS sessions.
+  const nativeEndpoints = baseUrlOverride ? undefined : config.native_endpoints;
   let configuredClients = buildProviderClients(
     baseUrlOverride
       ? config.providers.map((p) => ({ ...p, base_url: baseUrlOverride }))
@@ -3599,11 +3657,16 @@ export async function buildServer(
     timeoutMs,
     oauthCtx,
     accountSettings,
+    nativeEndpoints,
   );
   // Register the primary only when it has a real credential. Leaving it out makes
   // its configured aliases explicitly unavailable, so lane fallback can continue
   // to another static or connected OAuth provider.
-  if (primaryCred) configuredClients.set(first.name, provider);
+  if (primaryCred) {
+    const endpoints = configuredClients.get(first.name)?.nativeEndpoints;
+    if (endpoints) provider.nativeEndpoints = endpoints;
+    configuredClients.set(first.name, provider);
+  }
   let configuredGenerations = new Map(
     config.providers.flatMap((p) =>
       oauthCtx && p.oauth && isOAuthPreset(p.oauth)
@@ -3760,20 +3823,21 @@ export async function buildServer(
       );
       nextBindings.set(p.name, connection);
       const proxy = resolveProviderProxy(p, accountSettings);
-      clients.set(
-        p.name,
+      const accounts = pool.accounts;
+      const legacy = clients.get(p.name);
+      const buildPool = (wire: ProviderConfigShared, legacyClient?: ProviderClient) =>
         createApiKeyPoolClient({
-          accounts: pool.accounts,
-          models: p.models.map((m) => m.provider_model),
-          protocol: p.targetProviderProtocol,
+          accounts,
+          models: wire.models.map((m) => m.provider_model),
+          protocol: wire.targetProviderProtocol,
           strategy: poolConfig.strategy,
-          legacyClient: clients.get(p.name),
+          legacyClient,
           createClient: (apiKey, account) =>
             account
               ? accountClient(
                   createProviderClient(
-                    p,
-                    { baseUrl: baseUrlOverride || p.base_url || fallbackBaseUrl, timeoutMs },
+                    wire,
+                    { baseUrl: baseUrlOverride || wire.base_url || fallbackBaseUrl, timeoutMs },
                     { apiKey },
                     account.proxy ?? proxy,
                   ),
@@ -3793,8 +3857,8 @@ export async function buildServer(
                   },
                 )
               : createProviderClient(
-                  p,
-                  { baseUrl: baseUrlOverride || p.base_url || fallbackBaseUrl, timeoutMs },
+                  wire,
+                  { baseUrl: baseUrlOverride || wire.base_url || fallbackBaseUrl, timeoutMs },
                   { apiKey },
                   proxy,
                 ),
@@ -3804,8 +3868,17 @@ export async function buildServer(
               account,
               p.models.map((m) => m.alias),
             ),
-        }),
+        });
+      const client = buildPool(p, legacy);
+      bindNativeEndpoints(p, client, nativeEndpoints, (wire) =>
+        buildPool(
+          wire,
+          legacy?.nativeEndpoints
+            ?.get(wire.targetProviderProtocol)
+            ?.get(wire.models[0]!.provider_model),
+        ),
       );
+      clients.set(p.name, client);
       if (mediaOnly) clients.get(p.name)!.mediaOnly = true;
     }
 
@@ -4281,6 +4354,7 @@ export async function buildServer(
       timeoutMs,
       oauthCtx,
       accountSettings,
+      nativeEndpoints,
     ))
       nextClients.set(name, client);
     const next = await buildApiPools(nextProviders, nextClients);
