@@ -1703,7 +1703,7 @@ export function createAnthropicClient(deps: AnthropicClientDeps): ProviderClient
       const identity = cfg.currentMetadata?.() ?? {};
       assertAnthropicAccountIdentity(body, identity);
       if (options.sourceIdentity) assertAnthropicAccountIdentity(options.sourceIdentity, identity);
-    } else h["x-api-key"] = cfg.apiKey as string;
+    } else if (cfg.apiKey) h["x-api-key"] = cfg.apiKey;
     return h;
   }
 

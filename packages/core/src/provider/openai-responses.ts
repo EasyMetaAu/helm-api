@@ -4061,7 +4061,7 @@ export function createGenericOpenAIResponsesClient(
     const authorization =
       cfg.getAuthHeader !== undefined
         ? await cfg.getAuthHeader()
-        : cfg.apiKey !== undefined
+        : cfg.apiKey
           ? `Bearer ${cfg.apiKey}`
           : "";
     const dynamicHeaders =

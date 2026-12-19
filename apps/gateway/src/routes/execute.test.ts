@@ -5324,6 +5324,115 @@ describe("createExecute — native protocol passthrough (#217)", () => {
     usage: { input_tokens: 1000, output_tokens: 500 },
   };
 
+  it.each([
+    ["qwen", true, true],
+    ["other", true, false],
+    ["qwen", false, false],
+  ] as const)("same-model native route %s enabled=%s, without promoting fallback", async (model, enabled, native) => {
+    const primary = anthropicProvider(NATIVE_RESP);
+    const alt = anthropicProvider(NATIVE_RESP);
+    primary.nativeEndpoints = new Map([["anthropic_messages", new Map([["qwen", alt]])]]);
+    const fallback = anthropicProvider(NATIVE_RESP);
+    const execute = createExecute({
+      defaultProvider: primary,
+      providers: new Map([
+        ["local", primary],
+        ["other", fallback],
+      ]),
+      registry: protocolRegistry({
+        a: { providerName: "local", providerModel: model, targetProviderProtocol: "openai_chat" },
+        b: {
+          providerName: "other",
+          providerModel: "other",
+          targetProviderProtocol: "anthropic_messages",
+        },
+      }),
+      breaker: breaker(),
+      catalog: new Map(),
+      now: clock(),
+      signal: new AbortController().signal,
+      nativeProtocolPassthroughEnabled: () => enabled,
+    });
+    const out = await execute(plan(["a", "b"]), anthropicReq());
+    expect(out.attempts).toHaveLength(1);
+    expect(out.attempts[0]).toMatchObject({
+      alias: "a",
+      provider_name: "local",
+      provider_model: model,
+      target_provider_protocol: native ? "anthropic_messages" : "openai_chat",
+      passthrough_used: native,
+    });
+    expect(alt.nativePassthrough).toHaveBeenCalledTimes(native ? 1 : 0);
+    expect(primary.chatCompletion).toHaveBeenCalledTimes(native ? 0 : 1);
+    expect(fallback.nativePassthrough).not.toHaveBeenCalled();
+  });
+
+  it("prefers Responses for translation only if the same model lacks an incoming wire", async () => {
+    const primary = anthropicProvider(NATIVE_RESP);
+    const responses = anthropicProvider(NATIVE_RESP);
+    primary.nativeEndpoints = new Map([["openai_responses", new Map([["qwen", responses]])]]);
+    const execute = createExecute({
+      defaultProvider: primary,
+      providers: new Map([["local", primary]]),
+      registry: protocolRegistry({
+        a: { providerName: "local", providerModel: "qwen", targetProviderProtocol: "openai_chat" },
+      }),
+      breaker: breaker(),
+      catalog: new Map(),
+      now: clock(),
+      signal: new AbortController().signal,
+      nativeProtocolPassthroughEnabled: () => true,
+    });
+    const out = await execute(plan(["a"]), anthropicReq());
+    expect(out.attempts[0]).toMatchObject({
+      alias: "a",
+      target_provider_protocol: "openai_responses",
+      passthrough_used: false,
+    });
+    expect(responses.chatCompletion).toHaveBeenCalledOnce();
+    const chat = await execute(plan(["a"]), req());
+    expect(chat.attempts[0]?.target_provider_protocol).toBe("openai_chat");
+    expect(primary.chatCompletion).toHaveBeenCalledOnce();
+  });
+
+  it("selects a native Chat endpoint without a raw carrier and preserves alias policy", async () => {
+    const primary = anthropicProvider(NATIVE_RESP);
+    const chat = anthropicProvider(NATIVE_RESP);
+    chat.nativeEndpointLimits = { supports_tools: false, supports_json_schema: false };
+    primary.nativeEndpoints = new Map([["openai_chat", new Map([["qwen", chat]])]]);
+    const execute = createExecute({
+      defaultProvider: primary,
+      providers: new Map([["local", primary]]),
+      registry: protocolRegistry({
+        a: {
+          providerName: "local",
+          providerModel: "qwen",
+          targetProviderProtocol: "anthropic_messages",
+        },
+      }),
+      breaker: breaker(),
+      catalog: new Map(),
+      now: clock(),
+      signal: new AbortController().signal,
+      nativeProtocolPassthroughEnabled: () => true,
+    });
+    const out = await execute(plan(["a"]), req());
+    expect(out.attempts[0]).toMatchObject({ alias: "a", target_provider_protocol: "openai_chat" });
+    expect(chat.chatCompletion).toHaveBeenCalledOnce();
+    expect(primary.chatCompletion).not.toHaveBeenCalled();
+    for (const input of [
+      req({ tools: [{ name: "read" }] }),
+      req({ response_format: { type: "json_schema" } }),
+    ]) {
+      const fallback = await execute(plan(["a"]), input);
+      expect(fallback.attempts[0]).toMatchObject({
+        alias: "a",
+        target_provider_protocol: "anthropic_messages",
+      });
+    }
+    expect(primary.chatCompletion).toHaveBeenCalledTimes(2);
+  });
+
   it("flag ON + anthropic target + native_request present → calls nativePassthrough (NOT chatCompletion) and returns the native body", async () => {
     const provider = anthropicProvider(NATIVE_RESP);
     const execute = createExecute({
@@ -7502,6 +7611,46 @@ describe("createExecute — native protocol STREAMING passthrough (#217 Phase 2)
     'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"output_tokens":0}}\n\n',
     'event: message_stop\ndata: {"type":"message_stop"}\n\n',
   ];
+
+  it("same-model native route streams tool calls without translating or reordering", async () => {
+    const chunks = [
+      SSE[0]!,
+      'event: content_block_start\ndata: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"t","name":"read","input":{}}}\n\n',
+      'event: content_block_delta\ndata: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{}"}}\n\n',
+      'event: content_block_stop\ndata: {"type":"content_block_stop","index":0}\n\n',
+      'event: message_delta\ndata: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}\n\n',
+      'event: message_stop\ndata: {"type":"message_stop"}\n\n',
+    ];
+    const alt = {
+      chatCompletion: vi.fn(),
+      chatCompletionStream: vi.fn(),
+      nativePassthroughStream: vi.fn(() => gen(chunks)),
+    };
+    const primary: ProviderClient = {
+      chatCompletion: vi.fn(),
+      chatCompletionStream: vi.fn(),
+      nativeEndpoints: new Map([["anthropic_messages", new Map([["qwen", alt]])]]),
+    };
+    const execute = createExecute({
+      defaultProvider: primary,
+      providers: new Map([["local", primary]]),
+      registry: protocolRegistry({
+        a: { providerName: "local", providerModel: "qwen", targetProviderProtocol: "openai_chat" },
+      }),
+      breaker: breaker(),
+      catalog: new Map(),
+      now: clock(),
+      signal: new AbortController().signal,
+      nativeProtocolPassthroughEnabled: () => true,
+    });
+    const out = await execute(plan(["a"]), anthropicStreamReq());
+    expect(out.nativePassthrough).toBe(true);
+    expect(alt.nativePassthroughStream).toHaveBeenCalledOnce();
+    expect(primary.chatCompletionStream).not.toHaveBeenCalled();
+    const seen: string[] = [];
+    for await (const ch of out.stream!) seen.push(ch);
+    expect(seen).toEqual(chunks);
+  });
 
   it("flag ON + anthropic target + stream + native_request → opens nativePassthroughStream (NOT chatCompletionStream), recordSuccess, returns { stream, nativePassthrough:true }", async () => {
     const provider = {
