@@ -209,9 +209,12 @@ Each conversational lane keeps its primary and fallback order. Helm resolves the
 authorized candidate first. If that provider serves the same wire model through
 the incoming protocol, Helm uses that endpoint. Chat uses its normal serializer.
 Messages, Responses and Gemini use the existing native passthrough checks.
-When conversion is needed, Helm prefers an eligible OpenAI Responses endpoint
-on **the same candidate**, then its configured default protocol. An upstream error follows the usual retry and
-failover policy. Helm never sends a second generation to discover protocol support.
+If the incoming protocol is unavailable or the endpoint cannot handle the request,
+Helm keeps the configured provider protocol and uses the existing adapters for
+any necessary translation. For example, a Chat provider with an additional
+Responses endpoint receives Responses requests directly and Gemini requests
+through Chat. A provider configured for Responses keeps that default.
+An upstream error follows the usual retry and failover policy. Helm never sends a second generation to discover protocol support.
 
 Declare additional endpoints at the top level of `providers.yaml`. For example,
 an OpenAI Chat server may also expose Anthropic Messages at `/v1/messages`:
