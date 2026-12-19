@@ -1,3 +1,62 @@
+# Additional native endpoints for the same provider and exact wire model.
+# Paths are relative to the configured origin. See docs/04-routing-and-lanes.md.
+native_endpoints:
+  - provider: openai
+    base_url: https://api.openai.com/v1
+    type: openai-responses-generic
+    path: /v1
+    models: [gpt-6-luna, gpt-6-astra, gpt-5.6, gpt-5.6-sol, gpt-5.6-terra, gpt-5.6-luna]
+  - provider: openai-responses
+    base_url: https://api.openai.com/v1
+    type: openai
+    path: /v1
+    models: [gpt-6.3-astra, gpt-6.2-astra, gpt-6.2-sol]
+  - provider: openai-responses
+    base_url: https://api.openai.com/v1
+    type: openai
+    path: /v1
+    models: [gpt-6.1-sol, gpt-6.1-terra]
+    supports_tools: false
+  - provider: deepseek
+    base_url: https://api.deepseek.com/v1
+    type: deepseek-responses
+    path: /v1
+    models: [deepseek-v4-pro]
+  - provider: deepseek
+    base_url: https://api.deepseek.com/v1
+    type: anthropic
+    path: /anthropic
+    models: [deepseek-v4-pro]
+  - provider: deepseek-responses
+    base_url: https://api.deepseek.com/v1
+    type: openai
+    path: /v1
+    models: [deepseek-v4-pro, deepseek-flash]
+    map_developer_role_to_system: true
+    supports_json_schema: false
+  - provider: deepseek-responses
+    base_url: https://api.deepseek.com/v1
+    type: anthropic
+    path: /anthropic
+    models: [deepseek-v4-pro, deepseek-flash]
+    supports_json_schema: false
+  - provider: openrouter
+    base_url: https://openrouter.ai/api/v1
+    type: anthropic
+    path: /api
+    models: [deepseek/deepseek-v4-pro-0813, deepseek/deepseek-v4-pro, deepseek/deepseek-v4.1-flash-1017, deepseek/deepseek-v4-flash, openrouter/auto, typesafe/jev-router]
+  - provider: openrouter
+    base_url: https://openrouter.ai/api/v1
+    type: openai-responses-generic
+    path: /api/v1
+    models: [deepseek/deepseek-v4-pro-0813, deepseek/deepseek-v4-pro, deepseek/deepseek-v4.1-flash-1017, deepseek/deepseek-v4-flash, openrouter/auto, typesafe/jev-router]
+  - provider: zenmux-anthropic
+    base_url: https://zenmux.ai/api/anthropic
+    type: openai
+    path: /api/v1
+    models: [anthropic/claude-haiku-5.5, anthropic/claude-sonnet-5.5, anthropic/claude-opus-5.5, anthropic/claude-opus-4.8]
+    supports_json_schema: false
+
 # Upstream providers (providers-multi). Credentials are referenced by env var
 # NAME only (api_key_env) — never a plaintext key in the repo (docs/10,
 # principle 7). lane/policy reference only the internal ALIAS; `provider_model`
@@ -544,62 +603,3 @@ providers:
     models:
       - alias: doubao-voice/seed-tts-3.0
         provider_model: doubao-seed-tts-3.0
-
-# Additional native endpoints for the same provider and exact wire model.
-# Paths are relative to the configured origin. See docs/04-routing-and-lanes.md.
-native_endpoints:
-  - provider: openai
-    base_url: https://api.openai.com/v1
-    type: openai-responses-generic
-    path: /v1
-    models: [gpt-6-luna, gpt-6-astra, gpt-5.6, gpt-5.6-sol, gpt-5.6-terra, gpt-5.6-luna]
-  - provider: openai-responses
-    base_url: https://api.openai.com/v1
-    type: openai
-    path: /v1
-    models: [gpt-6.3-astra, gpt-6.2-astra, gpt-6.2-sol]
-  - provider: openai-responses
-    base_url: https://api.openai.com/v1
-    type: openai
-    path: /v1
-    models: [gpt-6.1-sol, gpt-6.1-terra]
-    supports_tools: false
-  - provider: deepseek
-    base_url: https://api.deepseek.com/v1
-    type: deepseek-responses
-    path: /v1
-    models: [deepseek-v4-pro]
-  - provider: deepseek
-    base_url: https://api.deepseek.com/v1
-    type: anthropic
-    path: /anthropic
-    models: [deepseek-v4-pro]
-  - provider: deepseek-responses
-    base_url: https://api.deepseek.com/v1
-    type: openai
-    path: /v1
-    models: [deepseek-v4-pro, deepseek-flash]
-    map_developer_role_to_system: true
-    supports_json_schema: false
-  - provider: deepseek-responses
-    base_url: https://api.deepseek.com/v1
-    type: anthropic
-    path: /anthropic
-    models: [deepseek-v4-pro, deepseek-flash]
-    supports_json_schema: false
-  - provider: openrouter
-    base_url: https://openrouter.ai/api/v1
-    type: anthropic
-    path: /api
-    models: [deepseek/deepseek-v4-pro-0813, deepseek/deepseek-v4-pro, deepseek/deepseek-v4.1-flash-1017, deepseek/deepseek-v4-flash, openrouter/auto, typesafe/jev-router]
-  - provider: openrouter
-    base_url: https://openrouter.ai/api/v1
-    type: openai-responses-generic
-    path: /api/v1
-    models: [deepseek/deepseek-v4-pro-0813, deepseek/deepseek-v4-pro, deepseek/deepseek-v4.1-flash-1017, deepseek/deepseek-v4-flash, openrouter/auto, typesafe/jev-router]
-  - provider: zenmux-anthropic
-    base_url: https://zenmux.ai/api/anthropic
-    type: openai
-    path: /api/v1
-    models: [anthropic/claude-haiku-5.5, anthropic/claude-sonnet-5.5, anthropic/claude-opus-5.5, anthropic/claude-opus-4.8]
-    supports_json_schema: false
