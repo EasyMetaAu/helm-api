@@ -1753,36 +1753,31 @@ export function createExecute(deps: ExecuteAdapterDeps) {
       // Select a wire only after resolving this authorized candidate. Never search
       // other providers or move a same-protocol fallback ahead of the primary.
       if (target.targetProviderProtocol === req.protocol) return target;
-      const endpoints = target.provider?.nativeEndpoints;
-      if (!endpoints || !nativeProtocolPassthroughEnabled?.()) return target;
-      const endpoint = (protocol: TargetProviderProtocol) => {
-        const provider = endpoints.get(protocol)?.get(target.providerModel);
-        if (!provider) return;
-        const limits = provider.nativeEndpointLimits;
-        if (limits?.supports_tools === false && (req.tools?.length || needsForcedToolChoice))
-          return;
-        if (limits?.supports_json_schema === false && isJsonSchema(req.response_format)) return;
-        return {
-          ...target,
-          provider,
-          targetProviderProtocol: protocol,
-          // The registry's developer-role shim is specific to Chat Completions.
-          providerRequiresCompatibilityRewrite:
-            protocol === "openai_chat" && target.providerRequiresCompatibilityRewrite,
-        };
+      const provider = target.provider?.nativeEndpoints
+        ?.get(req.protocol)
+        ?.get(target.providerModel);
+      if (!provider || !nativeProtocolPassthroughEnabled?.()) return target;
+      const limits = provider.nativeEndpointLimits;
+      if (limits?.supports_tools === false && (req.tools?.length || needsForcedToolChoice))
+        return target;
+      if (limits?.supports_json_schema === false && isJsonSchema(req.response_format))
+        return target;
+
+      // Only a matching wire can replace the configured transport. Otherwise the
+      // existing adapters translate to the provider default for this candidate.
+      const native = {
+        ...target,
+        provider,
+        targetProviderProtocol: req.protocol,
+        providerRequiresCompatibilityRewrite:
+          req.protocol === "openai_chat" && target.providerRequiresCompatibilityRewrite,
       };
-      const native = endpoint(req.protocol);
       // Chat already uses the internal request shape, so it needs no raw carrier.
-      if (
-        native &&
-        (req.protocol === "openai_chat" ||
-          decideNativePassthroughForAttempt({ req, target: native, enabled: true })
-            .passthrough_used)
-      )
-        return native;
-      // Use Responses for translation, without retrying an incompatible native request.
-      if (req.protocol === "openai_responses") return target;
-      return endpoint("openai_responses") ?? target;
+      if (req.protocol === "openai_chat") return native;
+      return decideNativePassthroughForAttempt({ req, target: native, enabled: true })
+        .passthrough_used
+        ? native
+        : target;
     };
     // Discovery uses the same local checks without writing attempt telemetry or doing I/O.
     const localPreflight = (

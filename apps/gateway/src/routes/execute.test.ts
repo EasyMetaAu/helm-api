@@ -5367,7 +5367,7 @@ describe("createExecute — native protocol passthrough (#217)", () => {
     expect(fallback.nativePassthrough).not.toHaveBeenCalled();
   });
 
-  it("prefers Responses for translation only if the same model lacks an incoming wire", async () => {
+  it("uses Responses only for matching input and keeps Chat as the provider default", async () => {
     const primary = anthropicProvider(NATIVE_RESP);
     const responses = anthropicProvider(NATIVE_RESP);
     primary.nativeEndpoints = new Map([["openai_responses", new Map([["qwen", responses]])]]);
@@ -5383,16 +5383,31 @@ describe("createExecute — native protocol passthrough (#217)", () => {
       signal: new AbortController().signal,
       nativeProtocolPassthroughEnabled: () => true,
     });
-    const out = await execute(plan(["a"]), anthropicReq());
-    expect(out.attempts[0]).toMatchObject({
+    for (const input of [
+      req(),
+      anthropicReq(),
+      req({ protocol: "gemini", native_request: { contents: [{ parts: [{ text: "hello" }] }] } }),
+    ]) {
+      const out = await execute(plan(["a"]), input);
+      expect(out.attempts).toHaveLength(1);
+      expect(out.attempts[0]).toMatchObject({
+        alias: "a",
+        target_provider_protocol: "openai_chat",
+        passthrough_used: false,
+      });
+    }
+    const direct = await execute(
+      plan(["a"]),
+      req({ protocol: "openai_responses", native_request: { model: "a", input: "hello" } }),
+    );
+    expect(direct.attempts[0]).toMatchObject({
       alias: "a",
       target_provider_protocol: "openai_responses",
-      passthrough_used: false,
+      passthrough_used: true,
     });
-    expect(responses.chatCompletion).toHaveBeenCalledOnce();
-    const chat = await execute(plan(["a"]), req());
-    expect(chat.attempts[0]?.target_provider_protocol).toBe("openai_chat");
-    expect(primary.chatCompletion).toHaveBeenCalledOnce();
+    expect(primary.chatCompletion).toHaveBeenCalledTimes(3);
+    expect(responses.nativePassthrough).toHaveBeenCalledOnce();
+    expect(responses.chatCompletion).not.toHaveBeenCalled();
   });
 
   it("selects a native Chat endpoint without a raw carrier and preserves alias policy", async () => {
