@@ -579,6 +579,7 @@ native_endpoints:
     type: openai
     path: /v1
     models: [deepseek-v4-pro, deepseek-flash]
+    map_developer_role_to_system: true
     supports_json_schema: false
   - provider: deepseek-responses
     base_url: https://api.deepseek.com/v1

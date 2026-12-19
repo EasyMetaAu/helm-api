@@ -455,6 +455,7 @@ const NativeEndpointsSchema = z
       // Empty path denotes the origin itself (Anthropic appends /v1/messages).
       path: z.string().regex(/^(?:\/[a-zA-Z0-9_-][a-zA-Z0-9._~-]*)*$/),
       models: z.array(z.string().trim().min(1)).min(1),
+      map_developer_role_to_system: z.literal(true).optional(),
       supports_tools: z.literal(false).optional(),
       supports_json_schema: z.literal(false).optional(),
     }),

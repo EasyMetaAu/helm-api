@@ -230,7 +230,9 @@ The path is a base path on that origin. The client appends its usual suffix.
 Use `openai`, `anthropic`, `openai-responses-generic`, `deepseek-responses` or
 `gemini` for the target client. Duplicate assignments for a model and protocol
 fail validation. Set `supports_tools: false` or `supports_json_schema: false`
-when that endpoint has narrower support. Existing capability checks still apply.
+when that endpoint has narrower support. A Chat endpoint that only accepts
+`system` instructions can set `map_developer_role_to_system: true` without
+changing the primary wire. Existing capability checks still apply.
 The registry uses the active accounts, including admin-managed API key pools.
 OAuth subscriptions and dedicated media endpoints keep their own transports.
 Restart after editing the YAML. Disabling `native_protocol_passthrough` also

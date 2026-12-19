@@ -1838,6 +1838,8 @@ function bindNativeEndpoints(
     const wire = build({
       ...p,
       type: rule.type,
+      map_developer_role_to_system:
+        rule.map_developer_role_to_system ?? p.map_developer_role_to_system,
       models,
       base_url: new URL(rule.base_url).origin + rule.path,
       target_provider_protocol: protocol,

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { fileURLToPath } from "node:url";
 import { zstdCompressSync } from "node:zlib";
 import {
   __setWreqModuleForTesting,
@@ -12,6 +13,7 @@ import {
   createSqliteDb,
   DEFAULT_OPENAI_CODEX_CLIENT_VERSION,
   encryptSecret,
+  loadConfig,
   type ProviderClient,
   runtimeResponseWorkAdmission,
   SqliteConfigStore,
@@ -472,6 +474,39 @@ describe("buildProviderClients (issue #38 OAuth wiring)", () => {
       { role: "user" },
       { type: "function_call", call_id: "call_1" },
       { type: "function_call_output", call_id: "call_1", output: "real result" },
+    ]);
+  });
+
+  it("uses the DeepSeek developer role shim only on its alternate Chat endpoint", async () => {
+    ADDED_KEYS.push(...setEnv({ DEEPSEEK_API_KEY: "sk-deepseek" }));
+    const config = loadConfig({
+      configDir: fileURLToPath(new URL("../../../config", import.meta.url)),
+      env: {},
+    });
+    const source = config.providers.find((p) => p.name === "deepseek-responses")!;
+    expect(source.map_developer_role_to_system).toBe(false);
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ ok: true }));
+    const base_url = "https://example.invalid/v1";
+    const routes = config.native_endpoints
+      ?.filter((r) => r.provider === source.name && r.base_url === source.base_url)
+      .map((r) => ({ ...r, base_url }));
+    const client = buildProviderClients(
+      [{ ...source, base_url }],
+      "https://unused",
+      5000,
+      undefined,
+      {},
+      routes,
+    ).get(source.name);
+    await client?.nativeEndpoints
+      ?.get("openai_chat")
+      ?.get("deepseek-flash")
+      ?.chatCompletion({
+        model: "deepseek-flash",
+        messages: [{ role: "developer", content: "short" }],
+      });
+    expect(JSON.parse(fetchSpy.mock.calls[0]?.[1]?.body as string).messages).toEqual([
+      { role: "system", content: "short" },
     ]);
   });
 
