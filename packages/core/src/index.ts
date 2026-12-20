@@ -63,6 +63,7 @@ export {
   buildModelsList,
   filterModelsForClient,
   isModelVisibleForClient,
+  pickerLaneCapabilities,
 } from "./catalog/models-list.js";
 export {
   type AttemptDecision,

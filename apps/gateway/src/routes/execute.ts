@@ -370,7 +370,7 @@ function isFreeAlias(alias: string): boolean {
 // target provider protocol + compat-rewrite flag alongside the client/model so the
 // passthrough guard can run without re-resolving. Behavior is byte-identical for the
 // provider/providerModel it returns — only the protocol metadata is new.
-function resolveAttemptTarget(input: {
+export function resolveAttemptTarget(input: {
   alias: string;
   defaultProvider: ProviderClient;
   providers?: Map<string, ProviderClient>;
@@ -1528,38 +1528,11 @@ export function errorDetailOf(err: unknown): AttemptErrorDetail {
 }
 
 // Build the `execute` callback bound to a single request's deps.
-export function createExecute(deps: ExecuteAdapterDeps) {
-  const {
-    defaultProvider,
-    providers,
-    registry,
-    breaker,
-    catalog,
-    now,
-    signal,
-    log,
-    nativeProtocolPassthroughEnabled,
-    toolCallXmlRecoveryEnabled,
-    visualContextCompressionMode,
-    visualContextCompressor = optimizeVisualContext,
-  } = deps;
-  const knownOAuthPrefixes = deps.knownOAuthPrefixes;
-  const isManagedProvider = deps.isManagedProvider;
-  const isManagedAlias = deps.isManagedAlias;
-  const oauthAliases = deps.oauthAliases;
-  const oauthWireModels = deps.oauthWireModels;
-  const xaiOAuthModels = deps.xaiOAuthModels;
-  const oauthProviderProtocols = deps.oauthProviderProtocols;
-  const onOAuthSubscription429 = deps.onOAuthSubscription429;
-
-  // Is `alias` a subscription alias (`<oauthProviderId>/<model>`)? Used to scope the
-  // 429 auto-park to OAuth pool accounts (never a configured provider).
-  const isOAuthSubscriptionAlias = (alias: string): boolean => {
-    const slash = alias.indexOf("/");
-    const prefix = slash > 0 ? alias.slice(0, slash) : "";
-    return prefix.length > 0 && (knownOAuthPrefixes?.has(prefix) ?? false);
-  };
-
+export function createAttemptCatalog({
+  catalog,
+  knownOAuthPrefixes,
+  xaiOAuthModels,
+}: Pick<ExecuteAdapterDeps, "catalog" | "knownOAuthPrefixes" | "xaiOAuthModels">) {
   const conservativeXaiCatalogEntry = (
     alias: string,
     model: XaiOAuthModel | undefined,
@@ -1626,7 +1599,7 @@ export function createExecute(deps: ExecuteAdapterDeps) {
 
   const xaiCatalogEntry = (alias: string, providerModel: string): CatalogEntry | undefined => {
     const exact = catalog.get(alias);
-    const isXai = isOAuthSubscriptionAlias(alias) && alias.startsWith("xai/");
+    const isXai = knownOAuthPrefixes?.has("xai") && alias.startsWith("xai/");
     if (!isXai) return exact;
     const model = xaiOAuthModels?.().get(alias);
     if (exact) return clampXaiCatalogEntry(exact, model);
@@ -1634,6 +1607,43 @@ export function createExecute(deps: ExecuteAdapterDeps) {
     if (wireEntry) return clampXaiCatalogEntry(wireEntry, model);
     return conservativeXaiCatalogEntry(alias, model);
   };
+
+  return xaiCatalogEntry;
+}
+
+export function createExecute(deps: ExecuteAdapterDeps) {
+  const {
+    defaultProvider,
+    providers,
+    registry,
+    breaker,
+    catalog,
+    now,
+    signal,
+    log,
+    nativeProtocolPassthroughEnabled,
+    toolCallXmlRecoveryEnabled,
+    visualContextCompressionMode,
+    visualContextCompressor = optimizeVisualContext,
+  } = deps;
+  const knownOAuthPrefixes = deps.knownOAuthPrefixes;
+  const isManagedProvider = deps.isManagedProvider;
+  const isManagedAlias = deps.isManagedAlias;
+  const oauthAliases = deps.oauthAliases;
+  const oauthWireModels = deps.oauthWireModels;
+  const xaiOAuthModels = deps.xaiOAuthModels;
+  const oauthProviderProtocols = deps.oauthProviderProtocols;
+  const onOAuthSubscription429 = deps.onOAuthSubscription429;
+
+  // Is `alias` a subscription alias (`<oauthProviderId>/<model>`)? Used to scope the
+  // 429 auto-park to OAuth pool accounts (never a configured provider).
+  const isOAuthSubscriptionAlias = (alias: string): boolean => {
+    const slash = alias.indexOf("/");
+    const prefix = slash > 0 ? alias.slice(0, slash) : "";
+    return prefix.length > 0 && (knownOAuthPrefixes?.has(prefix) ?? false);
+  };
+
+  const xaiCatalogEntry = createAttemptCatalog({ catalog, knownOAuthPrefixes, xaiOAuthModels });
 
   // Cost of one served attempt = provider usage × catalog pricing (docs/07).
   // Keyed by the candidate ALIAS — the catalog/pricing modelKey is the routing

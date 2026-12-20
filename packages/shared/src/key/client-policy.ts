@@ -69,6 +69,7 @@ export function classifyClient(userAgent: string | null | undefined): ClientId |
 export function evaluateClientPolicy(
   policy: unknown,
   userAgent: string | null | undefined,
+  claudeDiscovery = false,
 ): {
   allowed: boolean;
   client: ClientId | null;
@@ -77,7 +78,7 @@ export function evaluateClientPolicy(
   if (policy === null || policy === undefined)
     return { allowed: true, client: null, reason: "disabled" };
   const parsed = ClientPolicySchema.safeParse(policy);
-  const client = classifyClient(userAgent);
+  const client = claudeDiscovery ? "claude_cli" : classifyClient(userAgent);
   if (!parsed.success) return { allowed: false, client, reason: "invalid_policy" };
   const allowed = client !== null && parsed.data.allowed_clients.includes(client);
   return {

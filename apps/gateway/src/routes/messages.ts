@@ -215,6 +215,8 @@ export interface MessagesRouteDeps {
    *  tests that omit it record nothing; when wired, every served request (success
    *  OR failure, stream OR non-stream) writes a telemetry row. */
   record?: RecordServedDeps;
+  /** null rejects a stale discovery id. Other model ids pass through unchanged. */
+  resolveClaudeLane?: (model: string, identity: MessagesIdentity) => string | null;
   /** Optional provider-backed Anthropic token counter. Missing/failing counter
    *  falls back to a deterministic local estimate, so helper failures never
    *  affect normal generation. */
@@ -577,6 +579,16 @@ export function registerMessagesRoute(app: Hono<AppEnv>, deps: MessagesRouteDeps
     } catch (err) {
       const detail = err instanceof Error ? err.message : "invalid Anthropic request";
       return sendError(c, { error_class: "invalid_request", message: detail, trace_id: traceId });
+    }
+    if (deps.resolveClaudeLane && typeof ir.model === "string") {
+      const model = deps.resolveClaudeLane(ir.model, identity);
+      if (model === null)
+        return sendError(c, {
+          error_class: "invalid_request",
+          message: "Claude Code lane is unavailable for this key",
+          trace_id: traceId,
+        });
+      ir.model = model;
     }
     ir.metadata = { ...(ir.metadata ?? {}), request_id: requestId, trace_id: traceId };
 

@@ -83,6 +83,39 @@ export function defaultCodexAutoCompactTokenLimit(contextWindow: number): number
   return Math.max(1, Math.floor((contextWindow * DEFAULT_CODEX_AUTO_COMPACT_PERCENT) / 100));
 }
 
+// Lane metadata is independent of the upstream GPT snapshot. Never inherit a
+// GPT context override, reasoning presets, instructions or hosted tools.
+export function codexLaneModel(
+  slug: string,
+  contextWindow: number,
+  vision: boolean,
+): CodexModelInfo {
+  return CodexModelInfoSchema.parse({
+    slug,
+    display_name: slug,
+    description: "Helm lane",
+    // Codex requires either base_instructions or a model_messages template
+    // on every entry, even when the client supplies its own instructions.
+    base_instructions:
+      "You are Codex, a coding assistant. Follow the workspace instructions, use the available tools, and verify your changes.",
+    visibility: "list",
+    supported_in_api: true,
+    priority: 1000,
+    shell_type: "shell_command",
+    supported_reasoning_levels: [],
+    supports_reasoning_summaries: false,
+    default_reasoning_summary: "none",
+    support_verbosity: false,
+    supports_parallel_tool_calls: false,
+    experimental_supported_tools: [],
+    truncation_policy: { mode: "tokens", limit: Math.min(10000, contextWindow) },
+    context_window: contextWindow,
+    max_context_window: contextWindow,
+    auto_compact_token_limit: defaultCodexAutoCompactTokenLimit(contextWindow),
+    input_modalities: vision ? ["text", "image"] : ["text"],
+  });
+}
+
 function withDefaultAutoCompactTokenLimit(model: CodexModelInfo): CodexModelInfo {
   const resolvedContextWindow =
     typeof model.context_window === "number" && model.context_window > 0

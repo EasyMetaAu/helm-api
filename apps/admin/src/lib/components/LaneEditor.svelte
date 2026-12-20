@@ -50,6 +50,8 @@
   let maxLatency = $state<number | null>(initial.constraints.max_latency_ms ?? null);
   // Lane-forced reasoning effort; '' = unforced (the request-driven default).
   let reasoningEffort = $state<ReasoningEffort | ''>(initial.reasoning_effort ?? '');
+  let showInClaude = $state(initial.show_in_claude === true);
+  let showInCodex = $state(initial.show_in_codex === true);
   // Shared account priority: the lane's direct provider/model entries become one pool.
   let sharedPriority = $state(initial.shared_account_priority === true);
   // An entry is a lane reference when it names another lane; those never join the pool.
@@ -117,6 +119,10 @@
     else delete next.reasoning_effort;
     if (sharedPriority) next.shared_account_priority = true;
     else delete next.shared_account_priority;
+    if (showInCodex) next.show_in_codex = true;
+    else delete next.show_in_codex;
+    if (showInClaude) next.show_in_claude = true;
+    else delete next.show_in_claude;
     onchange(next);
   }
 
@@ -375,6 +381,43 @@
           {$t(
             'When on, every account behind the models listed directly in this lane (subscriptions, API keys, other providers) is used in one order by its priority — lower numbers first, and accounts with the same number share traffic. Lane names stay as fallbacks after them. Set priorities on the Providers page.',
           )}
+        </span>
+      </div>
+    </div>
+
+    <div class="flex items-start gap-3 rounded-lg border border-slate-200 p-3">
+      <Switch
+        label={$t('Show in Codex')}
+        checked={showInCodex}
+        onchange={(value) => {
+          showInCodex = value;
+          emit();
+        }}
+      />
+      <div class="flex min-w-0 flex-col gap-0.5">
+        <span class="field-label">{$t('Show in Codex')}</span>
+        <span class="field-help">
+          {$t(
+            'Codex App and CLI use the smallest context window across permitted models. Each model needs a known context size, streaming and tool support.',
+          )}
+        </span>
+      </div>
+    </div>
+
+    <div class="flex items-start gap-3 rounded-lg border border-slate-200 p-3">
+      <Switch
+        label={$t('Show in Claude Code')}
+        checked={showInClaude}
+        onchange={(value) => {
+          showInClaude = value;
+          emit();
+        }}
+      />
+      <div class="flex min-w-0 flex-col gap-0.5">
+        <span class="field-label">{$t('Show in Claude Code')}</span>
+        <span class="field-help">
+          {$t('Enable gateway discovery in Claude Code and restart the CLI.')}
+          <code class="break-all">CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1</code>
         </span>
       </div>
     </div>
