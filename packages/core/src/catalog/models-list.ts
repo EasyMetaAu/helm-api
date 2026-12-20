@@ -4,6 +4,8 @@ import {
   JEV_DECISION_LANE,
   type ModelObject,
   type ModelsList,
+  type ReasoningEffort,
+  ReasoningEffortSchema,
 } from "@helm/shared";
 import { expandLaneChain } from "../lanes/expand-chain.js";
 import type { LanesConfig } from "../lanes/schema.js";
@@ -195,6 +197,7 @@ export function pickerLaneCapabilities(
     "lanes" | "allowedLanes" | "blockedModels" | "allowCustomModel"
   > & {
     picker: "codex" | "claude";
+    maxReasoningEffort?: ReasoningEffort | null;
     // undefined: unavailable. null: reachable but no known limits.
     candidate: (alias: string) => CatalogEntry | null | undefined;
     isImageModel?: (slug: string) => boolean;
@@ -203,7 +206,12 @@ export function pickerLaneCapabilities(
 ) {
   const { lanes, allowedLanes } = input;
   const blocked = createBlockedModelMatcher(input.blockedModels);
-  const result: { slug: string; contextWindow: number; vision: boolean }[] = [];
+  const result: {
+    slug: string;
+    contextWindow: number;
+    vision: boolean;
+    efforts: ReasoningEffort[];
+  }[] = [];
   for (const [slug, lane] of Object.entries(lanes)) {
     const enabled = input.picker === "codex" ? lane.show_in_codex : lane.show_in_claude;
     if (!enabled || slug === AUTO_ID || slug === JEV_DECISION_LANE || input.isImageModel?.(slug))
@@ -214,6 +222,12 @@ export function pickerLaneCapabilities(
     // An unknown limit on a reachable fallback makes any advertised size unsafe.
     let contextWindow = Number.POSITIVE_INFINITY;
     let vision = true;
+    const levels = ReasoningEffortSchema.options;
+    const limit = input.maxReasoningEffort;
+    let efforts =
+      input.picker === "codex" && lane.reasoning_effort === undefined
+        ? levels.slice(0, limit == null ? levels.length : levels.indexOf(limit) + 1)
+        : [];
     for (const alias of expandLaneChain(slug, lanes)) {
       if (blocked?.matches(alias)) continue;
       const entry = input.candidate(alias);
@@ -225,9 +239,15 @@ export function pickerLaneCapabilities(
       }
       contextWindow = Math.min(contextWindow, caps.maxContextTokens);
       vision &&= caps.supportsVision;
+      // Only publish explicitly enumerated tiers that reach every candidate unchanged.
+      const wire = caps.reasoningEffort?.openaiReasoning;
+      efforts = efforts.filter(
+        (level) =>
+          wire?.supported && wire.levels?.includes(level) && (wire.map?.[level] ?? level) === level,
+      );
     }
     if (Number.isFinite(contextWindow) && contextWindow > 0)
-      result.push({ slug, contextWindow, vision });
+      result.push({ slug, contextWindow, vision, efforts });
   }
   return result;
 }

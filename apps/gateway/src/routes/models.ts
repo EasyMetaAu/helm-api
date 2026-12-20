@@ -217,6 +217,7 @@ export function registerModelsRoute(app: Hono<AppEnv>, deps: ModelsRouteDeps): v
           {
             lanes,
             picker: "codex",
+            maxReasoningEffort: caps.maxReasoningEffort,
             candidate: pickerCandidate,
             isImageModel: deps.isImageModel,
             allowCustomModel: caps.allowCustomModel,
@@ -226,7 +227,7 @@ export function registerModelsRoute(app: Hono<AppEnv>, deps: ModelsRouteDeps): v
           client,
         );
         for (const entry of entries) {
-          models.push(codexLaneModel(entry.slug, entry.contextWindow, entry.vision));
+          models.push(codexLaneModel(entry.slug, entry.contextWindow, entry.vision, entry.efforts));
         }
       }
       if (filtered || models.length !== original.length) {

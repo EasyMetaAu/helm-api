@@ -228,6 +228,36 @@ overrides can change these limits. Use a custom Responses provider for
 client-managed compaction. Publishing a lane does not add upstream support
 for `/v1/responses/compact`.
 
+To offer reasoning controls, declare the levels each alias actually accepts in
+`config/capabilities.yaml`. For example, merge these fields into an existing
+model entry after checking the server's accepted effort values.
+
+```yaml
+example/model:
+  reasoningEffort:
+    openaiReasoning:
+      supported: true
+      levels: [none, low, medium, high]
+  requestCompatibility:
+    openaiResponses:
+      history: vllm
+```
+
+Codex gets the intersection of explicit, unmapped levels across the available
+candidates, limited by the key's `max_reasoning_effort`. The default is the
+highest allowed level up to medium, or the lowest available level if all are
+higher. A lane with a forced `reasoning_effort` has no picker presets.
+An explicit `none` is sent to servers that list it as a supported level.
+
+The optional `history: vllm` setting applies only to that alias on native
+Responses requests. It moves additional tool declarations into `tools`,
+keeping the current declaration on a name and type collision. It retains
+visible reasoning, messages, tool calls and their results, while removing
+encrypted reasoning that vLLM cannot read and its include flag. Leave this
+setting out for servers that replay encrypted reasoning. The upstream still
+needs to accept the number of images in the history and the full prompt must
+fit its context window. See [vLLM Responses input handling](https://github.com/vllm-project/vllm/blob/v0.33.0/vllm/entrypoints/openai/responses/utils.py#L386-L457).
+
 ### Publishing a lane in Claude Code
 
 Enable **Show in Claude Code** or set `show_in_claude: true` on the lane.

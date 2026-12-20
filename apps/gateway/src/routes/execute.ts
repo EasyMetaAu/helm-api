@@ -680,6 +680,51 @@ function stabilizeAnthropicBillingCch(body: Record<string, unknown>): {
   };
 }
 
+// vLLM accepts namespace tools at the top level but rejects additional_tools
+// in history and cannot decrypt reasoning from a different Responses server.
+function adaptVllmHistory(body: Record<string, unknown>): Record<string, unknown> {
+  const next = { ...body };
+  if (Array.isArray(body.include)) {
+    next.include = body.include.filter((value) => value !== "reasoning.encrypted_content");
+  }
+  if (!Array.isArray(body.input)) return next;
+  const tools = Array.isArray(body.tools) ? [...body.tools] : [];
+  const input: unknown[] = [];
+  for (const item of body.input) {
+    if (
+      isRecord(item) &&
+      item.type === "additional_tools" &&
+      Array.isArray(item.tools) &&
+      (body.tools == null || Array.isArray(body.tools))
+    ) {
+      for (const tool of item.tools) {
+        // The live declaration takes precedence over an older copy in history.
+        if (
+          isRecord(tool) &&
+          typeof tool.name === "string" &&
+          tools.some((t) => isRecord(t) && t.name === tool.name && t.type === tool.type)
+        )
+          continue;
+        tools.push(tool);
+      }
+      next.tools = tools;
+    } else if (
+      isRecord(item) &&
+      item.type === "reasoning" &&
+      typeof item.encrypted_content === "string"
+    ) {
+      const { encrypted_content, ...visible } = item;
+      if (
+        (Array.isArray(visible.summary) && visible.summary.length) ||
+        (Array.isArray(visible.content) && visible.content.length)
+      )
+        input.push(visible);
+    } else input.push(item);
+  }
+  next.input = input;
+  return next;
+}
+
 function prepareNativeRequestForUpstream(
   nativeRequest: InternalRequest["native_request"],
   providerModel: string,
@@ -716,6 +761,15 @@ function prepareNativeRequestForUpstream(
 
   const needsCodexResponsesShim =
     protocol === "openai_responses" && nativeProtocolProfile === "codex_responses";
+  if (
+    protocol === "openai_responses" &&
+    !needsCodexResponsesShim &&
+    caps?.requestCompatibility?.openaiResponses?.history === "vllm"
+  ) {
+    body = adaptVllmHistory(body);
+    bodyChanged = true;
+    if (mutations) appendMutationList(mutations, "body_shims_applied", ["vllm_responses_history"]);
+  }
   if (needsCodexResponsesShim && body.store !== false) {
     body = { ...body, store: false };
     bodyChanged = true;
@@ -1047,6 +1101,14 @@ function applyOpenAIReasoningPolicy(
   if (policy === undefined) return body;
   const explicitReasoningEffort = openAIReasoningEffort(body);
   const effort = explicitReasoningEffort ?? nonEmptyString(body.reasoning_effort);
+  // On some OpenAI-compatible servers omission enables thinking by default.
+  if (
+    effort === "none" &&
+    policy.supported &&
+    policy.levels?.includes("none") &&
+    (policy.map?.none ?? "none") === "none"
+  )
+    return body;
   const decision = decideWireEffort(policy, effort);
   if (decision === null) return body;
   if (decision.kind === "strip") {
@@ -1362,6 +1424,26 @@ export function isCandidateSpecificProtocolRejection(
     (needsForcedToolChoice &&
       message === "tool_choice 'specified' is incompatible with thinking enabled")
   );
+}
+
+// These vLLM validation failures concern one candidate, not its health.
+// Match only known structured diagnostics, never echoed user input or a 5xx.
+function responsesInputRejection(err: unknown): string | undefined {
+  if (
+    !(err instanceof UpstreamError) ||
+    err.upstreamStatus !== 400 ||
+    upstreamErrorType(err.providerRaw) !== "BadRequestError"
+  )
+    return;
+  const message = upstreamErrorMessage(err.providerRaw) ?? "";
+  if (/^At most \d+ image\(s\) may be provided in one prompt\. \(parameter=image\)$/.test(message))
+    return message;
+  if (
+    message === "Unsupported input item type: additional_tools (parameter=input)" ||
+    message === "Encrypted content is not supported. (parameter=input)"
+  ) {
+    return "The selected model cannot read this Responses history. Configure a compatible history profile or start a new conversation.";
+  }
 }
 
 function isReasoningHistoryRejection(err: unknown): boolean {
@@ -1698,6 +1780,7 @@ export function createExecute(deps: ExecuteAdapterDeps) {
     //   • circuitSkipped — at least one candidate was skipped only because its
     //     breaker was OPEN; that is a transient health signal, not a capability
     //     gap, so it must NOT be reported as capability_unsatisfiable.
+    let incompatibleInput: string | undefined;
     let capabilityPruned = false;
     let attemptedAny = false;
     let circuitSkipped = false;
@@ -2793,7 +2876,13 @@ export function createExecute(deps: ExecuteAdapterDeps) {
             return undefined;
           }
 
-          if (!retryRefused && isCandidateSpecificProtocolRejection(err, needsForcedToolChoice)) {
+          const rejection =
+            req.protocol === "openai_responses" ? responsesInputRejection(err) : undefined;
+          if (
+            !retryRefused &&
+            (rejection || isCandidateSpecificProtocolRejection(err, needsForcedToolChoice))
+          ) {
+            incompatibleInput ??= rejection;
             capabilityPruned = true;
             attempts.push({
               alias,
@@ -3190,6 +3279,12 @@ export function createExecute(deps: ExecuteAdapterDeps) {
       errorClass = "invalid_request";
       message = contextOverflow.message;
       providerRaw = contextOverflow.providerRaw;
+    } else if (incompatibleInput && onlyContextOrCapabilitySkips && !circuitSkipped) {
+      errorClass = "invalid_request";
+      message = incompatibleInput;
+      providerRaw = {
+        error: { code: "responses_input_incompatible", type: "invalid_request_error", message },
+      };
     } else if (
       !attemptedAny &&
       capabilityPruned &&

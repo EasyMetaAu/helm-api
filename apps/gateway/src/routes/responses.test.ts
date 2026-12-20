@@ -238,6 +238,34 @@ function makeRecord(over: { capturePayloads?: boolean } = {}): {
 const REQ = { model: "auto", input: "Say hello", max_output_tokens: 16 };
 
 describe("Responses incident recovery boundaries", () => {
+  it("returns an input incompatibility before opening SSE so Codex does not reconnect", async () => {
+    const release = vi.fn().mockResolvedValue(undefined);
+    const { deps } = makeDeps({
+      transformRequestOut: () => ({
+        stream: true,
+        model: "auto",
+        messages: [{ role: "user", content: "hi" }],
+        metadata: {},
+      }),
+      run: async () => {
+        throw new PipelineError("invalid_request", "Unsupported image count", "trace-1", {
+          error: { code: "responses_input_incompatible" },
+        });
+      },
+      concurrencyGate: { acquire: async () => ({ ok: true, release }) },
+    });
+    const response = await buildApp(deps).request("/v1/responses", {
+      method: "POST",
+      headers: AUTH,
+      body: JSON.stringify({ ...REQ, stream: true }),
+    });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({
+      error: { type: "invalid_request_error", message: "Unsupported image count" },
+    });
+    expect(release).toHaveBeenCalledOnce();
+  });
+
   it.each([
     true,
     false,
