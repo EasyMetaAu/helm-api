@@ -135,6 +135,45 @@ Per **Principle 5**, the **classification** fallback (`classifier.decided_by` /
 `fallback_reason`) and the **execution** fallback (`provider_attempts` /
 `fallback_count`) are separate fields and are never conflated.
 
+### Diagnosing a Responses stream
+
+Use the authenticated admin endpoint `GET /admin/api/requests/{request_id}`
+with the value of `X-Helm-Request-Id`. Allow the deferred telemetry writer to
+flush. Older records can lack `stream_diagnostics` or its `progress` field.
+
+1. Check `abort_source`, `failure_phase`, `terminal_event` and
+   `terminal_write_succeeded`. Compare `received_events` and `written_events`
+   with `last_event_elapsed_ms` and `last_write_elapsed_ms`. Times start at
+   the route's stream loop. A successful write only confirms the gateway write.
+2. Inspect `progress.frames`. Native streams count upstream frames, including
+   SSE comments and pings under `keepalive`. Translated streams count the
+   mapped Responses events. Locally generated heartbeats and error replies
+   are excluded. JSON `type` takes precedence over the SSE event name for
+   these counts. Unknown names share `other`. A data-only terminal, `error`
+   or `[DONE]` (`done_sentinel`) can appear here without an SSE terminal write.
+3. Compare `progress.last_event_type`, `last_event_sequence` (nullable) and
+   `last_sequence_number` (last valid number). A forward jump beyond the
+   highest number plus one counts as one gap. Repeating the previous or
+   highest number counts as a duplicate. Other lower values are regressions.
+   Missing and invalid numbers have separate counters. Keepalives and the
+   sentinel do not participate in sequence checks.
+4. For each observed string delta type, `progress.deltas` gives UTF-8
+   `bytes`, `whitespace_bytes`, their `whitespace_ratio` (0–1, null for zero
+   bytes), empty and whitespace-only counts, and `last_delta_elapsed_ms`.
+   `repeats` counts equal nonempty deltas after the first in each run on
+   the same output channel. `longest_run` includes the first. Keepalives
+   preserve a run. These counters include replayed frames and never feed billing.
+5. `completed_items` counts output item completions and
+   `last_progress_elapsed_ms` advances on an item completion or a changed,
+   nonblank delta. Both ignore replayed or regressing sequence numbers.
+   Without usable numbering, each event is considered in arrival order.
+   This is a signal of activity. Repetition can be legitimate and a lack
+   of recognized progress cannot establish why generation stopped.
+
+Only fixed labels, counts, ratios and times are added. No delta, item ID,
+comparison digest or arbitrary event name enters the record. A timeout still
+discards the response body for both payload and session capture.
+
 ### Redaction
 
 `packages/core/src/telemetry/redaction.ts` is the last gate before anything is

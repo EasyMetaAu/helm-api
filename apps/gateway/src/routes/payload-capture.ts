@@ -7,7 +7,11 @@ import {
   runtimeMemoryBudget,
   splitSessionRequestJson,
 } from "@helm/core";
-import type { RequestContentMode, TokenUsageBreakdown } from "@helm/shared";
+import {
+  type RequestContentMode,
+  ResponsesTokenDeltaSchema,
+  type TokenUsageBreakdown,
+} from "@helm/shared";
 import { countTokens as countO200kHarmonyTokens } from "gpt-tokenizer/encoding/o200k_harmony";
 import { CONCURRENCY_LEASE_LOST_REASON } from "../request-cancellation.js";
 import type { WriteQueue } from "../runtime/write-queue.js";
@@ -145,14 +149,7 @@ export function inspectResponsesStreamEvent(data: string): {
   ) {
     return { delta: null, outcome: "failed", sequenceNumber, channel: null };
   }
-  const tokenBearingDelta =
-    event.type === "response.output_text.delta" ||
-    event.type === "response.refusal.delta" ||
-    event.type === "response.reasoning_text.delta" ||
-    event.type === "response.reasoning_summary_text.delta" ||
-    event.type === "response.function_call_arguments.delta" ||
-    event.type === "response.custom_tool_call_input.delta" ||
-    event.type === "response.code_interpreter_call_code.delta";
+  const tokenBearingDelta = Object.hasOwn(ResponsesTokenDeltaSchema.enum, event.type);
   const channelIdentity = [
     typeof event.item_id === "string" ? event.item_id : null,
     typeof event.output_index === "number" ? `output-${event.output_index}` : null,
