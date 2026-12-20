@@ -260,6 +260,79 @@ export const MemoryDecisionSchema = z.object({
   thread_source: z.string().nullable().default(null),
 });
 
+// Persist only known event names. Neither an SSE field nor JSON "type" is trusted.
+export const ResponsesTokenDeltaSchema = z.enum([
+  "response.output_text.delta",
+  "response.refusal.delta",
+  "response.reasoning_text.delta",
+  "response.reasoning_summary_text.delta",
+  "response.function_call_arguments.delta",
+  "response.custom_tool_call_input.delta",
+  "response.code_interpreter_call_code.delta",
+]);
+export const ResponsesDeltaTypeSchema = z.enum([
+  ...ResponsesTokenDeltaSchema.options,
+  "response.reasoning_summary.delta",
+  "response.mcp_call_arguments.delta",
+]);
+export const ResponsesFrameTypeSchema = z.enum([
+  ...ResponsesDeltaTypeSchema.options,
+  "response.created",
+  "response.queued",
+  "response.in_progress",
+  "response.output_item.added",
+  "response.output_item.done",
+  "response.content_part.added",
+  "response.content_part.done",
+  "response.output_text.done",
+  "response.refusal.done",
+  "response.reasoning_text.done",
+  "response.reasoning_summary_text.done",
+  "response.reasoning_summary_part.added",
+  "response.reasoning_summary_part.done",
+  "response.function_call_arguments.done",
+  "response.custom_tool_call_input.done",
+  "response.code_interpreter_call_code.done",
+  "response.mcp_call_arguments.done",
+  "response.completed",
+  "response.incomplete",
+  "response.failed",
+  "response.cancelled",
+  "error",
+  "keepalive",
+  "done_sentinel",
+  "other",
+]);
+const count = z.number().int().nonnegative();
+const elapsed = z.number().nonnegative().nullable();
+const ResponsesProgressSchema = z.object({
+  frames: z.partialRecord(ResponsesFrameTypeSchema, count),
+  last_event_type: ResponsesFrameTypeSchema.nullable(),
+  last_event_sequence: count.nullable(),
+  last_sequence_number: count.nullable(),
+  sequence_gaps: count,
+  sequence_duplicates: count,
+  sequence_regressions: count,
+  sequence_missing: count,
+  sequence_invalid: count,
+  completed_items: count,
+  last_progress_elapsed_ms: elapsed,
+  deltas: z.partialRecord(
+    ResponsesDeltaTypeSchema,
+    z.object({
+      bytes: count,
+      whitespace_bytes: count,
+      whitespace_ratio: z.number().min(0).max(1).nullable(),
+      empty: count,
+      whitespace_only: count,
+      repeats: count,
+      longest_run: count,
+      last_delta_elapsed_ms: elapsed,
+    }),
+  ),
+});
+export type ResponsesProgress = z.infer<typeof ResponsesProgressSchema>;
+
 export const DecisionRecordSchema = z.object({
   request_id: z.string().min(1),
   // Client-facing correlation metadata threaded end-to-end from the request
@@ -385,6 +458,7 @@ export const DecisionRecordSchema = z.object({
   // A successful write is not an acknowledgement from the remote client.
   stream_diagnostics: z
     .object({
+      progress: ResponsesProgressSchema.optional(),
       gateway_revision: z.string().max(64).nullable(),
       downstream_transport: z.enum(["http", "websocket"]),
       abort_source: z

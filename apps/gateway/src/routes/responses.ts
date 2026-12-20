@@ -75,6 +75,7 @@ import {
   usageFromResponsesResponse,
   withRequestContentMode,
 } from "./payload-capture.js";
+import { createResponsesProgress } from "./responses-progress.js";
 import { resolveSessionCapture, stampSessionCapture } from "./session-capture.js";
 import { isUpstreamTimeout } from "./stream-error.js";
 
@@ -557,25 +558,25 @@ function echoedSafetyIdentifier(body: unknown): string | null {
 function responseSnapshotFromStreamFrame(
   eventName: string,
   data: string,
+  progress: ReturnType<typeof createResponsesProgress>,
+  elapsedMs: number,
 ): { responseId: string | null; status: string | null; safetyIdentifier: string | null } {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(data);
+    parsed = data ? JSON.parse(data) : null;
   } catch {
+    parsed = null;
+  }
+  const record =
+    typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : null;
+  progress.observe(eventName, data, record, elapsedMs);
+  if (record === null) {
     return {
       responseId: null,
       status: streamStatusFromEventName(eventName),
       safetyIdentifier: null,
     };
   }
-  if (typeof parsed !== "object" || parsed === null) {
-    return {
-      responseId: null,
-      status: streamStatusFromEventName(eventName),
-      safetyIdentifier: null,
-    };
-  }
-  const record = parsed as Record<string, unknown>;
   const response = record.response;
   const responseRecord =
     typeof response === "object" && response !== null
@@ -1579,7 +1580,9 @@ export function registerResponsesRoute(app: Hono<AppEnv>, deps: ResponsesRouteDe
         const result = initialResult;
         const streamStartedAt = performance.now();
         const revision = process.env.HELM_GIT_SHA;
+        const progress = createResponsesProgress();
         const diagnostics: NonNullable<DecisionRecord["stream_diagnostics"]> = {
+          progress: progress.stats,
           gateway_revision: revision && /^[a-f0-9]{7,64}$/i.test(revision) ? revision : null,
           downstream_transport:
             deps.responsesWebSocketSessionProof !== undefined &&
@@ -1667,7 +1670,12 @@ export function registerResponsesRoute(app: Hono<AppEnv>, deps: ResponsesRouteDe
             const terminalEvent = isResponsesTerminalEvent(frame.event);
             if (terminalEvent) diagnostics.terminal_event = frame.event;
             if (terminalEvent) sessionTerminalCapture?.push(serializedFrame);
-            const snapshot = responseSnapshotFromStreamFrame(frame.event, frame.data);
+            const snapshot = responseSnapshotFromStreamFrame(
+              frame.event,
+              frame.data,
+              progress,
+              diagnostics.last_event_elapsed_ms,
+            );
             if (snapshot.responseId !== null) streamResponseId = snapshot.responseId;
             if (snapshot.status !== null) streamStatus = snapshot.status;
             if (snapshot.safetyIdentifier !== null)
