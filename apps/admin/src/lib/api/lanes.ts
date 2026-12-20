@@ -47,6 +47,8 @@ export interface Lane {
   // Opt-in: the lane's directly listed provider/model entries share one account
   // priority order (lane references stay fallbacks). Omitted = off.
   shared_account_priority?: boolean;
+  show_in_codex?: boolean;
+  show_in_claude?: boolean;
 }
 
 const BASE = '/admin/api/lanes';
@@ -86,6 +88,8 @@ function normalizeLane(raw: Record<string, unknown>): Lane {
     // PUT body (toServerBody) spreads it through, so no extra wiring there.
     ...(isReasoningEffort(raw.reasoning_effort) ? { reasoning_effort: raw.reasoning_effort } : {}),
     // Carried through so saving any lane from the UI never drops the flag.
+    ...(raw.show_in_claude === true ? { show_in_claude: true } : {}),
+    ...(raw.show_in_codex === true ? { show_in_codex: true } : {}),
     ...(raw.shared_account_priority === true ? { shared_account_priority: true } : {}),
   };
 }

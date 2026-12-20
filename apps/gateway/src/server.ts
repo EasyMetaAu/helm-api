@@ -295,7 +295,12 @@ import { handleBailianAsrChat } from "./routes/bailian-asr-chat.js";
 import { registerChatRoutes } from "./routes/chat.js";
 import { buildClassifyAdapter } from "./routes/classify.js";
 import { registerDecisionsRoute } from "./routes/decisions.js";
-import { createExecute, errorDetailOf } from "./routes/execute.js";
+import {
+  createAttemptCatalog,
+  createExecute,
+  errorDetailOf,
+  resolveAttemptTarget,
+} from "./routes/execute.js";
 import { registerGeminiRoute } from "./routes/gemini.js";
 import type { ImageChainTarget, ResolveImageChain } from "./routes/image-chain.js";
 import { buildImageDecision } from "./routes/image-telemetry.js";
@@ -307,7 +312,7 @@ import { supportsMemoryAdmin } from "./routes/mcp/tools.js";
 import type { MessagesIdentity, RouteError } from "./routes/messages.js";
 import { capsFromRecord, registerMessagesRoute } from "./routes/messages.js";
 import { createMessagesPipeline } from "./routes/messages-pipeline.js";
-import { registerModelsRoute } from "./routes/models.js";
+import { CLAUDE_LANE_PREFIX, claudePickerLanes, registerModelsRoute } from "./routes/models.js";
 import { nativeMediaProfile } from "./routes/native-media-profile.js";
 import { clearSessionCaptureCache } from "./routes/payload-capture.js";
 import { registerPortalApi } from "./routes/portal/index.js";
@@ -4370,6 +4375,7 @@ export async function buildServer(
     providerClients = new Map([...configuredClients, ...oauthPoolClients]);
     provider = configuredClients.get(first.name) ?? createUnavailableProviderClient(first.name);
     applyManagedCatalog();
+    codexModelsEtagTracker.invalidate();
     managedRefreshPending = false;
   };
   syncManagedProviders = () =>
@@ -4699,8 +4705,58 @@ export async function buildServer(
       log: (l) => logger.log("warn", "auth", { line: l }),
     }),
   );
-  registerModelsRoute(app, {
+  const attemptProviders = () => ({
+    defaultProvider: provider,
+    providers: providerClients,
+    hasUsableProviders: () => providerClients.size > 0,
+    // Subscription aliases are gated authoritatively by the LIVE curation set +
+    // pool (fail-closed), bypassing the startup registry — so de-curation /
+    // disconnect take effect immediately and never cross provider boundaries.
+    knownOAuthPrefixes: ROUTABLE_OAUTH_IDS,
+    isManagedProvider: (name: string) => managedProviders.owns(name),
+    isManagedAlias: (alias: string) => managedProviders.ownsAlias(alias),
+    oauthAliases: availableOAuthAliases,
+    oauthWireModels: () => oauthWireModelMap,
+    xaiOAuthModels: () => xaiOAuthModelMap,
+    // Native protocol passthrough (issue #217): the OAuth pool aliases never
+    // reach the registry, so hand the executor the prefix→wire-protocol map
+    // so it knows an Anthropic-subscription alias forwards on the
+    // `anthropic_messages` wire (and thus may passthrough a same-protocol body).
+    oauthProviderProtocols: ROUTABLE_OAUTH_PROTOCOLS,
+    registry,
+  });
+  const isImageModel = (model: string) => {
+    const r = registry.resolve(model);
+    return r.ok && catalog.get(r.value.alias)?.capabilities.outputImage === true;
+  };
+  const attemptCatalog = createAttemptCatalog({ ...attemptProviders(), catalog });
+  const picker = {
     lanes: () => lanes,
+    isImageModel,
+    isModelAlias: (alias: string) => registry.resolve(alias).ok,
+    pickerCandidate: (alias: string) => {
+      const target = resolveAttemptTarget({ ...attemptProviders(), alias });
+      const client = target.provider;
+      if (
+        !client ||
+        (target.providerName === null && !configuredClients.has(first.name)) ||
+        client.mediaOnly ||
+        (client.chatModels && !client.chatModels.has(target.providerModel))
+      )
+        return undefined;
+      const entry = attemptCatalog(alias, target.providerModel);
+      const caps = entry?.capabilities;
+      if (
+        caps?.outputThreeD ||
+        caps?.outputVideo ||
+        (alias.startsWith("xai/") && caps?.outputImage)
+      )
+        return undefined;
+      return entry ?? null;
+    },
+  };
+  registerModelsRoute(app, {
+    ...picker,
     catalog,
     providerAliases: () => config.providers.flatMap((p) => p.models.map((m) => m.alias)),
     // Live curated subscription aliases — the SAME hot-reloadable set the executor
@@ -4946,24 +5002,7 @@ export async function buildServer(
             restrictJevRouter:
               routeOpts.keyCaps?.spendCapped === true ||
               createBlockedModelMatcher(routeOpts.keyCaps?.blockedModels) !== null,
-            defaultProvider: provider,
-            providers: providerClients,
-            hasUsableProviders: () => providerClients.size > 0,
-            // Subscription aliases are gated authoritatively by the LIVE curation set +
-            // pool (fail-closed), bypassing the startup registry — so de-curation /
-            // disconnect take effect immediately and never cross provider boundaries.
-            knownOAuthPrefixes: ROUTABLE_OAUTH_IDS,
-            isManagedProvider: (name) => managedProviders.owns(name),
-            isManagedAlias: (alias) => managedProviders.ownsAlias(alias),
-            oauthAliases: availableOAuthAliases,
-            oauthWireModels: () => oauthWireModelMap,
-            xaiOAuthModels: () => xaiOAuthModelMap,
-            // Native protocol passthrough (issue #217): the OAuth pool aliases never
-            // reach the registry, so hand the executor the prefix→wire-protocol map
-            // so it knows an Anthropic-subscription alias forwards on the
-            // `anthropic_messages` wire (and thus may passthrough a same-protocol body).
-            oauthProviderProtocols: ROUTABLE_OAUTH_PROTOCOLS,
-            registry,
+            ...attemptProviders(),
             breaker,
             catalog,
             now: () => Date.now(),
@@ -5003,11 +5042,7 @@ export async function buildServer(
           // Image-generation models (catalog capabilities.outputImage) are model-pinned
           // for ANY key (route-request §0pre), so a native-Gemini image request reaches
           // its provider via native passthrough instead of a `gemini-*flash*` glob.
-          isImageModel: (model) => {
-            const r = registry.resolve(model);
-            if (!r.ok) return false;
-            return catalog.get(r.value.alias)?.capabilities.outputImage === true;
-          },
+          isImageModel,
           signalFeedback: {
             enabled: config.runtime.signal_feedback.enabled,
             minSamples: config.runtime.signal_feedback.min_samples,
@@ -5225,6 +5260,7 @@ export async function buildServer(
       persistClassifier: yamlPersister.persistClassifier,
       onLanes: (next) => {
         lanes = next as LanesConfig;
+        codexModelsEtagTracker.invalidate();
       },
       onPolicies: (next) => {
         policies = next;
@@ -5603,6 +5639,19 @@ export async function buildServer(
   // shape === RateLimiterPort (limiter.check(probe)). Wave2 adds the field to the
   // interfaces and the cast becomes a no-op at the final gate.
   registerMessagesRoute(app, {
+    resolveClaudeLane: (model, identity) => {
+      if (
+        !model.startsWith(CLAUDE_LANE_PREFIX) ||
+        Object.hasOwn(lanes, model) ||
+        registry.resolve(model).ok
+      )
+        return model;
+      return (
+        claudePickerLanes(picker, picker.pickerCandidate, identity.caps ?? {}).find(
+          (entry) => entry.id === model,
+        )?.display_name ?? null
+      );
+    },
     memoryAdmission: requestBodyMemoryAdmission,
     // See note above: attached via cast until Wave2 adds `rateLimiter` to the deps
     // interface (the cast then becomes a no-op).

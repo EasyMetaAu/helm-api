@@ -19,6 +19,19 @@ function validRaw(): unknown {
 }
 
 describe("parseLanesConfig", () => {
+  it("requires an explicit boolean to publish a lane in Codex", () => {
+    const lane = { primary: "local/text" };
+    expect(
+      parseLanesConfig({ local: { ...lane, show_in_claude: true } }).local?.show_in_claude,
+    ).toBe(true);
+    expect(() => parseLanesConfig({ local: { ...lane, show_in_claude: 1 } })).toThrow();
+    expect(parseLanesConfig({ local: lane }).local?.show_in_codex).toBeUndefined();
+    expect(parseLanesConfig({ local: { ...lane, show_in_codex: true } }).local?.show_in_codex).toBe(
+      true,
+    );
+    expect(() => parseLanesConfig({ local: { ...lane, show_in_codex: "true" } })).toThrow();
+  });
+
   it("parses a valid config and preserves declared fallback order", () => {
     const cfg: LanesConfig = parseLanesConfig(validRaw());
     const balanced = cfg.balanced;

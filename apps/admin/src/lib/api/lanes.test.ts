@@ -130,6 +130,23 @@ describe('lanes api client', () => {
     expect(unforced.reasoning_effort).toBeUndefined();
   });
 
+  it('round trips Codex visibility without enabling other lanes', async () => {
+    const fetchMock = fetch as ReturnType<typeof vi.fn>;
+    fetchMock.mockResolvedValueOnce(
+      Response.json([
+        laneRow('local-qwen', { show_in_codex: true, show_in_claude: true }),
+        laneRow('balanced'),
+      ]),
+    );
+    const lanes = await listLanes();
+    fetchMock.mockResolvedValueOnce(Response.json([]));
+    await saveLanes(lanes);
+    const body = JSON.parse(fetchMock.mock.calls[1][1].body as string);
+    expect(body['local-qwen'].show_in_codex).toBe(true);
+    expect(body['local-qwen'].show_in_claude).toBe(true);
+    expect(body.balanced).not.toHaveProperty('show_in_codex');
+  });
+
   it('keeps shared_account_priority through GET and the save body, so saving never drops it', async () => {
     const fetchMock = fetch as ReturnType<typeof vi.fn>;
     fetchMock.mockResolvedValueOnce(

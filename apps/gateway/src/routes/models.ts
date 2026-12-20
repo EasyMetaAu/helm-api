@@ -1,12 +1,20 @@
 import { createHash } from "node:crypto";
 import type { LanesConfig, OpenAICodexModelsResult } from "@helm/core";
-import { buildModelsList, filterModelsForClient, isModelVisibleForClient } from "@helm/core";
+import {
+  buildModelsList,
+  createBlockedModelMatcher,
+  filterModelsForClient,
+  isModelVisibleForClient,
+  pickerLaneCapabilities,
+} from "@helm/core";
 import { type CatalogEntry, classifyClient, makeHelmError } from "@helm/shared";
 import type { Context, Hono } from "hono";
 import type { AppEnv } from "../app.js";
+import { isClaudeDiscovery } from "../middleware/client-policy.js";
 import { HelmHttpError } from "../middleware/error-handler.js";
 import { requestSignal } from "../middleware/limits.js";
 import { normalizeOpenAICodexClientVersion } from "../oauth/codex-client-version.js";
+import { codexLaneModel } from "../oauth/codex-model-catalog.js";
 
 // GET /v1/models — OpenAI-compatible model discovery. Behind API-key auth (mounted
 // in server.ts) so the listing is KEY-AWARE: the authenticated identity's
@@ -17,8 +25,11 @@ export interface ModelsRouteDeps {
   // Live lanes thunk: admin edits rebind the router's lanes at runtime, so read
   // it per request rather than capturing a snapshot.
   lanes: () => LanesConfig;
-  // Capability/pricing catalog (loadRuntimeCatalog), immutable for the process.
+  // Live runtime catalog, including managed provider capability overrides.
   catalog: Map<string, CatalogEntry>;
+  isModelAlias?: (alias: string) => boolean;
+  pickerCandidate?: (alias: string) => CatalogEntry | null | undefined;
+  isImageModel?: (model: string) => boolean;
   // Configured provider aliases: config.providers[].models[].alias.
   providerAliases: string[] | (() => string[]);
   /** Live alias-to-wire-model map for client-family discovery only. */
@@ -56,17 +67,63 @@ export interface ModelsRouteDeps {
 const TTL_MS = 30_000;
 const CACHE_CAP = 256;
 
+export const CLAUDE_LANE_PREFIX = "helm-claude/";
+
+type PickerCaps = {
+  allowCustomModel?: boolean;
+  allowedLanes?: string[] | null;
+  blockedModels?: string[] | null;
+  clientPolicy?: unknown;
+};
+
+export function claudePickerLanes(
+  deps: Pick<ModelsRouteDeps, "lanes" | "isImageModel" | "isModelAlias">,
+  candidate: NonNullable<ModelsRouteDeps["pickerCandidate"]>,
+  caps: PickerCaps,
+) {
+  const lanes = deps.lanes();
+  const blocked = createBlockedModelMatcher(caps.blockedModels);
+  return pickerLaneCapabilities(
+    {
+      lanes,
+      candidate,
+      isImageModel: deps.isImageModel,
+      picker: "claude",
+      allowCustomModel: caps.allowCustomModel === true,
+      allowedLanes: caps.allowedLanes,
+      blockedModels: caps.blockedModels,
+    },
+    caps.clientPolicy == null ? undefined : "claude_cli",
+  )
+    .filter(({ slug }) => {
+      const id = CLAUDE_LANE_PREFIX + slug;
+      return !Object.hasOwn(lanes, id) && !deps.isModelAlias?.(id) && !blocked?.matches(id);
+    })
+    .map(({ slug, contextWindow }) => ({
+      id: CLAUDE_LANE_PREFIX + slug,
+      display_name: slug,
+      description: `Helm · ${contextWindow} tokens`,
+    }));
+}
+
 export function registerModelsRoute(app: Hono<AppEnv>, deps: ModelsRouteDeps): void {
   const cache = new Map<string, { at: number; value: ReturnType<typeof buildModelsList> }>();
 
+  const configuredAliases = () =>
+    typeof deps.providerAliases === "function" ? deps.providerAliases() : deps.providerAliases;
+  const pickerCandidate =
+    deps.pickerCandidate ??
+    ((alias: string) => {
+      const aliases = [...configuredAliases(), ...(deps.oauthAliases?.() ?? [])];
+      return aliases.includes(alias) ? (deps.catalog.get(alias) ?? null) : undefined;
+    });
   const build = (c: Context<AppEnv>) => {
     const identity = c.get("identity");
     const caps = identity.caps;
     // OAuth aliases are part of the fingerprint so an entitlement expiry is visible
     // immediately; lane/config drift still uses the short TTL.
     const oauth = deps.oauthAliases ? [...deps.oauthAliases()].sort() : [];
-    const aliases =
-      typeof deps.providerAliases === "function" ? deps.providerAliases() : deps.providerAliases;
+    const aliases = configuredAliases();
     const fp = `${caps.allowCustomModel ? 1 : 0}|${JSON.stringify(caps.allowedLanes)}|${JSON.stringify(caps.blockedModels)}|${JSON.stringify(oauth)}|${JSON.stringify(aliases)}`;
     const now = Date.now();
     const hit = cache.get(fp);
@@ -101,6 +158,10 @@ export function registerModelsRoute(app: Hono<AppEnv>, deps: ModelsRouteDeps): v
   };
 
   app.get("/v1/models", async (c) => {
+    if (isClaudeDiscovery(c)) {
+      c.header("Cache-Control", "private, no-store");
+      return c.json({ data: claudePickerLanes(deps, pickerCandidate, c.get("identity").caps) });
+    }
     const rawClientVersion = c.req.query("client_version");
     if (rawClientVersion !== undefined && deps.codexModels !== undefined) {
       const clientVersion = normalizeOpenAICodexClientVersion(rawClientVersion);
@@ -143,15 +204,37 @@ export function registerModelsRoute(app: Hono<AppEnv>, deps: ModelsRouteDeps): v
           }),
         );
       }
-      if (result && client !== undefined) {
-        const models = result.models.filter((model) => isModelVisibleForClient(model.slug, client));
-        if (models.length !== result.models.length) {
-          result = {
-            ...result,
-            models,
-            etag: `"helm-client-${createHash("sha256").update(JSON.stringify(models)).digest("hex")}"`,
-          };
+      const lanes = deps.lanes();
+      const original = result?.models ?? [];
+      // Exact lane names win at execution, including when a key cannot
+      // select that lane. Never advertise GPT metadata for a shadowed slug.
+      const models = original.filter(
+        (model) => !lanes[model.slug]?.show_in_codex && isModelVisibleForClient(model.slug, client),
+      );
+      const filtered = models.length !== original.length;
+      if (Object.values(lanes).some((lane) => lane.show_in_codex)) {
+        const entries = pickerLaneCapabilities(
+          {
+            lanes,
+            picker: "codex",
+            candidate: pickerCandidate,
+            isImageModel: deps.isImageModel,
+            allowCustomModel: caps.allowCustomModel,
+            allowedLanes: caps.allowedLanes,
+            blockedModels: caps.blockedModels,
+          },
+          client,
+        );
+        for (const entry of entries) {
+          models.push(codexLaneModel(entry.slug, entry.contextWindow, entry.vision));
         }
+      }
+      if (filtered || models.length !== original.length) {
+        result = {
+          ...result,
+          models,
+          etag: `"helm-client-${createHash("sha256").update(JSON.stringify(models)).digest("hex")}"`,
+        };
       }
       if (result?.etag !== undefined) {
         c.header("ETag", result.etag);

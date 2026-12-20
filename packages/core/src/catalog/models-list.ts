@@ -186,3 +186,48 @@ export function filterModelsForClient(
     ),
   };
 }
+
+// An explicit lane grant also permits keys without custom-model access to pin
+// that lane. Keys restricted to automatic classification cannot pin a model.
+export function pickerLaneCapabilities(
+  input: Pick<
+    BuildModelsListInput,
+    "lanes" | "allowedLanes" | "blockedModels" | "allowCustomModel"
+  > & {
+    picker: "codex" | "claude";
+    // undefined: unavailable. null: reachable but no known limits.
+    candidate: (alias: string) => CatalogEntry | null | undefined;
+    isImageModel?: (slug: string) => boolean;
+  },
+  client: ClientId | null | undefined,
+) {
+  const { lanes, allowedLanes } = input;
+  const blocked = createBlockedModelMatcher(input.blockedModels);
+  const result: { slug: string; contextWindow: number; vision: boolean }[] = [];
+  for (const [slug, lane] of Object.entries(lanes)) {
+    const enabled = input.picker === "codex" ? lane.show_in_codex : lane.show_in_claude;
+    if (!enabled || slug === AUTO_ID || slug === JEV_DECISION_LANE || input.isImageModel?.(slug))
+      continue;
+    if (!(allowedLanes?.includes(slug) ?? input.allowCustomModel)) continue;
+    if (client !== undefined && !isLaneVisibleForClient(slug, client)) continue;
+    if (blocked?.matches(slug)) continue;
+    // An unknown limit on a reachable fallback makes any advertised size unsafe.
+    let contextWindow = Number.POSITIVE_INFINITY;
+    let vision = true;
+    for (const alias of expandLaneChain(slug, lanes)) {
+      if (blocked?.matches(alias)) continue;
+      const entry = input.candidate(alias);
+      if (entry === undefined) continue;
+      const caps = entry?.capabilities;
+      if (!caps?.supportsTools || !caps.supportsStreaming || !caps.maxContextTokens) {
+        contextWindow = 0;
+        break;
+      }
+      contextWindow = Math.min(contextWindow, caps.maxContextTokens);
+      vision &&= caps.supportsVision;
+    }
+    if (Number.isFinite(contextWindow) && contextWindow > 0)
+      result.push({ slug, contextWindow, vision });
+  }
+  return result;
+}

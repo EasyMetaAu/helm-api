@@ -255,6 +255,25 @@ describe('LaneEditor', () => {
     expect(screen.getByRole('button', { name: /^delete$/i })).toBeDisabled();
   });
 
+  it('sets Codex and Claude Code visibility independently', async () => {
+    const onchange = vi.fn();
+    render(LaneEditor, { lane: makeLane(), onchange });
+    const toggle = screen.getByRole('switch', { name: /show in codex/i });
+    expect(toggle).not.toBeChecked();
+    await fireEvent.click(toggle);
+    expect(onchange.mock.lastCall?.[0].show_in_codex).toBe(true);
+    const claude = screen.getByRole('switch', { name: /show in claude code/i });
+    expect(claude).not.toBeChecked();
+    await fireEvent.click(claude);
+    expect(onchange.mock.lastCall?.[0]).toMatchObject({
+      show_in_claude: true,
+      show_in_codex: true,
+    });
+    await fireEvent.click(toggle);
+    expect(onchange.mock.lastCall?.[0]).not.toHaveProperty('show_in_codex');
+    expect(onchange.mock.lastCall?.[0].show_in_claude).toBe(true);
+  });
+
   it('toggles shared account priority and marks which entries join the pool', async () => {
     const onchange = vi.fn();
     render(LaneEditor, {

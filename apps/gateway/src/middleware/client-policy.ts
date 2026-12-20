@@ -3,8 +3,21 @@ import { evaluateClientPolicy, makeHelmError } from "@helm/shared";
 import type { Context } from "hono";
 import type { AppEnv } from "../app.js";
 
+// Claude Code uses a dedicated UA only for startup discovery. Do not
+// recognize it as a generation client on any other endpoint.
+export function isClaudeDiscovery(c: Context<AppEnv>) {
+  return (
+    c.req.method === "GET" &&
+    c.req.path === "/v1/models" &&
+    c.req.query("limit") === "1000" &&
+    c.req.query("client_version") === undefined &&
+    c.req.header("anthropic-version") !== undefined &&
+    /^claude-code\/\d+\.\d+\.\d+[\w.+-]*$/.test(c.req.header("user-agent") ?? "")
+  );
+}
+
 export function clientPolicyError(c: Context<AppEnv>, policy: unknown, keyId: string) {
-  const result = evaluateClientPolicy(policy, c.req.header("user-agent"));
+  const result = evaluateClientPolicy(policy, c.req.header("user-agent"), isClaudeDiscovery(c));
   if (result.allowed) return null;
   const traceId = c.get("trace_id") ?? "unknown";
   c.get("logger")?.log("warn", "client_policy_denied", {

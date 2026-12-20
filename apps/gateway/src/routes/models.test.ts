@@ -837,3 +837,231 @@ it("filters family lane lists and details while retaining generic fallback lanes
   ).toEqual(["balanced", "claude-opus", "gpt-6.1-sol", "grok", "auto"]);
   expect(JSON.stringify(familyConfig)).toBe(before);
 });
+
+describe("Codex lane catalog", () => {
+  const path = "/v1/models?client_version=0.179.0";
+  const headers = { ...AUTH, "User-Agent": "Codex Desktop/0.179.0" };
+  const key = () =>
+    record({
+      allow_custom_model: true,
+      client_policy: { allowed_clients: ["codex_app", "codex_cli"] },
+    });
+  const enabled = { primary: "home/qwen", show_in_codex: true };
+  const reference = catalog.get("deepseek/pro");
+  if (!reference) throw new Error("missing test capabilities");
+  const base = reference;
+  function setup(rec = key(), upstream: OpenAICodexModelsResult | null = null) {
+    const config = parseLanesConfig({
+      "local-qwen": enabled,
+      balanced: { primary: "deepseek/pro" },
+      "claude-only": enabled,
+    });
+    const local = config["local-qwen"];
+    if (!local) throw new Error("missing test lane");
+    const models = new Map(catalog);
+    models.set("home/qwen", {
+      ...base,
+      modelKey: "home/qwen",
+      capabilities: {
+        ...base.capabilities,
+        maxContextTokens: 131072,
+        maxOutputTokens: 32000,
+        supportsVision: true,
+      },
+    });
+    const app = createApp({ logger: { log: () => {} } });
+    app.use(
+      "/v1/models",
+      authMiddleware({
+        keyStore: { getByHash: async () => rec },
+        enforceClientPolicy: true,
+        log: () => {},
+      }),
+    );
+    const track = vi.fn();
+    registerModelsRoute(app, {
+      lanes: () => config,
+      catalog: models,
+      providerAliases: [...providerAliases, "home/qwen"],
+      codexModels: () => upstream,
+      onCodexModelsListed: track,
+    });
+    const read = async (ua = headers["User-Agent"]) => {
+      const res = await app.request(path, { headers: { ...headers, "User-Agent": ua } });
+      expect(res.status).toBe(200);
+      return {
+        etag: res.headers.get("etag"),
+        models: ((await res.json()) as OpenAICodexModelsResult).models,
+      };
+    };
+    return { app, config, local, read, track, models };
+  }
+
+  it("serves opted-in lanes without OAuth for both clients and follows capability and lane edits", async () => {
+    const { read, local, models, track } = setup();
+    const first = await read();
+    expect(first.models).toMatchObject([
+      {
+        slug: "local-qwen",
+        display_name: "local-qwen",
+        // Both Codex clients reject the entire catalog without an instruction source.
+        base_instructions: expect.stringMatching(/\S/),
+        visibility: "list",
+        supported_in_api: true,
+        context_window: 131072,
+        max_context_window: 131072,
+        effective_context_window_percent: 95,
+        auto_compact_token_limit: 117964,
+        input_modalities: ["text", "image"],
+      },
+    ]);
+    expect(JSON.stringify(first.models)).not.toContain("home/qwen");
+    expect(first.etag).toBeTruthy();
+    expect(track).toHaveBeenCalledWith("k1", "0.179.0", first.etag);
+    expect(await read("codex_cli_rs/0.177.3")).toEqual(first);
+    local.fallback = ["balanced"];
+    const next = await read();
+    expect(next.models[0]).toMatchObject({
+      context_window: 128000,
+      max_context_window: 128000,
+      auto_compact_token_limit: 115200,
+      input_modalities: ["text"],
+    });
+    expect(next.etag).not.toBe(first.etag);
+    models.set("deepseek/pro", {
+      ...base,
+      capabilities: { ...base.capabilities, maxContextTokens: 65536 },
+    });
+    expect((await read()).models[0]?.context_window).toBe(65536);
+    local.show_in_codex = false;
+    expect((await read()).models).toEqual([]);
+  });
+
+  it("only publishes opted-in lanes to Claude Code discovery and respects client and lane grants", async () => {
+    const rec = key();
+    rec.client_policy = { allowed_clients: ["claude_cli"] };
+    const { app, local, config } = setup(rec);
+    const claude = {
+      ...AUTH,
+      "user-agent": "claude-code/2.1.346",
+      "anthropic-version": "2023-06-01",
+    };
+    const get = () => app.request("/v1/models?limit=1000", { headers: claude });
+    const entries = async (response: Response) =>
+      ((await response.json()) as { data: { id: string }[] }).data;
+    expect((await get()).status).toBe(200);
+    expect(await entries(await get())).toEqual([]);
+    local.show_in_claude = true;
+    local.show_in_codex = false;
+    const response = await get();
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(await entries(response)).toMatchObject([
+      {
+        id: "helm-claude/local-qwen",
+        display_name: "local-qwen",
+        description: expect.stringContaining("131072"),
+      },
+    ]);
+    expect((await app.request("/v1/models", { headers: claude })).status).toBe(403);
+    rec.allowed_lanes = [];
+    expect(await entries(await get())).toEqual([]);
+    rec.client_policy = { allowed_clients: ["codex_cli"] };
+    expect((await get()).status).toBe(403);
+    rec.client_policy = null;
+    rec.allowed_lanes = null;
+    expect(await entries(await get())).toHaveLength(1);
+    rec.blocked_models = ["helm-claude/*"];
+    expect(await entries(await get())).toEqual([]);
+    rec.blocked_models = null;
+    expect(
+      (await entries(await app.request("/v1/models", { headers: AUTH }))).some(
+        (m: { id: string }) => m.id.startsWith("helm-claude/"),
+      ),
+    ).toBe(false);
+    config["helm-claude/local-qwen"] = { ...local, show_in_claude: false };
+    expect(await entries(await get())).toEqual([]);
+  });
+
+  it("uses execution targets including bare fallbacks, missing providers and image name collisions", async () => {
+    const config = parseLanesConfig({ "local-qwen": { ...enabled, fallback: ["bare"] } });
+    const app = createApp({ logger: { log: () => {} } });
+    app.use(
+      "/v1/models",
+      authMiddleware({
+        keyStore: { getByHash: async () => key() },
+        enforceClientPolicy: true,
+        log: () => {},
+      }),
+    );
+    let image = false;
+    const candidates = new Map<string, CatalogEntry | null>([
+      ["bare", { ...base, capabilities: { ...base.capabilities, maxContextTokens: 32768 } }],
+      ["home/qwen", base],
+    ]);
+    registerModelsRoute(app, {
+      lanes: () => config,
+      catalog,
+      providerAliases: ["home/qwen"],
+      codexModels: () => null,
+      pickerCandidate: (id) => candidates.get(id),
+      isImageModel: () => image,
+    });
+    const get = async () =>
+      ((await (await app.request(path, { headers })).json()) as OpenAICodexModelsResult).models;
+    expect((await get())[0]?.context_window).toBe(32768);
+    candidates.set("bare", null);
+    expect(await get()).toEqual([]);
+    candidates.delete("bare");
+    expect((await get())[0]?.context_window).toBe(128000);
+    image = true;
+    expect(await get()).toEqual([]);
+    image = false;
+    candidates.clear();
+    expect(await get()).toEqual([]);
+  });
+
+  it("also serves keys without a client policy using only the lane name", async () => {
+    const rec = record({ allow_custom_model: true });
+    const { read, config } = setup(rec);
+    delete config["claude-only"];
+    expect((await read()).models.map((m) => m.slug)).toEqual(["local-qwen"]);
+  });
+
+  it("requires explicit routing permission and excludes blocked or unsupported candidates", async () => {
+    const rec = key();
+    const { read, local, models } = setup(rec);
+    rec.allow_custom_model = false;
+    expect((await read()).models).toEqual([]);
+    rec.allowed_lanes = ["local-qwen"];
+    expect((await read()).models).toHaveLength(1);
+    rec.blocked_models = ["home/qwen"];
+    expect((await read()).models).toEqual([]);
+    local.fallback = ["balanced"];
+    expect((await read()).models[0]?.context_window).toBe(128000);
+    rec.blocked_models = null;
+    rec.allow_custom_model = true;
+    rec.allowed_lanes = [];
+    expect((await read()).models).toEqual([]);
+    rec.allowed_lanes = null;
+    for (const patch of [
+      { maxContextTokens: 0 },
+      { supportsTools: false },
+      { supportsStreaming: false },
+    ]) {
+      models.set("home/qwen", { ...base, capabilities: { ...base.capabilities, ...patch } });
+      expect((await read()).models).toEqual([]);
+    }
+    models.delete("home/qwen");
+    expect((await read()).models).toEqual([]);
+  });
+
+  it("keeps original entries and ETag when disabled, and replaces a colliding slug with lane limits", async () => {
+    const native = { slug: "gpt-existing", context_window: 272000 } as CodexModelInfo;
+    const { read, config, local } = setup(key(), { models: [native], etag: '"native"' });
+    expect((await read()).models.map((m) => m.slug)).toEqual(["gpt-existing", "local-qwen"]);
+    delete config["local-qwen"];
+    expect(await read()).toEqual({ models: [native], etag: '"native"' });
+    config["gpt-existing"] = local;
+    expect((await read()).models).toMatchObject([{ slug: "gpt-existing", context_window: 131072 }]);
+  });
+});

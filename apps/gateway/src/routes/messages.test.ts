@@ -315,6 +315,26 @@ describe("POST /v1/messages (Anthropic inbound)", () => {
     expect(harness.order).toEqual(["auth"]);
   });
 
+  it("routes authorized Claude picker ids to exact lanes and rejects stale ids before generation", async () => {
+    const { deps, harness } = makeDeps({
+      transformRequestOut: () => ({ ...fakeIR(false), model: "helm-claude/local-qwen" }),
+    });
+    const resolve = vi.fn().mockReturnValueOnce("local-qwen").mockReturnValueOnce(null);
+    deps.resolveClaudeLane = resolve;
+    const app = buildApp(deps);
+    const send = () =>
+      app.request("/v1/messages", {
+        method: "POST",
+        headers: AUTH,
+        body: JSON.stringify({ ...REQ_BODY, model: "helm-claude/local-qwen" }),
+      });
+    expect((await send()).status).toBe(200);
+    expect(harness.pipelineSawIR?.model).toBe("local-qwen");
+    expect(resolve).toHaveBeenCalledWith("helm-claude/local-qwen", IDENTITY);
+    expect((await send()).status).toBe(400);
+    expect(harness.order.filter((step) => step === "route")).toHaveLength(1);
+  });
+
   it("uses provider-backed Anthropic count_tokens when available", async () => {
     const countTokens = vi.fn().mockResolvedValue({ input_tokens: 42 });
     const { deps, harness } = makeDeps({ countTokens });

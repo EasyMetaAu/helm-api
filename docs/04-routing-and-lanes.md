@@ -203,6 +203,48 @@ thread lane constraints into the Capability Filter. Runtime capability checks ar
 derived from the normalized request and model catalog. Changing a lane constraint
 alone therefore does not alter candidate filtering today.
 
+### Publishing a lane in Codex
+
+Enable **Show in Codex** in the lane editor or add `show_in_codex: true` to
+the lane in `config/lanes.yaml`. The option defaults to off. Point the Codex
+provider's `model_catalog_url` at Helm's `/v1/models`. The App and CLI append
+`client_version` and receive the lane name as both the picker label and the
+request model. The regular OpenAI model list is unchanged.
+
+Helm checks whether the key can select that exact lane and applies client
+visibility rules. A key with an explicit `allowed_lanes` grant can select the
+lane even without custom-model access. The option grants no permissions.
+An opted-in lane takes precedence over a native entry with the same name.
+The reserved `auto` directive and Jev Decisions lane are excluded.
+
+After expanding nested lanes and removing unavailable or blocked aliases,
+Helm requires at least one candidate. Every remaining candidate must support
+streaming and tools and have a positive `maxContextTokens`. Otherwise the lane
+is omitted. Image input is advertised only if all candidates support vision.
+Both context fields use the smallest candidate window. For a 131072-token
+window, Codex reserves 5% (124518 usable tokens) and the catalog requests
+automatic compaction at 117964 tokens (90%, rounded down). Global client
+overrides can change these limits. Use a custom Responses provider for
+client-managed compaction. Publishing a lane does not add upstream support
+for `/v1/responses/compact`.
+
+### Publishing a lane in Claude Code
+
+Enable **Show in Claude Code** or set `show_in_claude: true` on the lane.
+This option is independent of `show_in_codex` and uses the same checks for
+permissions, streaming, tools and context size. Set `ANTHROPIC_BASE_URL` to
+the Helm origin, enable `CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1`,
+and restart Claude Code. The CLI refreshes its cached picker at startup.
+
+[Claude Code discovery](https://code.claude.com/docs/en/llm-gateway-protocol#model-discovery)
+only accepts IDs containing `claude` or `anthropic`. Helm labels each entry with
+its lane name and uses `helm-claude/<lane>` as the request ID. Messages requests
+recheck the lane against the current key before using normal lane routing.
+The picker description includes the token limit. Claude Code does not read
+a numeric window from this endpoint. For an unrecognized ID, set
+`CLAUDE_CODE_MAX_CONTEXT_TOKENS` to its window for that CLI session.
+Configure `modelSettings` for a per-model auto-compaction window.
+
 ### Native protocol selection within a candidate
 
 Each conversational lane keeps its primary and fallback order. Helm resolves the

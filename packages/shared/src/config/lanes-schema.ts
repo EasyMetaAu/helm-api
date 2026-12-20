@@ -72,6 +72,9 @@ export const LaneSchema = z.strictObject({
   reasoning_effort: ReasoningEffortSchema.optional(),
   // Opt-in: the selected lane is one account-priority pool. Absent preserves legacy routing.
   shared_account_priority: z.boolean().optional(),
+  // Discovery only. Does not grant permission to select the lane.
+  show_in_codex: z.boolean().optional(),
+  show_in_claude: z.boolean().optional(),
 });
 export type Lane = z.infer<typeof LaneSchema>;
 

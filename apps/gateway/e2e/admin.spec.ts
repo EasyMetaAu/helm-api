@@ -93,6 +93,8 @@ test.describe("admin lane editing", () => {
 
     const primary = card.locator("input[name='primary']");
     await primary.fill(newPrimary);
+    await card.getByRole("switch", { name: /show in codex/i }).click();
+    await card.getByRole("switch", { name: /show in claude code/i }).click();
     await saveButton.click();
 
     // The one page-level success indicator appears after the atomic write-back.
@@ -104,6 +106,9 @@ test.describe("admin lane editing", () => {
       .getByTestId("lane-card")
       .filter({ has: page.getByRole("heading", { name: "economy", exact: true }) });
     await expect(reloaded.locator("input[name='primary']")).toHaveValue(newPrimary);
+    await reloaded.getByTestId("lane-summary").click();
+    await expect(reloaded.getByRole("switch", { name: /show in codex/i })).toBeChecked();
+    await expect(reloaded.getByRole("switch", { name: /show in claude code/i })).toBeChecked();
   });
 });
 
