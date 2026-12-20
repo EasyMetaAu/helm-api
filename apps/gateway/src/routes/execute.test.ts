@@ -3029,6 +3029,54 @@ describe("createExecute — gateway execution adapter", () => {
   });
 
   it.each([
+    "Unsupported input item type: additional_tools (parameter=input)",
+    "Encrypted content is not supported. (parameter=input)",
+    "At most 1 image(s) may be provided in one prompt. (parameter=image)",
+  ])("keeps the breaker healthy on a vLLM input rejection: %s", async (message) => {
+    const cb = breaker();
+    const failed = vi.spyOn(cb, "recordFailure");
+    const provider = {
+      chatCompletion: vi
+        .fn()
+        .mockRejectedValueOnce(
+          new UpstreamError(
+            "upstream_error",
+            "upstream returned 400",
+            { error: { type: "BadRequestError", message } },
+            400,
+          ),
+        )
+        .mockResolvedValue({ id: "ok" }),
+      chatCompletionStream: vi.fn(),
+    };
+    const execute = createExecute({
+      defaultProvider: provider,
+      providers: new Map([["mock", provider]]),
+      registry: protocolRegistry({
+        r: {
+          providerName: "mock",
+          providerModel: "test",
+          targetProviderProtocol: "openai_responses",
+        },
+      }),
+      breaker: cb,
+      catalog: new Map(),
+      now: clock(),
+      signal: new AbortController().signal,
+    });
+    const out = await execute(plan(["r"]), req({ protocol: "openai_responses" }));
+    expect(failed).not.toHaveBeenCalled();
+    expect(out.final).toMatchObject({
+      status: "error",
+      error: {
+        error_class: "invalid_request",
+        provider_raw: { error: { code: "responses_input_incompatible" } },
+      },
+    });
+    expect(out.attempts[0]?.skip_reason).toBe("provider_protocol_incompatible");
+  });
+
+  it.each([
     {
       model: "claude-opus-4-8",
       protocol: "anthropic_messages" as const,
@@ -4716,6 +4764,121 @@ describe("createExecute — gateway execution adapter", () => {
       source: "generated",
     };
   }
+
+  it.each([
+    [true, true],
+    [true, false],
+    [false, true],
+  ])("adapts Codex history only for vLLM Responses (profile=%s, stream=%s)", async (enabled, stream) => {
+    const sent: Record<string, unknown>[] = [];
+    const provider = createGenericOpenAIResponsesClient({
+      config: { baseUrl: "https://local.test/v1", apiKey: "synthetic" },
+      fetch: async (_url, init) => {
+        sent.push(JSON.parse(String(init?.body)));
+        const response = { id: "resp_1", status: "completed", output: [] };
+        return stream
+          ? new Response(`data: ${JSON.stringify({ type: "response.completed", response })}\n\n`, {
+              headers: { "content-type": "text/event-stream" },
+            })
+          : Response.json(response);
+      },
+    });
+    const execute = createExecute({
+      defaultProvider: provider,
+      providers: new Map([["local", provider]]),
+      registry: protocolRegistry({
+        r: {
+          providerName: "local",
+          providerModel: "model",
+          targetProviderProtocol: "openai_responses",
+        },
+      }),
+      breaker: breaker(),
+      catalog: new Map([
+        [
+          "r",
+          entry(
+            "r",
+            enabled
+              ? {
+                  requestCompatibility: { openaiResponses: { history: "vllm" } },
+                  reasoningEffort: {
+                    openaiReasoning: { supported: true, levels: ["none", "low", "medium", "high"] },
+                  },
+                }
+              : {},
+          ),
+        ],
+      ]),
+      now: clock(),
+      signal: new AbortController().signal,
+      nativeProtocolPassthroughEnabled: () => true,
+    });
+    const dev = { type: "message", role: "developer", content: "Be concise" };
+    const tool = { type: "function", name: "read" };
+    const group = { type: "namespace", name: "files", tools: [tool] };
+    const other = { type: "namespace", name: "other", tools: [tool] };
+    const summary = {
+      type: "reasoning",
+      id: "rs_1",
+      summary: [{ type: "summary_text", text: "visible" }],
+    };
+    const history = [
+      { type: "function_call", namespace: "files", name: "read", call_id: "1", arguments: "{}" },
+      {
+        type: "function_call_output",
+        call_id: "1",
+        output: [{ type: "input_image", image_url: "data:image/png;base64,AA==" }],
+      },
+      { type: "custom_tool_call", name: "patch", call_id: "2", input: "diff" },
+      { type: "custom_tool_call_output", call_id: "2", output: "ok" },
+      { type: "message", role: "user", content: "continue" },
+    ];
+    const body = {
+      model: "model",
+      store: false,
+      stream,
+      tools: [group],
+      reasoning: { effort: "none" },
+      include: ["reasoning.encrypted_content", "message.output_text.logprobs"],
+      input: [
+        dev,
+        { type: "additional_tools", role: "developer", tools: [group, other] },
+        { ...summary, encrypted_content: "opaque" },
+        { type: "reasoning", id: "rs_2", summary: [], content: null, encrypted_content: "hidden" },
+        ...history,
+      ],
+    };
+    const original = structuredClone(body);
+    const result = await execute(
+      plan(["r"]),
+      req({
+        protocol: "openai_responses",
+        stream,
+        native_request: createNativePassthroughCarrier({
+          protocol: "openai_responses",
+          body,
+          headers: {},
+        }),
+      }),
+    );
+    if (result.stream)
+      for await (const _chunk of result.stream) {
+        /* drain */
+      }
+    expect(result.final.status).toBe("ok");
+    expect(body).toEqual(original);
+    expect(sent).toEqual([
+      enabled
+        ? {
+            ...original,
+            tools: [group, other],
+            include: ["message.output_text.logprobs"],
+            input: [dev, summary, ...history],
+          }
+        : original,
+    ]);
+  });
 
   describe.each([false, true])("forced tool choice (stream=%s)", (stream) => {
     it.each([

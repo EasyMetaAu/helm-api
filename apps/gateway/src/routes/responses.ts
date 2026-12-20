@@ -616,7 +616,7 @@ function coerceErrorClass(value: string): ErrorClass {
   return parsed.success ? parsed.data : "upstream_error";
 }
 
-function codexResponsesLifecycleFailureCode(providerRaw: unknown): string | null {
+function responsesErrorCode(providerRaw: unknown): string | null {
   const nested =
     providerRaw !== null && typeof providerRaw === "object" && !Array.isArray(providerRaw)
       ? (providerRaw as { error?: unknown }).error
@@ -625,6 +625,11 @@ function codexResponsesLifecycleFailureCode(providerRaw: unknown): string | null
     nested !== null && typeof nested === "object" && !Array.isArray(nested)
       ? (nested as { code?: unknown }).code
       : null;
+  return typeof code === "string" ? code : null;
+}
+
+function codexResponsesLifecycleFailureCode(providerRaw: unknown): string | null {
+  const code = responsesErrorCode(providerRaw);
   return typeof code === "string" &&
     (isCodexResponsesRecoverableDisconnectCode(code) || isCodexResponsesPostSendFailureCode(code))
     ? code
@@ -1510,8 +1515,26 @@ export function registerResponsesRoute(app: Hono<AppEnv>, deps: ResponsesRouteDe
       } catch (err) {
         initialError = err;
       }
-      const cooldown = cooldownResponse(c, initialError ?? initialResult?.routingFailure);
-      if (cooldown !== null) {
+      // A deterministic input error is known before SSE begins. Opening a 200
+      // stream with a bare error event makes Codex reconnect with the same body.
+      const failure = initialError ?? initialResult?.routingFailure;
+      const earlyResponse =
+        failure instanceof PipelineError &&
+        failure.error_class === "invalid_request" &&
+        responsesErrorCode(failure.provider_raw) === "responses_input_incompatible"
+          ? c.json(
+              {
+                error: {
+                  type: "invalid_request_error",
+                  code: "responses_input_incompatible",
+                  message: failure.message,
+                  trace_id: traceId,
+                },
+              },
+              400,
+            )
+          : cooldownResponse(c, failure);
+      if (earlyResponse !== null) {
         try {
           if (captureRecord && initialResult !== null) {
             stampServingAccount(initialResult.decision, initialResult.servingAccount ?? null);
@@ -1537,7 +1560,7 @@ export function registerResponsesRoute(app: Hono<AppEnv>, deps: ResponsesRouteDe
             await releaseMemory?.();
           }
         }
-        return cooldown;
+        return earlyResponse;
       }
       return streamSSE(c, async (sse) => {
         const releaseConcurrencyOnce = onceAsync(releaseConcurrency);

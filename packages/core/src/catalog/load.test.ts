@@ -31,6 +31,7 @@ describe("loadRuntimeCatalog", () => {
     for (const policy of [
       { anthropic: { unsupportedSamplingParameters: ["messages"] } },
       { anthropic: { unsupportedThinkingTypes: ["adaptive"] } },
+      { openaiResponses: { history: "typo" } },
       { openaiChat: { maxTokensField: "typo" } },
       { openaiChat: { unsupportedSamplingParameters: ["messages"] } },
       { openaiChat: { toolReasoningEffot: "none" } },

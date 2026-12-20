@@ -897,6 +897,63 @@ describe("Codex lane catalog", () => {
     return { app, config, local, read, track, models };
   }
 
+  it("offers only shared explicit Codex effort levels within key and lane limits", async () => {
+    const rec = key();
+    const { read, local, models } = setup(rec);
+    const caps = models.get("home/qwen")?.capabilities;
+    if (!caps) throw new Error("missing test capabilities");
+    caps.reasoningEffort = undefined;
+    const before = await read();
+    expect(before.models[0]?.supported_reasoning_levels).toEqual([]);
+    caps.reasoningEffort = {
+      openaiReasoning: { supported: true, levels: ["high", "none", "low", "medium"] },
+    };
+    const all = await read();
+    expect(all.etag).not.toBe(before.etag);
+    expect(all.models[0]?.supported_reasoning_levels.map((x) => x.effort)).toEqual([
+      "none",
+      "low",
+      "medium",
+      "high",
+    ]);
+    expect(all.models[0]?.default_reasoning_level).toBe("medium");
+    expect(await read("codex_cli_rs/0.177.3")).toEqual(all);
+    rec.max_reasoning_effort = "low";
+    const limited = await read();
+    expect(limited.models[0]?.supported_reasoning_levels.map((x) => x.effort)).toEqual([
+      "none",
+      "low",
+    ]);
+    expect(limited.models[0]?.default_reasoning_level).toBe("low");
+    rec.max_reasoning_effort = null;
+    local.fallback = ["balanced"];
+    models.set("deepseek/pro", {
+      ...base,
+      capabilities: {
+        ...base.capabilities,
+        reasoningEffort: {
+          openaiReasoning: {
+            supported: true,
+            levels: ["low", "medium", "high"],
+            map: { high: "medium" },
+          },
+        },
+      },
+    });
+    expect((await read()).models[0]?.supported_reasoning_levels.map((x) => x.effort)).toEqual([
+      "low",
+      "medium",
+    ]);
+    local.reasoning_effort = "high";
+    expect((await read()).models[0]?.supported_reasoning_levels).toEqual([]);
+    delete local.reasoning_effort;
+    models.set("deepseek/pro", {
+      ...base,
+      capabilities: { ...base.capabilities, reasoningEffort: undefined },
+    });
+    expect((await read()).models[0]?.supported_reasoning_levels).toEqual([]);
+  });
+
   it("serves opted-in lanes without OAuth for both clients and follows capability and lane edits", async () => {
     const { read, local, models, track } = setup();
     const first = await read();

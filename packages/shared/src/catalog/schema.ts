@@ -109,6 +109,7 @@ export const CapabilitiesSchema = z.object({
           unsupportedThinkingTypes: z.array(z.enum(["enabled", "disabled"])).optional(),
         })
         .optional(),
+      openaiResponses: z.strictObject({ history: z.literal("vllm") }).optional(),
       openaiChat: z
         .strictObject({
           unsupportedSamplingParameters: z

@@ -6,6 +6,7 @@ import {
   type OpenAICodexModelsResult,
   resolveOpenAICodexModelAlias,
 } from "@helm/core";
+import { type ReasoningEffort, ReasoningEffortSchema } from "@helm/shared";
 import { normalizeOpenAICodexClientVersion } from "./codex-client-version.js";
 import type {
   CodexModelCache,
@@ -89,7 +90,11 @@ export function codexLaneModel(
   slug: string,
   contextWindow: number,
   vision: boolean,
+  efforts: readonly ReasoningEffort[] = [],
 ): CodexModelInfo {
+  const levels = ReasoningEffortSchema.options;
+  const defaultEffort =
+    efforts.findLast((e) => levels.indexOf(e) <= levels.indexOf("medium")) ?? efforts[0];
   return CodexModelInfoSchema.parse({
     slug,
     display_name: slug,
@@ -102,7 +107,11 @@ export function codexLaneModel(
     supported_in_api: true,
     priority: 1000,
     shell_type: "shell_command",
-    supported_reasoning_levels: [],
+    supported_reasoning_levels: efforts.map((effort) => ({
+      effort,
+      description: effort === "none" ? "Disable reasoning" : `Reasoning effort: ${effort}`,
+    })),
+    ...(defaultEffort ? { default_reasoning_level: defaultEffort } : {}),
     supports_reasoning_summaries: false,
     default_reasoning_summary: "none",
     support_verbosity: false,
