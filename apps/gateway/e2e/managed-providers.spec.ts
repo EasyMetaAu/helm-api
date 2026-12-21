@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { expect, type Locator, test } from "@playwright/test";
 import { buildServer } from "../src/server.js";
+import { chooseOption } from "./fixtures/select.js";
 
 async function expectBorderToken(locator: Locator, token = "--color-border") {
   const colors = await locator.evaluate((element, token) => {
@@ -111,7 +112,10 @@ test("managed provider UI creates, proxies, edits and removes a real gateway con
     await page.getByRole("button", { name: "Add provider", exact: true }).click();
     await expectBorderToken(page.getByRole("button", { name: "OAuth login", exact: true }));
     await page.getByRole("button", { name: "API key", exact: true }).click();
-    await page.getByRole("combobox", { name: "Provider preset", exact: true }).selectOption("kimi");
+    await chooseOption(
+      page.getByRole("combobox", { name: "Provider preset", exact: true }),
+      "kimi",
+    );
     await page.getByLabel("API base URL").fill(`http://127.0.0.1:${upstreamPort}/coding/v1`);
     await expectBorderToken(page.getByRole("group", { name: "Key account", exact: true }));
     await page.getByLabel("Account name", { exact: true }).fill("Kimi · 主账号");
@@ -125,7 +129,7 @@ test("managed provider UI creates, proxies, edits and removes a real gateway con
     await row.getByRole("button", { name: "Manage", exact: true }).click();
     await page.getByRole("dialog").getByLabel("Priority", { exact: true }).fill("10");
     await expectBorderToken(page.getByRole("group", { name: "Account proxy", exact: true }));
-    await page.getByLabel("Use a proxy for this account").check();
+    await page.getByLabel("Use a proxy for this account").check({ force: true });
     await page.getByLabel("Proxy host", { exact: true }).fill("127.0.0.1");
     await page.getByLabel("Proxy port", { exact: true }).fill(String(proxyAddress.port));
     await page.getByLabel("Proxy password", { exact: true }).fill("synthetic-proxy-password");
@@ -182,7 +186,7 @@ test("managed provider UI creates, proxies, edits and removes a real gateway con
       await page.getByRole("button", { name: "添加提供商", exact: true }).click();
       await page.screenshot({ path: join(evidence, "provider-login-options.png") });
       await page.getByRole("button", { name: "API Key", exact: true }).click();
-      await page.getByRole("combobox", { name: "提供商预设", exact: true }).selectOption("kimi");
+      await chooseOption(page.getByRole("combobox", { name: "提供商预设", exact: true }), "kimi");
       await page.getByLabel("模型别名", { exact: true }).fill("kimi/k3.1-pro[1m]");
       await page.getByLabel("上游模型 ID", { exact: true }).fill("k3.1-pro");
       await page.screenshot({ path: join(evidence, "provider-connection-form.png") });

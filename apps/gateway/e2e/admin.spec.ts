@@ -7,6 +7,7 @@ import {
   SEED_PINNED_TRACE_ID,
   SEED_TRACE_ID,
 } from "./fixtures/admin.js";
+import { chooseOption } from "./fixtures/select.js";
 
 // e2e.admin — drive the REAL admin UI end-to-end: the Hono gateway serves the
 // adapter-static SvelteKit SPA at /admin behind Admin auth; the browser passes
@@ -207,7 +208,7 @@ test.describe("admin request list filtering + pagination", () => {
 
     // Status=error excludes the seeded ok row → empty state (filtered at the SQL
     // layer; the URL carries the filter).
-    await page.getByTestId("filter-status").selectOption("error");
+    await chooseOption(page.getByTestId("filter-status"), "error");
     await expect(page).toHaveURL(/status=error/);
     await expect(page.getByTestId("requests-empty")).toBeVisible();
     await expect(seededRow).toHaveCount(0);
@@ -222,7 +223,7 @@ test.describe("admin request list filtering + pagination", () => {
     await expect(seededRow).toBeVisible();
 
     // decided_by=eval excludes the rules-decided seeded row (JSON-path filter).
-    await page.getByTestId("filter-decided-by").selectOption("eval");
+    await chooseOption(page.getByTestId("filter-decided-by"), "eval");
     await expect(page.getByTestId("requests-empty")).toBeVisible();
     await page.getByTestId("filter-reset").click();
     await expect(page).not.toHaveURL(/decided_by=eval/); // reset navigation committed
@@ -259,17 +260,17 @@ test.describe("admin system settings", () => {
 
     // Session transcript capture is the default; switch to metadata only and save.
     const captureMode = page.getByTestId("capture-mode");
-    await expect(captureMode).toHaveValue("session");
-    await captureMode.selectOption("none");
+    await expect(captureMode).toHaveAttribute("data-value", "session");
+    await chooseOption(captureMode, "none");
     await page.getByRole("button", { name: /save settings/i }).click();
     await expect(page.getByRole("status")).toBeVisible(); // "Saved" badge
 
     // Re-load: the persisted (config_kv) value is reflected.
     await page.goto(`${BASE}/admin/settings`);
-    await expect(page.getByTestId("capture-mode")).toHaveValue("none");
+    await expect(page.getByTestId("capture-mode")).toHaveAttribute("data-value", "none");
 
     // Restore the default so the throwaway DB doesn't affect other specs.
-    await page.getByTestId("capture-mode").selectOption("session");
+    await chooseOption(page.getByTestId("capture-mode"), "session");
     await page.getByRole("button", { name: /save settings/i }).click();
     await expect(page.getByRole("status")).toBeVisible();
   });
@@ -489,8 +490,8 @@ test("client policy persists through the admin UI and gates the public API", asy
     await row.getByTestId("key-actions").locator("summary").click();
     await row.getByRole("button", { name: "Edit", exact: true }).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Restrict clients", { exact: true }).check();
-    await dialog.getByLabel("Codex App", { exact: true }).check();
+    await dialog.getByLabel("Restrict clients", { exact: true }).check({ force: true });
+    await dialog.getByLabel("Codex App", { exact: true }).check({ force: true });
     await dialog.getByRole("button", { name: "Save changes" }).click();
     await expect(dialog).toBeHidden();
     const readback = await admin.get(`/admin/api/keys/${keyId}`);
@@ -517,7 +518,7 @@ test("client policy persists through the admin UI and gates the public API", asy
       await expect(dialog.getByLabel("Restrict clients", { exact: true })).toBeChecked();
       await expect(dialog.getByLabel("Codex App", { exact: true })).toBeChecked();
       await page.screenshot({ path: "/tmp/helm-client-policy-desktop.png" });
-      await dialog.getByLabel("Restrict clients", { exact: true }).uncheck();
+      await dialog.getByLabel("Restrict clients", { exact: true }).uncheck({ force: true });
       await dialog.getByRole("button", { name: "Save changes" }).click();
       await expect(dialog).toBeHidden();
       expect((await api.get("/v1/models", { headers: { "User-Agent": "curl/8" } })).status()).toBe(
