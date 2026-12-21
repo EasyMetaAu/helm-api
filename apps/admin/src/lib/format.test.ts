@@ -14,6 +14,7 @@ import {
   formatUsd,
   formatUsdFixed,
   shortRequestId,
+  shortSessionLabel,
 } from './format.js';
 
 describe('formatBytes — request body size', () => {
@@ -324,5 +325,29 @@ describe('shortRequestId — head…tail, never a trailing ellipsis', () => {
   it('never ends with an ellipsis, and is empty for no id', () => {
     expect(shortRequestId('01a29874-b469-74d1-a38e-1f0c5d2b8f3c').endsWith('…')).toBe(false);
     expect(shortRequestId(null)).toBe('');
+  });
+});
+
+describe('shortSessionLabel — ids shorten, human labels stay', () => {
+  it('shortens an id-like label as head…tail', () => {
+    expect(shortSessionLabel('01a29954-6ea6-79e0-acec-3b1f0c9d2e44')).toBe('01a29954…2e44');
+  });
+
+  it('shortens the full ref when the label was already clipped by the gateway', () => {
+    expect(
+      shortSessionLabel('01a29954-6ea6-79e0-acec-…', '01a29954-6ea6-79e0-acec-3b1f0c9d2e44'),
+    ).toBe('01a29954…2e44');
+  });
+
+  it('falls back to the ref when there is no label', () => {
+    expect(shortSessionLabel(null, '01a29954-6ea6-79e0-acec-3b1f0c9d2e44')).toBe('01a29954…2e44');
+  });
+
+  it('keeps a label with spaces as it is', () => {
+    expect(shortSessionLabel('Support case 42 for Acme')).toBe('Support case 42 for Acme');
+  });
+
+  it('is empty for no label', () => {
+    expect(shortSessionLabel(undefined)).toBe('');
   });
 });

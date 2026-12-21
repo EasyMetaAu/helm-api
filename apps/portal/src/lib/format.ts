@@ -62,6 +62,17 @@ export function shortRequestId(id: string | null | undefined): string {
   return id.length <= 8 + 4 + 1 ? id : `${id.slice(0, 8)}…${id.slice(-4)}`;
 }
 
+// A session for a list row: a label a person wrote ("Support case 42") as it is; an id-like
+// one (no spaces; the gateway may have clipped it already) as `head…tail` of the full ref.
+// The row carries the full value in `title`.
+export function shortSessionLabel(
+  label: string | null | undefined,
+  ref?: string | null,
+): string {
+  if (!label) return shortRequestId(ref);
+  return /\s/.test(label) ? label : shortRequestId(ref || label);
+}
+
 // Compact token count for the dashboard stat cards + chart axes/tooltips. Token
 // totals run large (millions), so a raw "1234567" is unreadable on a card; we
 // abbreviate to ~3 significant figures with a K/M/B suffix (1.23M, 34.5K), the

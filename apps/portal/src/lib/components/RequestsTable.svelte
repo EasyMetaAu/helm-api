@@ -11,6 +11,7 @@
     formatTps,
     formatUsdFixed,
     shortRequestId,
+    shortSessionLabel,
   } from "$lib/format";
   import { locale, t } from "$lib/i18n";
   import TokensCell from "./TokensCell.svelte";
@@ -238,10 +239,10 @@
             {#if sessionLabel}
               <div
                 data-testid="cell-serving"
-                class="req-b req-b-table truncate font-mono"
-                title={sessionLabel}
+                class="req-b req-b-table font-mono"
+                title={/\s/.test(sessionLabel) ? sessionLabel : (row.session_ref ?? sessionLabel)}
               >
-                {sessionLabel}
+                {shortSessionLabel(row.session_label, row.session_ref)}
               </div>
             {/if}
           </div>
@@ -259,7 +260,10 @@
             }}
           >
             <div class="req-a flex min-w-0 flex-wrap items-center gap-1.5">
-              <span class="badge-neutral max-w-[9rem] truncate"
+              <span
+                data-testid="lane-chip"
+                class="badge-neutral req-lane"
+                title={$t(enumLabel("lane", row.lane))}
                 >{$t(enumLabel("lane", row.lane))}</span
               >
               {#if row.decided_by}

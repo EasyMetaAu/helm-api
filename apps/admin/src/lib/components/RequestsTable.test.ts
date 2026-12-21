@@ -424,7 +424,35 @@ describe('RequestsTable row structure (v2 list)', () => {
 });
 
 describe('RequestsTable variants', () => {
-  it('shows Session under the routing chips on the global list and as a filter button', async () => {
+  it('shows an id-like Session under the model as head…tail with the full value in the title', () => {
+    const label = '01a29954-6ea6-79e0-acec-…';
+    const ref = '01a29954-6ea6-79e0-acec-3b1f0c9d2e44';
+    const session = { ref, label, source: 'header' };
+    render(RequestsTable, {
+      items: [item({ session })],
+      detailHref,
+      onSessionFilter: vi.fn(),
+      variant: 'full',
+    });
+    const cell = within(screen.getByTestId('cell-model')).getByTestId('cell-session');
+    expect(cell).toHaveClass('font-mono');
+    const button = within(cell).getByTestId('session-filter');
+    expect(button).toHaveTextContent('01a29954…2e44');
+    expect(button).toHaveAttribute('title', ref);
+    expect(within(screen.getByTestId('cell-routing')).queryByTestId('cell-session')).toBeNull();
+  });
+
+  it('shows the whole lane name in the chip, never clipped, with the name as its title', () => {
+    const lane = 'openai-codex/gpt-6.3-astra-high';
+    render(RequestsTable, { items: [item({ lane })], detailHref });
+    const chip = screen.getByTestId('lane-chip');
+    expect(chip).toHaveTextContent(lane);
+    expect(chip).toHaveAttribute('title', lane);
+    expect(chip).toHaveClass('req-lane');
+    expect(chip.className).not.toMatch(/truncate|max-w-\[/);
+  });
+
+  it('shows a human-written Session label under the model as it is', async () => {
     const session = { ref: 'session_abc', label: 'Support case 42', source: 'header' };
     const onSessionFilter = vi.fn();
     render(RequestsTable, {
@@ -434,7 +462,7 @@ describe('RequestsTable variants', () => {
       variant: 'full',
     });
     expect(
-      within(screen.getByTestId('cell-routing')).getByTestId('cell-session'),
+      within(screen.getByTestId('cell-model')).getByTestId('cell-session'),
     ).toBeInTheDocument();
     const button = screen.getByTestId('session-filter');
     expect(button.tagName).toBe('BUTTON');

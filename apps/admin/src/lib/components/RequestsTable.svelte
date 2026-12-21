@@ -13,6 +13,7 @@
     formatTps,
     formatUsdFixed,
     shortRequestId,
+    shortSessionLabel,
   } from '$lib/format.js';
   import { locale, t } from '$lib/i18n';
   import TokensCell from './TokensCell.svelte';
@@ -61,7 +62,7 @@
   const visibleKey = $derived(showKey ?? variant !== 'key');
   // The key-detail list swaps the (already scoped) Key column for Session.
   const sessionColumn = $derived(!visibleKey && variant === 'key');
-  // The global list keeps Session as a clickable second line under the routing chips.
+  // The global list keeps Session as a clickable muted line under the model (head…tail).
   const sessionUnderRoute = $derived(visibleKey && variant === 'full');
 
   type ColumnId =
@@ -196,6 +197,16 @@
     const { input, cached } = r.usage;
     if (input === null || cached === null || input <= 0) return '—';
     return `${Math.min(100, Math.round((cached / input) * 100))}%`;
+  }
+
+  // The whole lane name; a long one wraps inside its chip (`.req-lane`), never clipped.
+  function laneLabel(r: RequestListItem): string {
+    return $t(enumLabel('lane', r.lane));
+  }
+
+  // The full session value for the tooltip: what a person wrote, else the whole ref.
+  function sessionTitle(s: { ref: string; label: string }): string {
+    return /\s/.test(s.label) ? s.label : s.ref;
   }
 
   // ── Tooltips ────────────────────────────────────────────────────────────────
@@ -364,6 +375,32 @@
                   {/if}
                 </div>
               {/if}
+              {#if sessionUnderRoute && r.session}
+                <div data-testid="cell-session" class="req-b req-b-table font-mono">
+                  {#if onSessionFilter}
+                    <button
+                      type="button"
+                      data-testid="session-filter"
+                      class="max-w-full truncate text-left hover:underline"
+                      title={sessionTitle(r.session)}
+                      onclick={() => onSessionFilter(r.session!.ref)}
+                      >{shortSessionLabel(r.session.label, r.session.ref)}</button
+                    >
+                  {:else if sessionHref}
+                    <a
+                      data-testid="session-filter"
+                      class="max-w-full truncate hover:underline"
+                      title={sessionTitle(r.session)}
+                      href={sessionHref(r.session.ref)}
+                      >{shortSessionLabel(r.session.label, r.session.ref)}</a
+                    >
+                  {:else}
+                    <span title={sessionTitle(r.session)}
+                      >{shortSessionLabel(r.session.label, r.session.ref)}</span
+                    >
+                  {/if}
+                </div>
+              {/if}
             </div>
           </div>
 
@@ -374,8 +411,8 @@
               use:tooltip={{ text: routeTip(r), placement: 'top' }}
             >
               <div class="req-a flex min-w-0 flex-wrap items-center gap-1.5">
-                <span class="badge-neutral max-w-[9rem] truncate"
-                  >{$t(enumLabel('lane', r.lane))}</span
+                <span data-testid="lane-chip" class="badge-neutral req-lane" title={laneLabel(r)}
+                  >{laneLabel(r)}</span
                 >
                 <span
                   data-testid="decided-by"
@@ -385,26 +422,6 @@
                   {$t(enumLabel('decidedBy', r.decided_by))}
                 </span>
               </div>
-              {#if sessionUnderRoute && r.session}
-                <div data-testid="cell-session" class="req-b req-b-table">
-                  {#if onSessionFilter}
-                    <button
-                      type="button"
-                      data-testid="session-filter"
-                      class="max-w-full truncate text-left hover:underline"
-                      onclick={() => onSessionFilter(r.session!.ref)}>{r.session.label}</button
-                    >
-                  {:else if sessionHref}
-                    <a
-                      data-testid="session-filter"
-                      class="max-w-full truncate hover:underline"
-                      href={sessionHref(r.session.ref)}>{r.session.label}</a
-                    >
-                  {:else}
-                    {r.session.label}
-                  {/if}
-                </div>
-              {/if}
             </div>
           </div>
 

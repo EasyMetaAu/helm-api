@@ -766,6 +766,12 @@
   .req-cell-cost {
     margin-left: auto;
   }
+  /* The lane chip shows the whole lane name. A long one wraps onto a second line inside the
+     chip instead of being clipped. */
+  .req-lane {
+    @apply max-w-full whitespace-normal text-left leading-tight;
+    overflow-wrap: anywhere;
+  }
   /* Secondary text of a cell (`.req-b`): inline after the primary text in a card, a second
      line in a column. `.req-b-table` is the part that only fits in columns. */
   .req-b {
