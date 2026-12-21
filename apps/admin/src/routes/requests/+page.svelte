@@ -482,8 +482,11 @@
       onselect={selectRange}
       onapply={applyCustom}
       onclear={clearCustom}
-    />
-    <RefreshControl onRefresh={refresh} />
+    >
+      {#snippet trailing()}
+        <RefreshControl onRefresh={refresh} />
+      {/snippet}
+    </RangeBar>
   {/snippet}
 
   <Toolbar

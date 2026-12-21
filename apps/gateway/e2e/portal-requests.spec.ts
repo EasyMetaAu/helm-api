@@ -50,6 +50,9 @@ async function open(page: import("@playwright/test").Page, path = "/portal/reque
     const failed = {
       ...base,
       request_id: "r2",
+      lane: "openai-codex/gpt-6.3-astra-high",
+      session_ref: "01a29954-6ea6-79e0-acec-3b1f0c9d2e44",
+      session_label: "01a29954-6ea6-79e0-acec-3b1f0c9d2e44",
       status: "error",
       error_reason: "upstream_rejected",
     };
@@ -128,6 +131,45 @@ test("portal requests: a phone gets one Filters button and two-line rows", async
   await expect(row.getByTestId("cell-performance")).toBeHidden();
   const box = await row.boundingBox();
   expect(box?.height ?? 0).toBeLessThan(100);
+});
+
+test("portal requests: on a phone the range chips, custom range and refresh are one row", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  const actions = page.getByTestId("page-header-actions");
+  const ids = ["range-today", "range-all", "range-custom", "refresh-now"];
+  const tops: number[] = [];
+  for (const id of ids) {
+    const box = await actions.getByTestId(id).boundingBox();
+    expect(box, id).not.toBeNull();
+    tops.push(Math.round(box?.y ?? 0));
+  }
+  // One row: no control sits lower than another.
+  expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(4);
+  // Refresh stays inside the screen at the end of the row; the chips scroll sideways.
+  const refresh = await actions.getByTestId("refresh-control").boundingBox();
+  expect((refresh?.x ?? 0) + (refresh?.width ?? 0)).toBeLessThanOrEqual(390);
+  const pageWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(pageWidth).toBeLessThanOrEqual(390);
+});
+
+test("portal requests: a long lane name is shown whole and the session is short under the model", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page);
+  const row = page.getByTestId("request-row").nth(1);
+  const chip = row.getByTestId("lane-chip");
+  await expect(chip).toHaveText("openai-codex/gpt-6.3-astra-high");
+  await expect(chip).toHaveAttribute("title", "openai-codex/gpt-6.3-astra-high");
+  // Nothing is cut: the chip's content fits its own box.
+  const clipped = await chip.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+  expect(clipped).toBe(false);
+  const session = row.getByTestId("cell-serving");
+  await expect(session).toHaveText("01a29954…2e44");
+  await expect(session).toHaveAttribute("title", "01a29954-6ea6-79e0-acec-3b1f0c9d2e44");
 });
 
 test("portal requests stays within the layout budget at every width", async ({ page }) => {

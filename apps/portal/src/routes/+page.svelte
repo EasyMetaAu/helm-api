@@ -472,8 +472,11 @@
       onselect={selectRange}
       onapply={applyCustom}
       onclear={clearCustom}
-    />
-    <RefreshControl onRefresh={() => load()} />
+    >
+      {#snippet trailing()}
+        <RefreshControl onRefresh={() => load()} />
+      {/snippet}
+    </RangeBar>
   {/snippet}
 
   {#if isEmpty}
