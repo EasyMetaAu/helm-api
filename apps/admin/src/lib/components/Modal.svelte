@@ -13,21 +13,29 @@
   // `wide` widens the panel from the default max-w-lg to max-w-3xl, for content
   // that reads better with room (e.g. a multi-line prompt preview). The utility
   // is appended so it overrides the @apply max-w-lg baked into .modal-panel.
+  // `header` + `footer` (both optional, either one switches it on) make a fixed-height
+  // dialog: the header and footer stay put and `children` is the ONE scroll area, so
+  // opening a fold or filtering a list never changes the dialog's size or hides its buttons.
   let {
     label,
     onclose,
     dismissible = true,
     wide = false,
+    header,
+    footer,
     children,
   }: {
     label: string;
     onclose: () => void;
     dismissible?: boolean;
     wide?: boolean;
+    header?: Snippet;
+    footer?: Snippet;
     children: Snippet;
   } = $props();
 
   let panel = $state<HTMLDivElement | null>(null);
+  const fixed = $derived(header !== undefined || footer !== undefined);
 
   function onKeydown(e: KeyboardEvent): void {
     if (dismissible && e.key === 'Escape') {
@@ -64,12 +72,28 @@
   {/if}
   <div
     bind:this={panel}
-    class={`modal-panel${wide ? ' max-w-3xl' : ''}`}
+    class={`modal-panel${wide ? ' max-w-3xl' : ''}${
+      fixed ? ' flex h-[min(46rem,calc(100dvh-2rem))] flex-col overflow-hidden p-0' : ''
+    }`}
     role="dialog"
     aria-modal="true"
     aria-label={label}
     tabindex="-1"
   >
-    {@render children()}
+    {#if fixed}
+      {#if header}
+        <div class="shrink-0 px-5 pb-2 pt-5" data-testid="modal-header">{@render header()}</div>
+      {/if}
+      <div class="min-h-0 flex-1 overflow-y-auto px-5 py-2" data-testid="modal-body">
+        {@render children()}
+      </div>
+      {#if footer}
+        <div class="shrink-0 border-t border-slate-100 px-5 py-3" data-testid="modal-footer">
+          {@render footer()}
+        </div>
+      {/if}
+    {:else}
+      {@render children()}
+    {/if}
   </div>
 </div>

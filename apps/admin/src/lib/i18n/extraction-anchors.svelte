@@ -137,4 +137,22 @@
   {$t('OpenAI blocked Codex usage for {account}.')}
   {$t('The request succeeded; stream completion was not recorded.')}
   {$t('No completion evidence was recorded.')}
+  <!-- API key list / key page (lib/key-caps.ts, lib/key-share.ts and the sort labels in
+       routes/keys/+page.svelte, all rendered through a passed `tr` or `$t(variable)`) -->
+  {$t('Oldest first')}{$t('Newest first')}{$t('Most requests today')}{$t('Highest cost today')}{$t(
+    'Most errors today',
+  )}{$t('Name A–Z')}
+  {$t('Lanes: {lanes}')}{$t('Budget: {parts}')}{$t('{n} concurrent')}{$t('effort ≤ {e}')}{$t(
+    'Over budget: reject requests',
+  )}{$t('Over budget: switch to {lane}')}{$t('Can use any model directly')}{$t(
+    'Requests can name any model directly instead of going through a lane.',
+  )}
+  {$t('Follows system default')}
+  {$t('Your Helm API key: {key}')}{$t('Sign in and see your usage here: {url}')}{$t(
+    'To connect a tool:',
+  )}{$t('1. Open the portal, choose Connect and pick your tool for ready-made steps.')}{$t(
+    '2. Claude Code: ANTHROPIC_BASE_URL={url} (no /v1)',
+  )}{$t('3. Codex and OpenAI-style tools: base URL {url}')}{$t(
+    'Use the key above as the API key. Keep it private.',
+  )}
 {/if}

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { goto } from '$app/navigation';
 import { chooseValue } from '$lib/test/select';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiKeyView, KeyUsage } from '$lib/api/keys.js';
@@ -62,6 +63,18 @@ function renderPage(
   return render(KeysPage, { data: { keys, lanes, usage } });
 }
 
+// A row's actions live in its "⋯" menu (a popover in the top layer); open it, then pick
+// an item from the menu panel.
+async function openMenu(index = 0) {
+  const row = screen.getAllByTestId('key-row')[index] as HTMLElement;
+  await fireEvent.click(within(row).getByTestId('key-menu'));
+  return within(screen.getByRole('dialog', { name: 'More actions' }));
+}
+async function choose(name: RegExp | string, index = 0): Promise<void> {
+  const menu = await openMenu(index);
+  await fireEvent.click(menu.getByRole('button', { name }));
+}
+
 describe('keys page: ?connect=1', () => {
   afterEach(() => resetMockPage());
 
@@ -81,12 +94,12 @@ describe('keys page', () => {
   it('disables then enables a key without replacing or revoking it', async () => {
     renderPage([key('k1', { name: 'Temporary' })]);
     const row = screen.getByTestId('key-row');
-    await fireEvent.click(within(row).getByRole('button', { name: 'Disable' }));
+    await choose('Disable');
     await waitFor(() => expect(updateKey).toHaveBeenCalledWith('k1', { suspended: true }));
     await waitFor(() =>
       expect(within(row).getByText('disabled', { exact: true })).toBeInTheDocument(),
     );
-    await fireEvent.click(within(row).getByRole('button', { name: 'Enable' }));
+    await choose('Enable');
     await waitFor(() => expect(updateKey).toHaveBeenCalledWith('k1', { suspended: false }));
     await waitFor(() =>
       expect(within(row).getByText('active', { exact: true })).toBeInTheDocument(),
@@ -98,17 +111,22 @@ describe('keys page', () => {
   it('keeps the current status and shows an error when a status change fails', async () => {
     updateKey.mockRejectedValue(new Error('Status update failed'));
     renderPage([key('k1')]);
-    await fireEvent.click(screen.getByRole('button', { name: 'Disable' }));
+    await choose('Disable');
     await waitFor(() => expect(screen.getByText('Status update failed')).toBeInTheDocument());
-    expect(screen.getByText('active', { exact: true })).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('key-row')).getByText('active', { exact: true }),
+    ).toBeInTheDocument();
   });
 
-  it('never offers Enable for revoked keys or Disable for the internal key', () => {
+  it('never offers Enable for revoked keys or Disable for the internal key', async () => {
     renderPage([key('revoked', { disabled: true }), key('k_internal')]);
     expect(screen.queryByRole('button', { name: /^(Enable|Disable)$/ })).toBeNull();
+    const revoked = await openMenu(0);
+    expect(revoked.queryByRole('button', { name: /^(Enable|Disable)$/ })).toBeNull();
   });
 
   beforeEach(() => {
+    vi.mocked(goto).mockClear();
     createKey.mockReset();
     revokeKey.mockReset();
     updateKey.mockReset();
@@ -140,31 +158,56 @@ describe('keys page', () => {
     expect(text).not.toMatch(/helm_live_[A-Za-z0-9]{16,}/);
   });
 
-  it('flags only NON-default access caps (fast mode / custom model) in the row', () => {
+  it('flags only elevated access (any model / fast mode) in the row, with plain words', () => {
     renderPage([
       key('k1', { allow_fast_mode: true, allow_custom_model: true }),
       key('k2', { allow_fast_mode: false }),
     ]);
     const rows = screen.getAllByTestId('key-row');
     expect(within(rows[0]).getByText(/fast mode/i)).toBeInTheDocument();
-    expect(within(rows[0]).getByText(/custom model/i)).toBeInTheDocument();
-    // Defaults are not spelled out as noise ("Fast mode: no").
+    // The jargon badge "Custom model" is now plain words.
+    expect(within(rows[0]).getByText('Can use any model directly')).toBeInTheDocument();
+    expect(within(rows[0]).queryByText(/custom model/i)).toBeNull();
+    // Defaults are not spelled out as noise.
     expect(within(rows[1]).queryByText(/fast mode/i)).toBeNull();
-    expect(within(rows[1]).queryByText(/custom model/i)).toBeNull();
+    expect(within(rows[1]).queryByText(/any model/i)).toBeNull();
   });
 
-  it('keeps secondary actions in a row menu, with Details and Edit always visible', async () => {
+  it('says nothing about an unrestricted key: no "No cap", no "Defaults", no Restrictions column', () => {
+    renderPage([key('k1', { name: 'Open' })]);
+    const row = screen.getByTestId('key-row');
+    expect(row).not.toHaveTextContent(/no cap|defaults|allowed lanes/i);
+    expect(screen.queryByRole('columnheader', { name: /permissions and limits/i })).toBeNull();
+    expect(screen.queryByTestId('key-tags')).toBeNull();
+  });
+
+  it('keeps one "⋯" menu per row and no other action buttons (no row of identical buttons)', async () => {
     renderPage([key('k1', { name: 'Prod' })]);
     const row = screen.getByTestId('key-row');
-    expect(within(row).getByRole('link', { name: /details/i })).toBeVisible();
-    expect(within(row).getByRole('button', { name: /^edit$/i })).toBeVisible();
-    const menu = within(row).getByTestId('key-actions');
-    expect(menu.tagName).toBe('DETAILS');
-    expect(menu).not.toHaveAttribute('open');
-    await fireEvent.click(within(menu).getByText(/more actions/i));
-    expect(within(menu).getByRole('button', { name: /view full key/i })).toBeInTheDocument();
-    expect(within(menu).getByRole('button', { name: /rotate/i })).toBeInTheDocument();
-    expect(within(menu).getByRole('button', { name: /revoke/i })).toBeInTheDocument();
+    expect(within(row).getAllByRole('button')).toHaveLength(1);
+    const menu = await openMenu();
+    for (const name of [
+      /view full key/i,
+      /share with a teammate/i,
+      /^edit$/i,
+      /^disable$/i,
+      /^rotate$/i,
+      /connect a client/i,
+      /^revoke$/i,
+    ]) {
+      expect(menu.getByRole('button', { name })).toBeInTheDocument();
+    }
+    expect(menu.queryByRole('button', { name: /^delete$/i })).toBeNull();
+  });
+
+  it('opens the key page when the row is clicked, but not when a control inside it is', async () => {
+    renderPage([key('k1', { name: 'Prod' })]);
+    const row = screen.getByTestId('key-row');
+    await fireEvent.click(within(row).getByTestId('key-menu'));
+    expect(goto).not.toHaveBeenCalled();
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    await fireEvent.click(within(row).getByText('helm_live_k1'));
+    expect(goto).toHaveBeenCalledWith('/keys/k1');
   });
 
   it('shows the key name in the row, and an "unnamed" placeholder when null', () => {
@@ -174,17 +217,16 @@ describe('keys page', () => {
     expect(within(rows[1]).getByText(/unnamed/i)).toBeInTheDocument();
   });
 
-  it('hides Edit/Revoke/Delete on the internal system key (k_internal) — only Details', () => {
+  it('gives the internal system key (k_internal) no menu at all — it only opens its page', async () => {
     renderPage([key('k_internal', { name: 'internal-llm' }), key('k1', { name: 'Prod' })]);
     const rows = screen.getAllByTestId('key-row');
-    // Internal system key (row 0): read-only — Details only, no destructive actions.
-    expect(within(rows[0]).getByRole('link', { name: /details/i })).toBeInTheDocument();
-    expect(within(rows[0]).queryByRole('button', { name: /edit/i })).toBeNull();
-    expect(within(rows[0]).queryByRole('button', { name: /revoke/i })).toBeNull();
-    expect(within(rows[0]).queryByRole('button', { name: /delete/i })).toBeNull();
-    // A normal active key (row 1) still has Edit + Revoke.
-    expect(within(rows[1]).getByRole('button', { name: /edit/i })).toBeInTheDocument();
-    expect(within(rows[1]).getByRole('button', { name: /revoke/i })).toBeInTheDocument();
+    // Internal system key (row 0): read-only, so no "⋯" menu and nothing destructive.
+    expect(within(rows[0]).queryByTestId('key-menu')).toBeNull();
+    expect(within(rows[0]).getByRole('link', { name: /internal-llm/i })).toBeInTheDocument();
+    // A normal active key (row 1) still has Edit + Revoke in its menu.
+    const menu = await openMenu(1);
+    expect(menu.getByRole('button', { name: /^edit$/i })).toBeInTheDocument();
+    expect(menu.getByRole('button', { name: /^revoke$/i })).toBeInTheDocument();
   });
 
   it('links each key name to its detail page (/admin/keys/:id)', () => {
@@ -195,28 +237,18 @@ describe('keys page', () => {
     expect(link.getAttribute('href')).toBe('/keys/k1');
   });
 
-  it('offers a "Details" link on every row (active + disabled) pointing at the detail page', () => {
-    renderPage([key('k1', { name: 'Prod' }), key('k2', { disabled: true })]);
+  it('links a revoked key to its page too, so its history can still be inspected', () => {
+    renderPage([key('k1', { name: 'Prod' }), key('k2', { disabled: true, name: 'Old' })]);
     const rows = screen.getAllByTestId('key-row');
-    // Active row: an explicit Details action (not only the clickable name).
-    expect(
-      within(rows[0])
-        .getByRole('link', { name: /details/i })
-        .getAttribute('href'),
-    ).toBe('/keys/k1');
-    // Disabled (revoked) row still lets an operator inspect its history.
-    expect(
-      within(rows[1])
-        .getByRole('link', { name: /details/i })
-        .getAttribute('href'),
-    ).toBe('/keys/k2');
+    expect(within(rows[1]).getByRole('link', { name: /old/i }).getAttribute('href')).toBe(
+      '/keys/k2',
+    );
   });
 
   it('reveals the full key in a modal without putting it in the list permanently', async () => {
     revealKey.mockResolvedValue({ key_id: 'k1', plaintext: 'helm_live_REVEALEDSECRET0000' });
     renderPage([key('k1', { prefix: 'helm_live_ab12' })]);
-    const row = screen.getByTestId('key-row');
-    await fireEvent.click(within(row).getByRole('button', { name: /view full key/i }));
+    await choose(/view full key/i);
 
     await waitFor(() => expect(revealKey).toHaveBeenCalledWith('k1'));
     const dialog = screen.getByRole('dialog', { name: /full api key/i });
@@ -235,9 +267,8 @@ describe('keys page', () => {
     unavailable.name = 'FullKeyUnavailableError';
     revealKey.mockRejectedValue(unavailable);
     renderPage([key('k1', { prefix: 'helm_live_old1' })]);
-    const row = screen.getByTestId('key-row');
 
-    await fireEvent.click(within(row).getByRole('button', { name: /view full key/i }));
+    await choose(/view full key/i);
 
     const unavailableDialog = await screen.findByRole('dialog', { name: /full key unavailable/i });
     expect(within(unavailableDialog).getByText(/cannot be reconstructed/i)).toBeInTheDocument();
@@ -259,8 +290,7 @@ describe('keys page', () => {
       recoverable: true,
     });
     renderPage([key('k1', { prefix: 'helm_live_ab12', name: 'Prod' })]);
-    const row = screen.getByTestId('key-row');
-    await fireEvent.click(within(row).getByRole('button', { name: /^rotate$/i }));
+    await choose(/^rotate$/i);
     const confirm = screen.getByRole('dialog', { name: /rotate key/i });
     await fireEvent.click(within(confirm).getByRole('button', { name: /^rotate key$/i }));
 
@@ -282,15 +312,42 @@ describe('keys page', () => {
     // k1 has usage: request count + error count + cost + tokens all render.
     expect(within(rows[0]).getByText(/7/)).toBeInTheDocument();
     expect(within(rows[0]).getByText(/1\.5K|1500/)).toBeInTheDocument();
-    // k2 has no usage row → the cell shows the em dash placeholder.
-    const k2Usage = within(rows[1]).getByText('—');
-    expect(k2Usage).toBeInTheDocument();
+    // k2 has no usage row → a table shows the em dash, a card says so in words.
+    expect(within(rows[1]).getByText('—')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('No requests today')).toBeInTheDocument();
+  });
+
+  it('draws direct model access as a quiet tag and real restrictions as filled tags', () => {
+    renderPage([
+      key('k1', { allow_custom_model: true, allowed_lanes: ['economy'], rate_limit_rpm: 60 }),
+    ]);
+    const row = within(screen.getByTestId('key-row'));
+    expect(row.getByText('Can use any model directly').className).toContain('badge-quiet');
+    expect(row.getByText('Lanes: economy').className).toContain('badge-neutral');
+    expect(row.getByText('60 RPM').className).toContain('badge-neutral');
+    expect(
+      screen.getByRole('columnheader', { name: /permissions and limits/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('is a compact card: no per-field captions, name + status + menu on the first line', () => {
+    renderPage([key('k1', { name: 'Prod', allowed_lanes: ['economy'] })], undefined, [
+      { key_id: 'k1', requests: 7, error_count: 1, cost_usd: 0.042, total_tokens: 1500 },
+    ]);
+    const row = screen.getByTestId('key-row');
+    expect(row.querySelector('[data-label]')).toBeNull();
+    const first = [...row.children].slice(0, 3).map((cell) => cell.getAttribute('data-cell'));
+    expect(first).toEqual(['name', 'status', 'menu']);
+    expect(within(row).getByTestId('key-menu').closest('[data-cell]')).toHaveAttribute(
+      'data-cell',
+      'menu',
+    );
+    expect(within(row).getByText('helm_live_k1')).toBeInTheDocument();
   });
 
   it('Edit renames a key: PATCHes the new name; blank clears it to null', async () => {
     renderPage([key('k1', { name: 'Old name' })]);
-    const row = screen.getByTestId('key-row');
-    await fireEvent.click(within(row).getByRole('button', { name: /^edit$/i }));
+    await choose(/^edit$/i);
     let dialog = screen.getByRole('dialog', { name: /edit key/i });
     // The name field is pre-filled and editable; set a new value.
     const nameInput = within(dialog).getByLabelText(/^name$/i);
@@ -303,9 +360,7 @@ describe('keys page', () => {
 
     // Re-open and clear the name → PATCH sends null (cleared), not undefined.
     updateKey.mockClear();
-    await fireEvent.click(
-      within(screen.getByTestId('key-row')).getByRole('button', { name: /^edit$/i }),
-    );
+    await choose(/^edit$/i);
     dialog = screen.getByRole('dialog', { name: /edit key/i });
     await fireEvent.input(within(dialog).getByLabelText(/^name$/i), { target: { value: '   ' } });
     await fireEvent.click(within(dialog).getByRole('button', { name: /save changes/i }));
@@ -323,8 +378,7 @@ describe('keys page', () => {
   it('revoking marks the row revoked in place and keeps the history', async () => {
     revokeKey.mockResolvedValue({ revoked: 'k1' });
     renderPage([key('k1', { prefix: 'helm_live_ab12' })]);
-    const row = screen.getByTestId('key-row');
-    await fireEvent.click(within(row).getByRole('button', { name: /revoke/i }));
+    await choose(/^revoke$/i);
     // Confirmation step before the destructive action.
     await fireEvent.click(screen.getByRole('button', { name: /confirm/i }));
 
@@ -360,17 +414,15 @@ describe('keys page', () => {
     expect(screen.getAllByTestId('key-row').length).toBeGreaterThanOrEqual(2);
   });
 
-  it('shows per-key rate limits in the row (number, and "default" when null)', () => {
+  it('shows per-key rate limits as tags (number; 0 = unlimited) and nothing when inherited', () => {
     renderPage([
       key('k1', { rate_limit_rpm: 60, rate_limit_tpm: 0 }),
       key('k2'), // both null -> inherits the system default
     ]);
     const rows = screen.getAllByTestId('key-row');
-    // k1 shows its explicit RPM (and TPM 0 = unlimited); k2 inherits every
-    // system default, collapsed to a single muted "Defaults" marker.
     expect(within(rows[0]).getByText(/60 RPM/)).toBeInTheDocument();
     expect(within(rows[0]).getByText(/unlimited TPM/i)).toBeInTheDocument();
-    expect(within(rows[1]).getByText(/^defaults$/i)).toBeInTheDocument();
+    expect(within(rows[1]).queryByText(/RPM|TPM|defaults/i)).toBeNull();
   });
 
   it('shows the concurrency limit in the row (number, and "unlimited" when null)', () => {
@@ -380,7 +432,7 @@ describe('keys page', () => {
     expect(within(rows[1]).queryByText(/concurren/i)).toBeNull();
   });
 
-  it('shows the memory defaults in the row (mode + thread source + project; "Off" when off)', () => {
+  it('shows the memory defaults in the row (mode + thread source + project) only when memory is on', () => {
     renderPage([
       key('k1', {
         memory_mode: 'inject',
@@ -391,12 +443,11 @@ describe('keys page', () => {
       key('k3', { memory_mode: 'off' }),
     ]);
     const rows = screen.getAllByTestId('key-row');
-    expect(within(rows[0]).getByText(/inject/i)).toBeInTheDocument();
-    expect(within(rows[0]).getByText(/auto thread/i)).toBeInTheDocument();
-    expect(within(rows[0]).getByText('proj-a')).toBeInTheDocument();
+    expect(within(rows[0]).getByText(/Memory: Inject · auto thread · proj-a/)).toBeInTheDocument();
     expect(within(rows[1]).getByText(/observe/i)).toBeInTheDocument();
     expect(within(rows[1]).queryByText(/auto thread/i)).not.toBeInTheDocument();
-    expect(within(rows[2]).getByText(/^off$/i)).toBeInTheDocument();
+    // Memory that is off is not worth a tag.
+    expect(within(rows[2]).queryByText(/memory/i)).toBeNull();
   });
 
   it('shows the budget window alongside the caps in the budget cell, as a duration', () => {
@@ -431,15 +482,13 @@ describe('keys page', () => {
   it('shows a legacy empty allowed-lanes whitelist as deny-all, not no cap', () => {
     renderPage([key('k1', { allowed_lanes: [] })]);
     const row = screen.getByTestId('key-row');
-    expect(row).toHaveTextContent(/Allowed lanes:\s*None/i);
-    expect(row).not.toHaveTextContent(/Allowed lanes:\s*No cap/i);
+    expect(row).toHaveTextContent(/Lanes:\s*None/i);
+    expect(row).not.toHaveTextContent(/No cap/i);
   });
 
   it('preserves a legacy deny-all whitelist when another field is edited', async () => {
     renderPage([key('k1', { name: 'Before', allowed_lanes: [] })]);
-    await fireEvent.click(
-      within(screen.getByTestId('key-row')).getByRole('button', { name: /^edit$/i }),
-    );
+    await choose(/^edit$/i);
     const dialog = screen.getByRole('dialog', { name: /edit key/i });
     await fireEvent.input(within(dialog).getByLabelText('Name'), {
       target: { value: 'After' },
@@ -449,21 +498,20 @@ describe('keys page', () => {
     await waitFor(() => expect(updateKey).toHaveBeenCalledOnce());
     const patch = updateKey.mock.calls[0]?.[1] as Record<string, unknown>;
     expect(patch).not.toHaveProperty('allowed_lanes');
-    await waitFor(() =>
-      expect(screen.getByTestId('key-row')).toHaveTextContent(/Allowed lanes:\s*None/i),
-    );
+    await waitFor(() => expect(screen.getByTestId('key-row')).toHaveTextContent(/Lanes:\s*None/i));
   });
 
   it('Edit opens a dialog and PATCHes the full editable cap set via updateKey', async () => {
     renderPage([key('k1', { rate_limit_rpm: null, rate_limit_tpm: null })]);
-    const row = screen.getByTestId('key-row');
-    await fireEvent.click(within(row).getByRole('button', { name: /^edit$/i }));
+    await choose(/^edit$/i);
     const dialog = screen.getByRole('dialog', { name: /edit key/i });
     // The key value/prefix and role are shown read-only — never an editable field.
     expect(within(dialog).getByText('helm_live_k1')).toBeInTheDocument();
     expect(within(dialog).queryByLabelText(/role/i)).not.toBeInTheDocument();
     // Edit caps: whitelist a lane, set an explicit RPM.
-    await fireEvent.click(within(dialog).getByLabelText('economy'));
+    await fireEvent.click(within(dialog).getByTestId('lane-picker-open'));
+    await fireEvent.click(screen.getByLabelText('economy'));
+    await fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
     await fireEvent.input(within(dialog).getByLabelText(/requests per minute/i), {
       target: { value: '120' },
     });
@@ -509,8 +557,7 @@ describe('keys page', () => {
 
   it('clearing a rate-limit field in the dialog sends null (clear → inherit), not undefined', async () => {
     renderPage([key('k1', { rate_limit_rpm: 120, rate_limit_tpm: null })]);
-    const row = screen.getByTestId('key-row');
-    await fireEvent.click(within(row).getByRole('button', { name: /^edit$/i }));
+    await choose(/^edit$/i);
     const dialog = screen.getByRole('dialog', { name: /edit key/i });
     // Clear the pre-filled RPM field; an emptied number input binds to undefined.
     await fireEvent.input(within(dialog).getByLabelText(/requests per minute/i), {
@@ -527,9 +574,7 @@ describe('keys page', () => {
 
   it('clears a request-content override back to the system setting', async () => {
     renderPage([key('k1', { request_content_mode: 'payload' })]);
-    await fireEvent.click(
-      within(screen.getByTestId('key-row')).getByRole('button', { name: /^edit$/i }),
-    );
+    await choose(/^edit$/i);
     const dialog = screen.getByRole('dialog', { name: /edit key/i });
     await chooseValue(within(dialog).getByLabelText('Request content storage'), 'inherit');
     await fireEvent.click(within(dialog).getByRole('button', { name: /save changes/i }));
@@ -544,9 +589,7 @@ describe('keys page', () => {
 
   it('presents the Edit dialog as a centered modal dismissible via scrim and Escape', async () => {
     renderPage([key('k1')]);
-    await fireEvent.click(
-      within(screen.getByTestId('key-row')).getByRole('button', { name: /^edit$/i }),
-    );
+    await choose(/^edit$/i);
     expect(screen.getByRole('dialog', { name: /edit key/i })).toBeInTheDocument();
     // Clicking the backdrop scrim closes the modal.
     await fireEvent.click(screen.getByTestId('modal-scrim'));
@@ -555,9 +598,7 @@ describe('keys page', () => {
     );
 
     // Re-open and close via Escape.
-    await fireEvent.click(
-      within(screen.getByTestId('key-row')).getByRole('button', { name: /^edit$/i }),
-    );
+    await choose(/^edit$/i);
     expect(screen.getByRole('dialog', { name: /edit key/i })).toBeInTheDocument();
     await fireEvent.keyDown(window, { key: 'Escape' });
     await waitFor(() =>
@@ -567,9 +608,7 @@ describe('keys page', () => {
 
   it('presents the revoke confirmation as a centered modal', async () => {
     renderPage([key('k1', { prefix: 'helm_live_ab12' })]);
-    await fireEvent.click(
-      within(screen.getByTestId('key-row')).getByRole('button', { name: /revoke/i }),
-    );
+    await choose(/^revoke$/i);
     const dialog = screen.getByRole('dialog', { name: /confirm revoke/i });
     expect(within(dialog).getByRole('button', { name: /confirm/i })).toBeInTheDocument();
     // The scrim dismisses the confirmation (same as Cancel) without revoking.
@@ -580,29 +619,27 @@ describe('keys page', () => {
     expect(revokeKey).not.toHaveBeenCalled();
   });
 
-  it('does not offer Edit on a revoked (disabled) key', () => {
-    renderPage([key('k1', { disabled: true })]);
-    const row = screen.getByTestId('key-row');
-    expect(within(row).queryByRole('button', { name: /^edit$/i })).not.toBeInTheDocument();
-  });
-
-  it('offers Delete (not Edit/Revoke) only on a revoked key', () => {
+  it('offers Delete (not Edit/Revoke/Rotate/Share) only on a revoked key', async () => {
     renderPage([key('active', { disabled: false }), key('revoked', { disabled: true })]);
-    const rows = screen.getAllByTestId('key-row');
     // Active row: Edit + Revoke, no Delete.
-    expect(within(rows[0]).getByRole('button', { name: /^edit$/i })).toBeInTheDocument();
-    expect(within(rows[0]).getByRole('button', { name: /revoke/i })).toBeInTheDocument();
-    expect(within(rows[0]).queryByRole('button', { name: /^delete$/i })).not.toBeInTheDocument();
-    // Revoked row: Delete only.
-    expect(within(rows[1]).getByRole('button', { name: /^delete$/i })).toBeInTheDocument();
-    expect(within(rows[1]).queryByRole('button', { name: /revoke/i })).not.toBeInTheDocument();
+    const active = await openMenu(0);
+    expect(active.getByRole('button', { name: /^edit$/i })).toBeInTheDocument();
+    expect(active.getByRole('button', { name: /^revoke$/i })).toBeInTheDocument();
+    expect(active.queryByRole('button', { name: /^delete$/i })).not.toBeInTheDocument();
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    // Revoked row: view the key or delete it, nothing else.
+    const revoked = await openMenu(1);
+    expect(revoked.getByRole('button', { name: /^delete$/i })).toBeInTheDocument();
+    expect(revoked.getByRole('button', { name: /view full key/i })).toBeInTheDocument();
+    for (const name of [/^edit$/i, /^revoke$/i, /^rotate$/i, /share with a teammate/i]) {
+      expect(revoked.queryByRole('button', { name })).not.toBeInTheDocument();
+    }
   });
 
   it('confirming Delete permanently removes the row (calls deleteKey)', async () => {
     deleteKey.mockResolvedValue({ deleted: 'k1' });
     renderPage([key('k1', { prefix: 'helm_live_ab12', disabled: true })]);
-    const row = screen.getByTestId('key-row');
-    await fireEvent.click(within(row).getByRole('button', { name: /^delete$/i }));
+    await choose(/^delete$/i);
     // Confirmation step before the destructive action.
     const dialog = screen.getByRole('dialog', { name: /confirm delete/i });
     await fireEvent.click(within(dialog).getByRole('button', { name: /confirm/i }));
@@ -615,8 +652,7 @@ describe('keys page', () => {
   it('on delete failure shows an error and keeps the row (fail-closed)', async () => {
     deleteKey.mockRejectedValue(new Error('409 key must be revoked before deletion'));
     renderPage([key('k1', { disabled: true })]);
-    const row = screen.getByTestId('key-row');
-    await fireEvent.click(within(row).getByRole('button', { name: /^delete$/i }));
+    await choose(/^delete$/i);
     await fireEvent.click(screen.getByRole('button', { name: /confirm/i }));
 
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
@@ -626,23 +662,145 @@ describe('keys page', () => {
   it('on revoke failure shows an error and leaves the row unchanged (fail-closed)', async () => {
     revokeKey.mockRejectedValue(new Error('404 key not found'));
     renderPage([key('k1')]);
-    const row = screen.getByTestId('key-row');
-    await fireEvent.click(within(row).getByRole('button', { name: /revoke/i }));
+    await choose(/^revoke$/i);
     await fireEvent.click(screen.getByRole('button', { name: /confirm/i }));
 
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
     expect(screen.getAllByTestId('key-row')).toHaveLength(1);
   });
 
-  it('leaves the row-actions cell without a caption and lets the root warning fill a narrow row', () => {
+  it('leaves the row-actions cell without a caption', () => {
     renderPage([key('k1', { role: 'root' })]);
     const row = screen.getByTestId('key-row');
-    const actionsCell = within(row)
-      .getByRole('link', { name: /^details$/i })
-      .closest('td');
+    const actionsCell = within(row).getByTestId('key-menu').closest('[data-cell]');
     // A data-label would print an "Actions" caption above the buttons in row mode.
     expect(actionsCell).not.toHaveAttribute('data-label');
-    expect(screen.getByTestId('root-warning').className).not.toMatch(/(^|\s)max-w-56/);
-    expect(screen.getByTestId('root-warning').className).toContain('table-mode:max-w-56');
+  });
+});
+
+describe('keys page: search, status filter and sort', () => {
+  afterEach(() => resetMockPage());
+
+  const many = [
+    key('k1', { name: 'Zeta service' }),
+    key('k2', { name: 'alpha bot', suspended: true }),
+    key('k3', { name: 'Beta', disabled: true }),
+  ];
+  const usage: KeyUsage[] = [
+    { key_id: 'k1', requests: 5, error_count: 0, cost_usd: 0.5, total_tokens: 100 },
+    { key_id: 'k2', requests: 50, error_count: 9, cost_usd: 0.1, total_tokens: 900 },
+  ];
+  const names = () =>
+    screen.getAllByTestId('key-row').map((r) => within(r).getAllByRole('link')[0]?.textContent);
+
+  it('starts from the URL: search, status and sort are restored on load', () => {
+    setMockPage({ path: '/keys?q=alpha&status=disabled&sort=name' });
+    renderPage(many);
+    expect(screen.getByTestId('keys-search')).toHaveValue('alpha');
+    expect(names()).toEqual(['alpha bot']);
+    expect(screen.getByTestId('keys-count')).toHaveTextContent('1 of 3 keys');
+  });
+
+  it('searches by name or prefix and writes the search to the URL', async () => {
+    vi.useFakeTimers();
+    try {
+      renderPage(many);
+      await fireEvent.input(screen.getByTestId('keys-search'), {
+        target: { value: 'helm_live_k3' },
+      });
+      expect(names()).toEqual(['Beta']);
+      vi.advanceTimersByTime(300);
+      expect(goto).toHaveBeenLastCalledWith(
+        '?q=helm_live_k3',
+        expect.objectContaining({ replaceState: true }),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('filters by status and says how many of the keys are shown', async () => {
+    renderPage(many);
+    await fireEvent.click(screen.getByTestId('keys-status-revoked'));
+    expect(names()).toEqual(['Beta']);
+    expect(goto).toHaveBeenLastCalledWith('?status=revoked', expect.anything());
+    expect(screen.getByTestId('keys-count')).toHaveTextContent('1 of 3 keys');
+  });
+
+  it("sorts by today's usage and keeps the sort in the URL", async () => {
+    renderPage(many, undefined, usage);
+    await chooseValue(screen.getByTestId('keys-sort'), 'requests');
+    expect(names()).toEqual(['alpha bot', 'Zeta service', 'Beta']);
+    expect(goto).toHaveBeenLastCalledWith('?sort=requests', expect.anything());
+  });
+
+  it('offers a way back when nothing matches', async () => {
+    renderPage(many);
+    await fireEvent.input(screen.getByTestId('keys-search'), { target: { value: 'zzz' } });
+    expect(screen.getByTestId('keys-no-match')).toBeInTheDocument();
+    await fireEvent.click(
+      within(screen.getByTestId('keys-no-match')).getByRole('button', { name: /clear filters/i }),
+    );
+    expect(screen.getAllByTestId('key-row')).toHaveLength(3);
+  });
+
+  it('on a phone the status and sort live in a Filter sheet', async () => {
+    renderPage(many);
+    await fireEvent.click(screen.getByTestId('keys-filter-open'));
+    const sheet = screen.getByRole('dialog', { name: 'Filter' });
+    await fireEvent.click(within(sheet).getByTestId('keys-status-active'));
+    expect(names()).toEqual(['Zeta service']);
+  });
+});
+
+describe('keys page: share with a teammate', () => {
+  it('copies one block with the full key, the portal address and connect steps', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    revealKey.mockResolvedValue({ key_id: 'k1', plaintext: 'helm_live_SHAREDSECRET0000' });
+    renderPage([key('k1', { name: 'Prod' })]);
+    await choose(/share with a teammate/i);
+
+    const dialog = await screen.findByRole('dialog', { name: /share with a teammate/i });
+    const block = within(dialog).getByTestId('share-block');
+    expect(block).toHaveTextContent('helm_live_SHAREDSECRET0000');
+    expect(block).toHaveTextContent(`${window.location.origin}/portal/`);
+    await fireEvent.click(within(dialog).getByTestId('share-copy'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(block.textContent));
+    expect(within(dialog).getByTestId('share-copy')).toHaveTextContent('Copied');
+    await fireEvent.click(within(dialog).getByRole('button', { name: /^close$/i }));
+    expect(screen.queryByTestId('share-block')).toBeNull();
+  });
+
+  it('is also one click away from the full-key dialog', async () => {
+    revealKey.mockResolvedValue({ key_id: 'k1', plaintext: 'helm_live_REVEALEDSECRET0000' });
+    renderPage([key('k1')]);
+    await choose(/view full key/i);
+    const dialog = await screen.findByRole('dialog', { name: /full api key/i });
+    await fireEvent.click(within(dialog).getByRole('button', { name: /share with a teammate/i }));
+    expect(await screen.findByTestId('share-block')).toHaveTextContent(
+      'helm_live_REVEALEDSECRET0000',
+    );
+  });
+
+  it('never offers sharing for an admin key, in the menu or the full-key dialog', async () => {
+    revealKey.mockResolvedValue({ key_id: 'k1', plaintext: 'helm_live_ADMINSECRET0000' });
+    renderPage([key('k1', { role: 'root' })]);
+    const menu = await openMenu();
+    expect(menu.queryByRole('button', { name: /share with a teammate/i })).toBeNull();
+    // Viewing the full key stays available, and its dialog has no share button either.
+    await fireEvent.click(menu.getByRole('button', { name: /view full key/i }));
+    const dialog = await screen.findByRole('dialog', { name: /full api key/i });
+    expect(within(dialog).queryByRole('button', { name: /share with a teammate/i })).toBeNull();
+  });
+
+  it('explains a hash-only key instead of sharing nothing', async () => {
+    const unavailable = new Error('full-key recovery was not enabled');
+    revealKey.mockRejectedValue(unavailable);
+    renderPage([key('k1')]);
+    await choose(/share with a teammate/i);
+    expect(
+      await screen.findByRole('dialog', { name: /full key unavailable/i }),
+    ).toBeInTheDocument();
   });
 });

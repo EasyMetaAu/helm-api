@@ -11,19 +11,21 @@ import {
 const sp = (q: string) => new URLSearchParams(q);
 
 describe('key-detail-filters', () => {
-  it('defaults to the today preset, page 1, no custom dates', () => {
+  it('defaults to the today preset, the overview tab, no custom dates', () => {
     const f = parseKeyDetailFilters(sp(''));
     expect(f.range).toBe(KEY_DETAIL_DEFAULT_RANGE);
-    expect(f.page).toBe(1);
+    expect(f.tab).toBe('overview');
     expect(f.startDate).toBeUndefined();
     expect(f.endDate).toBeUndefined();
     expect(hasCustomRange(f)).toBe(false);
   });
 
-  it('parses a valid preset, page, and custom dates; drops malformed dates', () => {
-    const f = parseKeyDetailFilters(sp('range=7d&page=3'));
+  it('parses a valid preset, tab, and custom dates; drops malformed dates', () => {
+    const f = parseKeyDetailFilters(sp('range=7d&tab=requests'));
     expect(f.range).toBe('7d');
-    expect(f.page).toBe(3);
+    expect(f.tab).toBe('requests');
+    // An old numbered-pager link or an unknown tab is ignored, never an error.
+    expect(parseKeyDetailFilters(sp('page=3&tab=bogus')).tab).toBe('overview');
 
     const c = parseKeyDetailFilters(sp('start=2026-06-01&end=2026-06-10'));
     expect(hasCustomRange(c)).toBe(true);
@@ -41,22 +43,22 @@ describe('key-detail-filters', () => {
   });
 
   it('serializes clean URLs: custom dates win over the preset; defaults omitted', () => {
-    expect(keyDetailFiltersToSearch({ range: 'today', page: 1 })).toBe('');
-    expect(keyDetailFiltersToSearch({ range: '7d', page: 2 })).toBe('range=7d&page=2');
+    expect(keyDetailFiltersToSearch({ range: 'today' })).toBe('');
+    expect(keyDetailFiltersToSearch({ range: '7d', tab: 'usage' })).toBe('tab=usage&range=7d');
+    expect(keyDetailFiltersToSearch({ range: 'today', tab: 'overview' })).toBe('');
     // Custom range present → preset dropped, dates serialized.
     expect(
       keyDetailFiltersToSearch({
         range: '7d',
         startDate: '2026-06-01',
         endDate: '2026-06-10',
-        page: 1,
       }),
     ).toBe('start=2026-06-01&end=2026-06-10');
   });
 
   it('resolves a custom window as [midnight(start), midnight(end)+1day)', () => {
     const w = resolveKeyDetailWindow(
-      { range: '24h', startDate: '2026-06-01', endDate: '2026-06-01', page: 1 },
+      { range: '24h', startDate: '2026-06-01', endDate: '2026-06-01' },
       0,
     );
     // A single-day custom range spans exactly that local day (24h, the end day included).
@@ -67,18 +69,18 @@ describe('key-detail-filters', () => {
 
   it('resolves preset windows with an explicit end of now (all → from 0)', () => {
     const now = 10 * 86_400_000;
-    expect(resolveKeyDetailWindow({ range: '24h', page: 1 }, now)).toEqual({
+    expect(resolveKeyDetailWindow({ range: '24h' }, now)).toEqual({
       start: now - 86_400_000,
       end: now,
     });
-    expect(resolveKeyDetailWindow({ range: 'all', page: 1 }, now)).toEqual({ start: 0, end: now });
+    expect(resolveKeyDetailWindow({ range: 'all' }, now)).toEqual({ start: 0, end: now });
   });
 
   it('honors a closed preset end so yesterday does not bleed into today', () => {
     const now = new Date('2026-06-01T15:30:00').getTime();
     const start = new Date('2026-05-31T00:00:00').getTime();
     const end = new Date('2026-06-01T00:00:00').getTime();
-    expect(resolveKeyDetailWindow({ range: 'yesterday', page: 1 }, now)).toEqual({ start, end });
+    expect(resolveKeyDetailWindow({ range: 'yesterday' }, now)).toEqual({ start, end });
   });
 
   it('buckets short windows hourly, long windows daily', () => {

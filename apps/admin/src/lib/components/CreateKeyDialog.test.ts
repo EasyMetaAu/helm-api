@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { chooseDateTime, chooseValue } from '$lib/test/select';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CreateKeyDialog from './CreateKeyDialog.svelte';
@@ -39,9 +39,16 @@ describe('CreateKeyDialog', () => {
 
   it('submits the chosen allowed-lanes whitelist + independent model blacklist to createKey', async () => {
     setup();
-    // Tick a subset of lanes; the whitelist is the only lane cap (no max-lane field).
+    // Pick a subset of lanes; the whitelist is the only lane cap (no max-lane field).
+    await fireEvent.click(screen.getByTestId('lane-picker-open'));
     await fireEvent.click(screen.getByLabelText('economy'));
     await fireEvent.click(screen.getByLabelText('balanced'));
+    // Each pick shows as a removable chip.
+    expect(screen.getAllByTestId('lane-chip').map((chip) => chip.textContent?.trim())).toEqual([
+      'economy ×',
+      'balanced ×',
+    ]);
+    await fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
     await fireEvent.input(screen.getByLabelText('Blocked models'), {
       target: { value: 'gpt-4o\nanthropic/claude-sonnet-4-6' },
     });
@@ -101,7 +108,7 @@ describe('CreateKeyDialog', () => {
   it('collapses the optional cap sections by default, basics stay visible', async () => {
     setup();
     // Basics (lanes + blacklist + passthrough) are immediately visible — not inside a section.
-    expect(screen.getByLabelText('economy')).toBeInTheDocument();
+    expect(screen.getByTestId('lane-picker-open')).toBeInTheDocument();
     expect(screen.getByLabelText('Blocked models')).toBeInTheDocument();
     expect(screen.getByLabelText('allow custom model')).toBeInTheDocument();
     expect(screen.getByLabelText('allow client-requested Fast mode')).toBeInTheDocument();
@@ -215,5 +222,105 @@ describe('weekly quota creation', () => {
       budget_weekly_anchor: new Date('2026-11-09T00:00').toISOString(),
       over_budget_behavior: 'reject',
     });
+  });
+
+  it('offers one-click "Share with a teammate": key + portal address + connect steps in one block', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    setup();
+    await fireEvent.click(screen.getByRole('button', { name: /create key/i }));
+    await screen.findByTestId('plaintext-reveal');
+
+    await fireEvent.click(screen.getByTestId('share-with-teammate'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    const block = String(writeText.mock.calls[0]?.[0]);
+    expect(block).toContain(PLAINTEXT);
+    expect(block).toContain(`${window.location.origin}/portal/`);
+    expect(block).toContain(`${window.location.origin}/v1`);
+    expect(screen.getByTestId('share-with-teammate')).toHaveTextContent('Copied');
+    // The plain copy-key button is still there.
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
+  });
+});
+
+describe('CreateKeyDialog success screen for an admin key', () => {
+  it('offers no "Share with a teammate", but still Copy and Connect', async () => {
+    createKey.mockReset();
+    createKey.mockResolvedValue({
+      key_id: 'key_1',
+      plaintext: PLAINTEXT,
+      prefix: PREFIX,
+      recoverable: true,
+    });
+    setup();
+    await chooseValue(screen.getByLabelText('role'), 'root');
+    await fireEvent.click(screen.getByRole('button', { name: /create key/i }));
+    await screen.findByTestId('plaintext-reveal');
+    expect(screen.queryByTestId('share-with-teammate')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Connect a client' })).toBeInTheDocument();
+  });
+});
+
+describe('CreateKeyDialog layout and lane picking', () => {
+  const manyLanes = ['premium', 'economy', 'balanced', 'gpt-image', 'qwen-image', 'grok'];
+
+  function setupMany() {
+    render(CreateKeyDialog, { lanes: manyLanes, oncreated: vi.fn(), onclose: vi.fn() });
+  }
+
+  it('keeps the title and the buttons outside the one scroll area', () => {
+    setupMany();
+    const dialog = screen.getByRole('dialog', { name: 'Create API key' });
+    const header = within(dialog).getByTestId('modal-header');
+    const body = within(dialog).getByTestId('modal-body');
+    const footer = within(dialog).getByTestId('modal-footer');
+    expect(header).toHaveTextContent('Create API key');
+    expect(footer).toContainElement(screen.getByRole('button', { name: /create key/i }));
+    expect(footer).toContainElement(screen.getByRole('button', { name: 'Cancel' }));
+    expect(body).toContainElement(screen.getByTestId('lane-picker'));
+    expect(body.className).toContain('overflow-y-auto');
+    expect(body).not.toContainElement(footer);
+  });
+
+  it('says every lane is allowed until one is chosen', async () => {
+    setupMany();
+    expect(screen.getByTestId('lane-picker-all')).toHaveTextContent('All lanes allowed');
+    expect(screen.queryAllByTestId('lane-chip')).toHaveLength(0);
+    await fireEvent.click(screen.getByTestId('lane-picker-open'));
+    await fireEvent.click(screen.getByLabelText('grok'));
+    expect(screen.queryByTestId('lane-picker-all')).not.toBeInTheDocument();
+  });
+
+  it('searches the lane list and picks from the match', async () => {
+    setupMany();
+    await fireEvent.click(screen.getByTestId('lane-picker-open'));
+    await fireEvent.input(screen.getByTestId('lane-search'), { target: { value: 'image' } });
+    const options = within(screen.getByTestId('lane-options'));
+    expect(options.getAllByRole('checkbox')).toHaveLength(2);
+    expect(options.getByText('gpt-image')).toBeInTheDocument();
+    expect(options.getByText('qwen-image')).toBeInTheDocument();
+    expect(options.queryByText('premium')).not.toBeInTheDocument();
+    await fireEvent.input(screen.getByTestId('lane-search'), { target: { value: 'zzz' } });
+    expect(screen.getByText('No lanes match.')).toBeInTheDocument();
+  });
+
+  it('removes a lane with its chip and sends nothing when none is left', async () => {
+    createKey.mockReset();
+    createKey.mockResolvedValue({
+      key_id: 'k1',
+      plaintext: PLAINTEXT,
+      prefix: PREFIX,
+      recoverable: true,
+    });
+    setupMany();
+    await fireEvent.click(screen.getByTestId('lane-picker-open'));
+    await fireEvent.click(screen.getByLabelText('economy'));
+    await fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Remove economy' }));
+    expect(screen.queryAllByTestId('lane-chip')).toHaveLength(0);
+    await fireEvent.click(screen.getByRole('button', { name: /create key/i }));
+    await waitFor(() => expect(createKey).toHaveBeenCalledTimes(1));
+    expect(createKey.mock.calls[0][0].allowed_lanes).toBeUndefined();
   });
 });

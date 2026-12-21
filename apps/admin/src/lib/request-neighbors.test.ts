@@ -63,12 +63,13 @@ describe('neighborRequestArgs', () => {
     expect(defaults.query.start).toBe(midnight.getTime());
   });
 
-  it('uses the key detail list: this key only, 25 rows a page, its own window', () => {
+  it('uses the key page request list: this key only, scrolled in batches from the first, its own window', () => {
+    // An old `page=2` link still resolves: the row is looked for from the first batch.
     const args = neighborRequestArgs(
-      { kind: 'key', keyId: 'k9', search: new URLSearchParams('range=all&page=2') },
+      { kind: 'key', keyId: 'k9', search: new URLSearchParams('tab=requests&range=all&page=2') },
       NOW,
     );
-    expect(args.startPage).toBe(2);
-    expect(args.query).toMatchObject({ keyId: 'k9', pageSize: 25, start: 0, end: NOW });
+    expect(args.startPage).toBe(1);
+    expect(args.query).toMatchObject({ keyId: 'k9', pageSize: 50, start: 0, end: NOW });
   });
 });
