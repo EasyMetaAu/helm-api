@@ -99,7 +99,7 @@ const PAGES: Array<{
     name: "request detail",
     path: "/admin/requests/e2e-admin-trace-1",
     phase: "B",
-    migrated: false,
+    migrated: true,
     boxBudget: 5,
   },
   { name: "memory", path: "/admin/memory", phase: "B", migrated: false },

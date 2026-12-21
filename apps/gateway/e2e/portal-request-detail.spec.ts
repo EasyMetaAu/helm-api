@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { checkLayout, LAYOUT_WIDTHS } from "./fixtures/layout-budget.js";
 
 test("Portal shows the full owned request trail and loads upstream bodies with bearer auth", async ({
   page,
@@ -94,7 +95,15 @@ test("Portal shows the full owned request trail and loads upstream bodies with b
   ])
     await expect(page.getByTestId(id)).toBeVisible();
   await expect(page.getByTestId("chain-attempts")).toContainText("MiniMax team");
-  await page.getByTestId("attempt-error-detail").locator("summary").click();
+  // The failure is plain text; only the raw upstream body is folded.
+  await expect(page.getByTestId("attempt-error-detail")).toContainText(
+    "Native media request failed",
+  );
+  await expect(page.getByTestId("attempt-error-detail")).not.toContainText("invalid_api_key");
+  await page
+    .getByTestId("attempt-error-detail")
+    .getByRole("button", { name: "Raw upstream response" })
+    .click();
   await expect(page.getByTestId("attempt-error-detail")).toContainText("invalid_api_key");
   // The failure leads the page: the conclusion bar says what went wrong in plain words.
   await expect(page.getByTestId("conclusion-bar")).toHaveAttribute("data-tone", "danger");
@@ -109,6 +118,11 @@ test("Portal shows the full owned request trail and loads upstream bodies with b
   expect(parts.sort()).toEqual(["request", "upstream_request"]);
   await expect(page.getByTestId("retry-request")).toHaveCount(0);
   await expect(page.locator('a[href^="/admin"]')).toHaveCount(0);
+  for (const width of LAYOUT_WIDTHS) {
+    await page.setViewportSize({ width, height: 900 });
+    // The Portal page is the same one-column layout: it keeps the same layout budget.
+    expect(await checkLayout(page, { boxBudget: 5 })).toEqual([]);
+  }
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     expect(
