@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { checkLayout, LAYOUT_WIDTHS, measureChartsRow } from "./fixtures/layout-budget.js";
+import {
+  checkLayout,
+  LAYOUT_WIDTHS,
+  measureChartsRow,
+  measureLastTick,
+} from "./fixtures/layout-budget.js";
 import { mockPortal } from "./fixtures/portal-overview.js";
 
 // The portal Overview (v2 template T1): a flat page with ONE number strip, the budget as a
@@ -119,6 +124,11 @@ test("portal overview: trend and model share share a row on a wide page, stack b
     const { trend, share, chart } = await measureChartsRow(page);
     const label = `${width}px`;
     expect(chart.height, label).toBeGreaterThan(150);
+    // the last x-axis label is drawn whole, inside the chart box
+    const tick = await measureLastTick(page);
+    expect(tick.labelRight, `${label} last tick "${tick.text}"`).toBeLessThanOrEqual(
+      tick.boxRight + 0.5,
+    );
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );

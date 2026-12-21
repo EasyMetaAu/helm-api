@@ -1,6 +1,11 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { ADMIN_PASSWORD, ADMIN_USER, basicHeader } from "./fixtures/admin.js";
-import { checkLayout, LAYOUT_WIDTHS, measureChartsRow } from "./fixtures/layout-budget.js";
+import {
+  checkLayout,
+  LAYOUT_WIDTHS,
+  measureChartsRow,
+  measureLastTick,
+} from "./fixtures/layout-budget.js";
 
 // Layout budget (v2 redesign). Two parts:
 //
@@ -335,6 +340,11 @@ test.describe("admin overview with a donut", () => {
       expect(overflow, `${width}px`).toBeLessThanOrEqual(0);
       expect(await checkLayout(page), `${width}px`).toEqual([]);
       await expectChartsRow(page, width);
+      // the last x-axis label is drawn whole, inside the chart box
+      const tick = await measureLastTick(page);
+      expect(tick.labelRight, `${width}px last tick "${tick.text}"`).toBeLessThanOrEqual(
+        tick.boxRight + 0.5,
+      );
     }
   });
 });

@@ -251,5 +251,32 @@ export async function measureChartsRow(page: Page): Promise<{
   });
 }
 
+/**
+ * The right-most x-axis label of the trend chart against the chart's own box. A label that
+ * ends past `boxRight` is cut off ("6:37 /"). Waits for the axis to be drawn first.
+ */
+export async function measureLastTick(
+  page: Page,
+): Promise<{ text: string; labelRight: number; boxRight: number }> {
+  await page.waitForFunction(
+    () => document.querySelectorAll("[data-testid=token-trend-output] svg text").length > 0,
+  );
+  return page.evaluate(() => {
+    const box = document.querySelector("[data-testid=token-trend-output]") as HTMLElement;
+    const labels = [...box.querySelectorAll("svg text")]
+      .filter((el) => el.textContent?.trim())
+      .map((el) => ({ text: el.textContent?.trim() ?? "", rect: el.getBoundingClientRect() }));
+    // the x axis is the bottom row: the labels that share the lowest line
+    const bottom = Math.max(...labels.map((l) => l.rect.bottom));
+    const axis = labels.filter((l) => Math.abs(l.rect.bottom - bottom) < 3);
+    const last = axis.reduce((a, b) => (b.rect.right > a.rect.right ? b : a));
+    return {
+      text: last.text,
+      labelRight: last.rect.right,
+      boxRight: box.getBoundingClientRect().right,
+    };
+  });
+}
+
 /** The widths every migrated page is checked at: phone, tablet, laptop, ultrawide. */
 export const LAYOUT_WIDTHS = [390, 768, 1440, 3440] as const;
