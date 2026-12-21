@@ -18,3 +18,20 @@ export { default as Sheet } from './Sheet.svelte';
 export { tooltip } from './tooltip.js';
 export type { TooltipOptions } from './tooltip.js';
 export { floating } from './floating.js';
+export { default as ConclusionBar } from './request-detail/ConclusionBar.svelte';
+export { default as DetailTabs } from './request-detail/DetailTabs.svelte';
+export { default as EntityLinks } from './request-detail/EntityLinks.svelte';
+export type { EntityLink } from './request-detail/EntityLinks.svelte';
+export { buildConclusion } from './request-detail/conclusion.js';
+export type {
+  Conclusion,
+  ConclusionDeps,
+  ConclusionInput,
+  ConclusionKind,
+  ConclusionTone,
+} from './request-detail/conclusion.js';
+export { resolveDetailTab, tabSearch, visibleTabs } from './request-detail/detail-tabs.js';
+export type { ContentTab, DetailTab, PhoneTab } from './request-detail/detail-tabs.js';
+export { mediaQuery } from './request-detail/mediaQuery.js';
+export { findNeighbors, neighborHref, parseFromTarget } from './request-detail/neighbors.js';
+export type { FromTarget, NeighborPage, Neighbors } from './request-detail/neighbors.js';
