@@ -176,15 +176,6 @@ test("upstream usage renders quota and history without account mutations", async
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
     ).toBe(true);
     expect((await section.locator("header").boundingBox())?.height).toBeLessThan(130);
-    if (width === 1440) {
-      const upstreamBar = await section.locator(".progress-track").first().boundingBox();
-      const localBar = await page
-        .getByTestId("provider-quota-cell")
-        .locator(".progress-track")
-        .first()
-        .boundingBox();
-      expect(upstreamBar?.width).toBe(localBar?.width);
-    }
     await page.screenshot({ path: `/tmp/helm-opus-${width}.png` });
     await section.locator("summary").click();
     const panel = section.locator(".menu-panel");

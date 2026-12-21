@@ -1,6 +1,6 @@
 <script lang="ts">
   import { errorText } from '$lib/errors';
-  import { Checkbox, PageHeader, Select, Switch } from '@helm/ui';
+  import { DetailTabs, PageHeader, Select, Sheet, Switch } from '@helm/ui';
   import {
     accountAlias,
     accountPrivacy,
@@ -9,13 +9,20 @@
   } from '$lib/account-privacy';
   import UpstreamProviderUsage from '$lib/components/UpstreamProviderUsage.svelte';
   import ManagedProviders from '$lib/components/ManagedProviders.svelte';
-  let providerEditor = $state<ReturnType<typeof ManagedProviders>>();
-  let keyManager = $state<ReturnType<typeof ApiKeyPools>>();
-  let connections = $state<ManagedProviderView[]>([]);
-  let keyPools = $state<ApiKeyPoolView[]>([]);
   import ApiKeyPools from '$lib/components/ApiKeyPools.svelte';
+  import AccountSettings from '$lib/providers/AccountSettings.svelte';
+  import OAuthAccountDialogs from '$lib/providers/OAuthAccountDialogs.svelte';
+  import OAuthAccountMenu from '$lib/providers/OAuthAccountMenu.svelte';
+  import ProviderSummaryBar from '$lib/providers/ProviderSummaryBar.svelte';
+  import QuotaDetails from '$lib/providers/QuotaDetails.svelte';
+  import { friendlyUpstreamError } from '$lib/providers/friendly-error';
+  import {
+    activeCodexQuota,
+    usageLimitStatus as computeUsageLimitStatus,
+    type UsageLimitStatus,
+  } from '$lib/providers/quota';
   import { onDestroy, onMount, untrack } from 'svelte';
-  import { goto, invalidateAll, replaceState } from '$app/navigation';
+  import { invalidateAll, replaceState } from '$app/navigation';
   import { base } from '$app/paths';
   import { page } from '$app/stores';
   import {
@@ -28,26 +35,17 @@
     mostConstrainedWindow,
     parseProviderListFilters,
     providerListFiltersToSearch,
+    statusCounts,
   } from './account-list';
   import { accountDetailHref } from '$lib/oauth-account-id.js';
   import {
     type ManagedProviderView,
     type ApiKeyPoolView,
     type ApiKeyAccountView,
-    isCodexQuotaWindowPlaceholder,
-    selectCodexAccountWeeklyQuotaWindows,
-    usableAnthropicResetGrant,
-    type AnthropicResetGrant,
-    type AnthropicResetStatus,
   } from '@helm/shared';
   import {
-    consumeCodexResetCredit,
-    consumeAnthropicReset,
-    getAnthropicResetStatus,
     getOAuthOverview,
-    logoutOAuth,
     requestOAuthRefresh,
-    resetUsageLimit,
     setAccountSchedule,
     setSelectionStrategy,
     type OAuthAccount,
@@ -57,13 +55,8 @@
     type OAuthQuotaSnapshot,
     type OAuthQuotaWindow,
     type OAuthSelectionStrategy,
-    type OAuthUsageRow,
   } from '$lib/api/oauth.js';
-  import ConnectProviderDialog from '$lib/components/ConnectProviderDialog.svelte';
-  import ManageAccountDialog from '$lib/components/ManageAccountDialog.svelte';
-  import Modal from '$lib/components/Modal.svelte';
   import RefreshControl from '$lib/components/RefreshControl.svelte';
-  import TestAccountDialog from '$lib/components/TestAccountDialog.svelte';
   import {
     durationParts,
     formatClock,
@@ -76,14 +69,19 @@
   } from '$lib/format';
   import { locale, t } from '$lib/i18n';
   import { tooltip } from '$lib/tooltip';
-  import { type ResetKind, resetKind, summarizeResetGrants } from '$lib/anthropic-reset-kinds';
+  import type { ResetKind } from '$lib/anthropic-reset-kinds';
+
+  let providerEditor = $state<ReturnType<typeof ManagedProviders>>();
+  let keyManager = $state<ReturnType<typeof ApiKeyPools>>();
+  let dialogs = $state<ReturnType<typeof OAuthAccountDialogs>>();
+  let connections = $state<ManagedProviderView[]>([]);
+  let keyPools = $state<ApiKeyPoolView[]>([]);
 
   // Subscription OAuth login (issue #38). Pure consumer (Principle 1): the gateway
   // owns the flow + encrypted token storage; this page lists connected accounts and
-  // now their day-to-day operating signals — today's usage, remaining quota windows,
-  // pool priority + schedulable — with inline edits for the routing knobs. Usage and
-  // quota are fail-open observability (absent ⇒ rendered as "—"), so a flaky stats
-  // endpoint never breaks the page.
+  // their day-to-day operating signals — today's usage, remaining quota windows, pool
+  // priority + schedulable. Usage and quota are fail-open observability (absent ⇒
+  // rendered as "—"), so a flaky stats endpoint never breaks the page.
   let {
     data,
   }: {
@@ -92,54 +90,9 @@
 
   let overview = $state<OAuthOverview & { loadError?: string }>(untrack(() => ({ ...data })));
   let error = $state<string | null>(untrack(() => data.loadError ?? null));
-  let showConnect = $state<boolean>(false);
-  let reconnecting = $state<{ providerId: string; account: string } | null>(null);
-  let managing = $state<{ providerId: string; providerName: string; account: string } | null>(null);
-  // The account whose connectivity-test dialog is open (providers page "Test"
-  // button). Carries the row's chat models; media creates are paid, non-streaming
-  // operations and must never be triggered by this short-message test.
-  let testing = $state<{
-    providerId: string;
-    providerName: string;
-    account: string;
-    models: string[];
-  } | null>(null);
-  let confirming = $state<{ providerId: string; account: string } | null>(null);
-  let disconnecting = $state<boolean>(false);
   // One global account-pool strategy applies across every subscription provider pool.
-  // Account priority/schedulable remain per-account controls below.
+  // Account priority/schedulable remain per-account controls in each row.
   let savingStrategy = $state<boolean>(false);
-  // Codex accounts whose local retry click is in flight (keyed provider/account) —
-  // clears Helm's local auto-park cooldown (#291). Upstream 5h/7d windows are provider
-  // subscription limits and are not operator-resettable.
-  let resetting = $state<Record<string, boolean>>({});
-  // The Codex account whose "Reset limit" consume is awaiting confirmation. A reset
-  // spends a scarce, irreversible credit AND restores the WHOLE upstream ChatGPT
-  // account (the grant is keyed by chatgpt_account_id, not the helm label), so it must
-  // be confirmed — never fire on a single click. `credits` is the available count shown
-  // in the dialog. Only one reset dialog is open at a time (mirrors `confirming`).
-  // `autoReset` is the account's current opt-in (pre-filled), editable via the dialog's
-  // checkbox so the operator can turn on future auto-reset right as they reset manually.
-  let confirmingReset = $state<{
-    providerId: string;
-    account: string;
-    credits: number;
-    autoReset: boolean;
-    creditId?: string;
-    creditTitle?: string;
-    idempotencyKey: string;
-  } | null>(null);
-  let confirmingAnthropicReset = $state<{
-    account: string;
-    status: AnthropicResetStatus;
-    grant: AnthropicResetGrant;
-  } | null>(null);
-  // Cached read-only Claude grant status keeps the reset action informative without
-  // changing the consume boundary: the POST still only runs from the confirmation modal.
-  let anthropicResetStatusByAccount = $state<Record<string, AnthropicResetStatus>>({});
-  const anthropicResetRequests = new Set<string>();
-  // True while the confirmed consume is in flight (disables the dialog's buttons).
-  let resettingLimit = $state<boolean>(false);
   // Transient success line after a credit reset (e.g. "Reset 2 window(s)"); cleared on
   // the next action. Errors continue to use the shared `error` banner.
   let resetNotice = $state<string | null>(null);
@@ -153,29 +106,6 @@
   });
 
   const keyOf = (providerId: string, account: string): string => `${providerId}/${account}`;
-  const ACTIVE_LIMIT_RECOVERY_THRESHOLD = 95;
-
-  $effect(() => {
-    const anthropicAccounts = overview.providers
-      .filter((provider) => provider.id === 'anthropic')
-      .flatMap((provider) => provider.accounts.map((account) => account.account));
-    untrack(() => {
-      for (const account of anthropicAccounts) {
-        const key = keyOf('anthropic', account);
-        if (anthropicResetRequests.has(key)) continue;
-        anthropicResetRequests.add(key);
-        void Promise.resolve()
-          .then(() => getAnthropicResetStatus(account))
-          .then((status) => {
-            if (status) anthropicResetStatusByAccount[key] = status;
-          })
-          .catch(() => {
-            anthropicResetRequests.delete(key);
-          });
-      }
-    });
-  });
-  const CODEX_RESET_MIN_WEEKLY_USED_PERCENT = 90;
   const strategyOptions: Array<{
     value: OAuthSelectionStrategy;
     label: string;
@@ -223,51 +153,12 @@
     overview.providers.flatMap((p) => p.accounts.map((account) => ({ provider: p, account }))),
   );
 
-  function providerName(id: string): string {
-    return overview.providers.find((p) => p.id === id)?.name ?? id;
-  }
-
   // What each kind of Claude reset restores, in the user's words.
   const RESET_KIND_LABEL: Record<ResetKind, string> = {
     week: 'Weekly limit resets',
     fable: 'Fable resets',
     other: 'Other Claude resets',
   };
-  const RESET_KIND_ACTION: Record<ResetKind, string> = {
-    week: 'Reset weekly limit',
-    fable: 'Reset Fable allowance',
-    other: 'Reset Claude usage',
-  };
-  const RESET_KIND_EFFECT: Record<ResetKind, string> = {
-    week: 'Resets the whole 7-day limit for this Claude account.',
-    fable:
-      'Refills the Fable allowance and gives back what Fable used of the weekly limit. It does not reset the whole week.',
-    other: 'Restores the Claude limits listed below.',
-  };
-
-  function anthropicResetSummary(account: string) {
-    const status = anthropicResetStatusByAccount[keyOf('anthropic', account)];
-    return status ? summarizeResetGrants(status, Date.now()) : null;
-  }
-
-  function anthropicResetButtonMeta(account: string): string {
-    const next = anthropicResetSummary(account)?.next;
-    if (!next) return '';
-    return `${$t('{n} resets remaining', { n: next.left })} · ${$t('Expires')}: ${formatDate(next.endsAt, $locale)}`;
-  }
-
-  function anthropicResetAction(account: string): string {
-    const next = anthropicResetSummary(account)?.next;
-    return $t(RESET_KIND_ACTION[next?.kind ?? 'other']);
-  }
-
-  function mediaBadge(model: string): 'Image' | 'Video' | null {
-    if (model === 'grok-imagine-image' || model === 'grok-imagine-image-quality') return 'Image';
-    if (model === 'grok-imagine-video-1.5-preview' || model === 'grok-imagine-video') {
-      return 'Video';
-    }
-    return null;
-  }
 
   function planLabel(plan: string): string {
     return plan
@@ -361,16 +252,18 @@
     return scope ? `${scope} · ${base}` : base;
   }
 
+  function usageLimitStatus(
+    q: OAuthQuotaSnapshot | undefined,
+    allowLocalRetry = false,
+  ): UsageLimitStatus | null {
+    return computeUsageLimitStatus(q, allowLocalRetry, quotaWindowLabel);
+  }
+
   // Color ramp mirrors claude-relay: calm under 75%, warning to 90%, danger beyond.
   function barColor(pct: number): string {
     if (pct >= 90) return 'bg-red-500';
     if (pct >= 75) return 'bg-amber-500';
     return 'bg-indigo-500';
-  }
-
-  function isAccountWideQuotaWindow(w: OAuthQuotaWindow): boolean {
-    if (w.limitId !== undefined && w.limitId !== 'codex') return false;
-    return !w.key.startsWith('7d-');
   }
 
   // "resets in 4d 16h" countdown from an absolute reset timestamp; null/elapsed ⇒ "".
@@ -386,91 +279,6 @@
     return $t('resets in {m}m', { m: p.m });
   }
 
-  function activeRecoveryWindow(
-    windows: OAuthQuotaWindow[],
-    now: number,
-    threshold: number,
-  ): OAuthQuotaWindow | null {
-    let chosen: OAuthQuotaWindow | null = null;
-    for (const w of windows) {
-      if (!isAccountWideQuotaWindow(w)) continue;
-      if (w.usedPercent < threshold || w.resetsAtMs == null || w.resetsAtMs <= now) {
-        continue;
-      }
-      if (chosen == null || w.resetsAtMs < (chosen.resetsAtMs ?? Number.POSITIVE_INFINITY)) {
-        chosen = w;
-      }
-    }
-    return chosen;
-  }
-
-  type UsageLimitStatus = {
-    untilMs: number;
-    label: string | null;
-    retryable: boolean;
-  };
-
-  // Is this account auto-parked by a usage limit right now? Prefer the nearest
-  // near-full quota window over the short generic 429 fallback, so an upstream 5h
-  // limit reported as 98-99% still shows the real reset instead of "0m". The row
-  // action is retryable only when no active upstream quota window explains the park.
-  function usageLimitStatus(
-    q: OAuthQuotaSnapshot | undefined,
-    allowLocalRetry = false,
-  ): UsageLimitStatus | null {
-    const now = Date.now();
-    let untilMs =
-      q?.usageLimitedUntilMs != null && q.usageLimitedUntilMs > now ? q.usageLimitedUntilMs : null;
-    let label: string | null = null;
-    const recoveryWindow = activeRecoveryWindow(
-      q?.windows ?? [],
-      now,
-      untilMs == null ? 100 : ACTIVE_LIMIT_RECOVERY_THRESHOLD,
-    );
-    if (recoveryWindow?.resetsAtMs != null) {
-      untilMs = recoveryWindow.resetsAtMs;
-      label = quotaWindowLabel(recoveryWindow);
-      return { untilMs, label, retryable: false };
-    }
-    if (untilMs != null && !allowLocalRetry && q?.windows.some(isAccountWideQuotaWindow)) {
-      return null;
-    }
-    return untilMs == null ? null : { untilMs, label, retryable: allowLocalRetry };
-  }
-
-  function codexWeeklyUsedPercent(q: OAuthQuotaSnapshot | undefined): number | null {
-    const weekly = selectCodexAccountWeeklyQuotaWindows(q?.windows ?? [])
-      .map((w) => w.usedPercent)
-      .filter((pct) => Number.isFinite(pct));
-    return weekly && weekly.length > 0 ? Math.max(...weekly) : null;
-  }
-
-  function canUseCodexResetCredit(
-    q: OAuthQuotaSnapshot | undefined,
-    credits: number | null,
-  ): boolean {
-    return (
-      credits != null &&
-      credits > 0 &&
-      (q?.rateLimitReachedType == null || q.rateLimitReachedType === 'rate_limit_reached') &&
-      (codexWeeklyUsedPercent(q) ?? -1) >= CODEX_RESET_MIN_WEEKLY_USED_PERCENT
-    );
-  }
-
-  function resetCreditTitle(q: OAuthQuotaSnapshot | undefined, credits: number | null): string {
-    const weekly = codexWeeklyUsedPercent(q);
-    if (credits == null) return $t('Reset-credit count unavailable');
-    if (credits <= 0) return $t('No reset credits available');
-    if (q?.rateLimitReachedType != null && q.rateLimitReachedType !== 'rate_limit_reached') {
-      return $t('This limit cannot be restored with a Codex reset credit');
-    }
-    if (weekly == null) return $t('Weekly quota snapshot unavailable');
-    if (weekly < CODEX_RESET_MIN_WEEKLY_USED_PERCENT) {
-      return $t('Weekly usage must reach 90% before reset credits can be used');
-    }
-    return $t('Consume one credit to restore the rate-limit window');
-  }
-
   function rateLimitReachedLabel(type: OAuthQuotaSnapshot['rateLimitReachedType']): string | null {
     switch (type) {
       case 'rate_limit_reached':
@@ -484,10 +292,6 @@
       default:
         return null;
     }
-  }
-
-  function resetRequestId(): string {
-    return globalThis.crypto?.randomUUID?.() ?? `reset-${Date.now().toString(36)}`;
   }
 
   function individualLimitUsedPercent(q: OAuthQuotaSnapshot | undefined): number | null {
@@ -507,30 +311,6 @@
     const number = Number(value);
     if (!Number.isFinite(number)) return value;
     return number === 0 ? null : number.toFixed(2);
-  }
-
-  function isRetiredCodexLimit(
-    limitId: string | undefined,
-    limitName: string | null | undefined,
-  ): boolean {
-    if (limitId?.trim().toLowerCase() === 'codex_spark') return true;
-    const normalizedName = limitName?.trim().toLowerCase().replaceAll('_', '-');
-    return normalizedName?.endsWith('-codex-spark') === true;
-  }
-
-  function activeCodexQuota(quota: OAuthQuotaSnapshot | undefined): OAuthQuotaSnapshot | undefined {
-    if (!quota) return undefined;
-    return {
-      ...quota,
-      windows: quota.windows.filter(
-        (window) =>
-          !isRetiredCodexLimit(window.limitId, window.limitName) &&
-          !isCodexQuotaWindowPlaceholder(window, quota.capturedAt),
-      ),
-      additionalLimits: quota.additionalLimits?.filter(
-        (limit) => !isRetiredCodexLimit(limit.limitId, limit.limitName),
-      ),
-    };
   }
 
   function additionalLimitNames(q: OAuthQuotaSnapshot | undefined): string[] {
@@ -563,12 +343,6 @@
     if (p.unit === 'dh') return $t('auto-recovers in {d}d {h}h', { d: p.d, h: p.h });
     if (p.unit === 'hm') return $t('auto-recovers in {h}h {m}m', { h: p.h, m: p.m });
     return $t('auto-recovers in {m}m', { m: p.m });
-  }
-
-  function onConnected(): void {
-    showConnect = false;
-    reconnecting = null;
-    void invalidateAll();
   }
 
   const REFRESH_POLL_MS = 750;
@@ -731,11 +505,6 @@
     return null;
   }
 
-  function onManaged(): void {
-    managing = null;
-    void invalidateAll();
-  }
-
   // List-level edits: priority and the per-account switches save straight from the
   // row through the same PUT the Manage dialog uses; the route hot-rebuilds the pool,
   // so the page reloads its data afterwards. Errors land in the shared banner.
@@ -796,135 +565,6 @@
     }
   }
 
-  // "Retry account": clear Helm's local auto-park cooldown so the account rejoins the
-  // pool on the next request. Cooldown-only — upstream quota windows and the operator's
-  // schedulable park are untouched. On success invalidateAll re-reads the snapshot.
-  async function retryAccount(providerId: string, account: string): Promise<void> {
-    const k = keyOf(providerId, account);
-    resetting = { ...resetting, [k]: true };
-    error = null;
-    try {
-      await resetUsageLimit(providerId, account);
-      await invalidateAll();
-    } catch (e) {
-      error = errorText(e, $t('Failed to retry account'));
-    } finally {
-      resetting = { ...resetting, [k]: false };
-    }
-  }
-
-  // "Reset limit" (Codex only): consume one rate-limit reset credit to restore the
-  // account's windows, AFTER explicit confirmation (`confirmingReset` is set by the
-  // row button; this runs from the dialog's confirm). FAIL-CLOSED on the server, so a
-  // rejection means the reset did NOT happen — surface it via `error`. On success,
-  // refresh so the quota bars + the remaining-credit count reflect the consumed credit.
-  async function confirmResetLimit(): Promise<void> {
-    if (!confirmingReset) return;
-    const { providerId, account, autoReset, creditId, idempotencyKey } = confirmingReset;
-    resettingLimit = true;
-    error = null;
-    resetNotice = null;
-    try {
-      const quota = quotaByKey.get(keyOf(providerId, account));
-      if (!canUseCodexResetCredit(quota, confirmingReset.credits)) {
-        error = $t('Reset limit requires weekly usage of at least 90%');
-        return;
-      }
-      const result = await consumeCodexResetCredit(providerId, account, {
-        ...(creditId === undefined ? {} : { creditId }),
-        idempotencyKey,
-      });
-      if (result.outcome === 'nothingToReset') {
-        error = $t('No rate-limit window needed resetting');
-        return;
-      }
-      if (result.outcome === 'noCredit') {
-        error = $t('No reset credits available');
-        confirmingReset = null;
-        await invalidateAll();
-        return;
-      }
-      if (result.outcome !== 'reset' && result.outcome !== 'alreadyRedeemed') {
-        error = $t('Unexpected reset-credit outcome');
-        return;
-      }
-      // Persist the auto-reset opt-in only after the scarce reset-credit consume
-      // succeeds. A failed manual reset must not silently enable future auto-spends.
-      try {
-        await setAccountSchedule(providerId, account, { autoReset });
-      } catch {
-        /* non-fatal: the manual reset is the primary action */
-      }
-      confirmingReset = null;
-      await invalidateAll();
-      resetNotice =
-        result.outcome === 'alreadyRedeemed'
-          ? $t('Reset completed successfully')
-          : result.windowsReset != null
-            ? $t('Reset {n} window(s)', { n: result.windowsReset })
-            : $t('Reset limit consumed');
-    } catch (e) {
-      error = errorText(e, $t('Failed to reset limit'));
-    } finally {
-      resettingLimit = false;
-    }
-  }
-
-  async function prepareAnthropicReset(account: string): Promise<void> {
-    try {
-      const status = await getAnthropicResetStatus(account);
-      anthropicResetStatusByAccount[keyOf('anthropic', account)] = status;
-      const grant = usableAnthropicResetGrant(status, Date.now());
-      if (!grant)
-        throw new Error(
-          status.pending
-            ? $t('A previous Claude reset is still unconfirmed')
-            : $t('No Claude reset is currently available'),
-        );
-      confirmingAnthropicReset = { account, status, grant };
-    } catch (e) {
-      error = errorText(e, $t('Failed to read Claude reset status'));
-    }
-  }
-  async function confirmAnthropicReset(): Promise<void> {
-    if (!confirmingAnthropicReset) return;
-    resettingLimit = true;
-    error = null;
-    try {
-      const { account, grant } = confirmingAnthropicReset;
-      const result = await consumeAnthropicReset({
-        account,
-        grantId: grant.id,
-        expectedResetsLeft: grant.resets_left,
-      });
-      confirmingAnthropicReset = null;
-      if (result.status) anthropicResetStatusByAccount[keyOf('anthropic', account)] = result.status;
-      if (result.result === 'unknown')
-        throw new Error($t('Claude reset outcome is unconfirmed; refresh usage before retrying'));
-      await invalidateAll();
-      resetNotice =
-        result.result === 'reset' ? $t('Claude usage reset') : $t('Claude reset was not applied');
-    } catch (e) {
-      error = errorText(e, $t('Failed to reset Claude usage'));
-    } finally {
-      resettingLimit = false;
-    }
-  }
-
-  async function confirmDisconnect(): Promise<void> {
-    if (!confirming) return;
-    error = null;
-    disconnecting = true;
-    try {
-      await logoutOAuth(confirming.providerId, confirming.account);
-      confirming = null;
-      await invalidateAll();
-    } catch (e) {
-      error = errorText(e, $t('Failed to disconnect'));
-    } finally {
-      disconnecting = false;
-    }
-  }
   // ── One list for every account ───────────────────────────────────────────────
   // Subscription logins, API key accounts and key-free connections become the same
   // row shape (see ./account-list), so the list shows the same columns and actions
@@ -991,7 +631,13 @@
     providerLabel: string;
     typeLabel: string;
     status: { tone: Tone; label: string; detail: string; title: string } | null;
+    /** The provider's own error text for an account that needs attention (raw, may be empty). */
+    reasonRaw: string;
+    /** `reasonRaw` in plain words, or null when the text is not recognised. */
+    reason: string | null;
     quota: QuotaSummary | null;
+    /** Raw cached quota snapshot, for the Details popover. */
+    quotaSnapshot: OAuthQuotaSnapshot | undefined;
     /** Every quota window, each with its own bar. */
     windows: Array<{ key: string; label: string; used: number; resetText: string }>;
     /** Every balance-like fact the provider reports (credits, resets, limits). */
@@ -1086,7 +732,7 @@
       out.push({ label: $t('Reset credits'), value: String(q.resetCredits) });
     }
     if (provider.id === 'anthropic') {
-      for (const r of anthropicResetSummary(account.account)?.byKind ?? []) {
+      for (const r of dialogs?.anthropicSummary(account.account)?.byKind ?? []) {
         out.push({
           label: $t(RESET_KIND_LABEL[r.kind]),
           value: `${r.left} · ${$t('Expires')} ${formatDate(r.endsAt, $locale)}`,
@@ -1224,6 +870,9 @@
         priority: account.priority,
         statusGroup: status.group,
         status,
+        reasonRaw: '',
+        reason: null,
+        quotaSnapshot: quota,
         remainingPercent: summary?.remaining ?? null,
         quota: summary,
         windows: (quota?.windows ?? []).map((w) => ({
@@ -1249,6 +898,8 @@
       const { pool, account, label } = entry;
       const usage = account ? pool.usage.find((u) => u.account === account.id) : undefined;
       const status = keyStatus(account);
+      const reasonRaw =
+        status.tone !== 'ok' && account ? (account.reasonMessage ?? account.reason ?? '') : '';
       out.push({
         id: `key:${pool.id}/${account?.id ?? 'empty'}`,
         family: familyOf(`${pool.id} ${pool.type}`, label),
@@ -1270,6 +921,9 @@
         priority: account?.priority ?? null,
         statusGroup: status.group,
         status,
+        reasonRaw,
+        reason: friendlyUpstreamError(reasonRaw),
+        quotaSnapshot: undefined,
         remainingPercent: null,
         quota: null,
         windows: [],
@@ -1307,6 +961,9 @@
         priority: null,
         statusGroup: 'ok',
         status: null,
+        reasonRaw: '',
+        reason: null,
+        quotaSnapshot: undefined,
         remainingPercent: null,
         quota: null,
         windows: [],
@@ -1346,6 +1003,7 @@
         ].join(' ');
         if (row.proxy) row.proxy.title = '';
         if (row.status) row.status.title = '';
+        row.reasonRaw = '';
       }
     }
     return out;
@@ -1355,22 +1013,106 @@
     filterAndSortRows(allRows, $accountPrivacy ? { ...filters, q: privateQuery } : filters),
   );
 
-  // A click anywhere on a row opens the account; clicks on its own controls don't.
+  // The row's expand area (settings with visible labels). Only accounts that have
+  // settings expand; the key-less / unpooled connection rows keep their single action.
+  let expanded = $state<Record<string, boolean>>({});
+  const canExpand = (row: ListRow): boolean => Boolean(row.oauth || row.key?.account);
+  const toggleRow = (row: ListRow): void => {
+    expanded = { ...expanded, [row.id]: !expanded[row.id] };
+  };
+
+  // A click on the empty part of a row opens its settings; the account name is the link to
+  // the account page, and the row's own controls (and any dialog) never trigger the row.
   function onRowClick(event: MouseEvent, row: ListRow): void {
     const target = event.target as Element | null;
-    if (target?.closest('a, button, input, select, textarea, label, details, summary')) return;
-    openRow(row);
-  }
-
-  function openRow(row: ListRow): void {
-    if (row.href) void goto(row.href);
+    if (
+      target?.closest(
+        'a, button, input, select, textarea, label, details, summary, [role="dialog"], [role="switch"]',
+      )
+    ) {
+      return;
+    }
+    if (canExpand(row)) toggleRow(row);
     else row.open?.();
   }
 
   function onRowKey(event: KeyboardEvent, row: ListRow): void {
     if (event.key !== 'Enter' || event.target !== event.currentTarget) return;
     event.preventDefault();
-    openRow(row);
+    if (canExpand(row)) toggleRow(row);
+    else row.open?.();
+  }
+
+  // The filter the page really applies: in privacy mode the search text never reaches the URL.
+  const activeFilters = $derived($accountPrivacy ? { ...filters, q: privateQuery } : filters);
+  const counts = $derived(statusCounts(allRows, activeFilters));
+  const hasSubscriptions = $derived(rows.length > 0);
+
+  const typeTabs = $derived([
+    { id: 'all', label: $t('All'), testid: 'provider-type-all' },
+    { id: 'subscription', label: $t('Subscription'), testid: 'provider-type-subscription' },
+    { id: 'key', label: $t('API Key'), testid: 'provider-type-key' },
+    { id: 'keyless', label: $t('No key required'), testid: 'provider-type-keyless' },
+  ]);
+  const statusOptions = $derived([
+    { value: 'all', label: $t('All statuses') },
+    { value: 'ok', label: $t('Normal') },
+    { value: 'attention', label: $t('Needs attention') },
+    { value: 'paused', label: $t('Paused') },
+  ]);
+  const sortOptions = $derived([
+    { value: 'group', label: $t('Group by vendor') },
+    { value: 'name', label: $t('Account') },
+    { value: 'remaining', label: $t('Quota and balance') },
+    { value: 'used', label: $t('Usage') },
+    { value: 'calls', label: $t('Calls') },
+    { value: 'priority', label: $t('Priority') },
+  ]);
+  const selectedStrategy = $derived(
+    strategyOptions.find((option) => option.value === overview.selectionStrategy) ??
+      strategyOptions[0],
+  );
+  let filterSheet = $state(false);
+  const activeFilterCount = $derived(
+    (filters.type !== 'all' ? 1 : 0) +
+      (filters.status !== 'all' ? 1 : 0) +
+      (filters.sort !== 'group' ? 1 : 0),
+  );
+
+  function setSort(value: string): void {
+    const key = value as SortKey;
+    setFilters({
+      sort: key,
+      dir: key === 'group' || key === 'name' || key === 'priority' ? 'asc' : 'desc',
+    });
+  }
+
+  // Priority / switches saved from a row (the same PUT the Manage dialog uses).
+  function oauthOptions(provider: OAuthProviderStatus, account: OAuthAccount) {
+    const out: Array<{ id: string; label: string; hint: string; on: boolean }> = [];
+    if (provider.id === 'anthropic' || provider.id === 'openai-codex') {
+      out.push({
+        id: 'fastMode',
+        label: $t('Fast mode'),
+        hint: $t('Always use the provider’s faster tier.'),
+        on: account.fastMode ?? false,
+      });
+    }
+    if (provider.id === 'openai-codex') {
+      out.push({
+        id: 'autoReset',
+        label: $t('Auto-reset'),
+        hint: $t('Auto-resets the weekly limit once it saturates (at most once per hour)'),
+        on: account.autoReset ?? false,
+      });
+    }
+    out.push({
+      id: 'allowSpendRemainingCredits',
+      label: $t('Use credits when limited'),
+      hint: $t('Keeps using remaining credits when limited'),
+      on: account.allowSpendRemainingCredits ?? false,
+    });
+    return out;
   }
 
   const sortColumns: Array<{ key: SortKey; label: string; align?: 'right' }> = [
@@ -1409,6 +1151,21 @@
         </span>
       {/if}
     {/snippet}
+    {#snippet secondary()}
+      <RefreshControl
+        onRefresh={async () => {
+          await Promise.all([refresh(), keyManager?.refreshView(), providerEditor?.load()]);
+        }}
+        onAutoRefresh={async () => {
+          await Promise.all([autoRefresh(), keyManager?.refreshView(), providerEditor?.load()]);
+        }}
+      />
+    {/snippet}
+    {#snippet primary()}
+      <button type="button" class="btn-primary" onclick={() => providerEditor?.start()}
+        >{$t('Add provider')}</button
+      >
+    {/snippet}
   </PageHeader>
   {#if $privacyStorageFailed}<p class="alert-warn" role="alert">
       {$t('Browser storage is unavailable. Account labels are hidden.')}
@@ -1418,10 +1175,7 @@
     bind:this={providerEditor}
     headless
     onloaded={(value) => (connections = value)}
-    onOAuth={() => {
-      reconnecting = null;
-      showConnect = true;
-    }}
+    onOAuth={() => dialogs?.connect()}
     onchange={() => {
       void keyManager?.refreshView();
     }}
@@ -1433,33 +1187,19 @@
     onloaded={(value) => (keyPools = value)}
     onconfigure={(provider) => providerEditor?.start(provider)}
   />
-
-  {#snippet icon(name: 'fast' | 'auto-reset' | 'credits' | 'direct' | 'proxy')}
-    <svg
-      class="h-3.5 w-3.5 shrink-0"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="2"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      {#if name === 'fast'}
-        <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />
-      {:else if name === 'auto-reset'}
-        <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" />
-      {:else if name === 'credits'}
-        <circle cx="8" cy="8" r="6" /><path d="M18.09 10.37A6 6 0 1 1 10.34 18" /><path
-          d="M7 6h1v4"
-        />
-      {:else if name === 'direct'}
-        <path d="M5 12h14" /><path d="m12 5 7 7-7 7" />
-      {:else}
-        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-      {/if}
-    </svg>
-  {/snippet}
+  <!-- Dialogs of subscription accounts live out here: a fixed dialog nested in the table's
+       container-query frame would be positioned against the frame, not the window. -->
+  <OAuthAccountDialogs
+    bind:this={dialogs}
+    providers={overview.providers}
+    quotaFor={(providerId, account) => {
+      const raw = quotaByKey.get(keyOf(providerId, account));
+      return providerId === 'openai-codex' ? activeCodexQuota(raw) : raw;
+    }}
+    onchanged={() => invalidateAll()}
+    onerror={(message) => (error = message)}
+    onnotice={(message) => (resetNotice = message)}
+  />
 
   {#snippet sortHeader(key: SortKey, align: 'left' | 'right' = 'left')}
     <button
@@ -1479,9 +1219,37 @@
   <UpstreamProviderUsage />
 
   <section class="flex flex-col gap-3" aria-label={$t('Providers')}>
-    <header class="flex flex-wrap items-center gap-2">
+    <ProviderSummaryBar
+      {counts}
+      status={filters.status}
+      onstatus={(next) => setFilters({ status: next })}
+      strategy={hasSubscriptions
+        ? {
+            value: overview.selectionStrategy,
+            options: strategyOptions.map((option) => ({
+              value: option.value,
+              label: $t(option.label),
+            })),
+            description: $t(selectedStrategy.description),
+            saving: savingStrategy,
+            onchange: (value) => saveSelectionStrategy(value as OAuthSelectionStrategy),
+          }
+        : undefined}
+    />
+
+    <!-- One toolbar row on a laptop; a phone gets search plus one Filters button. -->
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2" data-testid="provider-toolbar">
+      <div class="hidden sm:block">
+        <DetailTabs
+          tabs={typeTabs}
+          active={filters.type}
+          label={$t('Account type')}
+          idPrefix="provider-type"
+          onselect={(id) => setFilters({ type: id as ProviderListFilters['type'] })}
+        />
+      </div>
       <input
-        class="input min-w-0 flex-1 sm:max-w-xs"
+        class="input min-w-48 flex-1 sm:max-w-xs"
         type="search"
         aria-label={$t('Search providers')}
         placeholder={$t('Search accounts or models')}
@@ -1491,66 +1259,75 @@
           else setFilters({ q: e.currentTarget.value });
         }}
       />
-      <Select
-        class="w-full sm:w-36"
-        aria-label={$t('Account type')}
-        value={filters.type}
-        options={[
-          { value: 'all', label: $t('All types') },
-          { value: 'subscription', label: $t('Subscription') },
-          { value: 'key', label: $t('API Key') },
-          { value: 'keyless', label: $t('No key required') },
-        ]}
-        onchange={(value) => setFilters({ type: value as ProviderListFilters['type'] })}
-      />
-      <Select
-        class="w-full sm:w-36"
-        aria-label={$t('Status')}
-        value={filters.status}
-        options={[
-          { value: 'all', label: $t('All statuses') },
-          { value: 'ok', label: $t('Normal') },
-          { value: 'attention', label: $t('Needs attention') },
-          { value: 'paused', label: $t('Paused') },
-        ]}
-        onchange={(value) => setFilters({ status: value as ProviderListFilters['status'] })}
-      />
-      <div class="ml-auto flex flex-wrap items-center gap-2">
-        {#if rows.length > 0}
-          {@const selectedStrategy =
-            strategyOptions.find((option) => option.value === overview.selectionStrategy) ??
-            strategyOptions[0]}
-          <label
-            class="flex items-center gap-2 text-sm text-ink-muted"
-            title={$t(selectedStrategy.description)}
-          >
-            <span class="shrink-0">{$t('Subscription account usage')}</span>
+      <div class="hidden items-center gap-2 sm:flex">
+        <Select
+          class="w-36"
+          aria-label={$t('Status')}
+          value={filters.status}
+          options={statusOptions}
+          onchange={(value) => setFilters({ status: value as ProviderListFilters['status'] })}
+        />
+        <Select
+          class="w-44"
+          aria-label={$t('Sort by')}
+          value={filters.sort}
+          options={sortOptions}
+          onchange={setSort}
+        />
+      </div>
+      <button
+        type="button"
+        class="btn-secondary sm:hidden"
+        data-testid="provider-filters-button"
+        onclick={() => (filterSheet = true)}
+        >{$t('Filters')}{#if activeFilterCount > 0}<span
+            class="ml-1.5 rounded-full bg-slate-700 px-1.5 text-xs text-white tabular-nums"
+            >{activeFilterCount}</span
+          >{/if}</button
+      >
+    </div>
+
+    {#if filterSheet}
+      <Sheet label={$t('Filters')} closeLabel={$t('Close')} onclose={() => (filterSheet = false)}>
+        <div class="flex flex-col gap-4 pb-2" data-testid="provider-filter-sheet">
+          <div class="flex flex-col gap-1.5">
+            <span class="text-sm font-medium text-ink-body">{$t('Account type')}</span>
+            <div class="flex flex-wrap gap-2" role="group" aria-label={$t('Account type')}>
+              {#each typeTabs as tab (tab.id)}
+                <button
+                  type="button"
+                  class={filters.type === tab.id ? 'btn-primary' : 'btn-secondary'}
+                  aria-pressed={filters.type === tab.id}
+                  onclick={() => setFilters({ type: tab.id as ProviderListFilters['type'] })}
+                  >{tab.label}</button
+                >
+              {/each}
+            </div>
+          </div>
+          <label class="flex flex-col gap-1.5 text-sm font-medium text-ink-body">
+            {$t('Status')}
             <Select
-              class="w-40"
-              aria-label={$t('Account usage strategy')}
-              value={overview.selectionStrategy}
-              options={strategyOptions.map((option) => ({
-                value: option.value,
-                label: $t(option.label),
-              }))}
-              disabled={savingStrategy}
-              onchange={(value) => saveSelectionStrategy(value as OAuthSelectionStrategy)}
+              aria-label={$t('Status')}
+              value={filters.status}
+              options={statusOptions}
+              onchange={(value) => setFilters({ status: value as ProviderListFilters['status'] })}
             />
           </label>
-        {/if}
-        <RefreshControl
-          onRefresh={async () => {
-            await Promise.all([refresh(), keyManager?.refreshView(), providerEditor?.load()]);
-          }}
-          onAutoRefresh={async () => {
-            await Promise.all([autoRefresh(), keyManager?.refreshView(), providerEditor?.load()]);
-          }}
-        />
-        <button type="button" class="btn-primary" onclick={() => providerEditor?.start()}
-          >{$t('Add provider')}</button
-        >
-      </div>
-    </header>
+          <label class="flex flex-col gap-1.5 text-sm font-medium text-ink-body">
+            {$t('Sort by')}
+            <Select
+              aria-label={$t('Sort by')}
+              value={filters.sort}
+              options={sortOptions}
+              onchange={setSort}
+            />
+          </label>
+          <button type="button" class="btn-primary" onclick={() => (filterSheet = false)}
+            >{$t('Show {n} accounts', { n: visibleRows.length })}</button
+          >
+        </div>
+      </Sheet>
+    {/if}
 
     {#if refreshStatusLabel(overview.refresh)}
       <p
@@ -1577,44 +1354,17 @@
       </p>
     {/if}
 
-    {#if showConnect}
-      <ConnectProviderDialog
-        providers={overview.providers}
-        reconnect={reconnecting}
-        onconnected={onConnected}
-        onclose={() => {
-          reconnecting = null;
-          showConnect = false;
-        }}
-      />
-    {/if}
-
-    {#if managing}
-      <ManageAccountDialog
-        providerId={managing.providerId}
-        providerName={managing.providerName}
-        account={managing.account}
-        onsaved={onManaged}
-        onclose={() => (managing = null)}
-      />
-    {/if}
-
-    {#if testing}
-      <TestAccountDialog
-        provider={testing.providerId}
-        providerName={testing.providerName}
-        account={testing.account}
-        models={testing.models}
-        onclose={() => (testing = null)}
-      />
-    {/if}
-
     {#if visibleRows.length === 0}
       <div class="empty-state">
         {$t('No matching providers. Add a provider or change the filters.')}
       </div>
     {:else}
-      <div class="cards-table-frame mid overflow-visible">
+      <div
+        class="cards-table-frame mid overflow-visible"
+        id="provider-type-panel"
+        role="tabpanel"
+        aria-labelledby="provider-type-tab-{filters.type}"
+      >
         <table class="cards-table">
           <thead class="table-head">
             <tr>
@@ -1624,14 +1374,7 @@
                 title={$t('Tokens, cost and requests')}>{@render sortHeader('used', 'right')}</th
               >
               <th class="px-3 py-2">{@render sortHeader('remaining')}</th>
-              <th
-                class="w-px whitespace-nowrap px-2 py-2 text-center"
-                title={$t(
-                  'Lower numbers are used first; accounts with the same number share traffic. In lanes with “Mix accounts by priority” on, accounts from every provider in the lane share this order; elsewhere it applies within each pool.',
-                )}>{@render sortHeader('priority')}</th
-              >
               <th class="w-px whitespace-nowrap px-2 py-2">{$t('Enabled')}</th>
-              <th class="w-px whitespace-nowrap px-2 py-2">{$t('Options')}</th>
               <th class="w-px px-3 py-2"><span class="sr-only">{$t('Actions')}</span></th>
             </tr>
           </thead>
@@ -1640,8 +1383,8 @@
               {#if filters.sort === 'group' && (i === 0 || visibleRows[i - 1].family.label !== row.family.label)}
                 <tr class="group-row" data-testid="provider-family-row">
                   <td
-                    colspan="7"
-                    class="bg-slate-50/70 px-3 pt-3 pb-1 text-xs font-semibold tracking-wide text-ink-muted uppercase"
+                    colspan="5"
+                    class="col-span-full bg-slate-50/70 px-3 pt-3 pb-1 text-xs font-semibold tracking-wide text-ink-muted uppercase"
                   >
                     {row.family.label}
                     <span class="ml-1 font-normal normal-case"
@@ -1656,22 +1399,27 @@
                 ? keyOf(row.oauth.provider.id, row.oauth.account.account)
                 : ''}
               {@const saving = savingSchedule[scheduleKey] === true}
+              {@const isOpen = expanded[row.id] === true}
               <tr
-                class="cursor-pointer align-top focus-visible:bg-slate-50 focus-visible:outline-none"
+                class="grid-cols-[minmax(0,1fr)_auto] items-start gap-y-2 focus-visible:bg-slate-50 focus-visible:outline-none {canExpand(
+                  row,
+                ) || row.open
+                  ? 'cursor-pointer'
+                  : ''} {isOpen ? 'bg-slate-50/60' : ''}"
                 data-testid={row.oauth
                   ? 'provider-account-row'
                   : row.key
                     ? 'key-provider-row'
                     : 'unpooled-provider-row'}
-                tabindex={row.href || row.open ? 0 : -1}
+                tabindex={canExpand(row) || row.open ? 0 : -1}
                 onclick={(e) => onRowClick(e, row)}
                 onkeydown={(e) => onRowKey(e, row)}
               >
-                <!-- Account: name, what kind of account, and where it comes from. -->
+                <!-- Account: the name links to the account page; status and the reason an
+                     account needs attention ride under it. -->
                 <td
-                  data-label={$t('Account')}
                   data-testid="provider-account-cell"
-                  class="table-mode:w-52 table-mode:max-w-52 table-mode:whitespace-normal 2xl:table-mode:w-72 2xl:table-mode:max-w-72"
+                  class="order-1 table-mode:order-none table-mode:w-72 table-mode:max-w-72 table-mode:whitespace-normal 2xl:table-mode:w-96 2xl:table-mode:max-w-96"
                 >
                   {#if row.href}
                     <a
@@ -1687,61 +1435,54 @@
                       {row.accountLabel}
                     </div>
                   {/if}
-                  <div class="mt-1 flex min-w-0 items-center gap-1.5">
-                    <span
-                      class={`shrink-0 whitespace-nowrap ${row.kind === 'subscription' ? 'badge-rules' : 'badge-neutral'}`}
-                      data-testid="provider-type-cell">{row.typeLabel}</span
-                    >
-                    <span class="truncate text-xs text-ink-muted" title={row.providerLabel}
-                      >{row.providerLabel}</span
-                    >
-                  </div>
-                  <!-- Status and connection ride under the account instead of narrow columns. -->
-                  <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                  <div class="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
                     {#if row.status}
-                      <span
-                        class={`whitespace-nowrap ${toneClass[row.status.tone]}`}
-                        data-testid="provider-status-cell"
-                        use:tooltip={row.status.title || row.status.label}>{row.status.label}</span
-                      >
+                      {#if row.status.tone === 'ok'}
+                        <span
+                          class="inline-flex items-center gap-1.5 whitespace-nowrap text-ink-muted"
+                          data-testid="provider-status-cell"
+                          use:tooltip={row.status.title || row.status.label}
+                          ><span class="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true"
+                          ></span>{row.status.label}</span
+                        >
+                      {:else}
+                        <span
+                          class={`whitespace-nowrap ${toneClass[row.status.tone]}`}
+                          data-testid="provider-status-cell"
+                          use:tooltip={row.status.title || row.status.label}
+                          >{row.status.label}</span
+                        >
+                      {/if}
                       {#if row.status.detail}
                         <span class="text-ink-muted">{row.status.detail}</span>
                       {/if}
                     {/if}
-                    {#if !(row.kind === 'keyless' || row.connection)}
-                      <span data-testid="provider-connection-cell" class="inline-flex">
-                        {#if row.proxy}
-                          <span
-                            class="inline-flex items-center gap-1 text-ink-body"
-                            use:tooltip={row.proxy.title
-                              ? `${$t('Via proxy')}: ${row.proxy.title}`
-                              : $t('Via proxy')}>{@render icon('proxy')}{row.proxy.label}</span
-                          >
-                        {:else}
-                          <span
-                            class="inline-flex items-center gap-1 text-ink-muted"
-                            use:tooltip={$t('Connects directly, no proxy')}
-                            >{@render icon('direct')}{$t('Direct')}</span
-                          >
-                        {/if}
-                      </span>
-                    {/if}
+                    <span
+                      class="shrink-0 whitespace-nowrap text-ink-muted"
+                      data-testid="provider-type-cell">{row.typeLabel}</span
+                    >
+                    <span class="min-w-0 truncate text-ink-muted" title={row.providerLabel}
+                      >{row.providerLabel}</span
+                    >
                   </div>
-                  {#if row.key && row.status && row.status.tone !== 'ok' && row.status.title}
-                    <!-- Why an API key stopped: the provider's own message, full text on hover. -->
+                  {#if row.status && row.status.tone !== 'ok' && (row.reason || row.reasonRaw)}
+                    <!-- Why an account stopped, in plain words; the provider's own text is
+                         the tooltip and sits in the expand area. -->
                     <div
                       class="mt-0.5 line-clamp-2 text-xs text-ink-muted"
-                      use:tooltip={row.status.title}
+                      data-testid="provider-reason"
+                      use:tooltip={row.reasonRaw}
                     >
-                      {row.status.title.split('\n').at(-1)}
+                      {row.reason ? $t(row.reason) : row.reasonRaw.split('\n').at(-1)}
                     </div>
                   {/if}
                 </td>
 
                 <td
-                  data-label={$t('Usage')}
                   data-testid="provider-used-cell"
-                  class="table-mode:w-px table-mode:whitespace-nowrap table-mode:px-2 table-mode:text-right"
+                  class="order-4 {row.tokens > 0 || row.requests > 0 || (row.costUsd ?? 0) > 0
+                    ? ''
+                    : 'hidden table-mode:table-cell'} table-mode:order-none table-mode:w-px table-mode:whitespace-nowrap table-mode:px-2 table-mode:text-right"
                 >
                   {#if row.tokens > 0 || row.requests > 0 || (row.costUsd ?? 0) > 0}
                     <div class="tabular-nums text-ink-body">
@@ -1765,95 +1506,66 @@
                   {/if}
                 </td>
 
-                <!-- Quota and balance: every window with its own bar, then every
-                     balance-like fact (credits, reset credits, monthly limit…). -->
+                <!-- Quota and balance: every window with its own bar, side by side on a wide
+                     row, then every balance-like fact (credits, reset credits, monthly
+                     limit…). Details opens the exact figures. -->
                 <td
-                  data-label={$t('Quota and balance')}
                   data-testid="provider-quota-cell"
-                  class="table-mode:whitespace-normal"
+                  class="order-3 col-span-full {row.windows.length === 0 &&
+                  row.balances.length === 0
+                    ? 'hidden table-mode:table-cell'
+                    : ''} table-mode:order-none table-mode:w-full table-mode:whitespace-normal"
                 >
                   {#if row.windows.length === 0 && row.balances.length === 0}
                     <span class="text-ink-muted">—</span>
                   {:else}
-                    <div class="flex w-full flex-wrap gap-x-6 gap-y-2">
-                      {#each row.windows as w (w.key)}
-                        <div class="w-full table-mode:w-52">
-                          <div class="flex items-baseline justify-between gap-2 text-xs">
-                            <span class="truncate text-ink-muted">{w.label}</span>
-                            <span class="shrink-0 font-medium tabular-nums text-ink-body"
-                              >{$t('{n}% left', { n: Math.round(100 - w.used) })}</span
-                            >
+                    <div class="flex items-start gap-3">
+                      <div
+                        class="grid min-w-0 flex-1 grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))]"
+                      >
+                        {#each row.windows as w (w.key)}
+                          <div class="min-w-0">
+                            <div class="flex items-baseline justify-between gap-2 text-xs">
+                              <span class="truncate text-ink-muted">{w.label}</span>
+                              <span class="shrink-0 font-medium tabular-nums text-ink-body"
+                                >{$t('{n}% left', { n: Math.round(100 - w.used) })}</span
+                              >
+                            </div>
+                            <div class="progress-track mt-0.5">
+                              <div
+                                class={`progress-bar ${barColor(w.used)}`}
+                                style={`width:${Math.min(100, Math.max(2, w.used))}%`}
+                              ></div>
+                            </div>
+                            {#if w.resetText}
+                              <div class="text-[11px] text-ink-muted">{w.resetText}</div>
+                            {/if}
                           </div>
-                          <div class="progress-track mt-0.5">
-                            <div
-                              class={`progress-bar ${barColor(w.used)}`}
-                              style={`width:${Math.min(100, Math.max(2, w.used))}%`}
-                            ></div>
-                          </div>
-                          {#if w.resetText}
-                            <div class="text-[11px] text-ink-muted">{w.resetText}</div>
-                          {/if}
-                        </div>
-                      {/each}
-                      {#if row.balances.length > 0}
-                        <dl
-                          class="grid w-full grid-cols-[auto_1fr] content-start gap-x-2 gap-y-0.5 text-xs table-mode:w-52"
-                        >
-                          {#each row.balances as b (b.label)}
-                            <dt class="text-ink-muted">{b.label}</dt>
-                            <dd
-                              class="min-w-0 break-words text-right tabular-nums text-ink-body"
-                              data-testid={b.testid}
-                            >
-                              {b.value}
-                            </dd>
-                          {/each}
-                        </dl>
+                        {/each}
+                        {#if row.balances.length > 0}
+                          <dl
+                            class="grid min-w-0 grid-cols-[auto_1fr] content-start gap-x-2 gap-y-0.5 text-xs"
+                          >
+                            {#each row.balances as b (b.label)}
+                              <dt class="text-ink-muted">{b.label}</dt>
+                              <dd
+                                class="min-w-0 break-words text-right tabular-nums text-ink-body"
+                                data-testid={b.testid}
+                              >
+                                {b.value}
+                              </dd>
+                            {/each}
+                          </dl>
+                        {/if}
+                      </div>
+                      {#if row.quotaSnapshot}
+                        <QuotaDetails
+                          quota={row.quotaSnapshot}
+                          labelOf={quotaWindowLabel}
+                          stale={Date.now() - row.quotaSnapshot.capturedAt > 300_000}
+                        />
                       {/if}
                     </div>
-                  {/if}
-                </td>
-
-                <!-- Priority: lower numbers are used first. Edited in place. -->
-                <td
-                  data-label={$t('Priority')}
-                  data-testid="provider-priority-cell"
-                  class="table-mode:w-px table-mode:px-2 table-mode:text-center"
-                >
-                  {#if row.oauth}
-                    {@const { provider, account } = row.oauth}
-                    <input
-                      class="input-sm w-12 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                      type="number"
-                      min="0"
-                      step="1"
-                      aria-label={$t('Priority')}
-                      value={account.priority}
-                      disabled={saving}
-                      onchange={(e) =>
-                        saveOAuthPriority(provider.id, account.account, e.currentTarget.value)}
-                    />
-                  {:else if row.key?.account}
-                    {@const { pool, account } = row.key}
-                    {#if account}
-                      <input
-                        class="input-sm w-12 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                        type="number"
-                        min="0"
-                        max="1000"
-                        step="1"
-                        aria-label={$t('Priority')}
-                        value={account.priority}
-                        title={pool.strategy === 'round_robin'
-                          ? $t(
-                              'This key pool takes turns. Its priority still applies in lanes that mix accounts by priority, or after switching it to manual priority.',
-                            )
-                          : undefined}
-                        onchange={(e) => saveKeyPriority(pool.id, account, e.currentTarget.value)}
-                      />
-                    {/if}
-                  {:else}
-                    <span class="text-ink-muted">—</span>
                   {/if}
                 </td>
 
@@ -1861,7 +1573,7 @@
                 <td
                   data-label={$t('Enabled')}
                   data-testid="provider-enabled-cell"
-                  class="table-mode:w-px table-mode:px-2"
+                  class="order-2 justify-self-end table-mode:order-none table-mode:w-px table-mode:px-2"
                 >
                   {#if row.oauth}
                     {@const { provider, account } = row.oauth}
@@ -1887,183 +1599,33 @@
                   {/if}
                 </td>
 
-                <!-- Options: fixed slots (fast / auto-reset / use credits) so every row lines up. -->
-                <td
-                  data-label={$t('Options')}
-                  data-testid="provider-options-cell"
-                  class="table-mode:w-px table-mode:px-2"
-                >
-                  {#if row.oauth}
-                    {@const { provider, account } = row.oauth}
-                    {@const options = [
-                      provider.id === 'anthropic' || provider.id === 'openai-codex'
-                        ? {
-                            icon: 'fast' as const,
-                            label: $t('Fast mode'),
-                            title: $t('Fast mode: always use the provider’s faster tier'),
-                            on: account.fastMode ?? false,
-                            patch: (v: boolean) => ({ fastMode: v }),
-                          }
-                        : null,
-                      provider.id === 'openai-codex'
-                        ? {
-                            icon: 'auto-reset' as const,
-                            label: $t('Auto-reset'),
-                            title: $t(
-                              'Auto-resets the weekly limit once it saturates (at most once per hour)',
-                            ),
-                            on: account.autoReset ?? false,
-                            patch: (v: boolean) => ({ autoReset: v }),
-                          }
-                        : null,
-                      {
-                        icon: 'credits' as const,
-                        label: $t('Use credits when limited'),
-                        title: $t('Keeps using remaining credits when limited'),
-                        on: account.allowSpendRemainingCredits ?? false,
-                        patch: (v: boolean) => ({ allowSpendRemainingCredits: v }),
-                      },
-                    ]}
-                    <div class="flex items-center gap-1">
-                      {#each options as option, i (i)}
-                        {#if option}
-                          <button
-                            type="button"
-                            class="btn-icon-toggle"
-                            aria-pressed={option.on}
-                            aria-label={option.label}
-                            use:tooltip={`${option.title} · ${option.on ? $t('On') : $t('Off')}`}
-                            disabled={saving}
-                            onclick={() =>
-                              updateSchedule(
-                                provider.id,
-                                account.account,
-                                option.patch(!option.on),
-                              )}>{@render icon(option.icon)}</button
-                          >
-                        {:else}
-                          <span class="btn-icon-toggle invisible" aria-hidden="true"></span>
-                        {/if}
-                      {/each}
-                    </div>
-                  {:else}
-                    <span class="text-ink-muted">—</span>
-                  {/if}
-                </td>
                 <!-- Actions: Test stays visible, everything else in one menu. -->
-                <td class="table-mode:w-px table-mode:text-right">
+                <td
+                  class="order-5 justify-self-end table-mode:order-none table-mode:w-px table-mode:text-right"
+                >
                   <div class="flex items-center justify-end gap-2">
                     {#if row.oauth}
                       {@const { provider, account } = row.oauth}
-                      {@const k = keyOf(provider.id, account.account)}
-                      {@const isCodex = provider.id === 'openai-codex'}
-                      {@const quota = isCodex
-                        ? activeCodexQuota(quotaByKey.get(k))
-                        : quotaByKey.get(k)}
-                      {@const codexCredits = isCodex ? (quota?.resetCredits ?? null) : null}
-                      {@const usageLimit = usageLimitStatus(quota, isCodex)}
                       {#if !account.healthy}
                         <button
                           type="button"
                           class="btn-primary"
                           disabled={!overview.configured}
-                          onclick={() => {
-                            reconnecting = { providerId: provider.id, account: account.account };
-                            showConnect = true;
-                          }}>{$t('Reconnect')}</button
+                          onclick={() => dialogs?.reconnect(provider.id, account.account)}
+                          >{$t('Reconnect')}</button
                         >
                       {/if}
                       <button
                         type="button"
                         class="btn-secondary px-2.5"
-                        onclick={() =>
-                          (testing = {
-                            providerId: provider.id,
-                            providerName: provider.name,
-                            account: account.account,
-                            models: account.models.filter((model) => mediaBadge(model) === null),
-                          })}>{$t('Test')}</button
+                        onclick={() => dialogs?.test(provider, account)}>{$t('Test')}</button
                       >
-                      <button
-                        type="button"
-                        class="btn-secondary px-2.5"
-                        onclick={() =>
-                          (managing = {
-                            providerId: provider.id,
-                            providerName: provider.name,
-                            account: account.account,
-                          })}>{$t('Manage')}</button
-                      >
-                      <details data-testid="provider-actions" class="menu">
-                        <summary class="menu-trigger" use:tooltip={$t('More actions')}>
-                          <span aria-hidden="true">⋯</span>
-                          <span class="sr-only">{$t('More actions')}</span>
-                        </summary>
-                        <div class="menu-panel w-56">
-                          {#if usageLimit?.retryable && isCodex}
-                            <button
-                              type="button"
-                              class="menu-item"
-                              disabled={resetting[k] === true}
-                              title={$t('Clear Helm local cooldown and try this account again')}
-                              onclick={() => retryAccount(provider.id, account.account)}
-                              >{resetting[k] === true
-                                ? $t('Retrying…')
-                                : $t('Retry account')}</button
-                            >
-                          {/if}
-                          {#if isCodex}
-                            <button
-                              type="button"
-                              class="menu-item"
-                              disabled={!canUseCodexResetCredit(quota, codexCredits)}
-                              title={resetCreditTitle(quota, codexCredits)}
-                              onclick={() =>
-                                (confirmingReset = (() => {
-                                  const credit = quota?.resetCreditDetails?.find(
-                                    (item) =>
-                                      item.status === 'available' &&
-                                      item.resetType === 'codexRateLimits',
-                                  );
-                                  return {
-                                    providerId: provider.id,
-                                    account: account.account,
-                                    credits: codexCredits ?? 0,
-                                    autoReset: account.autoReset ?? false,
-                                    ...(credit?.id ? { creditId: credit.id } : {}),
-                                    ...(credit?.title ? { creditTitle: credit.title } : {}),
-                                    idempotencyKey: resetRequestId(),
-                                  };
-                                })())}
-                              >{codexCredits != null && codexCredits > 0
-                                ? $t('Reset limit ({n})', { n: codexCredits })
-                                : $t('Reset limit')}</button
-                            >
-                          {/if}
-                          {#if provider.id === 'anthropic'}
-                            <button
-                              type="button"
-                              class="menu-item"
-                              disabled={resettingLimit}
-                              onclick={() => prepareAnthropicReset(account.account)}
-                              >{anthropicResetAction(
-                                account.account,
-                              )}{#if anthropicResetButtonMeta(account.account)}
-                                <span class="text-xs opacity-80" data-testid="anthropic-reset-meta"
-                                  >({anthropicResetButtonMeta(account.account)})</span
-                                >{/if}</button
-                            >
-                          {/if}
-                          <button
-                            type="button"
-                            class="menu-item-danger"
-                            disabled={disconnecting}
-                            onclick={() =>
-                              (confirming = { providerId: provider.id, account: account.account })}
-                            >{$t('Disconnect')}</button
-                          >
-                        </div>
-                      </details>
+                      <OAuthAccountMenu
+                        {provider}
+                        {account}
+                        quota={quotaByKey.get(keyOf(provider.id, account.account))}
+                        {dialogs}
+                      />
                     {:else if row.key}
                       {@const { pool, account, linked } = row.key}
                       {#if account}
@@ -2072,11 +1634,6 @@
                           class="btn-secondary px-2.5"
                           disabled={!keyManager?.canTest(pool, account)}
                           onclick={() => keyManager?.openTest(pool, account)}>{$t('Test')}</button
-                        >
-                        <button
-                          type="button"
-                          class="btn-secondary px-2.5"
-                          onclick={() => keyManager?.edit(pool.id, account)}>{$t('Manage')}</button
                         >
                       {:else}
                         <button
@@ -2093,6 +1650,14 @@
                           ></summary
                         >
                         <div class="menu-panel w-64">
+                          {#if account}
+                            <button
+                              type="button"
+                              class="menu-item"
+                              onclick={() => keyManager?.edit(pool.id, account)}
+                              >{$t('Manage')}</button
+                            >
+                          {/if}
                           <button
                             type="button"
                             class="menu-item"
@@ -2167,158 +1732,102 @@
                         >
                       {/if}
                     {/if}
+                    {#if canExpand(row)}
+                      <button
+                        type="button"
+                        class="btn-icon"
+                        data-testid="provider-row-toggle"
+                        aria-expanded={isOpen}
+                        aria-controls="provider-details-{i}"
+                        aria-label={isOpen ? $t('Hide settings') : $t('Show settings')}
+                        use:tooltip={isOpen ? $t('Hide settings') : $t('Show settings')}
+                        onclick={() => toggleRow(row)}
+                      >
+                        <svg
+                          class="h-4 w-4 transition-transform {isOpen ? 'rotate-180' : ''}"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          stroke-width="2"
+                          stroke-linecap="round"
+                          stroke-linejoin="round"
+                          aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg
+                        >
+                      </button>
+                    {/if}
                   </div>
                 </td>
               </tr>
+              {#if isOpen && canExpand(row)}
+                <tr
+                  id="provider-details-{i}"
+                  class="border-t-0 bg-slate-50/60"
+                  data-testid="provider-row-details"
+                >
+                  <td colspan="5" class="col-span-full px-3 pb-4 pt-1 table-mode:whitespace-normal">
+                    {#if row.oauth}
+                      {@const { provider, account } = row.oauth}
+                      {@const saving = savingSchedule[keyOf(provider.id, account.account)] === true}
+                      <AccountSettings
+                        priority={account.priority}
+                        {saving}
+                        options={oauthOptions(provider, account)}
+                        proxy={row.proxy}
+                        onpriority={(raw) => saveOAuthPriority(provider.id, account.account, raw)}
+                        ontoggle={(id, next) =>
+                          updateSchedule(provider.id, account.account, { [id]: next })}
+                      />
+                      <div class="mt-3 flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          class="btn-secondary"
+                          data-testid="provider-row-manage"
+                          onclick={() => dialogs?.manage(provider, account.account)}
+                          >{$t('Manage')}</button
+                        >
+                        {#if row.href}
+                          <a class="btn-secondary" href={row.href}>{$t('Open account page')}</a>
+                        {/if}
+                      </div>
+                    {:else if row.key?.account}
+                      {@const { pool, account } = row.key}
+                      <AccountSettings
+                        priority={account.priority}
+                        priorityMax={1000}
+                        priorityTitle={pool.strategy === 'round_robin'
+                          ? $t(
+                              'This key pool takes turns. Its priority still applies in lanes that mix accounts by priority, or after switching it to manual priority.',
+                            )
+                          : undefined}
+                        proxy={row.proxy}
+                        onpriority={(raw) => saveKeyPriority(pool.id, account, raw)}
+                        ontoggle={() => {}}
+                      />
+                      <div class="mt-3 flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          class="btn-secondary"
+                          data-testid="provider-row-manage"
+                          onclick={() => keyManager?.edit(pool.id, account)}>{$t('Manage')}</button
+                        >
+                      </div>
+                    {/if}
+                    {#if row.reasonRaw}
+                      <div class="mt-3 text-xs" data-testid="provider-reason-raw">
+                        <div class="font-medium text-ink-body">
+                          {$t('Last message from the provider')}
+                        </div>
+                        <pre
+                          class="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-ink-muted">{row.reasonRaw}</pre>
+                      </div>
+                    {/if}
+                  </td>
+                </tr>
+              {/if}
             {/each}
           </tbody>
         </table>
       </div>
     {/if}
   </section>
-
-  {#if confirming}
-    <Modal
-      label={$t('Confirm disconnect')}
-      onclose={() => {
-        if (!disconnecting) confirming = null;
-      }}
-    >
-      <h2 class="section-header">{$t('Confirm disconnect')}</h2>
-      <p class="mt-3 text-sm text-ink-body">
-        {$t('Disconnect')}
-        <code class="font-mono text-ink-strong"
-          >{displayAccount($accountPrivacy, confirming.providerId, confirming.account)}</code
-        >
-        {$t('from')}
-        {providerName(confirming.providerId)}{$t('? Helm will forget its stored tokens.')}
-      </p>
-      <div class="mt-4 flex justify-end gap-2">
-        <button
-          type="button"
-          class="btn-secondary"
-          disabled={disconnecting}
-          onclick={() => (confirming = null)}>{$t('Cancel')}</button
-        >
-        <button
-          type="button"
-          class="btn-danger"
-          disabled={disconnecting}
-          onclick={confirmDisconnect}
-          >{disconnecting ? $t('Disconnecting…') : $t('Disconnect')}</button
-        >
-      </div>
-    </Modal>
-  {/if}
-
-  {#if confirmingReset}
-    <Modal
-      label={$t('Confirm reset limit')}
-      onclose={() => {
-        if (!resettingLimit) confirmingReset = null;
-      }}
-    >
-      <h2 class="section-header">{$t('Confirm reset limit')}</h2>
-      <p class="mt-3 text-sm text-ink-body">
-        {$t('Consume one of {n} reset credits for', { n: confirmingReset.credits })}
-        <code class="font-mono text-ink-strong"
-          >{displayAccount(
-            $accountPrivacy,
-            confirmingReset.providerId,
-            confirmingReset.account,
-          )}</code
-        >?
-      </p>
-      <p class="mt-2 text-sm text-ink-muted">
-        {$t(
-          'This restores the rate-limit window for the entire ChatGPT account. Any other connected account using the same ChatGPT login will also be reset.',
-        )}
-      </p>
-      {#if confirmingReset.creditTitle}
-        <p class="mt-2 text-sm font-medium text-ink-body">{confirmingReset.creditTitle}</p>
-      {/if}
-      <label class="checkbox-field mt-4" data-testid="reset-auto-reset-toggle">
-        <Checkbox bind:checked={confirmingReset.autoReset} />
-        <span class="text-sm text-ink-body"
-          >{$t('Also auto-reset this account in the future (at most once per hour)')}</span
-        >
-      </label>
-      <div class="mt-4 flex justify-end gap-2">
-        <button
-          type="button"
-          class="btn-secondary"
-          disabled={resettingLimit}
-          onclick={() => (confirmingReset = null)}>{$t('Cancel')}</button
-        >
-        <button
-          type="button"
-          class="btn-primary"
-          disabled={resettingLimit}
-          onclick={confirmResetLimit}
-          >{resettingLimit ? $t('Resetting…') : $t('Reset limit')}</button
-        >
-      </div>
-    </Modal>
-  {/if}
-
-  {#if confirmingAnthropicReset}
-    <Modal
-      label={$t('Confirm {action}', {
-        action: $t(RESET_KIND_ACTION[resetKind(confirmingAnthropicReset.grant)]),
-      })}
-      dismissible={false}
-      onclose={() => {
-        if (!resettingLimit) confirmingAnthropicReset = null;
-      }}
-    >
-      <h2 class="section-header">
-        {$t('Confirm {action}', {
-          action: $t(RESET_KIND_ACTION[resetKind(confirmingAnthropicReset.grant)]),
-        })}
-      </h2>
-      <p class="mt-3 text-sm text-ink-body">
-        {$t('Use one Claude reset for')}
-        <code class="font-mono text-ink-strong"
-          >{displayAccount($accountPrivacy, 'anthropic', confirmingAnthropicReset.account)}</code
-        >?
-      </p>
-      <p class="mt-2 text-sm text-ink-body" data-testid="anthropic-reset-effect">
-        {$t(RESET_KIND_EFFECT[resetKind(confirmingAnthropicReset.grant)])}
-      </p>
-      <p class="mt-2 text-sm text-ink-muted">
-        {confirmingAnthropicReset.grant.label ?? confirmingAnthropicReset.grant.id}; {$t(
-          '{n} resets remaining',
-          { n: confirmingAnthropicReset.grant.resets_left },
-        )}
-      </p>
-      <p class="mt-2 text-sm text-ink-muted">
-        {$t('Scope')}: {confirmingAnthropicReset.grant.clears.join(', ')} · {$t('Expires')}: {formatTimestamp(
-          confirmingAnthropicReset.grant.ends_at,
-          $locale,
-        )}
-      </p>
-      <p class="mt-2 text-sm text-ink-muted">
-        {$t('Claude reset affects every connected token in the same Claude organization')}
-      </p>
-      {#if confirmingAnthropicReset.status.cooldown_until}<p class="mt-2 text-sm text-ink-muted">
-          {$t('Claude reset is currently cooling down')}
-        </p>{/if}
-      <div class="mt-4 flex justify-end gap-2">
-        <button
-          type="button"
-          class="btn-secondary"
-          disabled={resettingLimit}
-          onclick={() => (confirmingAnthropicReset = null)}>{$t('Cancel')}</button
-        ><button
-          type="button"
-          class="btn-primary"
-          disabled={resettingLimit}
-          onclick={confirmAnthropicReset}
-          >{resettingLimit
-            ? $t('Resetting…')
-            : $t(RESET_KIND_ACTION[resetKind(confirmingAnthropicReset.grant)])}</button
-        >
-      </div>
-    </Modal>
-  {/if}
 </section>

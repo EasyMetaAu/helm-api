@@ -142,6 +142,7 @@ test("API key provider import, pause, edit and delete through the real admin UI"
     await row.getByRole("button", { name: "Pause", exact: true }).click();
     await expect(row.getByText("Paused", { exact: true })).toBeVisible();
     await expect(row.getByRole("button", { name: "Try recovery" })).toHaveCount(0);
+    await row.locator("summary.menu-trigger").click();
     await row.getByRole("button", { name: "Manage", exact: true }).click();
     await page.getByRole("dialog").getByLabel("Name", { exact: true }).fill("Primary account");
     await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
@@ -150,6 +151,7 @@ test("API key provider import, pause, edit and delete through the real admin UI"
     await row.locator("summary.menu-trigger").click();
     await row.getByRole("button", { name: "Resume", exact: true }).click();
     await expect(row.getByText("Normal", { exact: true })).toBeVisible();
+    await row.locator("summary.menu-trigger").click();
     await row.getByRole("button", { name: "Manage", exact: true }).click();
     await chooseOption(
       page.getByRole("dialog").getByLabel("API key rotation strategy"),

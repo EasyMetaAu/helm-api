@@ -135,6 +135,13 @@ function renderPage(
   });
 }
 
+// The slim row keeps only what is needed to scan the list; priority, the option switches and
+// the connection live in the row's expand area (click the chevron or an empty part of the row).
+async function openSettings(row: HTMLElement): Promise<HTMLElement> {
+  await fireEvent.click(within(row).getByTestId('provider-row-toggle'));
+  return screen.getByTestId('provider-row-details');
+}
+
 describe('providers page', () => {
   it('masks account names, identifying tooltips and detail links while privacy mode (set in the header menu) is on', async () => {
     const data = provider();
@@ -320,7 +327,7 @@ describe('providers page', () => {
         .firstElementChild,
     ).toHaveAttribute('title', expect.stringContaining('Shared by 2 connections'));
     expect(screen.getAllByRole('table')).toHaveLength(1);
-    await chooseValue(screen.getByLabelText('Account type'), 'keyless');
+    await fireEvent.click(screen.getByRole('tab', { name: 'No key required' }));
     expect(screen.queryByTestId('provider-account-row')).toBeNull();
     expect(screen.queryByTestId('key-provider-row')).toBeNull();
     expect(screen.getByTestId('unpooled-provider-row')).toHaveTextContent('No key required');
@@ -420,7 +427,7 @@ describe('providers page', () => {
     expect(screen.queryByText('GitHub Enterprise domain (optional)')).not.toBeInTheDocument();
   });
 
-  it('renders connected subscription accounts with usage, quota, and scheduling controls', () => {
+  it('renders connected subscription accounts with usage, quota, and scheduling controls', async () => {
     renderPage();
 
     expect(shownLabel(screen.getByLabelText('Account usage strategy'))).toBe('Balanced');
@@ -440,30 +447,28 @@ describe('providers page', () => {
     expect(within(row).getByTestId('provider-used-cell')).toHaveTextContent('1.5K');
     expect(within(row).getByTestId('provider-used-cell')).toHaveTextContent('$0.034');
     expect(within(row).getByText('26% left')).toBeInTheDocument();
-    // Every adjustable setting is edited right in the list.
-    expect(within(row).getByRole('spinbutton', { name: 'Priority' })).toHaveValue(10);
+    // The row keeps the on/off switch; the rest of the settings sit in the expand area.
     expect(within(row).getByRole('switch', { name: 'Schedulable' })).toBeChecked();
-    expect(within(row).getByRole('button', { name: 'Fast mode' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
-    expect(within(row).getByRole('button', { name: 'Use credits when limited' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
+    expect(within(row).queryByRole('spinbutton', { name: 'Priority' })).not.toBeInTheDocument();
+    const settings = await openSettings(row);
+    expect(within(settings).getByRole('spinbutton', { name: 'Priority' })).toHaveValue(10);
+    // Every setting has a visible name and a one-line hint, not a bare icon.
+    expect(within(settings).getByText('Fast mode')).toBeVisible();
+    expect(within(settings).getByText('Always use the provider’s faster tier.')).toBeVisible();
+    expect(within(settings).getByRole('switch', { name: 'Fast mode' })).not.toBeChecked();
+    expect(
+      within(settings).getByRole('switch', { name: 'Use credits when limited' }),
+    ).not.toBeChecked();
     // Connection: proxy shown as a short label; the redacted address is in the tooltip.
-    const connection = within(row).getByTestId('provider-connection-cell');
-    // Hovering the small icon shows its tooltip at once (no native title delay).
+    const connection = within(settings).getByTestId('provider-connection-cell');
     fireEvent.mouseEnter(within(connection).getByText('Proxy'));
     expect(screen.getByRole('tooltip')).toHaveTextContent(
       'Via proxy: socks5://10.0.0.1:1080 · ••••',
     );
     fireEvent.mouseLeave(within(connection).getByText('Proxy'));
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
-    fireEvent.mouseEnter(within(row).getByRole('button', { name: 'Fast mode' }));
-    expect(screen.getByRole('tooltip')).toHaveTextContent('Off');
     // Models live in the account tooltip instead of taking a column.
-    expect(within(row).getByText('acct-claude')).toHaveAttribute(
+    expect(within(row).getByRole('link', { name: 'acct-claude' })).toHaveAttribute(
       'title',
       expect.stringContaining('claude-haiku-4-5'),
     );
@@ -1107,7 +1112,7 @@ describe('providers page', () => {
     expect(resetUsageLimit).not.toHaveBeenCalled();
   });
 
-  it('shows the same columns for every account and tucks rare actions into a row menu', () => {
+  it('shows the same columns for every account and tucks rare actions into a row menu', async () => {
     renderPage({
       providers: [
         provider({
@@ -1128,30 +1133,26 @@ describe('providers page', () => {
     });
     expect(
       screen.getAllByRole('columnheader').map((h) => h.textContent?.replace(/[↑↓]/g, '').trim()),
-    ).toEqual([
-      'Account',
-      'Usage',
-      'Quota and balance',
-      'Priority',
-      'Enabled',
-      'Options',
-      'Actions',
-    ]);
+    ).toEqual(['Account', 'Usage', 'Quota and balance', 'Enabled', 'Actions']);
     const row = screen.getByTestId('provider-account-row');
     // Status and connection sit under the account, not in their own columns.
     const accountCell = within(row).getByTestId('provider-account-cell');
     expect(within(accountCell).getByTestId('provider-status-cell')).toHaveTextContent('Normal');
-    expect(within(accountCell).getByTestId('provider-connection-cell')).toHaveTextContent('Direct');
     expect(within(row).getByRole('button', { name: 'Test' })).toBeVisible();
     const menu = within(row).getByTestId('provider-actions');
     expect(menu.tagName).toBe('DETAILS');
-    // Manage sits next to Test, not inside the menu.
-    expect(within(row).getByRole('button', { name: 'Manage' })).toBeVisible();
-    expect(within(menu).queryByRole('button', { name: 'Manage' })).not.toBeInTheDocument();
+    // The row is Test + one menu; Manage and the rare actions live in the menu.
+    expect(within(menu).getByRole('button', { name: 'Manage' })).toBeInTheDocument();
     expect(within(menu).getByRole('button', { name: /disconnect/i })).toBeInTheDocument();
+    // Connection moved to the expand area.
+    expect(within(row).queryByTestId('provider-connection-cell')).not.toBeInTheDocument();
+    const settings = await openSettings(row);
+    expect(within(settings).getByTestId('provider-connection-cell')).toHaveTextContent('Direct');
+    // The same Manage dialog is one click away from the expand area too.
+    expect(within(settings).getByRole('button', { name: 'Manage' })).toBeVisible();
   });
 
-  it('renders "Direct" and keeps the model list in the account tooltip', () => {
+  it('renders "Direct" and keeps the model list in the account tooltip', async () => {
     renderPage({
       providers: [
         provider({
@@ -1171,7 +1172,8 @@ describe('providers page', () => {
       ],
     });
     const row = screen.getByTestId('provider-account-row');
-    expect(within(row).getByText('Direct')).toBeInTheDocument();
+    const settings = await openSettings(row);
+    expect(within(settings).getByText('Direct')).toBeInTheDocument();
     expect(within(row).queryByText('m4')).not.toBeInTheDocument();
     expect(within(row).getByText('acct-copilot')).toHaveAttribute(
       'title',
@@ -1188,8 +1190,8 @@ describe('providers page', () => {
 
   it('saves a non-negative integer priority and refreshes the page data', async () => {
     renderPage();
-    const row = screen.getByTestId('provider-account-row');
-    const priority = within(row).getByRole('spinbutton', { name: /priority/i });
+    const settings = await openSettings(screen.getByTestId('provider-account-row'));
+    const priority = within(settings).getByRole('spinbutton', { name: /priority/i });
 
     await fireEvent.change(priority, { target: { value: '3' } });
 
@@ -1203,8 +1205,8 @@ describe('providers page', () => {
 
   it('rejects invalid priority input without calling the gateway', async () => {
     renderPage();
-    const row = screen.getByTestId('provider-account-row');
-    const priority = within(row).getByRole('spinbutton', { name: /priority/i });
+    const settings = await openSettings(screen.getByTestId('provider-account-row'));
+    const priority = within(settings).getByRole('spinbutton', { name: /priority/i });
 
     await fireEvent.change(priority, { target: { value: '-1' } });
 
@@ -1230,9 +1232,8 @@ describe('providers page', () => {
 
   it('toggles per-account Fast mode through the scheduling endpoint', async () => {
     renderPage();
-    const checkbox = within(screen.getByTestId('provider-account-row')).getByRole('button', {
-      name: 'Fast mode',
-    });
+    const settings = await openSettings(screen.getByTestId('provider-account-row'));
+    const checkbox = within(settings).getByRole('switch', { name: 'Fast mode' });
 
     await fireEvent.click(checkbox);
 
@@ -1543,10 +1544,8 @@ describe('providers page', () => {
   it('shows the Auto-reset switch on when the account opted in', async () => {
     renderCodex(2, true);
     const row = screen.getByTestId('provider-account-row');
-    expect(within(row).getByRole('button', { name: 'Auto-reset' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    const settings = await openSettings(row);
+    expect(within(settings).getByRole('switch', { name: 'Auto-reset' })).toBeChecked();
   });
 
   it('recognizes a duration-backed primary window as the Codex weekly allowance', async () => {
@@ -1569,10 +1568,8 @@ describe('providers page', () => {
   it('shows the Auto-reset switch off when the account has not opted in', async () => {
     renderCodex(2, false);
     const row = screen.getByTestId('provider-account-row');
-    expect(within(row).getByRole('button', { name: 'Auto-reset' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
+    const settings = await openSettings(row);
+    expect(within(settings).getByRole('switch', { name: 'Auto-reset' })).not.toBeChecked();
   });
 
   it('does not show a local retry action for a Codex account still blocked by a quota window', () => {
@@ -2025,16 +2022,25 @@ describe('providers page', () => {
     expect(within(row).queryByRole('button', { name: /reset limit/i })).not.toBeInTheDocument();
   });
 
-  it('opens the account detail when any part of a subscription row is clicked', async () => {
+  it('links the account name to its page and toggles the row settings on any other click', async () => {
     const { goto } = await import('$app/navigation');
     renderPage();
     const row = screen.getByTestId('provider-account-row');
+    // The account name is the link to the account page.
+    expect(within(row).getByRole('link', { name: 'acct-claude' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/providers/'),
+    );
+    // Any other part of the row toggles its settings; it never navigates.
+    expect(screen.queryByTestId('provider-row-details')).not.toBeInTheDocument();
     await fireEvent.click(within(row).getByTestId('provider-calls-cell'));
-    expect(vi.mocked(goto)).toHaveBeenCalledWith(expect.stringContaining('/providers/'));
-    vi.mocked(goto).mockClear();
-    // Its own controls keep their own behaviour.
-    await fireEvent.click(within(row).getByRole('button', { name: 'Test' }));
+    expect(screen.getByTestId('provider-row-details')).toBeInTheDocument();
+    await fireEvent.click(within(row).getByTestId('provider-calls-cell'));
+    expect(screen.queryByTestId('provider-row-details')).not.toBeInTheDocument();
     expect(vi.mocked(goto)).not.toHaveBeenCalled();
+    // Its own controls keep their own behaviour and never toggle the row.
+    await fireEvent.click(within(row).getByRole('button', { name: 'Test' }));
+    expect(screen.queryByTestId('provider-row-details')).not.toBeInTheDocument();
   });
 
   it('keeps search, type filter and sort in the URL without reloading the page', async () => {
@@ -2044,7 +2050,7 @@ describe('providers page', () => {
       target: { value: 'claude' },
     });
     expect(vi.mocked(replaceState)).toHaveBeenLastCalledWith('?q=claude', {});
-    await chooseValue(screen.getByLabelText('Account type'), 'subscription');
+    await fireEvent.click(screen.getByRole('tab', { name: 'Subscription' }));
     expect(vi.mocked(replaceState)).toHaveBeenLastCalledWith('?q=claude&type=subscription', {});
     await fireEvent.click(screen.getByRole('button', { name: 'Sort by Usage' }));
     expect(vi.mocked(replaceState)).toHaveBeenLastCalledWith(
@@ -2120,7 +2126,8 @@ describe('providers page', () => {
     );
     renderPage();
     const row = await screen.findByTestId('key-provider-row');
-    const priority = within(row).getByRole('spinbutton', { name: 'Priority' });
+    const settings = await openSettings(row);
+    const priority = within(settings).getByRole('spinbutton', { name: 'Priority' });
     await fireEvent.change(priority, { target: { value: '1001' } });
     expect(screen.getByRole('alert')).toHaveTextContent('from 0 to 1000');
     expect(calls).toHaveLength(0);
@@ -2199,5 +2206,144 @@ describe('providers page', () => {
     expect(within(dialog).getByTestId('anthropic-reset-effect')).toHaveTextContent(
       'It does not reset the whole week.',
     );
+  });
+
+  describe('fleet summary and attention first', () => {
+    function fleet() {
+      const base = provider().accounts[0]!;
+      const future = Date.now() + 2 * 3_600_000;
+      const window = { key: '5h', resetsAtMs: future, windowMinutes: 300 };
+      renderPage({
+        providers: [
+          provider({
+            accounts: [
+              { ...base, account: 'acct-fine', priority: 1 },
+              { ...base, account: 'acct-limited', priority: 5 },
+              { ...base, account: 'acct-paused', priority: 0, schedulable: false },
+            ],
+          }),
+        ],
+        usage: [],
+        quota: [
+          { ...quota[0]!, account: 'acct-fine', windows: [{ ...window, usedPercent: 20 }] },
+          {
+            ...quota[0]!,
+            account: 'acct-limited',
+            windows: [{ ...window, usedPercent: 100 }],
+            usageLimitedUntilMs: future,
+          },
+          { ...quota[0]!, account: 'acct-paused', windows: [{ ...window, usedPercent: 10 }] },
+        ],
+      });
+    }
+    const names = () =>
+      screen
+        .getAllByTestId('provider-account-row')
+        .map(
+          (row) => within(row).getByTestId('provider-account-cell').querySelector('a')?.textContent,
+        );
+
+    it('counts accounts by status and sorts the ones that need action to the top', () => {
+      fleet();
+      const bar = screen.getByTestId('provider-summary');
+      expect(within(bar).getByText('3 accounts')).toBeInTheDocument();
+      expect(screen.getByTestId('status-chip-ok')).toHaveTextContent('1 Normal');
+      expect(screen.getByTestId('status-chip-attention')).toHaveTextContent('1 Needs attention');
+      expect(screen.getByTestId('status-chip-paused')).toHaveTextContent('1 Paused');
+      // Same vendor group, so only the order changes: limited first, then paused, then normal.
+      expect(names()).toEqual(['acct-limited', 'acct-paused', 'acct-fine']);
+    });
+
+    it('filters the list from a status chip and keeps the filter in the URL', async () => {
+      const { replaceState } = await import('$app/navigation');
+      fleet();
+      await fireEvent.click(screen.getByTestId('status-chip-attention'));
+      expect(vi.mocked(replaceState)).toHaveBeenLastCalledWith('?status=attention', {});
+      expect(names()).toEqual(['acct-limited']);
+      expect(screen.getByTestId('status-chip-attention')).toHaveAttribute('aria-pressed', 'true');
+      // The counts keep showing the whole fleet, and a second click clears the filter.
+      expect(screen.getByTestId('status-chip-ok')).toHaveTextContent('1 Normal');
+      await fireEvent.click(screen.getByTestId('status-chip-attention'));
+      expect(names()).toHaveLength(3);
+    });
+
+    it('puts the subscription strategy in the summary bar with a plain sentence', () => {
+      fleet();
+      const bar = screen.getByTestId('provider-summary');
+      expect(within(bar).getByLabelText('Account usage strategy')).toBeInTheDocument();
+      expect(within(bar).getByTestId('strategy-description')).toHaveTextContent(
+        'Spread new sessions across accounts while keeping sessions sticky.',
+      );
+    });
+
+    it('opens the exact quota figures from the Details popover', async () => {
+      fleet();
+      const row = screen.getAllByTestId('provider-account-row')[2]!;
+      await fireEvent.click(within(row).getByTestId('quota-details'));
+      const panel = await screen.findByRole('dialog', { name: 'Quota details' });
+      expect(within(panel).getByText('Quota captured at')).toBeInTheDocument();
+      expect(within(panel).getByText('5h')).toBeInTheDocument();
+    });
+
+    it('explains an API key that stopped in plain words and keeps the provider text', async () => {
+      const original = vi.mocked(fetch).getMockImplementation()!;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (url: string, init?: RequestInit) => {
+          if (url === '/admin/api/api-key-pools')
+            return Response.json({
+              pools: [
+                {
+                  id: 'anthropic-api',
+                  type: 'anthropic',
+                  configured: true,
+                  timezone: 'UTC',
+                  strategy: 'round_robin',
+                  models: ['m'],
+                  accounts: [
+                    {
+                      id: 'k1',
+                      name: 'Team key',
+                      mask: '••••1234',
+                      enabled: true,
+                      priority: 50,
+                      models: null,
+                      state: 'quota_exhausted',
+                      reason: 'quota',
+                      reasonMessage: 'Your credit balance is too low to access the Anthropic API.',
+                      nextRetryAt: null,
+                      probeUntil: null,
+                      deniedModels: [],
+                    },
+                  ],
+                  usage: [],
+                },
+              ],
+            });
+          return original(url, init);
+        }),
+      );
+      renderPage({ providers: [], usage: [], quota: [] });
+      const row = await screen.findByTestId('key-provider-row');
+      expect(within(row).getByTestId('provider-reason')).toHaveTextContent(
+        'The provider account is out of credit. Top it up to continue.',
+      );
+      expect(row).not.toHaveTextContent('credit balance is too low');
+      const settings = await openSettings(row);
+      expect(within(settings).getByTestId('provider-reason-raw')).toHaveTextContent(
+        'Your credit balance is too low to access the Anthropic API.',
+      );
+    });
+
+    it('collapses type and status into one Filters sheet on a phone', async () => {
+      fleet();
+      await fireEvent.click(screen.getByTestId('provider-filters-button'));
+      const sheet = await screen.findByRole('dialog', { name: 'Filters' });
+      await fireEvent.click(within(sheet).getByRole('button', { name: 'API Key' }));
+      expect(screen.queryByTestId('provider-account-row')).not.toBeInTheDocument();
+      await fireEvent.click(within(sheet).getByRole('button', { name: /Show \d+ accounts/ }));
+      expect(screen.queryByRole('dialog', { name: 'Filters' })).not.toBeInTheDocument();
+      expect(screen.getByTestId('provider-filters-button')).toHaveTextContent('1');
+    });
   });
 });

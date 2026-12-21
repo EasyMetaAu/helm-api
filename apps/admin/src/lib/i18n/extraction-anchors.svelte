@@ -117,4 +117,9 @@
   {$t('OpenAI blocked Codex usage for {account}.')}
   {$t('The request succeeded; stream completion was not recorded.')}
   {$t('No completion evidence was recorded.')}
+  <!-- Providers: plain-words reasons for upstream errors (lib/providers/friendly-error.ts, $t(row.reason)) -->
+  {$t('The provider account is out of credit. Top it up to continue.')}
+  {$t('The provider is limiting requests for now. It recovers by itself.')}
+  {$t('The provider rejected this key or login. Replace the key or sign in again.')}
+  {$t('Helm could not reach the provider. It will try again.')}
 {/if}
