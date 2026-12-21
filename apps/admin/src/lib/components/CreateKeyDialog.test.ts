@@ -216,4 +216,22 @@ describe('weekly quota creation', () => {
       over_budget_behavior: 'reject',
     });
   });
+
+  it('offers one-click "Share with a teammate": key + portal address + connect steps in one block', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    setup();
+    await fireEvent.click(screen.getByRole('button', { name: /create key/i }));
+    await screen.findByTestId('plaintext-reveal');
+
+    await fireEvent.click(screen.getByTestId('share-with-teammate'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    const block = String(writeText.mock.calls[0]?.[0]);
+    expect(block).toContain(PLAINTEXT);
+    expect(block).toContain(`${window.location.origin}/portal/`);
+    expect(block).toContain(`${window.location.origin}/v1`);
+    expect(screen.getByTestId('share-with-teammate')).toHaveTextContent('Copied');
+    // The plain copy-key button is still there.
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
+  });
 });
