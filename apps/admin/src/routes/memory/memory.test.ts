@@ -429,6 +429,16 @@ describe('memory page', () => {
       );
     });
 
+    it('labels the fact and reflection status in words, never the raw lowercase key', async () => {
+      renderPage([scope()]);
+      await waitFor(() => expect(screen.getAllByTestId('fact-row')).toHaveLength(2));
+      expect(within(screen.getAllByTestId('fact-row')[0]).getByText('Active')).toBeInTheDocument();
+      expect(within(screen.getAllByTestId('fact-row')[0]).queryByText('active')).toBeNull();
+      const reflections = await screen.findByTestId('memory-reflections');
+      expect(within(reflections).getByText('Active')).toBeInTheDocument();
+      expect(within(reflections).queryByText('active')).toBeNull();
+    });
+
     it('has ONE toolbar row for the facts: search, status and add', async () => {
       renderPage([scope()]);
       await waitFor(() => expect(screen.getAllByTestId('fact-row')).toHaveLength(2));

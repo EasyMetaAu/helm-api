@@ -518,10 +518,10 @@
   // pruned are the exceptions and get a neutral pill.
   function factStatus(f: Fact): { live: boolean; text: string } {
     if (f.status === 'active') {
-      if (f.expiredAt !== null) return { live: false, text: $t('superseded') };
-      return { live: true, text: $t('active') };
+      if (f.expiredAt !== null) return { live: false, text: $t(enumLabel('memoryFactStatus', 'superseded')) };
+      return { live: true, text: $t(enumLabel('memoryFactStatus', 'active')) };
     }
-    return { live: false, text: f.status === 'archived' ? $t('archived') : $t('pruned') };
+    return { live: false, text: $t(enumLabel('memoryFactStatus', f.status)) };
   }
 
   function startEditFact(f: Fact): void {
@@ -650,9 +650,9 @@
 {#snippet reflectionMeta(reflection: Reflection)}
   <span class="inline-flex flex-wrap items-center gap-x-2 text-caption text-ink-muted">
     {#if reflection.status === 'active'}
-      <span class="status-dot status-dot-success">{$t('active')}</span>
+      <span class="status-dot status-dot-success">{$t(enumLabel('memoryFactStatus', 'active'))}</span>
     {:else}
-      <span class="badge-neutral">{$t('archived')}</span>
+      <span class="badge-neutral">{$t(enumLabel('memoryFactStatus', reflection.status))}</span>
     {/if}
     <span>{$t('Version')} {reflection.version}</span>
     <span aria-hidden="true">·</span>
