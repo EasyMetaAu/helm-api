@@ -54,15 +54,15 @@
         <dd class="m-0 flex min-w-0 flex-col gap-1">
           {#if item.href}
             <a href={item.href} class="stat-value hover:underline"
-              >{item.value}{#if item.unit}<span class="kpi-unit">{item.unit}</span>{/if}</a
+              >{item.value}{#if item.unit}<span class="stat-unit">{item.unit}</span>{/if}</a
             >
           {:else}
             <span class="stat-value"
-              >{item.value}{#if item.unit}<span class="kpi-unit">{item.unit}</span>{/if}</span
+              >{item.value}{#if item.unit}<span class="stat-unit">{item.unit}</span>{/if}</span
             >
           {/if}
           {#if item.delta}
-            <span class="kpi-delta" data-trend={item.delta.trend} title={item.delta.title}
+            <span class="stat-delta" data-trend={item.delta.trend} title={item.delta.title}
               >{item.delta.text}</span
             >
           {/if}

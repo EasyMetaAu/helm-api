@@ -42,7 +42,7 @@
 <div class="fixed inset-0 z-50 flex items-end justify-center">
   <button
     type="button"
-    class="absolute inset-0 cursor-default bg-slate-900/40"
+    class="absolute inset-0 cursor-default bg-ink/40"
     data-testid="sheet-scrim"
     aria-hidden="true"
     tabindex="-1"

@@ -79,7 +79,7 @@
   } = $props();
 
   const stats = $derived(data.stats);
-  // Speed number without its unit: the unit renders beside it as a smaller .kpi-unit.
+  // Speed number without its unit: the unit renders beside it as a smaller .stat-unit.
   const avgTps = $derived(formatTps(stats.avgTps, (value) => value));
   const recent = $derived(data.items.slice(0, 10));
 

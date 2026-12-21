@@ -71,7 +71,7 @@
 
   // Hour buckets read well for a day or two; daily buckets for wider windows.
   const bucket = $derived(overviewBucket(query));
-  // Speed number without its unit: the unit renders beside it as a smaller .kpi-unit.
+  // Speed number without its unit: the unit renders beside it as a smaller .stat-unit.
   const avgTps = $derived(
     formatTps(stats?.totals.avg_tps, (value) => value),
   );

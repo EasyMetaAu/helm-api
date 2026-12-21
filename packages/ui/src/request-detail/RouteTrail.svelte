@@ -96,9 +96,7 @@
       : ''}"
   >
     {@render dot(tone)}
-    <div
-      class="grid min-w-0 flex-1 gap-x-4 gap-y-0.5 @min-[36rem]:grid-cols-[8.5rem_minmax(0,1fr)]"
-    >
+    <div class="trail-body">
       {#if heading}
         <h3 class="text-body font-medium text-ink">{name}</h3>
       {:else}

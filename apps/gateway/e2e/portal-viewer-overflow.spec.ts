@@ -14,12 +14,23 @@ function detail() {
     created_at: Date.now(),
     key_prefix: "helm_live_test",
     key_name: "Demo key",
-    classifier: { task_type: "chat", complexity: "low", confidence: 1, decided_by: "default", constraints: {}, explanation: [] },
+    classifier: {
+      task_type: "chat",
+      complexity: "low",
+      confidence: 1,
+      decided_by: "default",
+      constraints: {},
+      explanation: [],
+    },
     policy: { matched_policy_id: null, reason: "default" },
     lane: { selected_lane: "balanced", candidate_chain: ["anthropic/claude-sonnet-synthetic"] },
     provider_attempts: [],
     serving_account: null,
-    final: { status: "success", model_alias: "anthropic/claude-sonnet-synthetic", error_reason: null },
+    final: {
+      status: "success",
+      model_alias: "anthropic/claude-sonnet-synthetic",
+      error_reason: null,
+    },
     latency_total_ms: 2100,
     generation_ms: 1900,
     fallback_count: 0,
@@ -41,15 +52,24 @@ async function metrics(page: Page) {
   });
 }
 
-test("portal: a long unbroken string stays inside the viewers and the page never scrolls sideways", async ({ page }) => {
-  await page.addInitScript(() => sessionStorage.setItem("helm_portal_key", "helm_live_portal_fixture"));
+test("portal: a long unbroken string stays inside the viewers and the page never scrolls sideways", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    sessionStorage.setItem("helm_portal_key", "helm_live_portal_fixture"),
+  );
   await page.route("**/portal/api/requests/portal-long**", (route) => {
     const url = new URL(route.request().url());
     if (!url.pathname.endsWith("/payload")) return route.fulfill({ json: { decision: detail() } });
     const part = url.searchParams.get("part");
     if (part === "meta")
       return route.fulfill({
-        json: { captured: true, exact: true, source: "payload", parts: { request: true, response: true, upstream_request: false } },
+        json: {
+          captured: true,
+          exact: true,
+          source: "payload",
+          parts: { request: true, response: true, upstream_request: false },
+        },
       });
     const value = part === "response" ? LONG_SSE : LONG_REQUEST_BODY;
     return route.fulfill({ json: { captured: true, source: "payload", exact: true, part, value } });

@@ -14,7 +14,12 @@ async function mock(page: Page) {
     const part = new URL(route.request().url()).searchParams.get("part");
     if (part === "meta") {
       return route.fulfill({
-        json: { captured: true, source: "payload", exact: true, parts: { request: true, response: true, upstream_request: false } },
+        json: {
+          captured: true,
+          source: "payload",
+          exact: true,
+          parts: { request: true, response: true, upstream_request: false },
+        },
       });
     }
     const value = part === "response" ? LONG_SSE : LONG_REQUEST_BODY;
@@ -47,7 +52,9 @@ async function metrics(page: Page) {
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
-test("a long unbroken string stays inside the viewers and never squeezes the sidebar", async ({ page }) => {
+test("a long unbroken string stays inside the viewers and never squeezes the sidebar", async ({
+  page,
+}) => {
   await mock(page);
   await page.goto(`${BASE}/admin/requests/${SEED_TRACE_ID}`);
   await expect(page.locator("aside")).toBeVisible();
@@ -61,7 +68,12 @@ test("a long unbroken string stays inside the viewers and never squeezes the sid
 
   const check = async (label: string) => {
     const m = await metrics(page);
-    expect(m, label).toEqual({ aside: before.aside, docOverflow: 0, mainOverflow: 0, boxOverflow: 0 });
+    expect(m, label).toEqual({
+      aside: before.aside,
+      docOverflow: 0,
+      mainOverflow: 0,
+      boxOverflow: 0,
+    });
   };
 
   await check("tree");

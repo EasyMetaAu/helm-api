@@ -30,11 +30,30 @@ const ev = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stri
 export const LONG_SSE = [
   ev("message_start", {
     type: "message_start",
-    message: { id: "msg_long", type: "message", role: "assistant", model: "m", content: [], usage: { input_tokens: 1, output_tokens: 1 } },
+    message: {
+      id: "msg_long",
+      type: "message",
+      role: "assistant",
+      model: "m",
+      content: [],
+      usage: { input_tokens: 1, output_tokens: 1 },
+    },
   }),
-  ev("content_block_start", { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }),
-  ev("content_block_delta", { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: LONG_VALUE } }),
+  ev("content_block_start", {
+    type: "content_block_start",
+    index: 0,
+    content_block: { type: "text", text: "" },
+  }),
+  ev("content_block_delta", {
+    type: "content_block_delta",
+    index: 0,
+    delta: { type: "text_delta", text: LONG_VALUE },
+  }),
   ev("content_block_stop", { type: "content_block_stop", index: 0 }),
-  ev("message_delta", { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 2 } }),
+  ev("message_delta", {
+    type: "message_delta",
+    delta: { stop_reason: "end_turn" },
+    usage: { output_tokens: 2 },
+  }),
   ev("message_stop", { type: "message_stop" }),
 ].join("");

@@ -244,12 +244,12 @@
       <span class="flex min-w-0 flex-1 flex-col">
         <span class="break-words">{option.label}</span>
         {#if option.description}
-          <span class="text-xs font-normal text-ink-muted">{option.description}</span>
+          <span class="text-caption font-normal text-ink-muted">{option.description}</span>
         {/if}
       </span>
       {#if option.index === selectedIndex}
         <svg
-          class="mt-0.5 size-4 shrink-0 text-slate-700"
+          class="mt-0.5 size-4 shrink-0 text-ink-strong"
           viewBox="0 0 20 20"
           fill="none"
           stroke="currentColor"
