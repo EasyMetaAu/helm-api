@@ -21,7 +21,7 @@ export interface EntityLinkInput {
   base: string;
   privacy: boolean;
   labels: EntityLinkLabels;
-  /** Resolved key id (see `resolveKeyId`); null leaves the key as plain text. */
+  /** The recorded key id (`key_id` of the request detail); null leaves the key as plain text. */
   keyId: string | null;
   keyName: string | null;
   keyPrefix: string | null;
@@ -99,22 +99,4 @@ export function buildEntityLinks(i: EntityLinkInput): EntityLink[] {
   }
 
   return items;
-}
-
-/**
- * The detail record carries the key's display prefix and name but not its id, so the id
- * is looked up in the key list. A prefix shared by several keys is narrowed by name; if
- * it is still not exactly one key, no link is offered (better no link than a wrong one).
- */
-export function resolveKeyId(
-  keys: ReadonlyArray<{ key_id: string; prefix: string; name: string | null }>,
-  record: { key_prefix: string | null; key_name: string | null },
-): string | null {
-  let matches = record.key_prefix ? keys.filter((k) => k.prefix === record.key_prefix) : [];
-  if (matches.length === 0 && !record.key_prefix && record.key_name) {
-    matches = keys.filter((k) => k.name === record.key_name);
-  } else if (matches.length > 1 && record.key_name) {
-    matches = matches.filter((k) => k.name === record.key_name);
-  }
-  return matches.length === 1 ? (matches[0]?.key_id ?? null) : null;
 }

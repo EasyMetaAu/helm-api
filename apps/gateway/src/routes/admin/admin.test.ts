@@ -1488,7 +1488,7 @@ describe("admin.api requests", () => {
     expect(unnamed.items[0]?.key_name).toBeNull();
   });
 
-  it("resolves the detail's api_key_id to the key's name (null when unnamed/deleted)", async () => {
+  it("returns the recorded key id in request detail even when the key is gone", async () => {
     const deps = buildDeps({ telemetry: makeTelemetry([decision("trace-1", "premium")]) });
     // The fake telemetry records the row under api_key_id "k1"; name that key so the
     // detail route surfaces it — the SAME join the list does (the redacted record
@@ -1501,18 +1501,24 @@ describe("admin.api requests", () => {
       role: "user",
       name: "Production backend",
     });
-    const named = (await (await buildApp(deps).request("/admin/api/requests/trace-1")).json()) as {
-      key_name: string | null;
-    };
-    expect(named.key_name).toBe("Production backend");
+    const named = await buildApp(deps).request("/admin/api/requests/trace-1");
+    expect(await named.json()).toMatchObject({ key_id: "k1", key_name: "Production backend" });
 
     // No matching/named key → key_name null, so the SPA falls back to the prefix.
-    const unnamed = (await (
-      await buildApp(
-        buildDeps({ telemetry: makeTelemetry([decision("trace-2", "premium")]) }),
-      ).request("/admin/api/requests/trace-2")
-    ).json()) as { key_name: string | null };
-    expect(unnamed.key_name).toBeNull();
+    const unnamed = await buildApp(
+      buildDeps({ telemetry: makeTelemetry([decision("trace-2", "premium")]) }),
+    ).request("/admin/api/requests/trace-2");
+    expect(await unnamed.json()).toMatchObject({ key_id: "k1", key_name: null });
+  });
+
+  it("returns a null key_id in request detail when no key id was recorded", async () => {
+    const telemetry = makeTelemetry([decision("trace-legacy", "premium")]);
+    telemetry.getApiKeyId = async () => null;
+    const res = await buildApp(buildDeps({ telemetry })).request(
+      "/admin/api/requests/trace-legacy",
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ key_id: null, key_name: null });
   });
 
   it("fails open on a malformed query (never 5xx) and serves page 1", async () => {

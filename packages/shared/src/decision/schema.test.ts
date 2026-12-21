@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { z } from "zod";
-import { DecisionRecordSchema } from "./schema.js";
+import { AdminRequestDetailSchema, DecisionRecordSchema } from "./schema.js";
 
 // The fixture is unparsed INPUT: key_prefix/latency_total_ms/fallback_count/
 // cost_breakdown carry .default()/.prefault() in the schema, so they are optional
@@ -90,6 +90,20 @@ function passthroughRecord(model = "gpt-4o-mini") {
     },
   };
 }
+
+describe("AdminRequestDetailSchema", () => {
+  it("keeps key identity on admin detail only and accepts older responses", () => {
+    const detail = { ...fullRecord(), key_id: "k1", key_name: "Backend", created_at: 1000 };
+    expect(AdminRequestDetailSchema.parse(detail)).toMatchObject({
+      key_id: "k1",
+      key_name: "Backend",
+      created_at: 1000,
+    });
+    expect(AdminRequestDetailSchema.parse({ ...detail, key_id: null }).key_id).toBeNull();
+    expect(AdminRequestDetailSchema.parse(fullRecord()).key_id).toBeNull();
+    expect(DecisionRecordSchema.parse(detail)).not.toHaveProperty("key_id");
+  });
+});
 
 describe("DecisionRecordSchema", () => {
   it("records the effective request content mode while keeping legacy rows valid", () => {

@@ -76,6 +76,7 @@ function detail(overrides: Partial<RequestDetail> = {}): RequestDetail {
     ts: '2026-05-31T10:00:00Z',
     key_prefix: 'helm_live_ab12',
     key_name: 'Production backend',
+    key_id: null,
     session: null,
     requested_model: 'gpt-4o',
     reasoning_effort: null,

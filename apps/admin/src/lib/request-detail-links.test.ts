@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { accountAlias } from './account-privacy.js';
-import { buildEntityLinks, resolveKeyId } from './request-detail-links.js';
+import { buildEntityLinks } from './request-detail-links.js';
 
 const labels = {
   key: 'Key',
@@ -89,6 +89,12 @@ describe('buildEntityLinks', () => {
     });
   });
 
+  it('links the recorded key id even when several keys share the same name and prefix', () => {
+    const twin = { keyName: 'Lukin', keyPrefix: 'helm_live_ab12' };
+    expect(byLabel(links({ ...twin, keyId: 'key_a' }), 'Key')?.href).toBe('/admin/keys/key_a');
+    expect(byLabel(links({ ...twin, keyId: 'key_b' }), 'Key')?.href).toBe('/admin/keys/key_b');
+  });
+
   it('omits what the record does not have', () => {
     const items = links({
       keyName: null,
@@ -104,28 +110,5 @@ describe('buildEntityLinks', () => {
   it('falls back to the short session reference when no label was recorded', () => {
     const items = links({ session: { ref: 'sess_1', label: 'sess_1…', source: 'header' } });
     expect(byLabel(items, 'Session')?.text).toBe('sess_1…');
-  });
-});
-
-describe('resolveKeyId', () => {
-  const keys = [
-    { key_id: 'a', prefix: 'helm_live_ab12', name: 'Lukin' },
-    { key_id: 'b', prefix: 'helm_live_cd34', name: null },
-    { key_id: 'c', prefix: 'helm_live_ab12', name: 'Other' },
-  ];
-
-  it('matches the recorded display prefix, narrowing by name when prefixes collide', () => {
-    expect(resolveKeyId(keys, { key_prefix: 'helm_live_cd34', key_name: null })).toBe('b');
-    expect(resolveKeyId(keys, { key_prefix: 'helm_live_ab12', key_name: 'Other' })).toBe('c');
-  });
-
-  it('gives up (null) when the match is ambiguous or absent', () => {
-    expect(resolveKeyId(keys, { key_prefix: 'helm_live_ab12', key_name: null })).toBeNull();
-    expect(resolveKeyId(keys, { key_prefix: 'helm_live_zz99', key_name: 'x' })).toBeNull();
-    expect(resolveKeyId(keys, { key_prefix: null, key_name: null })).toBeNull();
-  });
-
-  it('falls back to a unique name when the record carries no prefix', () => {
-    expect(resolveKeyId(keys, { key_prefix: null, key_name: 'Lukin' })).toBe('a');
   });
 });
