@@ -137,6 +137,15 @@ function renderPage(
 
 // The slim row keeps only what is needed to scan the list; priority, the option switches and
 // the connection live in the row's expand area (click the chevron or an empty part of the row).
+// The row "⋯" menu is a top-layer popover moved to <body>: its items exist only while it
+// is open, and live outside the row.
+async function openMenu(row: HTMLElement): Promise<HTMLElement> {
+  const open = screen.queryByRole('dialog', { name: 'More actions' });
+  if (open) return open;
+  await fireEvent.click(within(row).getByTestId('provider-actions'));
+  return screen.getByRole('dialog', { name: 'More actions' });
+}
+
 async function openSettings(row: HTMLElement): Promise<HTMLElement> {
   await fireEvent.click(within(row).getByTestId('provider-row-toggle'));
   return screen.getByTestId('provider-row-details');
@@ -362,7 +371,9 @@ describe('providers page', () => {
     });
     renderPage();
     const row = screen.getByTestId('provider-account-row');
-    await fireEvent.click(await within(row).findByRole('button', { name: /Reset weekly limit/ }));
+    await fireEvent.click(
+      await within(await openMenu(row)).findByRole('button', { name: /Reset weekly limit/ }),
+    );
     const dialog = await screen.findByRole('dialog', { name: 'Confirm Reset weekly limit' });
     expect(consumeAnthropicReset).not.toHaveBeenCalled();
     expect(within(dialog).getByText(/1 resets remaining/)).toBeInTheDocument();
@@ -372,7 +383,9 @@ describe('providers page', () => {
     await fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(consumeAnthropicReset).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    const resetButton = await within(row).findByRole('button', { name: /Reset weekly limit/ });
+    const resetButton = await within(await openMenu(row)).findByRole('button', {
+      name: /Reset weekly limit/,
+    });
     expect(within(resetButton).getByTestId('anthropic-reset-meta')).toHaveTextContent(
       '1 resets remaining',
     );
@@ -701,7 +714,7 @@ describe('providers page', () => {
     });
 
     await fireEvent.click(
-      within(screen.getByTestId('provider-account-row')).getByRole('button', {
+      within(await openMenu(screen.getByTestId('provider-account-row'))).getByRole('button', {
         name: /manage/i,
       }),
     );
@@ -1164,9 +1177,10 @@ describe('providers page', () => {
     const accountCell = within(row).getByTestId('provider-account-cell');
     expect(within(accountCell).getByTestId('provider-status-cell')).toHaveTextContent('Normal');
     expect(within(row).getByRole('button', { name: 'Test' })).toBeVisible();
-    const menu = within(row).getByTestId('provider-actions');
-    expect(menu.tagName).toBe('DETAILS');
+    const trigger = within(row).getByTestId('provider-actions');
+    expect(trigger).toHaveAccessibleName('More actions');
     // The row is Test + one menu; Manage and the rare actions live in the menu.
+    const menu = await openMenu(row);
     expect(within(menu).getByRole('button', { name: 'Manage' })).toBeInTheDocument();
     expect(within(menu).getByRole('button', { name: /disconnect/i })).toBeInTheDocument();
     // Connection moved to the expand area.
@@ -1443,7 +1457,7 @@ describe('providers page', () => {
   it('confirms and disconnects a stored account credential', async () => {
     renderPage();
     await fireEvent.click(
-      within(screen.getByTestId('provider-account-row')).getByRole('button', {
+      within(await openMenu(screen.getByTestId('provider-account-row'))).getByRole('button', {
         name: /disconnect/i,
       }),
     );
@@ -1587,7 +1601,9 @@ describe('providers page', () => {
     );
 
     const row = screen.getByTestId('provider-account-row');
-    expect(within(row).getByRole('button', { name: /reset limit \(2\)/i })).toBeEnabled();
+    expect(
+      within(await openMenu(row)).getByRole('button', { name: /reset limit \(2\)/i }),
+    ).toBeEnabled();
   });
 
   it('shows the Auto-reset switch off when the account has not opted in', async () => {
@@ -1645,7 +1661,7 @@ describe('providers page', () => {
     );
 
     const row = screen.getByTestId('provider-account-row');
-    const button = within(row).getByRole('button', { name: /retry account/i });
+    const button = within(await openMenu(row)).getByRole('button', { name: /retry account/i });
     expect(button).toHaveAttribute('title', 'Clear Helm local cooldown and try this account again');
     expect(within(row).queryByRole('button', { name: /reset usage/i })).not.toBeInTheDocument();
 
@@ -1673,7 +1689,9 @@ describe('providers page', () => {
 
     // Clicking the row button only OPENS the confirm dialog — no consume yet (the
     // credit is a scarce, irreversible spend; a single click must never trigger it).
-    const resetBtn = within(row).getByRole('button', { name: /reset limit \(2\)/i });
+    const resetBtn = within(await openMenu(row)).getByRole('button', {
+      name: /reset limit \(2\)/i,
+    });
     expect(resetBtn).toBeEnabled();
     await fireEvent.click(resetBtn);
     expect(consumeCodexResetCredit).not.toHaveBeenCalled();
@@ -1712,7 +1730,9 @@ describe('providers page', () => {
     });
     renderCodex(2);
     const row = screen.getByTestId('provider-account-row');
-    await fireEvent.click(within(row).getByRole('button', { name: /reset limit \(2\)/i }));
+    await fireEvent.click(
+      within(await openMenu(row)).getByRole('button', { name: /reset limit \(2\)/i }),
+    );
 
     const dialog = screen.getByRole('dialog');
     await fireEvent.click(within(dialog).getByTestId('reset-auto-reset-toggle'));
@@ -1735,7 +1755,9 @@ describe('providers page', () => {
     });
     renderCodex(2);
     const row = screen.getByTestId('provider-account-row');
-    await fireEvent.click(within(row).getByRole('button', { name: /reset limit \(2\)/i }));
+    await fireEvent.click(
+      within(await openMenu(row)).getByRole('button', { name: /reset limit \(2\)/i }),
+    );
 
     const dialog = screen.getByRole('dialog');
     await fireEvent.click(within(dialog).getByTestId('reset-auto-reset-toggle'));
@@ -1758,7 +1780,9 @@ describe('providers page', () => {
     });
     renderCodex(2);
     const row = screen.getByTestId('provider-account-row');
-    await fireEvent.click(within(row).getByRole('button', { name: /reset limit \(2\)/i }));
+    await fireEvent.click(
+      within(await openMenu(row)).getByRole('button', { name: /reset limit \(2\)/i }),
+    );
 
     const dialog = screen.getByRole('dialog');
     await fireEvent.click(within(dialog).getByTestId('reset-auto-reset-toggle'));
@@ -1987,7 +2011,9 @@ describe('providers page', () => {
   it('does NOT consume when the reset confirmation is cancelled', async () => {
     renderCodex(2);
     const row = screen.getByTestId('provider-account-row');
-    await fireEvent.click(within(row).getByRole('button', { name: /reset limit \(2\)/i }));
+    await fireEvent.click(
+      within(await openMenu(row)).getByRole('button', { name: /reset limit \(2\)/i }),
+    );
 
     const dialog = screen.getByRole('dialog');
     await fireEvent.click(within(dialog).getByRole('button', { name: /cancel/i }));
@@ -2000,7 +2026,9 @@ describe('providers page', () => {
     consumeCodexResetCredit.mockRejectedValue(new Error('no credits'));
     renderCodex(2);
     const row = screen.getByTestId('provider-account-row');
-    await fireEvent.click(within(row).getByRole('button', { name: /reset limit \(2\)/i }));
+    await fireEvent.click(
+      within(await openMenu(row)).getByRole('button', { name: /reset limit \(2\)/i }),
+    );
 
     const dialog = screen.getByRole('dialog');
     await fireEvent.click(within(dialog).getByTestId('reset-auto-reset-toggle'));
@@ -2011,17 +2039,19 @@ describe('providers page', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('no credits');
   });
 
-  it('disables "Reset limit" for a Codex account with no reset credits', () => {
+  it('disables "Reset limit" for a Codex account with no reset credits', async () => {
     renderCodex(0);
     const row = screen.getByTestId('provider-account-row');
-    expect(within(row).getByRole('button', { name: /reset limit/i })).toBeDisabled();
+    expect(
+      within(await openMenu(row)).getByRole('button', { name: /reset limit/i }),
+    ).toBeDisabled();
     expect(consumeCodexResetCredit).not.toHaveBeenCalled();
   });
 
-  it('disables "Reset limit" until the Codex weekly window reaches 90%', () => {
+  it('disables "Reset limit" until the Codex weekly window reaches 90%', async () => {
     renderCodex(2, false, 89);
     const row = screen.getByTestId('provider-account-row');
-    const button = within(row).getByRole('button', { name: /reset limit \(2\)/i });
+    const button = within(await openMenu(row)).getByRole('button', { name: /reset limit \(2\)/i });
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute(
       'title',
@@ -2030,10 +2060,10 @@ describe('providers page', () => {
     expect(consumeCodexResetCredit).not.toHaveBeenCalled();
   });
 
-  it('disables "Reset limit" when the reached type is a workspace credit or spend limit', () => {
+  it('disables "Reset limit" when the reached type is a workspace credit or spend limit', async () => {
     renderCodex(2, false, 100, 'workspace_member_usage_limit_reached');
     const row = screen.getByTestId('provider-account-row');
-    const button = within(row).getByRole('button', { name: /reset limit \(2\)/i });
+    const button = within(await openMenu(row)).getByRole('button', { name: /reset limit \(2\)/i });
     expect(button).toBeDisabled();
     expect(button).toHaveAttribute(
       'title',
@@ -2219,7 +2249,9 @@ describe('providers page', () => {
     });
     renderPage();
     const row = screen.getByTestId('provider-account-row');
-    const action = await within(row).findByRole('button', { name: /Reset Fable allowance/ });
+    const action = await within(await openMenu(row)).findByRole('button', {
+      name: /Reset Fable allowance/,
+    });
     expect(within(action).getByTestId('anthropic-reset-meta')).toHaveTextContent(
       '2 resets remaining',
     );
@@ -2312,11 +2344,91 @@ describe('providers page', () => {
       }
     });
 
+    it('opens the row menu in the top layer, flips it above a row at the bottom, and returns focus', async () => {
+      fleet();
+      const rows = screen.getAllByTestId('provider-account-row');
+      const lastRow = rows[rows.length - 1]!;
+      const trigger = within(lastRow).getByTestId('provider-actions');
+      expect(trigger).toHaveAccessibleName('More actions');
+      Object.defineProperty(document.documentElement, 'clientHeight', {
+        configurable: true,
+        value: 768,
+      });
+      Object.defineProperty(document.documentElement, 'clientWidth', {
+        configurable: true,
+        value: 1280,
+      });
+      const box = (left: number, top: number, width: number, height: number) =>
+        ({
+          x: left,
+          y: top,
+          left,
+          top,
+          width,
+          height,
+          right: left + width,
+          bottom: top + height,
+          toJSON: () => ({}),
+        }) as DOMRect;
+      const rect = vi
+        .spyOn(Element.prototype, 'getBoundingClientRect')
+        .mockImplementation(function (this: Element) {
+          if (
+            this.getAttribute('role') === 'dialog' &&
+            this.getAttribute('aria-label') === 'More actions'
+          )
+            return box(0, 0, 224, 220);
+          // The wrapper around the trigger sits 38px above the bottom edge of the viewport.
+          if (this.tagName === 'SPAN' && this.contains(trigger)) return box(1000, 730, 36, 36);
+          return box(0, 0, 0, 0);
+        });
+      try {
+        await fireEvent.click(trigger);
+        const panel = screen.getByRole('dialog', { name: 'More actions' });
+        // Top layer: moved to <body>, so the table frame cannot clip it.
+        expect(panel.parentElement).toBe(document.body);
+        expect(panel).toHaveAttribute('popover', 'manual');
+        await waitFor(() => {
+          const top = Number.parseInt(panel.style.top, 10);
+          // Below the trigger it would sit at 772 (off the 768px viewport); flipped, it
+          // sits above the trigger (< 730).
+          expect(top).toBeGreaterThan(0); // positioned, not the initial 0px
+          expect(top).toBeLessThan(730);
+        });
+        expect(within(panel).getByRole('button', { name: 'Manage' })).toBeInTheDocument();
+
+        // Escape closes it and focus goes back to the trigger.
+        await fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByRole('dialog', { name: 'More actions' })).not.toBeInTheDocument();
+        expect(trigger).toHaveFocus();
+
+        // Choosing an item runs it, closes the menu and returns focus to the trigger.
+        await fireEvent.click(trigger);
+        await fireEvent.click(
+          within(screen.getByRole('dialog', { name: 'More actions' })).getByRole('button', {
+            name: 'Manage',
+          }),
+        );
+        expect(screen.queryByRole('dialog', { name: 'More actions' })).not.toBeInTheDocument();
+        expect(await screen.findByRole('dialog', { name: /manage account/i })).toBeInTheDocument();
+      } finally {
+        rect.mockRestore();
+      }
+    });
+
     it('gives every quota window a readable width instead of stretching it', () => {
       fleet();
       const grids = screen.getAllByTestId('provider-quota-windows');
       expect(grids.length).toBeGreaterThan(0);
-      for (const grid of grids) expect(grid.className).toContain('minmax(14rem,24rem)');
+      for (const grid of grids) {
+        expect(grid.className).toContain('flex-wrap');
+        // Each window is one fixed readable width (14-20rem), never stretched to the cell.
+        for (const win of Array.from(grid.children).filter((c) => c.tagName === 'DIV'))
+          expect(win.className).toMatch(/sm:w-56|grid/);
+        // Details follows the windows in the same row instead of floating at the cell edge.
+        const details = grid.parentElement!.querySelector('[data-testid="quota-details"]');
+        if (details) expect(details.parentElement!.parentElement).toBe(grid.parentElement);
+      }
     });
 
     it('keeps the strategy sentence short and left-aligned, with the long detail one hover away', async () => {

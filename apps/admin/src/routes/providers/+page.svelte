@@ -10,6 +10,7 @@
   import UpstreamProviderUsage from '$lib/components/UpstreamProviderUsage.svelte';
   import ManagedProviders from '$lib/components/ManagedProviders.svelte';
   import ApiKeyPools from '$lib/components/ApiKeyPools.svelte';
+  import RowMenu from '$lib/components/RowMenu.svelte';
   import AccountSettings from '$lib/providers/AccountSettings.svelte';
   import OAuthAccountDialogs from '$lib/providers/OAuthAccountDialogs.svelte';
   import OAuthAccountMenu from '$lib/providers/OAuthAccountMenu.svelte';
@@ -1435,7 +1436,7 @@
                      account needs attention ride under it. -->
                 <td
                   data-testid="provider-account-cell"
-                  class="order-1 table-mode:order-none table-mode:w-72 table-mode:max-w-72 table-mode:whitespace-normal 2xl:table-mode:w-96 2xl:table-mode:max-w-96"
+                  class="order-1 table-mode:order-none table-mode:w-72 table-mode:max-w-72 table-mode:whitespace-normal min-[1700px]:table-mode:max-w-0 min-[1700px]:table-mode:w-[30%] min-[2400px]:table-mode:w-[30%]"
                 >
                   {#if row.href}
                     <a
@@ -1483,7 +1484,7 @@
                          then when it is tried again. The provider's own text is the tooltip
                          and sits in the expand area. -->
                     <div
-                      class="mt-0.5 line-clamp-3 text-xs text-ink-muted table-mode:line-clamp-2"
+                      class="mt-0.5 text-xs text-ink-muted [overflow-wrap:anywhere]"
                       data-testid="provider-reason"
                       use:tooltip={row.reasonRaw}
                     >
@@ -1533,18 +1534,20 @@
                   class="order-3 col-span-full {row.windows.length === 0 &&
                   row.balances.length === 0
                     ? 'hidden table-mode:table-cell'
-                    : ''} table-mode:order-none table-mode:w-full table-mode:whitespace-normal"
+                    : ''} table-mode:order-none table-mode:whitespace-normal"
                 >
                   {#if row.windows.length === 0 && row.balances.length === 0}
                     <span class="text-ink-muted">—</span>
                   {:else}
-                    <div class="flex items-start gap-3">
+                    <!-- Windows keep a fixed readable width and wrap; Details follows them
+                         directly, centred on the block, never pushed to the cell's far edge. -->
+                    <div class="flex items-center gap-4">
                       <div
                         data-testid="provider-quota-windows"
-                        class="grid min-w-0 flex-1 grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-[repeat(auto-fill,minmax(14rem,24rem))]"
+                        class="flex min-w-0 flex-1 flex-col gap-y-3 sm:flex-initial sm:flex-row sm:flex-wrap sm:gap-x-8"
                       >
                         {#each row.windows as w (w.key)}
-                          <div class="min-w-0">
+                          <div class="w-full min-w-0 sm:w-56 2xl:w-64 min-[2400px]:w-96">
                             <div class="flex items-baseline justify-between gap-2 text-xs">
                               <span class="truncate text-ink-muted">{w.label}</span>
                               <span class="shrink-0 font-medium tabular-nums text-ink-body"
@@ -1564,7 +1567,7 @@
                         {/each}
                         {#if row.balances.length > 0}
                           <dl
-                            class="grid min-w-0 grid-cols-[auto_auto] content-start justify-start gap-x-4 gap-y-0.5 text-xs"
+                            class="grid min-w-0 grid-cols-[auto_auto] content-start justify-start gap-x-4 gap-y-0.5 self-center text-xs"
                           >
                             {#each row.balances as b (b.label)}
                               <dt class="text-ink-muted">{b.label}</dt>
@@ -1664,83 +1667,75 @@
                           onclick={() => keyManager?.addKeys(pool.id)}>{$t('Add API keys')}</button
                         >
                       {/if}
-                      <details class="menu">
-                        <summary class="menu-trigger" use:tooltip={$t('More actions')}
-                          ><span aria-hidden="true">⋯</span><span class="sr-only"
-                            >{$t('More actions')}</span
-                          ></summary
+                      <RowMenu testid="provider-actions" class="w-64">
+                        {#if account}
+                          <button
+                            type="button"
+                            class="menu-item"
+                            onclick={() => keyManager?.edit(pool.id, account)}
+                            >{$t('Manage')}</button
+                          >
+                        {/if}
+                        <button
+                          type="button"
+                          class="menu-item"
+                          disabled={!pool.configured}
+                          onclick={() => keyManager?.addKeys(pool.id)}>{$t('Add API keys')}</button
                         >
-                        <div class="menu-panel w-64">
-                          {#if account}
-                            <button
-                              type="button"
-                              class="menu-item"
-                              onclick={() => keyManager?.edit(pool.id, account)}
-                              >{$t('Manage')}</button
-                            >
-                          {/if}
+                        <button
+                          type="button"
+                          class="menu-item"
+                          disabled={!keyManager?.canRecover(pool)}
+                          onclick={() => keyManager?.batchTest(pool)}
+                          >{$t('Batch test and recover')}</button
+                        >
+                        {#if account}<button
+                            type="button"
+                            class="menu-item"
+                            onclick={() => keyManager?.toggleAccount(pool.id, account)}
+                            >{account.enabled ? $t('Pause') : $t('Resume')}</button
+                          >{/if}
+                        {#if account && keyManager?.canRecoverAccount(account) && keyManager?.canTest(pool, account)}
                           <button
                             type="button"
                             class="menu-item"
-                            disabled={!pool.configured}
-                            onclick={() => keyManager?.addKeys(pool.id)}
-                            >{$t('Add API keys')}</button
+                            onclick={() => keyManager?.recoverAccount(pool, account)}
+                            >{$t('Try recovery')}</button
                           >
+                        {/if}
+                        {#each linked as connection (connection.id)}
                           <button
                             type="button"
                             class="menu-item"
-                            disabled={!keyManager?.canRecover(pool)}
-                            onclick={() => keyManager?.batchTest(pool)}
-                            >{$t('Batch test and recover')}</button
+                            onclick={() => providerEditor?.start(connection)}
+                            >{$t('Configure')} · {displayAccount(
+                              $accountPrivacy,
+                              connection.id,
+                              connection.id,
+                              connection.label,
+                            )}</button
                           >
-                          {#if account}<button
+                        {/each}
+                        {#each linked as connection (connection.id)}
+                          {#if connection.managed}<button
                               type="button"
-                              class="menu-item"
-                              onclick={() => keyManager?.toggleAccount(pool.id, account)}
-                              >{account.enabled ? $t('Pause') : $t('Resume')}</button
-                            >{/if}
-                          {#if account && keyManager?.canRecoverAccount(account) && keyManager?.canTest(pool, account)}
-                            <button
-                              type="button"
-                              class="menu-item"
-                              onclick={() => keyManager?.recoverAccount(pool, account)}
-                              >{$t('Try recovery')}</button
-                            >
-                          {/if}
-                          {#each linked as connection (connection.id)}
-                            <button
-                              type="button"
-                              class="menu-item"
-                              onclick={() => providerEditor?.start(connection)}
-                              >{$t('Configure')} · {displayAccount(
+                              class="menu-item-danger"
+                              onclick={() => providerEditor?.askDelete(connection)}
+                              >{$t('Delete provider')} · {displayAccount(
                                 $accountPrivacy,
                                 connection.id,
                                 connection.id,
                                 connection.label,
                               )}</button
-                            >
-                          {/each}
-                          {#each linked as connection (connection.id)}
-                            {#if connection.managed}<button
-                                type="button"
-                                class="menu-item-danger"
-                                onclick={() => providerEditor?.askDelete(connection)}
-                                >{$t('Delete provider')} · {displayAccount(
-                                  $accountPrivacy,
-                                  connection.id,
-                                  connection.id,
-                                  connection.label,
-                                )}</button
-                              >{/if}
-                          {/each}
-                          {#if account}<button
-                              type="button"
-                              class="menu-item-danger"
-                              onclick={() => keyManager?.removeAccount(pool.id, account)}
-                              >{$t('Delete account')}</button
                             >{/if}
-                        </div>
-                      </details>
+                        {/each}
+                        {#if account}<button
+                            type="button"
+                            class="menu-item-danger"
+                            onclick={() => keyManager?.removeAccount(pool.id, account)}
+                            >{$t('Delete account')}</button
+                          >{/if}
+                      </RowMenu>
                     {:else if row.connection}
                       {#if row.connection.keyless}
                         <span class="field-help">{$t('Configuration file')}</span>

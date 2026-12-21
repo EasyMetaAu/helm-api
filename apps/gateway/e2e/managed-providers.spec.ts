@@ -126,8 +126,11 @@ test("managed provider UI creates, proxies, edits and removes a real gateway con
     await expect(page.getByRole("dialog")).toHaveCount(0);
     const api = page.getByRole("region", { name: "Providers", exact: true });
     const row = api.getByRole("row").filter({ hasText: "Kimi · 主账号" });
-    await row.locator("summary.menu-trigger").click();
-    await row.getByRole("button", { name: "Manage", exact: true }).click();
+    await row.getByRole("button", { name: "More actions", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "More actions", exact: true })
+      .getByRole("button", { name: "Manage", exact: true })
+      .click();
     await page.getByRole("dialog").getByLabel("Priority", { exact: true }).fill("10");
     await expectBorderToken(page.getByRole("group", { name: "Account proxy", exact: true }));
     await page.getByLabel("Use a proxy for this account").check({ force: true });
@@ -172,8 +175,11 @@ test("managed provider UI creates, proxies, edits and removes a real gateway con
     await expectBorderToken(
       page.getByRole("region", { name: "Providers", exact: true }).locator("table").locator(".."),
     );
-    await row.locator("summary.menu-trigger").click();
-    await row.getByRole("button", { name: "Manage", exact: true }).click();
+    await row.getByRole("button", { name: "More actions", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "More actions", exact: true })
+      .getByRole("button", { name: "Manage", exact: true })
+      .click();
     await page.getByRole("dialog").getByText("Connection settings", { exact: true }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Configure", exact: true }).click();
     await expect(page.getByLabel("API key", { exact: true })).toHaveCount(0);
@@ -199,8 +205,11 @@ test("managed provider UI creates, proxies, edits and removes a real gateway con
       await page.screenshot({ path: join(evidence, "provider-connection-form.png") });
       await page.getByRole("dialog").getByRole("button", { name: "取消", exact: true }).click();
       const account = page.getByRole("row").filter({ hasText: "Kimi · 主账号" });
-      await account.locator("summary.menu-trigger").click();
-      await account.getByRole("button", { name: "管理", exact: true }).click();
+      await account.getByRole("button", { name: "更多操作", exact: true }).click();
+      await page
+        .getByRole("dialog", { name: "更多操作", exact: true })
+        .getByRole("button", { name: "管理", exact: true })
+        .click();
       await page.screenshot({ path: join(evidence, "provider-account-settings.png") });
       await page.setViewportSize({ width: 390, height: 844 });
       expect(
@@ -216,8 +225,11 @@ test("managed provider UI creates, proxies, edits and removes a real gateway con
     await page.getByRole("button", { name: "OAuth login", exact: true }).click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.keyboard.press("Escape");
-    await row.locator("summary.menu-trigger").click();
-    await row.getByRole("button", { name: "Delete provider · Kimi", exact: true }).click();
+    await row.getByRole("button", { name: "More actions", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "More actions", exact: true })
+      .getByRole("button", { name: "Delete provider · Kimi", exact: true })
+      .click();
     await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
     await expect(page.getByTestId("key-provider-row")).toHaveCount(0);
     expect(errors).toEqual([]);

@@ -167,15 +167,15 @@ describe('API key provider management', () => {
       render(ApiKeyPools);
       await screen.findByText('Primary');
       expect(screen.getByRole('button', { name: '管理' })).toBeTruthy();
-      expect(screen.getByRole('button', { name: '删除' }).closest('details')?.open).toBe(false);
+      // The menu is closed until opened: its items do not exist yet.
+      expect(screen.queryByRole('button', { name: '删除' })).toBeNull();
+      expect(screen.queryByRole('button', { name: '尝试恢复' })).toBeNull();
+      expect(screen.getByText('$0.000003')).toBeTruthy();
+      expect(document.body.textContent).not.toMatch(/requests|Pause|tokens/);
+      await fireEvent.click(screen.getByRole('button', { name: '更多操作' }));
       expect(screen.queryByRole('button', { name: '尝试恢复' }) !== null).toBe(
         deniedModels.length > 0,
       );
-      expect(screen.getByText('$0.000003')).toBeTruthy();
-      expect(document.body.textContent).not.toMatch(/requests|Pause|tokens/);
-      const menu = screen.getByText('更多操作').closest('details')!;
-      await fireEvent.click(menu.querySelector('summary')!);
-      menu.open = true;
       expect(screen.getByRole('button', { name: '暂停' })).toBeTruthy();
       expect(screen.getByRole('button', { name: '删除' })).toBeTruthy();
     },
