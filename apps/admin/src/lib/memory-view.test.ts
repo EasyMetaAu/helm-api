@@ -127,7 +127,9 @@ describe('memoryStatusSummary', () => {
       stats({ open: 5, pending: 5, oldestPendingAt: '2026-07-04T03:34:25.000Z' }),
     );
     expect(summary.queueOpen).toBe(5);
-    expect(summary.lagMs).toBe(Date.parse('2026-07-04T03:40:00.000Z') - Date.parse('2026-07-04T03:34:25.000Z'));
+    expect(summary.lagMs).toBe(
+      Date.parse('2026-07-04T03:40:00.000Z') - Date.parse('2026-07-04T03:34:25.000Z'),
+    );
     expect(summary.lastActivityAt).toBe('2026-07-04T03:39:20.000Z');
   });
 
@@ -140,21 +142,21 @@ describe('memoryStatusSummary', () => {
 
 describe('scopeParts / scopePath', () => {
   it('lists only the levels a scope has, in project / resource / thread order', () => {
-    expect(
-      scopeParts({ accountId: 'a', projectId: 'p', resourceId: null, threadId: 't' }),
-    ).toEqual([
-      { kind: 'project', value: 'p' },
-      { kind: 'thread', value: 't' },
-    ]);
-    expect(scopeParts({ accountId: 'a', projectId: null, resourceId: null, threadId: null })).toEqual(
-      [],
+    expect(scopeParts({ accountId: 'a', projectId: 'p', resourceId: null, threadId: 't' })).toEqual(
+      [
+        { kind: 'project', value: 'p' },
+        { kind: 'thread', value: 't' },
+      ],
     );
+    expect(
+      scopeParts({ accountId: 'a', projectId: null, resourceId: null, threadId: null }),
+    ).toEqual([]);
   });
 
   it('joins the present levels without placeholder dashes', () => {
-    expect(
-      scopePath({ accountId: 'a', projectId: 'ww', resourceId: 'repo', threadId: 'th' }),
-    ).toBe('ww · repo · th');
+    expect(scopePath({ accountId: 'a', projectId: 'ww', resourceId: 'repo', threadId: 'th' })).toBe(
+      'ww · repo · th',
+    );
     const onlyProject = scopePath({
       accountId: 'a',
       projectId: 'agentcrew',

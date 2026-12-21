@@ -75,11 +75,7 @@ export function memorySearch(query: MemoryQuery): string {
 export type ScopeLevel = 'project' | 'resource' | 'thread';
 
 /** The levels a scope really has (project, resource, thread), so a screen labels only those. */
-export function scopeParts(scope: {
-  projectId: string | null;
-  resourceId: string | null;
-  threadId: string | null;
-}): { kind: ScopeLevel; value: string }[] {
+export function scopeParts(scope: SelectedScope): { kind: ScopeLevel; value: string }[] {
   const levels: [ScopeLevel, string | null][] = [
     ['project', scope.projectId],
     ['resource', scope.resourceId],
@@ -89,11 +85,7 @@ export function scopeParts(scope: {
 }
 
 /** The present levels joined as "project · resource · thread"; empty for an account-wide scope. */
-export function scopePath(scope: {
-  projectId: string | null;
-  resourceId: string | null;
-  threadId: string | null;
-}): string {
+export function scopePath(scope: SelectedScope): string {
   return scopeParts(scope)
     .map((part) => part.value)
     .join(' · ');
@@ -126,7 +118,8 @@ export interface MemoryStatusSummary {
 }
 
 export function memoryStatusSummary(stats: MemoryStats | null): MemoryStatusSummary {
-  if (stats === null) return { health: 'unknown', queueOpen: null, lagMs: null, lastActivityAt: null };
+  if (stats === null)
+    return { health: 'unknown', queueOpen: null, lagMs: null, lastActivityAt: null };
   const snapshot = Date.parse(stats.generatedAt);
   const oldest = stats.queue.oldestPendingAt ? Date.parse(stats.queue.oldestPendingAt) : NaN;
   const lagMs =
@@ -135,7 +128,9 @@ export function memoryStatusSummary(stats: MemoryStats | null): MemoryStatusSumm
     stats.activity.lastMessageAt,
     stats.activity.lastObservationAt,
     stats.queue.newestDoneAt,
-  ].filter((value): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value)));
+  ].filter(
+    (value): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value)),
+  );
   const lastActivityAt = moments.reduce<string | null>(
     (latest, value) => (latest === null || Date.parse(value) > Date.parse(latest) ? value : latest),
     null,
