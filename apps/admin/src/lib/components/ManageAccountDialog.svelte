@@ -412,7 +412,7 @@
 
     {#if section === 'timezone'}
       <div class="flex flex-col gap-3">
-        {#if timezoneError}<p role="alert" class="text-sm text-red-600">
+        {#if timezoneError}<p role="alert" class="text-sm text-danger">
             {$accountPrivacy ? $t('Failed') : timezoneError}
           </p>{/if}
         <label class="flex flex-col gap-1 text-sm">

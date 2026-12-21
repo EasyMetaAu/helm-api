@@ -165,10 +165,10 @@
     label: string;
   } {
     if (!p.hasResult) return { glyph: '⋯', cls: 'text-ink-faint', label: $t('no result') };
-    if (isErrorOutput(p.output)) return { glyph: '✗', cls: 'text-red-600', label: $t('error') };
+    if (isErrorOutput(p.output)) return { glyph: '✗', cls: 'text-danger', label: $t('error') };
     if (p.output == null || p.output === '' || approxLen(p.output) <= 2)
       return { glyph: '∅', cls: 'text-ink-faint', label: $t('empty') };
-    return { glyph: '✓', cls: 'text-emerald-600', label: $t('ok') };
+    return { glyph: '✓', cls: 'text-success', label: $t('ok') };
   }
 
   function partKey(i: number): string {
@@ -212,7 +212,7 @@
           {#if counts.reasoning}<span title={$t('Reasoning')}>🧠</span>{/if}
           {#if counts.tools}<span title={$t('tool call')}>🔧{counts.tools > 1 ? `×${counts.tools}` : ''}</span>{/if}
           {#if counts.images}<span title={$t('Image')}>🖼{counts.images > 1 ? `×${counts.images}` : ''}</span>{/if}
-          {#if counts.errors}<span class="text-red-500" title={$t('error')}>⚠</span>{/if}
+          {#if counts.errors}<span class="text-danger" title={$t('error')}>⚠</span>{/if}
           {#if sizeHint}<span class="font-mono">{sizeHint}</span>{/if}
         </span>
       </button>

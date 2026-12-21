@@ -35,14 +35,14 @@
 
   const chips = $derived([
     { id: 'all' as const, dot: '', label: $t('{n} accounts', { n: counts.all }) },
-    { id: 'ok' as const, dot: 'bg-emerald-500', label: $t('Normal'), n: counts.ok },
+    { id: 'ok' as const, dot: 'bg-success', label: $t('Normal'), n: counts.ok },
     {
       id: 'attention' as const,
-      dot: 'bg-amber-500',
+      dot: 'bg-warning',
       label: $t('Needs attention'),
       n: counts.attention,
     },
-    { id: 'paused' as const, dot: 'bg-slate-400', label: $t('Paused'), n: counts.paused },
+    { id: 'paused' as const, dot: 'bg-ink-faint', label: $t('Paused'), n: counts.paused },
   ]);
 </script>
 

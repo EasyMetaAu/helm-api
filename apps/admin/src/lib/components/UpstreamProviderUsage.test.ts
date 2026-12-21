@@ -114,7 +114,7 @@ describe('upstream provider usage', () => {
     const progress = screen.getByRole('progressbar');
     expect(progress).toHaveAttribute('aria-valuenow', '100');
     expect(progress).toHaveAccessibleName(/Used/i);
-    expect(container.querySelector('.progress-bar.bg-red-500')).toBeInTheDocument();
+    expect(container.querySelector('.progress-bar.bg-danger')).toBeInTheDocument();
     expect(container.querySelector('progress')).toBeNull();
   });
 
