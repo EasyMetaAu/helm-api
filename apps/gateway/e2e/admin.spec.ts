@@ -142,7 +142,10 @@ test.describe("admin policy editing", () => {
       .last()
       .getByRole("button", { name: /remove/i })
       .click();
-    await page.getByTestId("save-bar").getByRole("button", { name: /^save$/i }).click();
+    await page
+      .getByTestId("save-bar")
+      .getByRole("button", { name: /^save$/i })
+      .click();
     await expect(page.getByTestId("policies-saved")).toBeVisible();
   });
 });
@@ -286,7 +289,10 @@ test.describe("admin system settings", () => {
     const captureMode = page.getByTestId("capture-mode");
     await expect(captureMode).toHaveAttribute("data-value", "session");
     await chooseOption(captureMode, "none");
-    await page.getByTestId("save-bar").getByRole("button", { name: /^save$/i }).click();
+    await page
+      .getByTestId("save-bar")
+      .getByRole("button", { name: /^save$/i })
+      .click();
     await expect(page.getByRole("status")).toBeVisible(); // "Saved" badge
 
     // Re-load: the persisted (config_kv) value is reflected.
@@ -295,7 +301,10 @@ test.describe("admin system settings", () => {
 
     // Restore the default so the throwaway DB doesn't affect other specs.
     await chooseOption(page.getByTestId("capture-mode"), "session");
-    await page.getByTestId("save-bar").getByRole("button", { name: /^save$/i }).click();
+    await page
+      .getByTestId("save-bar")
+      .getByRole("button", { name: /^save$/i })
+      .click();
     await expect(page.getByRole("status")).toBeVisible();
   });
 });
