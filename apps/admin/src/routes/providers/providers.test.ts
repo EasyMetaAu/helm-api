@@ -184,6 +184,9 @@ describe('providers page', () => {
     setAccountPrivacy(false);
   });
   beforeEach(() => {
+    // RefreshControl persists the chosen auto-refresh interval here; a leftover 5s
+    // choice from one test would otherwise tick inside every later fake-timer test.
+    localStorage.clear();
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => {
