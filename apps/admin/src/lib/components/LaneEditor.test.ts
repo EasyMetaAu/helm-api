@@ -60,7 +60,9 @@ describe('LaneEditor', () => {
     expect(summary).toHaveTextContent('coding');
     expect(summary).toHaveTextContent('best_code_model');
     expect(summary).toHaveTextContent('+2');
-    expect(summary).toHaveTextContent('high');
+    // The stored value (`high`) never shows; the plain-language label does.
+    expect(summary).toHaveTextContent('Reasoning effort High');
+    expect(summary.textContent).not.toMatch(/\bhigh\b/);
     // The lane name stays a heading so pages/e2e can scope a card by it.
     expect(within(card).getByRole('heading', { name: 'coding' })).toBeInTheDocument();
     await fireEvent.click(summary);

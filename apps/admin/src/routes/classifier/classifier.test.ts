@@ -68,8 +68,8 @@ describe('classifier page', () => {
     expect(threshold.value).toBe('0.45');
     cleanup();
     renderPage(config(), 'review');
-    const evalToggle = screen.getByRole('checkbox', { name: /eval/i }) as HTMLInputElement;
-    expect(evalToggle.checked).toBe(false);
+    const evalToggle = screen.getByRole('switch', { name: /eval/i });
+    expect(evalToggle).not.toBeChecked();
   });
 
   it('reports the live Layer-1 and eval-cache switches instead of claiming they are always on', () => {
@@ -95,7 +95,7 @@ describe('classifier page', () => {
 
   it('toggling eval on then saving calls saveClassifier({ eval_enabled: true })', async () => {
     renderPage(config(), 'review');
-    const evalToggle = screen.getByRole('checkbox', { name: /eval/i });
+    const evalToggle = screen.getByRole('switch', { name: /eval/i });
     await fireEvent.click(evalToggle);
     await fireEvent.click(screen.getByRole('button', { name: /save/i }));
 
@@ -216,8 +216,8 @@ describe('classifier page', () => {
     expect(screen.getByRole('button', { name: /^save$/i })).toBeEnabled();
     // The saved settings are unchanged on failure.
     await fireEvent.click(screen.getByRole('tab', { name: 'Small-model review' }));
-    const evalToggle = screen.getByRole('checkbox', { name: /eval/i }) as HTMLInputElement;
-    expect(evalToggle.checked).toBe(false);
+    const evalToggle = screen.getByRole('switch', { name: /eval/i });
+    expect(evalToggle).not.toBeChecked();
   });
 });
 
@@ -238,7 +238,7 @@ describe('classifier tabs (?tab=)', () => {
       'false',
     );
     expect(screen.getByLabelText(/confidence threshold/i)).toBeInTheDocument();
-    expect(screen.queryByRole('checkbox', { name: /eval/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: /eval/i })).not.toBeInTheDocument();
     expect(screen.queryByTestId('classifier-candidate')).not.toBeInTheDocument();
   });
 
@@ -289,7 +289,7 @@ describe('classifier edit shell', () => {
 
   it('counts the threshold, the on/off switch and the candidate list as separate changes', async () => {
     renderPage(config(), 'review');
-    await fireEvent.click(screen.getByRole('checkbox', { name: /eval/i }));
+    await fireEvent.click(screen.getByRole('switch', { name: /eval/i }));
     expect(screen.getByTestId('save-bar-count')).toHaveTextContent('1 unsaved change');
     await fireEvent.click(screen.getByRole('button', { name: 'Add chat classifier' }));
     expect(screen.getByTestId('save-bar-count')).toHaveTextContent('2 unsaved changes');
@@ -302,10 +302,10 @@ describe('classifier edit shell', () => {
 
   it('Discard puts the saved values back and sends nothing', async () => {
     renderPage(config(), 'review');
-    await fireEvent.click(screen.getByRole('checkbox', { name: /eval/i }));
+    await fireEvent.click(screen.getByRole('switch', { name: /eval/i }));
     await fireEvent.click(screen.getByRole('button', { name: 'Add Jev' }));
     await fireEvent.click(screen.getByRole('button', { name: /^discard$/i }));
-    expect(screen.getByRole('checkbox', { name: /eval/i })).not.toBeChecked();
+    expect(screen.getByRole('switch', { name: /eval/i })).not.toBeChecked();
     expect(screen.getAllByTestId('classifier-candidate')).toHaveLength(1);
     expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument();
     expect(saveClassifier).not.toHaveBeenCalled();
@@ -348,7 +348,7 @@ describe('classifier edit shell', () => {
     };
     saveClassifier.mockImplementation(() => Promise.resolve(withChain()));
     renderPage(withChain(), 'review');
-    await fireEvent.click(screen.getByRole('checkbox', { name: /eval/i }));
+    await fireEvent.click(screen.getByRole('switch', { name: /eval/i }));
     await fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'));
     expect(screen.getAllByTestId('classifier-candidate')).toHaveLength(2);

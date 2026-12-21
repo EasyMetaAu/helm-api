@@ -140,6 +140,28 @@ describe('settings navigation and labels', () => {
   });
 });
 
+describe('on/off settings', () => {
+  const data = {
+    settings: { default_lane: 'balanced', rate_limit_enabled: false } as RuntimeSettings,
+    lanes: ['balanced'],
+  };
+  beforeEach(() => {
+    cleanup();
+    resetMockPage();
+  });
+
+  it('are switches in the control column and clicking the row label toggles them', async () => {
+    render(SettingsPage, { data });
+    const toggle = screen.getByTestId('rate-limit-enabled');
+    expect(toggle).toHaveAttribute('role', 'switch');
+    const before = toggle.getAttribute('aria-checked');
+    await fireEvent.click(screen.getByText('Enable rate limiting'));
+    expect(toggle.getAttribute('aria-checked')).not.toBe(before);
+    await fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-checked')).toBe(before);
+  });
+});
+
 describe('privacy and content recording', () => {
   const data = { settings: fullSettings(), lanes: ['balanced'] };
 

@@ -8,6 +8,7 @@
   import type { ModelOption } from '$lib/api/models.js';
   import { lanePurposeText } from '$lib/lane-purposes';
   import { t } from '$lib/i18n';
+  import { enumLabel } from '$lib/format/enum-labels.js';
 
   // Single-lane editor. Pure form: it owns NO routing/classification logic
   // (that lives in headless core) — only client-side form validation:
@@ -259,7 +260,9 @@
         <span class="text-ink-muted" title={fallback.join(' → ')}>→ +{fallback.length}</span>
       {/if}
       {#if reasoningEffort}
-        <span class="badge-neutral" title={$t('Forced reasoning effort')}>{reasoningEffort}</span>
+        <span class="badge-neutral" title={$t('Forced reasoning effort')}
+          >{$t('Reasoning effort')} {$t(enumLabel('effort', reasoningEffort))}</span
+        >
       {/if}
     </div>
   </summary>

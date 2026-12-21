@@ -20,7 +20,7 @@
   }: {
     title: string;
     help?: string;
-    control: Snippet<[{ id: string; describedby: string | undefined }]>;
+    control: Snippet<[{ id: string; describedby: string | undefined; label: string }]>;
     testid?: string;
   } = $props();
 
@@ -35,6 +35,6 @@
     {#if help}<p class="field-help" id={helpId}>{help}</p>{/if}
   </div>
   <div class="flex min-w-0 flex-wrap items-center gap-2">
-    {@render control({ id, describedby: helpId })}
+    {@render control({ id, describedby: helpId, label: title })}
   </div>
 </div>

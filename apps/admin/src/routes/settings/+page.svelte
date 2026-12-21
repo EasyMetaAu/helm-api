@@ -1,6 +1,6 @@
 <script lang="ts">
   import { errorText } from '$lib/errors';
-  import { Checkbox, countFieldChanges, PageHeader, Select, SettingRow } from '@helm/ui';
+  import { countFieldChanges, PageHeader, Select, SettingRow, Switch } from '@helm/ui';
   import { plainOptions } from '$lib/select-options';
   import { onMount, tick, untrack } from 'svelte';
   import { base } from '$app/paths';
@@ -425,10 +425,11 @@
                   title={$t('Enable rate limiting')}
                   help={$t('Apply the configured per-key request and token limits.')}
                 >
-                  {#snippet control({ id, describedby })}
-                    <Checkbox
+                  {#snippet control({ id, describedby, label })}
+                    <Switch
                       {id}
                       aria-describedby={describedby}
+                      {label}
                       data-testid="rate-limit-enabled"
                       bind:checked={form.rate_limit_enabled}
                     />
@@ -482,10 +483,11 @@
                     'When an API key exceeds its max concurrent requests, extra requests wait in line instead of being rejected immediately. Suits agents that fire parallel tool calls.',
                   )}
                 >
-                  {#snippet control({ id, describedby })}
-                    <Checkbox
+                  {#snippet control({ id, describedby, label })}
+                    <Switch
                       {id}
                       aria-describedby={describedby}
+                      {label}
                       data-testid="concurrency-queue-enabled"
                       bind:checked={form.concurrency_queue_enabled}
                     />
@@ -572,10 +574,11 @@
                     'Runs user-message requests to the same OAuth account one at a time with a minimum gap, to avoid tripping upstream rate limits. Tool results and assistant continuations are never queued.',
                   )}
                 >
-                  {#snippet control({ id, describedby })}
-                    <Checkbox
+                  {#snippet control({ id, describedby, label })}
+                    <Switch
                       {id}
                       aria-describedby={describedby}
+                      {label}
                       data-testid="user-message-queue-enabled"
                       bind:checked={form.user_message_queue_enabled}
                     />
@@ -738,10 +741,11 @@
                   title={$t('Enable automatic cleanup')}
                   help={$t('Master switch. When off, nothing is deleted automatically.')}
                 >
-                  {#snippet control({ id, describedby })}
-                    <Checkbox
+                  {#snippet control({ id, describedby, label })}
+                    <Switch
                       {id}
                       aria-describedby={describedby}
+                      {label}
                       data-testid="cleanup-enabled"
                       bind:checked={form.cleanup_enabled}
                     />
@@ -766,10 +770,11 @@
                   {/snippet}
                 </SettingRow>
                 <SettingRow title={$t('Archive before deleting')}>
-                  {#snippet control({ id, describedby })}
-                    <Checkbox
+                  {#snippet control({ id, describedby, label })}
+                    <Switch
                       {id}
                       aria-describedby={describedby}
+                      {label}
                       data-testid="cleanup-archive-enabled"
                       bind:checked={form.cleanup_archive_enabled}
                     />
@@ -781,10 +786,11 @@
                     'Runs VACUUM once a day to reclaim deleted disk space. The database is briefly locked while it runs.',
                   )}
                 >
-                  {#snippet control({ id, describedby })}
-                    <Checkbox
+                  {#snippet control({ id, describedby, label })}
+                    <Switch
                       {id}
                       aria-describedby={describedby}
+                      {label}
                       data-testid="vacuum-enabled"
                       bind:checked={form.vacuum_enabled}
                     />
@@ -812,10 +818,11 @@
                 <h3 class="text-base font-semibold text-slate-900">{$t('Retention windows')}</h3>
                 {#each windows as row (row.enabled)}
                   <SettingRow title={row.title()} help={row.note()}>
-                    {#snippet control({ id, describedby })}
-                      <Checkbox
+                    {#snippet control({ id, describedby, label })}
+                      <Switch
                         {id}
                         aria-describedby={describedby}
+                        {label}
                         bind:checked={form[row.enabled]}
                       />
                       {#if row.days}

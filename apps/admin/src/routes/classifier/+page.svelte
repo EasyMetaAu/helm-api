@@ -1,13 +1,13 @@
 <script lang="ts">
   import { errorText } from '$lib/errors';
   import {
-    Checkbox,
     DetailTabs,
     isEqual,
     PageHeader,
     ReorderList,
     Select,
     SettingRow,
+    Switch,
   } from '@helm/ui';
   import { untrack } from 'svelte';
   import { replaceState } from '$app/navigation';
@@ -315,13 +315,17 @@
                 'Layer-2 tries classifiers in order when Layer-1 is uncertain or disabled. Only when every candidate fails does the request use the system default lane.',
               )}
             >
-              {#snippet control({ id, describedby })}
-                <Checkbox
+              {#snippet control({ id, describedby, label })}
+                <Switch
                   {id}
                   aria-describedby={describedby}
-                  name="eval_enabled"
-                  bind:checked={evalEnabled}
-                  onchange={() => (saved = false)}
+                  {label}
+                  data-testid="eval-enabled"
+                  checked={evalEnabled}
+                  onchange={(next) => {
+                    evalEnabled = next;
+                    saved = false;
+                  }}
                 />
                 <span class="badge-eval">{$t('Layer-2')}</span>
               {/snippet}
