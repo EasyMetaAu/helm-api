@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClassifierConfig } from '$lib/api/classifier.js';
 import { pushState, replaceState } from '$lib/test/app-navigation.mock';
-import { resetMockPage, setMockPage } from '$lib/test/app-stores.mock';
+import { reemitMockPage, resetMockPage, setMockPage } from '$lib/test/app-stores.mock';
 import ClassifierPage from './+page.svelte';
 
 // The page consumes data from `load` (mocked via the `data` prop) and writes
@@ -328,6 +329,31 @@ describe('classifier sections (?section=)', () => {
     renderPage(config(), 'rules', '/classifier?x=1');
     await fireEvent.click(navLink('Small-model review'));
     expect(pushState).toHaveBeenLastCalledWith('?x=1&section=review', {});
+  });
+
+  it('keeps the chosen section when the page store fires again with the old URL (shallow routing)', async () => {
+    renderPage(config());
+    await fireEvent.click(navLink('Small-model review'));
+    reemitMockPage();
+    await tick();
+    expect(navLink('Small-model review')).toHaveAttribute('aria-current', 'location');
+    expect(location.search).toBe('?section=review');
+  });
+
+  it('the sidebar entry (/classifier with no section) returns to the first section', async () => {
+    renderPage(config());
+    await fireEvent.click(navLink('Small-model review'));
+    openAddress('/classifier');
+    await tick();
+    expect(navLink('Layer-1 rules')).toHaveAttribute('aria-current', 'location');
+    expect(navLink('Small-model review')).not.toHaveAttribute('aria-current');
+  });
+
+  it('Back (the address returns to the first section) restores it', async () => {
+    renderPage(config(), 'review');
+    openAddress('/classifier');
+    await tick();
+    expect(navLink('Layer-1 rules')).toHaveAttribute('aria-current', 'location');
   });
 });
 

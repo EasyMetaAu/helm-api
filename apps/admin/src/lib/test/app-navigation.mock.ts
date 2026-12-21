@@ -6,8 +6,11 @@ import { vi } from 'vitest';
 export const goto = vi.fn();
 export const invalidate = vi.fn();
 export const invalidateAll = vi.fn();
-export const replaceState = vi.fn();
-export const pushState = vi.fn();
+// Shallow routing writes the address bar at once (and leaves `page.url` alone), so these do too.
+const writeAddress = (url: string | URL, _state?: object): void =>
+  history.replaceState(null, '', url);
+export const replaceState = vi.fn(writeAddress);
+export const pushState = vi.fn(writeAddress);
 // `afterNavigate` runs its callback once the page is on screen (the first load included). The
 // mock runs it at once, so a page that rewrites its address there is testable.
 export const afterNavigate = vi.fn((callback: () => void) => callback());

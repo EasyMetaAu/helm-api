@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invalidateAll, pushState, replaceState } from '$app/navigation';
 import { resetMockPage, setMockPage } from '$lib/test/app-stores.mock';
@@ -316,6 +316,21 @@ describe('provider account detail', () => {
       render(AccountDetailPage, { data: { ...data, overview: null } });
       await fireEvent.click(screen.getByTestId('account-tab-usage'));
       expect(vi.mocked(pushState)).toHaveBeenLastCalledWith('?source=upstream&section=usage', {});
+    });
+
+    it('Back after a section click goes to the section before it, even though page.url never moved', async () => {
+      setMockPage({ path: '/providers/x?source=upstream' });
+      render(AccountDetailPage, { data: { ...data, overview: null } });
+      await fireEvent.click(screen.getByTestId('account-tab-usage'));
+      expect(screen.getByTestId('account-tab-usage')).toHaveAttribute('aria-current', 'location');
+      // Back: the address is the one the page was opened on; `page.url` still says the same.
+      setMockPage({ path: '/providers/x?source=upstream' });
+      await waitFor(() =>
+        expect(screen.getByTestId('account-tab-overview')).toHaveAttribute(
+          'aria-current',
+          'location',
+        ),
+      );
     });
 
     it('lists every model inline when there are 20 or fewer', () => {

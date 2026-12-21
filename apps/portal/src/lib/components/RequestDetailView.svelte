@@ -19,7 +19,6 @@
     type EntityLink,
     type Neighbors,
   } from '@helm/ui';
-  import { untrack } from 'svelte';
   import {
     accountPseudonym,
     isCodexCreditPromoRestriction,
@@ -390,21 +389,20 @@
       images: mediaGroups.length > 0,
     }),
   );
-  let rawTab = $state<string | null>(untrack(() => $page.url.searchParams.get('tab')));
-  // Follow the address bar when the page really navigated (a neighbor link, a pasted
-  // link). `replaceState` leaves `page.url` untouched and re-emits the store with the old
-  // URL, so only a changed search string counts; otherwise the chosen tab would reset.
-  let seenSearch = untrack(() => $page.url.search);
+  // The chosen tab follows the address bar (a neighbor link, a pasted link, Back from another
+  // page). The address bar (`location`), not `$page.url`, is the source: the shallow `replaceState`
+  // writes it at once but leaves `page.url` on the OLD address, so reading `$page.url` is stale.
+  // Our own click already matches the address, so re-reading after it is a no-op.
+  const addressTab = (): string | null => new URLSearchParams(location.search).get('tab');
+  let rawTab = $state<string | null>(addressTab());
   $effect(() => {
-    const search = $page.url.search;
-    if (search === seenSearch) return;
-    seenSearch = search;
-    rawTab = $page.url.searchParams.get('tab');
+    void $page; // fires after every navigation, shallow or real
+    rawTab = addressTab();
   });
   const activeTab = $derived(resolveDetailTab(rawTab, { available: tabIds }));
   function selectTab(id: string): void {
     rawTab = id;
-    replaceState(tabSearch($page.url.search, id as ContentTab), {});
+    replaceState(tabSearch(location.search, id as ContentTab), {});
   }
   const tabLabels = $derived<Record<ContentTab, string>>({
     conversation: $t('Conversation'),
