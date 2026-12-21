@@ -1142,7 +1142,7 @@
   "Defaults": "Defaults",
   "Key queue wait timeout (ms)": "Key queue wait timeout (ms)",
   "Limits": "Limits",
-  "More actions": "More actions",
+  "More actions": "Más acciones",
   "Scheduling": "Scheduling",
   "Settings sections": "Settings sections",
   "The default lane cannot be deleted.": "The default lane cannot be deleted.",
@@ -1674,5 +1674,8 @@
   "Choose lanes": "Elegir lanes",
   "Add or remove lanes": "Añadir o quitar lanes",
   "Search lanes": "Buscar lanes",
-  "No lanes match.": "Ninguna lane coincide."
+  "No lanes match.": "Ninguna lane coincide.",
+  "What the gateway has learned: the facts it remembers and a summary of each scope.": "Lo que ha aprendido el gateway: los hechos que recuerda y un resumen de cada alcance.",
+  "Job details": "Detalles de los trabajos",
+  "Content": "Contenido"
 }

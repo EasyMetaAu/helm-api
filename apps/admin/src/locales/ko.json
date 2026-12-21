@@ -1142,7 +1142,7 @@
   "Defaults": "Defaults",
   "Key queue wait timeout (ms)": "Key queue wait timeout (ms)",
   "Limits": "Limits",
-  "More actions": "More actions",
+  "More actions": "더 보기",
   "Scheduling": "Scheduling",
   "Settings sections": "Settings sections",
   "The default lane cannot be deleted.": "The default lane cannot be deleted.",
@@ -1674,5 +1674,8 @@
   "Choose lanes": "레인 선택",
   "Add or remove lanes": "레인 추가 또는 제거",
   "Search lanes": "레인 검색",
-  "No lanes match.": "일치하는 레인이 없습니다."
+  "No lanes match.": "일치하는 레인이 없습니다.",
+  "What the gateway has learned: the facts it remembers and a summary of each scope.": "게이트웨이가 학습한 내용입니다. 기억하는 사실과 범위별 회고를 확인할 수 있습니다.",
+  "Job details": "작업 상세",
+  "Content": "내용"
 }

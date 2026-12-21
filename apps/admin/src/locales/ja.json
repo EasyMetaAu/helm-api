@@ -1142,7 +1142,7 @@
   "Defaults": "Defaults",
   "Key queue wait timeout (ms)": "Key queue wait timeout (ms)",
   "Limits": "Limits",
-  "More actions": "More actions",
+  "More actions": "その他の操作",
   "Scheduling": "Scheduling",
   "Settings sections": "Settings sections",
   "The default lane cannot be deleted.": "The default lane cannot be deleted.",
@@ -1674,5 +1674,8 @@
   "Choose lanes": "レーンを選ぶ",
   "Add or remove lanes": "レーンを追加・削除",
   "Search lanes": "レーンを検索",
-  "No lanes match.": "一致するレーンはありません。"
+  "No lanes match.": "一致するレーンはありません。",
+  "What the gateway has learned: the facts it remembers and a summary of each scope.": "ゲートウェイが学習した内容です。記憶しているファクトと、スコープごとのリフレクションを確認できます。",
+  "Job details": "ジョブの詳細",
+  "Content": "内容"
 }
