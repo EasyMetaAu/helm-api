@@ -8,7 +8,6 @@
   },
   "G3": {
     "apps/admin/src/lib/components/LaneEditor.svelte": 1,
-    "apps/admin/src/routes/providers/+page.svelte": 3,
     "apps/portal/src/routes/connect/+page.svelte": 1
   },
   "G4": {
@@ -34,8 +33,7 @@
   "G6": {
     "apps/admin/src/lib/components/UpstreamProviderUsage.svelte": 18,
     "apps/admin/src/lib/providers/QuotaDetails.svelte": 18,
-    "apps/admin/src/routes/classifier/+page.svelte": 12,
-    "apps/admin/src/routes/providers/+page.svelte": 2
+    "apps/admin/src/routes/classifier/+page.svelte": 12
   },
   "G7": {},
   "G8": {
@@ -70,15 +68,11 @@
     "apps/admin/src/lib/components/UpstreamProviderUsage.svelte": 10,
     "apps/admin/src/lib/providers/AccountSettings.svelte": 5,
     "apps/admin/src/lib/providers/OAuthAccountDialogs.svelte": 11,
-    "apps/admin/src/lib/providers/OAuthAccountMenu.svelte": 1,
-    "apps/admin/src/lib/providers/ProviderSummaryBar.svelte": 2,
     "apps/admin/src/lib/providers/QuotaDetails.svelte": 2,
     "apps/admin/src/routes/classifier/+page.svelte": 5,
-    "apps/admin/src/routes/keys/+page.svelte": 3,
     "apps/admin/src/routes/lanes/+page.svelte": 2,
     "apps/admin/src/routes/memory/+page.svelte": 3,
     "apps/admin/src/routes/policies/+page.svelte": 2,
-    "apps/admin/src/routes/providers/+page.svelte": 11,
     "apps/portal/src/lib/components/AddFactDialog.svelte": 3,
     "apps/portal/src/lib/components/Conversation.svelte": 3,
     "apps/portal/src/lib/components/ConversationTurn.svelte": 11,
@@ -113,10 +107,8 @@
     "apps/admin/src/lib/components/PolicyRow.svelte": 4,
     "apps/admin/src/lib/components/RefreshControl.svelte": 7,
     "apps/admin/src/lib/components/TestAccountDialog.svelte": 4,
-    "apps/admin/src/lib/providers/ProviderSummaryBar.svelte": 2,
     "apps/admin/src/routes/classifier/+page.svelte": 3,
     "apps/admin/src/routes/lanes/+page.svelte": 1,
-    "apps/admin/src/routes/providers/+page.svelte": 6,
     "apps/portal/src/lib/components/ConversationTurn.svelte": 2,
     "apps/portal/src/lib/components/LocaleSwitcher.svelte": 1,
     "apps/portal/src/lib/components/RefreshControl.svelte": 7,

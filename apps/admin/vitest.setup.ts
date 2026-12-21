@@ -53,6 +53,12 @@ if (!hasUsableLocalStorage()) {
   }
 }
 
+// Pages read the address bar (`location`) wherever shallow routing leaves `$page.url` stale, and
+// the mocked `replaceState` / `pushState` write it, so every test starts on a clean address.
+beforeEach(() => {
+  history.replaceState(null, '', '/');
+});
+
 // jsdom does not implement Element.scrollIntoView. The policies page scrolls a
 // newly-added row into view (commit 51974fc); without this stub that call throws
 // an UNHANDLED REJECTION inside the async addRow handler, which Vitest surfaces as

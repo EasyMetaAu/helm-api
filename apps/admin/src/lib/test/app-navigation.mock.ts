@@ -6,8 +6,11 @@ import { vi } from 'vitest';
 export const goto = vi.fn();
 export const invalidate = vi.fn();
 export const invalidateAll = vi.fn();
-export const replaceState = vi.fn();
-export const pushState = vi.fn();
+// Shallow routing writes the address bar at once (and leaves `page.url` alone), so these do too.
+const writeAddress = (url: string | URL, _state?: object): void =>
+  history.replaceState(null, '', url);
+export const replaceState = vi.fn(writeAddress);
+export const pushState = vi.fn(writeAddress);
 
 // `beforeNavigate` registers a callback that the real router calls before every
 // navigation. The mock keeps the callbacks so a test can play a navigation with

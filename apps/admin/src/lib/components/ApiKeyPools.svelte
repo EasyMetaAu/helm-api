@@ -310,13 +310,8 @@
   export function removeAccount(pool: string, account: ApiKeyAccountView) {
     deleting = { pool, account };
   }
-  // List-level edits from the Providers page (same PATCH/PUT seams as the dialogs).
-  export function setPriority(pool: string, account: ApiKeyAccountView, value: number) {
-    void run(async () => {
-      await write(accountUrl(pool, account.id), 'PATCH', { priority: value });
-      await load();
-    });
-  }
+  // List-level edit from the Providers page (same PATCH seam as the dialogs). Priority and
+  // the proxy are edited in the account's own dialog, which a click on the row opens.
   export function toggleAccount(pool: string, account: ApiKeyAccountView) {
     void run(async () => {
       await write(accountUrl(pool, account.id), 'PATCH', { enabled: !account.enabled });
@@ -669,6 +664,14 @@
       }}
     >
       <h2 class="section-header">{$t('Edit API key account')}</h2>
+      {#if (editing.account.reasonMessage ?? editing.account.reason) && !$accountPrivacy}
+        <div class="text-caption" data-testid="provider-reason-raw">
+          <div class="font-medium text-ink-body">{$t('Last message from the provider')}</div>
+          <pre
+            class="mt-1 max-h-40 overflow-auto font-mono break-words whitespace-pre-wrap text-ink-muted">{editing
+              .account.reasonMessage ?? editing.account.reason}</pre>
+        </div>
+      {/if}
       <label class="block"
         >{$t('Name')}<input
           class="input w-full"

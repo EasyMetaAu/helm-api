@@ -28,21 +28,20 @@
   let cfg = $state(untrack(() => data.classifier));
 
   // ── Tabs (`?tab=`): the rules layer and the small-model review ───────────────
-  // The chosen tab is local state that follows the address bar when the page really
-  // navigated (a pasted link, back/forward); `replaceState` keeps `page.url` as it was,
-  // so only a changed search string counts.
-  let rawTab = $state<string | null>(untrack(() => $page.url.searchParams.get('tab')));
-  let seenSearch = untrack(() => $page.url.search);
+  // The chosen tab is local state that follows the address bar (a pasted link, back/forward, the
+  // sidebar entry). The address bar (`location`), not `$page.url`, is the source: the shallow
+  // `replaceState` writes it at once but keeps `page.url` on the OLD address, so reading
+  // `$page.url` would be stale. Our own click already matches the address, so re-reading is a no-op.
+  const addressTab = (): string | null => new URLSearchParams(location.search).get('tab');
+  let rawTab = $state<string | null>(addressTab());
   $effect(() => {
-    const search = $page.url.search;
-    if (search === seenSearch) return;
-    seenSearch = search;
-    rawTab = $page.url.searchParams.get('tab');
+    void $page; // fires after every navigation, shallow or real
+    rawTab = addressTab();
   });
   const tab = $derived<'rules' | 'review'>(rawTab === 'review' ? 'review' : 'rules');
   function selectTab(id: string): void {
     rawTab = id;
-    const params = new URLSearchParams($page.url.search);
+    const params = new URLSearchParams(location.search);
     params.set('tab', id);
     replaceState(`?${params.toString()}`, {});
   }
