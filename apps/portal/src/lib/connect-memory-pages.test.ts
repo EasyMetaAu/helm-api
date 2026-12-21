@@ -64,3 +64,56 @@ describe("Memory page: status strip", () => {
     expect(memory).toContain('"help"');
   });
 });
+
+describe("Memory page: the same record layout as the admin, scope fixed to the key", () => {
+  it("is flat: no boxed cards, no list | detail columns, no pager buttons", () => {
+    expect(memory).not.toMatch(/class="[^"]*(?<![-\w])card(?![-\w])/);
+    expect(memory).not.toMatch(/(?:col|row)-span-/);
+    expect(memory).not.toMatch(/grid-cols-\[/);
+    expect(memory).not.toContain("paginationItems");
+    expect(memory).not.toContain("Previous");
+  });
+
+  it("shows the summary in a Section and the facts in another, with one toolbar row", () => {
+    expect(memory).toContain("<Section");
+    expect(memory).toContain('title={$t("Reflections")}');
+    expect(memory).toContain('title={$t("Facts")}');
+    expect(memory.match(/<Toolbar/g)).toHaveLength(1);
+    expect(memory).toContain('data-testid="add-fact"');
+    expect(memory).toContain('aria-label={$t("Search facts")}');
+    expect(memory).toContain('aria-label={$t("Fact status filter")}');
+  });
+
+  it("lists facts in the shared DataTable: the row opens the edit dialog, edit and delete are in the row menu", () => {
+    expect(memory).toContain("<DataTable");
+    expect(memory).toContain("onRowClick=");
+    expect(memory).toContain("rowMenu=");
+    expect(memory).toContain('rowTestid={() => "fact-row"}');
+    expect(memory).toMatch(/menu-item-danger/);
+    expect(memory).toContain("line-clamp-2");
+  });
+
+  it("loads the long list as you scroll (a window over the loaded facts)", () => {
+    expect(memory).toContain("onMore=");
+    expect(memory).toContain("FACT_WINDOW");
+  });
+
+  it("keeps the search text and the status filter in the URL", () => {
+    expect(memory).toContain("parseFactFilter");
+    expect(memory).toContain("withFactFilter");
+    expect(memory).toContain("replaceState");
+  });
+
+  it("keeps the summary actions as quiet buttons and every dialog", () => {
+    expect(memory).toContain("btn-quiet");
+    for (const dialog of [
+      "AddFactDialog",
+      "EditFactDialog",
+      "EditReflectionDialog",
+      "MemorySettingsDialog",
+    ]) {
+      expect(memory).toContain(`<${dialog}`);
+    }
+    expect(memory).toContain('data-testid="reflection-row"');
+  });
+});

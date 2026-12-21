@@ -1292,5 +1292,8 @@
   "Verify in your client": "クライアントで確認",
   "View usage": "利用状況を見る",
   "Windows": "Windows",
-  "macOS / Linux": "macOS / Linux"
+  "macOS / Linux": "macOS / Linux",
+  "Content": "内容",
+  "Filters": "絞り込み",
+  "More actions": "その他の操作"
 }
