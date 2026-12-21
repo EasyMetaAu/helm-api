@@ -53,3 +53,5 @@ export { default as ReorderList } from './ReorderList.svelte';
 export { countFieldChanges, countKeyedChanges, isEqual } from './changes.js';
 export { dropIndex, keyboardTarget, moveItem } from './reorder.js';
 export { default as SettingRow } from './SettingRow.svelte';
+export { candidateStates, selectionColumns } from './request-detail/trail.js';
+export type { CandidateRow, CandidateState } from './request-detail/trail.js';

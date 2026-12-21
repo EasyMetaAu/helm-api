@@ -22,13 +22,14 @@ export interface MemoryQuery {
 
 const SEPARATOR = '|';
 
-function encodeScope(scope: SelectedScope): string {
+/** One string for one scope: the `?scope=` URL value and the picker option value. */
+export function scopeId(scope: SelectedScope): string {
   return [scope.accountId, scope.projectId, scope.resourceId, scope.threadId]
     .map((part) => encodeURIComponent(part ?? ''))
     .join(SEPARATOR);
 }
 
-function decodeScope(value: string | null): SelectedScope | null {
+export function parseScopeId(value: string | null): SelectedScope | null {
   if (!value) return null;
   const parts = value.split(SEPARATOR);
   if (parts.length !== 4) return null;
@@ -55,7 +56,7 @@ export function parseMemoryQuery(sp: URLSearchParams): MemoryQuery {
   const view: MemoryView = viewParam === 'key' || (viewParam !== 'scope' && key) ? 'key' : 'scope';
   return {
     view,
-    scope: view === 'scope' ? decodeScope(sp.get('scope')) : null,
+    scope: view === 'scope' ? parseScopeId(sp.get('scope')) : null,
     key: view === 'key' ? key : null,
   };
 }
@@ -66,9 +67,43 @@ export function memorySearch(query: MemoryQuery): string {
     qs.set('view', 'key');
     if (query.key) qs.set('key', query.key);
   } else if (query.scope) {
-    qs.set('scope', encodeScope(query.scope));
+    qs.set('scope', scopeId(query.scope));
   }
   return qs.toString();
+}
+
+export type ScopeLevel = 'project' | 'resource' | 'thread';
+
+/** The levels a scope really has (project, resource, thread), so a screen labels only those. */
+export function scopeParts(scope: {
+  projectId: string | null;
+  resourceId: string | null;
+  threadId: string | null;
+}): { kind: ScopeLevel; value: string }[] {
+  const levels: [ScopeLevel, string | null][] = [
+    ['project', scope.projectId],
+    ['resource', scope.resourceId],
+    ['thread', scope.threadId],
+  ];
+  return levels.flatMap(([kind, value]) => (value === null ? [] : [{ kind, value }]));
+}
+
+/** The present levels joined as "project · resource · thread"; empty for an account-wide scope. */
+export function scopePath(scope: {
+  projectId: string | null;
+  resourceId: string | null;
+  threadId: string | null;
+}): string {
+  return scopeParts(scope)
+    .map((part) => part.value)
+    .join(' · ');
+}
+
+/** Up to this many items are shown as pills in a row; more become a searchable select. */
+export const PICKER_PILL_LIMIT = 6;
+
+export function pickerMode(count: number): 'pills' | 'select' {
+  return count <= PICKER_PILL_LIMIT ? 'pills' : 'select';
 }
 
 export function sameScope(a: SelectedScope, b: SelectedScope): boolean {
