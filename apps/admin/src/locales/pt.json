@@ -1574,5 +1574,14 @@
   "Use the key above as the API key. Keep it private.": "Use a chave acima como chave de API. Mantenha-a privada.",
   "View memory for this key": "Ver a memória desta chave",
   "What the gateway has remembered for this key. Memory is shared by everything that uses the same account and project.": "O que o gateway lembrou para esta chave. A memória é compartilhada por tudo que usa a mesma conta e projeto.",
-  "Your Helm API key: {key}": "Sua chave de API do Helm: {key}"
+  "Your Helm API key: {key}": "Sua chave de API do Helm: {key}",
+  "Follows system default": "Segue o padrão do sistema",
+  "Permissions and limits": "Permissões e limites",
+  "No requests today": "Ainda não há requisições hoje",
+  "Remove {lane}": "Remover {lane}",
+  "All lanes allowed": "Todas as lanes permitidas",
+  "Choose lanes": "Escolher lanes",
+  "Add or remove lanes": "Adicionar ou remover lanes",
+  "Search lanes": "Buscar lanes",
+  "No lanes match.": "Nenhuma lane corresponde."
 }

@@ -1574,5 +1574,14 @@
   "Use the key above as the API key. Keep it private.": "API キーには上のキーを使います。他人に見せないでください。",
   "View memory for this key": "このキーのメモリを見る",
   "What the gateway has remembered for this key. Memory is shared by everything that uses the same account and project.": "ゲートウェイがこのキーについて記憶している内容です。同じアカウントとプロジェクトを使うものは同じメモリを共有します。",
-  "Your Helm API key: {key}": "あなたの Helm API キー：{key}"
+  "Your Helm API key: {key}": "あなたの Helm API キー：{key}",
+  "Follows system default": "システムの既定に従う",
+  "Permissions and limits": "権限と制限",
+  "No requests today": "今日はまだリクエストがありません",
+  "Remove {lane}": "{lane} を外す",
+  "All lanes allowed": "すべてのレーンを許可",
+  "Choose lanes": "レーンを選ぶ",
+  "Add or remove lanes": "レーンを追加・削除",
+  "Search lanes": "レーンを検索",
+  "No lanes match.": "一致するレーンはありません。"
 }

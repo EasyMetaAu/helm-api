@@ -1574,5 +1574,14 @@
   "Use the key above as the API key. Keep it private.": "API 密钥就填上面的密钥，请妥善保管，不要外传。",
   "View memory for this key": "查看这把密钥的记忆",
   "What the gateway has remembered for this key. Memory is shared by everything that uses the same account and project.": "网关为这把密钥记住的内容。使用同一账户和项目的密钥共享同一份记忆。",
-  "Your Helm API key: {key}": "你的 Helm API 密钥：{key}"
+  "Your Helm API key: {key}": "你的 Helm API 密钥：{key}",
+  "Follows system default": "跟随系统默认",
+  "Permissions and limits": "权限与限制",
+  "No requests today": "今天还没有请求",
+  "Remove {lane}": "移除 {lane}",
+  "All lanes allowed": "允许所有通道",
+  "Choose lanes": "选择通道",
+  "Add or remove lanes": "添加或移除通道",
+  "Search lanes": "搜索通道",
+  "No lanes match.": "没有匹配的通道。"
 }

@@ -67,7 +67,7 @@ function renderPage(
 // an item from the menu panel.
 async function openMenu(index = 0) {
   const row = screen.getAllByTestId('key-row')[index] as HTMLElement;
-  await fireEvent.click(within(row).getByTestId('key-actions'));
+  await fireEvent.click(within(row).getByTestId('key-menu'));
   return within(screen.getByRole('dialog', { name: 'More actions' }));
 }
 async function choose(name: RegExp | string, index = 0): Promise<void> {
@@ -177,7 +177,7 @@ describe('keys page', () => {
     renderPage([key('k1', { name: 'Open' })]);
     const row = screen.getByTestId('key-row');
     expect(row).not.toHaveTextContent(/no cap|defaults|allowed lanes/i);
-    expect(screen.queryByRole('columnheader', { name: /restrictions/i })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: /permissions and limits/i })).toBeNull();
     expect(screen.queryByTestId('key-tags')).toBeNull();
   });
 
@@ -203,7 +203,7 @@ describe('keys page', () => {
   it('opens the key page when the row is clicked, but not when a control inside it is', async () => {
     renderPage([key('k1', { name: 'Prod' })]);
     const row = screen.getByTestId('key-row');
-    await fireEvent.click(within(row).getByTestId('key-actions'));
+    await fireEvent.click(within(row).getByTestId('key-menu'));
     expect(goto).not.toHaveBeenCalled();
     await fireEvent.keyDown(window, { key: 'Escape' });
     await fireEvent.click(within(row).getByText('helm_live_k1'));
@@ -221,7 +221,7 @@ describe('keys page', () => {
     renderPage([key('k_internal', { name: 'internal-llm' }), key('k1', { name: 'Prod' })]);
     const rows = screen.getAllByTestId('key-row');
     // Internal system key (row 0): read-only, so no "⋯" menu and nothing destructive.
-    expect(within(rows[0]).queryByTestId('key-actions')).toBeNull();
+    expect(within(rows[0]).queryByTestId('key-menu')).toBeNull();
     expect(within(rows[0]).getByRole('link', { name: /internal-llm/i })).toBeInTheDocument();
     // A normal active key (row 1) still has Edit + Revoke in its menu.
     const menu = await openMenu(1);
@@ -312,9 +312,37 @@ describe('keys page', () => {
     // k1 has usage: request count + error count + cost + tokens all render.
     expect(within(rows[0]).getByText(/7/)).toBeInTheDocument();
     expect(within(rows[0]).getByText(/1\.5K|1500/)).toBeInTheDocument();
-    // k2 has no usage row → the cell shows the em dash placeholder.
-    const k2Usage = within(rows[1]).getByText('—');
-    expect(k2Usage).toBeInTheDocument();
+    // k2 has no usage row → a table shows the em dash, a card says so in words.
+    expect(within(rows[1]).getByText('—')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('No requests today')).toBeInTheDocument();
+  });
+
+  it('draws direct model access as a quiet tag and real restrictions as filled tags', () => {
+    renderPage([
+      key('k1', { allow_custom_model: true, allowed_lanes: ['economy'], rate_limit_rpm: 60 }),
+    ]);
+    const row = within(screen.getByTestId('key-row'));
+    expect(row.getByText('Can use any model directly').className).toContain('badge-quiet');
+    expect(row.getByText('Lanes: economy').className).toContain('badge-neutral');
+    expect(row.getByText('60 RPM').className).toContain('badge-neutral');
+    expect(
+      screen.getByRole('columnheader', { name: /permissions and limits/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('is a compact card: no per-field captions, name + status + menu on the first line', () => {
+    renderPage([key('k1', { name: 'Prod', allowed_lanes: ['economy'] })], undefined, [
+      { key_id: 'k1', requests: 7, error_count: 1, cost_usd: 0.042, total_tokens: 1500 },
+    ]);
+    const row = screen.getByTestId('key-row');
+    expect(row.querySelector('[data-label]')).toBeNull();
+    const first = [...row.children].slice(0, 3).map((cell) => cell.getAttribute('data-cell'));
+    expect(first).toEqual(['name', 'status', 'menu']);
+    expect(within(row).getByTestId('key-menu').closest('[data-cell]')).toHaveAttribute(
+      'data-cell',
+      'menu',
+    );
+    expect(within(row).getByText('helm_live_k1')).toBeInTheDocument();
   });
 
   it('Edit renames a key: PATCHes the new name; blank clears it to null', async () => {
@@ -481,7 +509,9 @@ describe('keys page', () => {
     expect(within(dialog).getByText('helm_live_k1')).toBeInTheDocument();
     expect(within(dialog).queryByLabelText(/role/i)).not.toBeInTheDocument();
     // Edit caps: whitelist a lane, set an explicit RPM.
-    await fireEvent.click(within(dialog).getByLabelText('economy'));
+    await fireEvent.click(within(dialog).getByTestId('lane-picker-open'));
+    await fireEvent.click(screen.getByLabelText('economy'));
+    await fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
     await fireEvent.input(within(dialog).getByLabelText(/requests per minute/i), {
       target: { value: '120' },
     });
@@ -639,14 +669,12 @@ describe('keys page', () => {
     expect(screen.getAllByTestId('key-row')).toHaveLength(1);
   });
 
-  it('leaves the row-actions cell without a caption and lets the root warning fill a narrow row', () => {
+  it('leaves the row-actions cell without a caption', () => {
     renderPage([key('k1', { role: 'root' })]);
     const row = screen.getByTestId('key-row');
-    const actionsCell = within(row).getByTestId('key-actions').closest('td');
+    const actionsCell = within(row).getByTestId('key-menu').closest('[data-cell]');
     // A data-label would print an "Actions" caption above the buttons in row mode.
     expect(actionsCell).not.toHaveAttribute('data-label');
-    expect(screen.getByTestId('root-warning').className).not.toMatch(/(^|\s)max-w-56/);
-    expect(screen.getByTestId('root-warning').className).toContain('table-mode:max-w-56');
   });
 });
 

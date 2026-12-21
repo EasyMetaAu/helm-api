@@ -17,9 +17,13 @@
         {#if tag.title}
           <!-- Focusable so a keyboard user can read the one-sentence explanation too. -->
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-          <span class="badge-neutral" use:tooltip={tag.title} tabindex="0">{tag.label}</span>
+          <span
+            class={tag.quiet ? 'badge-quiet' : 'badge-neutral'}
+            use:tooltip={tag.title}
+            tabindex="0">{tag.label}</span
+          >
         {:else}
-          <span class="badge-neutral">{tag.label}</span>
+          <span class={tag.quiet ? 'badge-quiet' : 'badge-neutral'}>{tag.label}</span>
         {/if}
       </li>
     {/each}

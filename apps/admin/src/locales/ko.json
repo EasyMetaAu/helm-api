@@ -1574,5 +1574,14 @@
   "Use the key above as the API key. Keep it private.": "API 키에는 위의 키를 사용하세요. 외부에 공개하지 마세요.",
   "View memory for this key": "이 키의 메모리 보기",
   "What the gateway has remembered for this key. Memory is shared by everything that uses the same account and project.": "게이트웨이가 이 키에 대해 기억한 내용입니다. 같은 계정과 프로젝트를 쓰는 키는 같은 메모리를 공유합니다.",
-  "Your Helm API key: {key}": "Helm API 키: {key}"
+  "Your Helm API key: {key}": "Helm API 키: {key}",
+  "Follows system default": "시스템 기본값 따름",
+  "Permissions and limits": "권한 및 제한",
+  "No requests today": "오늘은 아직 요청이 없습니다",
+  "Remove {lane}": "{lane} 제거",
+  "All lanes allowed": "모든 레인 허용",
+  "Choose lanes": "레인 선택",
+  "Add or remove lanes": "레인 추가 또는 제거",
+  "Search lanes": "레인 검색",
+  "No lanes match.": "일치하는 레인이 없습니다."
 }

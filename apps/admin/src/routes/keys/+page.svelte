@@ -275,30 +275,41 @@
         >
       </div>
     {:else}
-      <div class="cards-table-frame mid overflow-visible">
-        <table class="cards-table">
-          <thead class="table-head">
-            <tr>
-              <th class="px-3 py-2 table-mode:w-[28%]">{$t('Name')}</th>
-              {#if showRestrictions}
-                <th class="px-3 py-2">{$t('Restrictions')}</th>
-              {/if}
-              <th class="px-3 py-2 table-mode:w-56">{$t('Usage (today)')}</th>
-              <th class="px-3 py-2 table-mode:w-32">{$t('Status')}</th>
-              <th class="px-3 py-2 table-mode:w-14"></th>
+      <div class="key-list">
+        <!-- The roles are not redundant here: the table is laid out as grid, and a display
+             override can drop the native table semantics. -->
+        <!-- svelte-ignore a11y_no_redundant_roles -->
+        <table
+          class="key-grid"
+          role="table"
+          aria-label={$t('API Keys')}
+          data-testid="keys-table"
+          style="--key-tags: {showRestrictions ? 'minmax(12rem, 48rem)' : '0'}"
+        >
+          <!-- svelte-ignore a11y_no_redundant_roles -->
+          <thead class="key-thead" role="rowgroup">
+            <!-- svelte-ignore a11y_no_redundant_roles -->
+            <tr class="key-head" role="row">
+              <th role="columnheader">{$t('Name')}</th>
+              <th role="columnheader">{showRestrictions ? $t('Permissions and limits') : ''}</th>
+              <th role="columnheader">{$t('Usage (today)')}</th>
+              <th role="columnheader">{$t('Status')}</th>
+              <th role="columnheader"><span class="sr-only">{$t('More actions')}</span></th>
             </tr>
           </thead>
-          <tbody>
+          <!-- svelte-ignore a11y_no_redundant_roles -->
+          <tbody class="key-tbody" role="rowgroup">
             {#each visible as key (key.key_id)}
               {@const u = usageById.get(key.key_id)}
               <!-- The name link is the keyboard path; the row click is the pointer shortcut. -->
-              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions, a11y_interactive_supports_focus, a11y_no_redundant_roles -->
               <tr
+                role="row"
                 data-testid="key-row"
-                class="cursor-pointer items-start hover:bg-slate-50"
+                class="key-row"
                 onclick={(e) => onRowClick(e, key.key_id)}
               >
-                <td data-label={$t('Name')} class="px-3 py-2">
+                <td role="cell" data-cell="name" class="k-name">
                   <a class="link-inline font-medium" href={detailHref(key.key_id)}>
                     {#if key.name}
                       <span class="text-ink-strong">{key.name}</span>
@@ -308,55 +319,44 @@
                   </a>
                   <code class="block font-mono text-xs text-ink-muted">{key.prefix}</code>
                   {#if key.role === 'root'}
-                    <p
-                      data-testid="root-warning"
-                      class="mt-1 whitespace-normal table-mode:max-w-56 text-xs text-amber-700"
-                    >
+                    <p data-testid="root-warning" class="mt-1 text-xs text-amber-700">
                       <span class="badge-warning">{$t(enumLabel('role', key.role))}</span>
                       {$t('Management plane only — do not feed production traffic.')}
                     </p>
                   {/if}
                 </td>
-                {#if showRestrictions}
-                  <!-- An unrestricted key has no caption and no padding in the card layout. -->
-                  <td
-                    data-label={hasRestrictions(key) ? $t('Restrictions') : undefined}
-                    class="table-mode:whitespace-normal table-mode:px-3 table-mode:py-2 {hasRestrictions(
-                      key,
-                    )
-                      ? 'px-3 py-2'
-                      : 'p-0'}"
-                  >
-                    <KeyTags {key} />
-                  </td>
-                {/if}
-                <td data-label={$t('Usage (today)')} class="px-3 py-2 text-ink-muted">
+                <td role="cell" data-cell="status" class="k-status">
+                  <KeyStatus {key} />
+                </td>
+                <td role="cell" data-cell="menu" class="k-menu">
+                  <KeyActionsMenu {key} {dialogs} onconnect={() => (showConnect = true)} />
+                </td>
+                <td
+                  role="cell"
+                  data-cell="tags"
+                  class="k-tags"
+                  class:k-tags-none={!hasRestrictions(key)}
+                >
+                  <KeyTags {key} />
+                </td>
+                <td role="cell" data-cell="usage" class="k-usage">
                   {#if u}
-                    <div class="tabular-nums text-ink-body">
+                    <span class="k-u1 tabular-nums text-ink-body">
                       {formatCount(u.requests)}
                       {$t('req')}{#if u.error_count > 0}
                         · <span class="text-danger-fg"
                           >{formatCount(u.error_count)}
                           {$t('err')}</span
                         >{/if}
-                    </div>
-                    <div class="text-xs tabular-nums">
+                    </span>
+                    <span class="k-u2 tabular-nums">
                       {formatUsd(u.cost_usd)} · {formatTokens(u.total_tokens)}
                       {$t('tok')}
-                    </div>
+                    </span>
                   {:else}
-                    <span title={$t('No traffic today')}>—</span>
+                    <span class="k-u-none-card">{$t('No requests today')}</span>
+                    <span class="k-u-none-table" title={$t('No traffic today')}>—</span>
                   {/if}
-                </td>
-                <td data-label={$t('Status')} class="px-3 py-2">
-                  <KeyStatus {key} />
-                </td>
-                <td
-                  class="col-span-full px-3 py-0 table-mode:col-auto table-mode:py-2 table-mode:text-right"
-                >
-                  <div class="flex items-center justify-end">
-                    <KeyActionsMenu {key} {dialogs} onconnect={() => (showConnect = true)} />
-                  </div>
                 </td>
               </tr>
             {/each}

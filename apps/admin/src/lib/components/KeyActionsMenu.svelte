@@ -47,7 +47,7 @@
       <button
         type="button"
         {...props}
-        data-testid="key-actions"
+        data-testid="key-menu"
         class="btn-icon"
         aria-label={$t('More actions')}
       >

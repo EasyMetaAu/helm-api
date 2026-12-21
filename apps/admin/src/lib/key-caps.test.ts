@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ApiKeyView } from '$lib/api/keys.js';
-import { budgetParts, hasRestrictions, restrictionTags } from './key-caps.js';
+import { budgetParts, hasRestrictions, rateLimitText, restrictionTags } from './key-caps.js';
 
 // Identity translator: the tests read the English source strings.
 const tr = (key: string, vars?: Record<string, string | number | undefined>): string =>
@@ -104,5 +104,41 @@ describe('budgetParts', () => {
     expect(
       budgetParts(key({ budget_requests: 10, budget_weekly_anchor: '2026-01-01' }), tr),
     ).toEqual(['10 req', 'Every 7 days']);
+  });
+});
+
+describe('permission tags versus real restrictions', () => {
+  it('marks direct model access as a quiet permission, not a restriction', () => {
+    const tags = restrictionTags(key({ allow_custom_model: true, rate_limit_rpm: 60 }), tr);
+    const any = tags.find((tag) => tag.id === 'any-model');
+    expect(any?.quiet).toBe(true);
+    expect(any?.title).toBeTruthy();
+    expect(tags.find((tag) => tag.id === 'rpm')?.quiet).toBeFalsy();
+  });
+});
+
+describe('rateLimitText', () => {
+  it('names the system default instead of a bare "Default"', () => {
+    expect(rateLimitText(null, null, null, tr)).toBe(
+      'RPM: Follows system default · TPM: Follows system default',
+    );
+  });
+
+  it('adds the actual default value when the settings are known', () => {
+    const defaults = { enabled: true, rpm: 120, tpm: 0 };
+    expect(rateLimitText(null, null, defaults, tr)).toBe(
+      'RPM: Follows system default (120) · TPM: Follows system default (Unlimited)',
+    );
+  });
+
+  it('shows an unlimited system default when rate limiting is switched off', () => {
+    const defaults = { enabled: false, rpm: 120, tpm: 5000 };
+    expect(rateLimitText(null, 30, defaults, tr)).toBe(
+      'RPM: Follows system default (Unlimited) · TPM: 30',
+    );
+  });
+
+  it('shows a key-level value as is, and 0 as unlimited', () => {
+    expect(rateLimitText(60, 0, null, tr)).toBe('RPM: 60 · TPM: Unlimited');
   });
 });

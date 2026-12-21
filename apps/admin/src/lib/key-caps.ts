@@ -14,12 +14,44 @@ export interface KeyTag {
   label: string;
   /** One plain sentence shown on hover / focus. */
   title?: string;
+  /** A permission the key has (not a restriction on it): drawn muted and outlined, no fill. */
+  quiet?: boolean;
+}
+
+/** The system-wide per-minute limits a key without its own value follows. */
+export interface RateDefaults {
+  enabled: boolean;
+  rpm: number;
+  tpm: number;
 }
 
 /** A stored limit for display: compacted number, 0 = unlimited, null = the system default. */
 export function limitLabel(v: number | null, tr: Tr): string {
-  if (v === null) return tr('Default');
+  if (v === null) return tr('Follows system default');
   return v === 0 ? tr('Unlimited') : formatCount(v);
+}
+
+/**
+ * One per-minute limit for the key page. A key value reads as itself (0 = unlimited);
+ * no value follows the system default, shown with its real value when the settings are known.
+ */
+function perMinute(v: number | null, system: number | null, tr: Tr): string {
+  if (v !== null) return limitLabel(v, tr);
+  const base = tr('Follows system default');
+  return system === null ? base : `${base} (${limitLabel(system, tr)})`;
+}
+
+/** "RPM: … · TPM: …" with the system default spelled out. */
+export function rateLimitText(
+  rpm: number | null,
+  tpm: number | null,
+  defaults: RateDefaults | null,
+  tr: Tr,
+): string {
+  // Switched off means nothing is enforced, whatever the stored default number says.
+  const system = (value: number | undefined): number | null =>
+    defaults === null || value === undefined ? null : defaults.enabled ? value : 0;
+  return `${tr('RPM')}: ${perMinute(rpm, system(defaults?.rpm), tr)} · ${tr('TPM')}: ${perMinute(tpm, system(defaults?.tpm), tr)}`;
 }
 
 /** A budget window coarsened to its largest sensible unit ("1h", "30d"), never raw seconds. */
@@ -80,6 +112,7 @@ export function restrictionTags(key: ApiKeyView, tr: Tr): KeyTag[] {
       id: 'any-model',
       label: tr('Can use any model directly'),
       title: tr('Requests can name any model directly instead of going through a lane.'),
+      quiet: true,
     });
   }
   if (key.allow_fast_mode) tags.push({ id: 'fast-mode', label: tr('Fast mode') });

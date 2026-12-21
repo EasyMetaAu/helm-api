@@ -1,12 +1,14 @@
 import { error } from '@sveltejs/kit';
 import { getKey, getKeysUsage, type KeyUsage } from '$lib/api/keys.js';
 import { listLanes } from '$lib/api/lanes.js';
+import { getSettings } from '$lib/api/settings.js';
 import { type DashboardStats, EMPTY_STATS, getStats } from '$lib/api/stats.js';
 import {
   bucketForWindow,
   parseKeyDetailFilters,
   resolveKeyDetailWindow,
 } from '$lib/key-detail-filters.js';
+import type { RateDefaults } from '$lib/key-caps.js';
 import { clientTzOffsetMinutes, resolveWindow } from '$lib/requests-filters.js';
 import type { PageLoad } from './$types.js';
 
@@ -60,7 +62,25 @@ export const load: PageLoad = async ({ params, url }) => {
       return [];
     }
   })();
-  const [agg, todayUsage, lanes] = await Promise.all([aggPromise, todayPromise, lanesPromise]);
+  // The system-wide per-minute defaults, so "follows system default" can say what that is.
+  const ratePromise = (async (): Promise<RateDefaults | null> => {
+    try {
+      const settings = await getSettings();
+      return {
+        enabled: settings.rate_limit_enabled,
+        rpm: settings.rate_limit_default_rpm,
+        tpm: settings.rate_limit_default_tpm,
+      };
+    } catch {
+      return null;
+    }
+  })();
+  const [agg, todayUsage, lanes, rateDefaults] = await Promise.all([
+    aggPromise,
+    todayPromise,
+    lanesPromise,
+    ratePromise,
+  ]);
 
   // Headline cards from the SQL aggregate (real totals over the window, not a
   // sample) — same derivation as the dashboard so the numbers read identically.
@@ -80,6 +100,7 @@ export const load: PageLoad = async ({ params, url }) => {
     agg,
     todayUsage,
     lanes,
+    rateDefaults,
     stats: {
       total: t.requests,
       ok: t.okCount,

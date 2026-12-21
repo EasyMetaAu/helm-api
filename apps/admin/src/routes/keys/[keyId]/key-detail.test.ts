@@ -38,6 +38,7 @@ const mocks = vi.hoisted(() => {
     getStats: vi.fn(),
     listRequests: vi.fn(),
     listLanes: vi.fn(),
+    getSettings: vi.fn(),
     updateKey: vi.fn(),
     revokeKey: vi.fn(),
     deleteKey: vi.fn(),
@@ -60,6 +61,9 @@ vi.mock('$lib/api/keys.js', () => ({
 vi.mock('$lib/api/lanes.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('$lib/api/lanes.js')>()),
   listLanes: (...a: unknown[]) => mocks.listLanes(...a),
+}));
+vi.mock('$lib/api/settings.js', () => ({
+  getSettings: (...a: unknown[]) => mocks.getSettings(...a),
 }));
 vi.mock('$lib/api/stats.js', () => ({
   EMPTY_STATS: mocks.emptyStats,
@@ -127,6 +131,19 @@ describe('key detail loader', () => {
     mocks.getKeysUsage.mockReset().mockResolvedValue([]);
     mocks.listLanes.mockReset().mockResolvedValue([{ name: 'economy' }, { name: 'balanced' }]);
     mocks.listRequests.mockReset();
+    mocks.getSettings
+      .mockReset()
+      .mockResolvedValue({
+        rate_limit_enabled: true,
+        rate_limit_default_rpm: 120,
+        rate_limit_default_tpm: 0,
+      });
+  });
+
+  it('loads the system rate-limit default, and falls back to null when settings fail', async () => {
+    expect((await loadKey()).rateDefaults).toEqual({ enabled: true, rpm: 120, tpm: 0 });
+    mocks.getSettings.mockRejectedValue(new Error('down'));
+    expect((await loadKey()).rateDefaults).toBeNull();
   });
 
   it('scopes getStats to the key id and the resolved today window', async () => {
@@ -259,6 +276,7 @@ function pageData(
     filters?: Partial<KeyDetailFilters>;
     todayUsage?: KeyUsage | null;
     total?: number;
+    rateDefaults?: { enabled: boolean; rpm: number; tpm: number } | null;
   } = {},
 ) {
   return {
@@ -269,6 +287,7 @@ function pageData(
     // Empty aggregate → charts render their empty-state, LayerChart never mounts.
     agg: mocks.emptyStats,
     lanes: ['economy', 'balanced'],
+    rateDefaults: over.rateDefaults === undefined ? null : over.rateDefaults,
     todayUsage:
       over.todayUsage === undefined
         ? { key_id: 'k1', requests: 12, error_count: 2, cost_usd: 0.25, total_tokens: 3400 }
@@ -350,7 +369,7 @@ describe('key page: header and action bar', () => {
     for (const name of [/^edit$/i, /^disable$/i, /^rotate$/i, /^revoke$/i]) {
       expect(within(bar).getByRole('button', { name })).toBeInTheDocument();
     }
-    await fireEvent.click(within(bar).getByTestId('key-actions'));
+    await fireEvent.click(within(bar).getByTestId('key-menu'));
     const menu = within(screen.getByRole('dialog', { name: 'More actions' }));
     expect(menu.getByRole('button', { name: /view full key/i })).toBeInTheDocument();
     expect(menu.getByRole('button', { name: /share with a teammate/i })).toBeInTheDocument();
@@ -402,7 +421,7 @@ describe('key page: header and action bar', () => {
 
   it('deleting a revoked key sends you back to the list', async () => {
     render(KeyDetailPage, { data: pageData({ key: keyView({ disabled: true }) }) });
-    await fireEvent.click(screen.getByTestId('key-actions'));
+    await fireEvent.click(screen.getByTestId('key-menu'));
     await fireEvent.click(
       within(screen.getByRole('dialog', { name: 'More actions' })).getByRole('button', {
         name: /^delete$/i,
@@ -419,7 +438,7 @@ describe('key page: header and action bar', () => {
 
   it('shows no actions at all for the server-managed internal key', () => {
     render(KeyDetailPage, { data: pageData({ key: keyView({ key_id: 'k_internal' }) }) });
-    expect(screen.queryByTestId('key-actions')).toBeNull();
+    expect(screen.queryByTestId('key-menu')).toBeNull();
     expect(screen.queryByRole('button', { name: /^(edit|disable|rotate|revoke)$/i })).toBeNull();
   });
 });
@@ -460,6 +479,22 @@ describe('key page: overview', () => {
     expect(settings.getByText(/^yes$/i)).toBeInTheDocument();
     expect(settings.getByText(/RPM: 60/)).toBeInTheDocument();
     expect(settings.getByText('High')).toBeInTheDocument();
+  });
+
+  it('says a key without its own limit follows the system default, with its value', () => {
+    render(KeyDetailPage, {
+      data: pageData({
+        key: keyView({ rate_limit_rpm: null, rate_limit_tpm: null }),
+        rateDefaults: { enabled: true, rpm: 120, tpm: 0 },
+      }),
+    });
+    const settings = within(screen.getByTestId('key-settings'));
+    expect(
+      settings.getByText(
+        'RPM: Follows system default (120) · TPM: Follows system default (Unlimited)',
+      ),
+    ).toBeInTheDocument();
+    expect(settings.queryByText(/: Default/)).not.toBeInTheDocument();
   });
 
   it('says "All lanes" and plain words for an unrestricted key', () => {

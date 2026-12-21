@@ -188,7 +188,31 @@
 <!-- While the plaintext is revealed the modal is non-dismissible: no scrim, Escape
      ignored. The operator must click "I saved it" (confirmSaved) to bubble the
      redacted view and wipe the secret — see CLAUDE.md 原则7 / docs/06. -->
-<Modal label={$t('Create API key')} {onclose} dismissible={!revealed}>
+{#snippet formHeader()}
+  <h2 class="section-header">{$t('Create API key')}</h2>
+  {#if error}
+    <p class="alert-error mt-2" role="alert">
+      {error}
+    </p>
+  {/if}
+{/snippet}
+
+{#snippet formFooter()}
+  <div class="flex justify-end gap-2">
+    <button type="button" class="btn-secondary" onclick={onclose}>{$t('Cancel')}</button>
+    <button type="button" class="btn-primary" disabled={creating} onclick={handleCreate}
+      >{$t('Create key')}</button
+    >
+  </div>
+{/snippet}
+
+<Modal
+  label={$t('Create API key')}
+  {onclose}
+  dismissible={!revealed}
+  header={revealed ? undefined : formHeader}
+  footer={revealed ? undefined : formFooter}
+>
   {#if revealed}
     <h2 class="section-header">{$t('Your new API key')}</h2>
     <p class="mt-1 text-sm text-amber-700">
@@ -233,15 +257,7 @@
       />
     {/if}
   {:else}
-    <h2 class="section-header">{$t('Create API key')}</h2>
-
-    {#if error}
-      <p class="alert-error mt-2" role="alert">
-        {error}
-      </p>
-    {/if}
-
-    <div class="mt-3 flex flex-col gap-3">
+    <div class="flex flex-col gap-3">
       <label class="flex flex-col gap-1 text-sm">
         <span class="field-label">{$t('Name')}</span>
         <input
@@ -285,13 +301,6 @@
       </label>
 
       <KeyCapsForm bind:form {lanes} />
-    </div>
-
-    <div class="mt-4 flex justify-end gap-2">
-      <button type="button" class="btn-secondary" onclick={onclose}>{$t('Cancel')}</button>
-      <button type="button" class="btn-primary" disabled={creating} onclick={handleCreate}
-        >{$t('Create key')}</button
-      >
     </div>
   {/if}
 </Modal>

@@ -147,6 +147,7 @@
   )}{$t('Over budget: switch to {lane}')}{$t('Can use any model directly')}{$t(
     'Requests can name any model directly instead of going through a lane.',
   )}
+  {$t('Follows system default')}
   {$t('Your Helm API key: {key}')}{$t('Sign in and see your usage here: {url}')}{$t(
     'To connect a tool:',
   )}{$t('1. Open the portal, choose Connect and pick your tool for ready-made steps.')}{$t(

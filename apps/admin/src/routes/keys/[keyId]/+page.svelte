@@ -35,7 +35,13 @@
   } from '$lib/format.js';
   import { enumLabel } from '$lib/format/enum-labels.js';
   import { keyActionsFor } from '$lib/key-actions.js';
-  import { budgetParts, limitLabel, memoryText, overBudgetText } from '$lib/key-caps.js';
+  import {
+    budgetParts,
+    memoryText,
+    overBudgetText,
+    rateLimitText,
+    type RateDefaults,
+  } from '$lib/key-caps.js';
   import {
     KEY_DETAIL_DEFAULT_RANGE,
     KEY_DETAIL_TABS,
@@ -79,6 +85,7 @@
       agg: DashboardStats;
       todayUsage: KeyUsage | null;
       lanes: string[];
+      rateDefaults: RateDefaults | null;
     };
   } = $props();
 
@@ -351,10 +358,7 @@
                 <div>
                   <dt class="text-caption text-ink-muted">{$t('Rate limit')}</dt>
                   <dd class="mt-0.5 text-ink-body">
-                    {$t('RPM')}: {limitLabel(key.rate_limit_rpm, $t)} · {$t('TPM')}: {limitLabel(
-                      key.rate_limit_tpm,
-                      $t,
-                    )}
+                    {rateLimitText(key.rate_limit_rpm, key.rate_limit_tpm, data.rateDefaults, $t)}
                   </dd>
                 </div>
                 <div>
