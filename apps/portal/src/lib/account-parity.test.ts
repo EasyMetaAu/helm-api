@@ -22,16 +22,31 @@ describe("Portal account page", () => {
     expect(page).toContain('$t("Not set")');
   });
 
-  it("fills the window and lays out key details as a 2-column description list", () => {
+  it("fills the window: key and access on the left, budget and memory on the right", () => {
     expect(page).not.toContain("max-w-3xl");
     expect(page).toContain("<dl");
-    // Label column hugs its text, value column takes the rest and may shrink, so
-    // a long value wraps by words instead of orphaning characters on phones.
-    expect(page).toContain("grid-cols-[auto_minmax(0,1fr)]");
-    // The cards go two-up from tablets and three-up on wide screens, so a
-    // full-width page never stretches a label away from its value.
-    expect(page).toContain("md:grid-cols-2");
-    expect(page).toContain("xl:grid-cols-3");
+    // Plan 4.9: about 7/12 for the key, 5/12 for the budget and memory, chosen by the
+    // page's own width (container query), so no half of a wide screen sits empty.
+    expect(page).toContain("@container");
+    expect(page).toContain("@min-[64rem]:grid-cols-12");
+    expect(page).toContain("@min-[64rem]:col-span-7");
+    expect(page).toContain("@min-[64rem]:col-span-5");
+    // The label sits right next to its value, not a screen-width away from it.
+    expect(page).toContain("grid-cols-[minmax(7rem,12rem)_minmax(0,1fr)]");
+    // The long list is grouped into readable sections.
+    for (const section of ["Access", "Limits", "Content recording"]) {
+      expect(page).toContain(`$t("${section}")`);
+    }
+  });
+
+  it("sets only the non-default values apart", () => {
+    expect(page).toContain("accountHighlights");
+    expect(page).toContain("font-medium text-ink-strong");
+  });
+
+  it("links each card to where the person can act on it", () => {
+    expect(page).toContain("/connect`");
+    expect(page).toContain("/memory?settings=1`");
   });
 
   it("shows budgets as used / limit with a progress bar, backed by real usage data", () => {

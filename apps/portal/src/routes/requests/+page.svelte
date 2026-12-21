@@ -16,6 +16,7 @@
   import { formatNumber } from "$lib/format";
   import { locale, t } from "$lib/i18n";
   import { ApiError } from "$lib/api/client";
+  import { isNetworkFailure, NETWORK_ERROR_MESSAGE } from "$lib/network-error";
   import {
     getMe,
     getRequestByTrace,
@@ -102,7 +103,9 @@
             ? $t("Session names and IDs must be 256 characters or fewer.")
             : code === "session_filter_too_broad"
               ? $t("This name matches too many sessions. Enter the session ID.")
-              : $t("Could not load requests.");
+              : isNetworkFailure(e)
+                ? $t(NETWORK_ERROR_MESSAGE)
+                : $t("Could not load requests.");
         throw e;
       }
     },
@@ -259,7 +262,9 @@
           ? $t("No request found for this trace ID.")
           : code === 409
             ? $t("More than one request has this trace ID. Open the request from the list.")
-            : $t("Could not look up this trace ID.");
+            : isNetworkFailure(e)
+              ? $t(NETWORK_ERROR_MESSAGE)
+              : $t("Could not look up this trace ID.");
     } finally {
       findingTrace = false;
     }

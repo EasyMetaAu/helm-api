@@ -15,6 +15,9 @@ const ALLOWED_IDENTICAL = new Set([
   "MCP",
   "API",
   "OpenAI SDK",
+  // Operating-system names.
+  "Windows",
+  "macOS / Linux",
 ]);
 
 function untranslated(zh: Record<string, string>): string[] {

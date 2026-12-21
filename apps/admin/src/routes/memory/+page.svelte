@@ -1,6 +1,8 @@
 <script lang="ts">
   import { errorText } from '$lib/errors';
   import { PageHeader, Select } from '@helm/ui';
+  import { goto } from '$app/navigation';
+  import { page } from '$app/stores';
   import { onMount, untrack } from 'svelte';
   import { listKeys, type ApiKeyView } from '$lib/api/keys.js';
   import {
@@ -29,6 +31,14 @@
   import { enumLabel } from '$lib/format/enum-labels.js';
   import { paginationItems } from '$lib/pagination.js';
   import { locale, t } from '$lib/i18n';
+  import {
+    type MemoryQuery,
+    memorySearch,
+    memoryStatusSummary,
+    parseMemoryQuery,
+    sameScope,
+    type SelectedScope,
+  } from '$lib/memory-view.js';
 
   // Memory management view (docs/13). Manages the gateway's long-tier memory: the
   // discrete FACTS it has learned plus the per-scope REFLECTIONS it merges. This
@@ -66,12 +76,6 @@
   // The scope currently selected (its facts/reflections fill the tables below).
   // accountId + project/resource/thread together address one memory scope; null
   // means nothing selected yet (empty tables).
-  type SelectedScope = {
-    accountId: string;
-    projectId: string | null;
-    resourceId: string | null;
-    threadId: string | null;
-  };
   let selected = $state<SelectedScope | null>(null);
   // A human label for the current selection, shown above the tables.
   let selectionLabel = $state<string>('');
@@ -123,15 +127,6 @@
     return parts.join(' · ');
   }
 
-  function sameScope(a: SelectedScope, b: SelectedScope): boolean {
-    return (
-      a.accountId === b.accountId &&
-      a.projectId === b.projectId &&
-      a.resourceId === b.resourceId &&
-      a.threadId === b.threadId
-    );
-  }
-
   // Shared scope→query mapping. A null level is OMITTED (the server treats a
   // missing param as "no filter at that level"), so an account-wide scope (all
   // null) lists every fact under the account.
@@ -141,6 +136,16 @@
     if (s.resourceId !== null) q.resourceId = s.resourceId;
     if (s.threadId !== null) q.threadId = s.threadId;
     return q;
+  }
+
+  // The scope as a path: project · resource · thread, leaving out the levels it does not have.
+  function scopeTitle(s: {
+    projectId: string | null;
+    resourceId: string | null;
+    threadId: string | null;
+  }): string {
+    const parts = [s.projectId, s.resourceId, s.threadId].filter((v): v is string => v !== null);
+    return parts.length > 0 ? parts.join(' · ') : $t('Whole account');
   }
 
   function compactNumber(value: number): string {
@@ -173,6 +178,39 @@
     selected === null ? $t('All memory') : `${selectionLabel} · ${selected.accountId}`,
   );
   const statusBadge = $derived(statsBadge(stats));
+  const summary = $derived(memoryStatusSummary(stats));
+
+  // The full status block (queue, lag, raw input, learned, activity, jobs) is for when
+  // something looks wrong; browsing is the main job, so it starts folded into one line.
+  // The choice is remembered on this browser.
+  const STATUS_OPEN_KEY = 'helm.memory.status-open';
+  function readStatusOpen(): boolean {
+    try {
+      return localStorage.getItem(STATUS_OPEN_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+  let statusOpen = $state<boolean>(readStatusOpen());
+  function toggleStatus(): void {
+    statusOpen = !statusOpen;
+    try {
+      localStorage.setItem(STATUS_OPEN_KEY, statusOpen ? '1' : '0');
+    } catch {
+      // Remembering the choice is optional; the toggle still works for this visit.
+    }
+  }
+
+  // A wait as "5m" / "2h" / "3d" (same units as the status block).
+  function lagLabel(ms: number | null): string {
+    if (ms === null) return '—';
+    const minutes = Math.floor(ms / 60_000);
+    if (minutes < 1) return $t('<1m');
+    if (minutes < 60) return $t('{count}m', { count: minutes });
+    const hours = Math.floor(minutes / 60);
+    if (hours < 48) return $t('{count}h', { count: hours });
+    return $t('{count}d', { count: Math.floor(hours / 24) });
+  }
 
   async function loadStats(scope: SelectedScope | null = selected): Promise<void> {
     statsError = null;
@@ -225,8 +263,8 @@
     }
   }
 
-  async function openKeyTab(): Promise<void> {
-    tab = 'key';
+  // Loads the key list once (lazy: the By Key picker needs it, the By Scope view does not).
+  async function loadKeyList(): Promise<void> {
     if (keysLoaded || loadingKeys) return;
     loadingKeys = true;
     error = null;
@@ -238,6 +276,69 @@
     } finally {
       loadingKeys = false;
     }
+  }
+
+  // ── URL state ────────────────────────────────────────────────────────────────
+  // The view (By Scope / By Key) and the selected scope or key live in the URL, so a
+  // refresh, back/forward and a copied link restore the same page. A user action
+  // applies its change here AND pushes the URL; a URL change that did not come from
+  // this page (back/forward, a pasted link) is applied by the effect below.
+  let syncedSearch = untrack(() => $page.url.search.replace(/^\?/, ''));
+
+  function navigate(next: MemoryQuery): void {
+    const search = memorySearch(next);
+    if (search === syncedSearch) return;
+    syncedSearch = search;
+    void goto(search ? `?${search}` : '?', { keepFocus: true, noScroll: true });
+  }
+
+  function clearSelection(): void {
+    selected = null;
+    selectionLabel = '';
+    selectedKeyId = '';
+    facts = [];
+    reflections = [];
+    void loadStats(null);
+  }
+
+  async function applyQuery(query: MemoryQuery): Promise<void> {
+    tab = query.view;
+    if (query.view === 'key') {
+      void loadKeyList();
+      if (query.key === null) clearSelection();
+      else if (query.key !== selectedKeyId) await loadKey(query.key);
+    } else if (query.scope === null) {
+      clearSelection();
+    } else if (selected === null || !sameScope(selected, query.scope)) {
+      selectedKeyId = '';
+      await selectScope(query.scope, scopeLabel(query.scope));
+    }
+  }
+
+  $effect(() => {
+    const search = $page.url.search.replace(/^\?/, '');
+    if (search === syncedSearch) return;
+    syncedSearch = search;
+    untrack(() => void applyQuery(parseMemoryQuery(new URLSearchParams(search))));
+  });
+
+  // Switching view drops a selection that belongs to the other view, so what the page
+  // shows is always what the URL says.
+  function openScopeTab(): void {
+    if (tab === 'scope') return;
+    tab = 'scope';
+    if (selectedKeyId !== '') clearSelection();
+    navigate({ view: 'scope', scope: null, key: null });
+  }
+
+  async function openKeyTab(): Promise<void> {
+    const switching = tab !== 'key';
+    tab = 'key';
+    if (switching) {
+      if (selected !== null && selectedKeyId === '') clearSelection();
+      navigate({ view: 'key', scope: null, key: selectedKeyId || null });
+    }
+    await loadKeyList();
   }
 
   // Any change that alters the result set resets to page 1 before reloading.
@@ -279,27 +380,27 @@
   }
 
   function pickScopeRow(s: MemoryScope): void {
-    void selectScope(
-      {
-        accountId: s.accountId,
-        projectId: s.projectId,
-        resourceId: s.resourceId,
-        threadId: s.threadId,
-      },
-      scopeLabel(s),
-    );
+    const next: SelectedScope = {
+      accountId: s.accountId,
+      projectId: s.projectId,
+      resourceId: s.resourceId,
+      threadId: s.threadId,
+    };
+    navigate({ view: 'scope', scope: next, key: null });
+    void selectScope(next, scopeLabel(s));
   }
 
   // By Key: resolve the key to its account + default project, then load that
   // scope (resource/thread null = the account/project-wide view).
   async function pickKey(keyId: string): Promise<void> {
+    navigate({ view: 'key', scope: null, key: keyId || null });
+    await loadKey(keyId);
+  }
+
+  async function loadKey(keyId: string): Promise<void> {
     selectedKeyId = keyId;
     if (keyId === '') {
-      selected = null;
-      selectionLabel = '';
-      facts = [];
-      reflections = [];
-      void loadStats(null);
+      clearSelection();
       return;
     }
     error = null;
@@ -408,16 +509,20 @@
     }
   }
 
-  // Deep link from a key's detail page (/memory?key=<keyId>): open on the By Key tab
-  // pre-selected to that key and load its memory directly. Do not fetch every key
-  // merely to validate one id; the keyed route returns 404 for a stale link.
+  // First paint: apply what the URL says (a copied link, a refresh, or the key detail
+  // page's /memory?key=<id> link). Do not fetch every key merely to validate one id;
+  // the keyed route returns 404 for a stale link.
   onMount(() => {
-    const id = data.initialKeyId;
-    if (id) {
-      tab = 'key';
-      void pickKey(id);
-    } else if (initialStats === null) {
-      void loadStats(null);
+    const fromUrl = parseMemoryQuery($page.url.searchParams);
+    const initial: MemoryQuery =
+      fromUrl.key === null && fromUrl.scope === null && data.initialKeyId
+        ? { view: 'key', scope: null, key: data.initialKeyId }
+        : fromUrl;
+    if (initial.key !== null || initial.scope !== null) {
+      void applyQuery(initial);
+    } else {
+      tab = initial.view;
+      if (initialStats === null) void loadStats(null);
     }
   });
 </script>
@@ -448,480 +553,543 @@
     </p>
   {/if}
 
+  <!-- Status: one line by default (health dot · queue · wait · last activity). "Expand"
+       opens the full block; the choice is remembered. -->
   <section data-testid="memory-stats" class="flex flex-col gap-3">
-    <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-      <div class="min-w-0">
-        <div class="flex flex-wrap items-center gap-2">
-          <h2 class="section-header">{$t('Memory status')}</h2>
-          <span class={statusBadge.cls}>{statusBadge.text}</span>
-        </div>
-        <p class="section-desc font-mono">{statsScopeLabel}</p>
+    <div
+      data-testid="memory-status-summary"
+      class="card flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
+    >
+      <div class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        <span
+          class="status-dot"
+          class:status-dot-success={summary.health === 'ok'}
+          class:status-dot-warning={summary.health === 'warn'}
+          data-health={summary.health}>{statusBadge.text}</span
+        >
+        <span class="text-ink-muted"
+          >{$t('Queue')}
+          <span class="tabular-nums text-ink-strong"
+            >{summary.queueOpen === null ? '—' : compactNumber(summary.queueOpen)}</span
+          ></span
+        >
+        <span class="text-ink-muted"
+          >{$t('Lag')}
+          <span class="tabular-nums text-ink-strong">{lagLabel(summary.lagMs)}</span></span
+        >
+        <span class="text-ink-muted"
+          >{$t('Last activity')}
+          <span class="text-ink-strong"
+            >{summary.lastActivityAt ? formatTimestamp(summary.lastActivityAt, $locale) : '—'}</span
+          ></span
+        >
+        <span class="min-w-0 truncate font-mono text-caption text-ink-muted">{statsScopeLabel}</span
+        >
       </div>
-      <RefreshControl onRefresh={() => loadStats()} />
+      <div class="flex shrink-0 items-center gap-2">
+        <RefreshControl onRefresh={() => loadStats()} />
+        <button
+          type="button"
+          class="btn-secondary"
+          data-testid="memory-status-toggle"
+          aria-expanded={statusOpen}
+          aria-controls="memory-status-details"
+          onclick={toggleStatus}>{statusOpen ? $t('Collapse') : $t('Expand')}</button
+        >
+      </div>
     </div>
     {#if statsError}
       <p class="alert-error" role="alert">{statsError}</p>
     {/if}
-    <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
-      <div class="card flex flex-col gap-2">
-        <p class="text-xs uppercase tracking-wide text-ink-muted">{$t('Queue')}</p>
-        <p class="text-2xl font-semibold text-ink-strong">
-          {stats ? compactNumber(stats.queue.open) : '—'}
-        </p>
-        <div class="flex flex-wrap gap-2 text-xs text-ink-muted">
-          <span>{$t('{count} pending', { count: stats?.queue.pending ?? 0 })}</span>
-          <span>{$t('{count} running', { count: stats?.queue.running ?? 0 })}</span>
-          <span>{$t('{count} stale', { count: stats?.queue.staleRunning ?? 0 })}</span>
-        </div>
-      </div>
-      <div class="card flex flex-col gap-2">
-        <p class="text-xs uppercase tracking-wide text-ink-muted">{$t('Lag')}</p>
-        <p class="text-2xl font-semibold text-ink-strong">
-          {stats ? ageFromNow(stats.queue.oldestPendingAt) : '—'}
-        </p>
-        <div class="flex flex-col gap-1 text-xs text-ink-muted">
-          <span>{$t('Oldest pending')}</span>
-          <span
-            >{$t('Oldest running: {age}', {
-              age: ageFromNow(stats?.queue.oldestRunningAt ?? null),
-            })}</span
-          >
-        </div>
-      </div>
-      <div class="card flex flex-col gap-2">
-        <p class="text-xs uppercase tracking-wide text-ink-muted">{$t('Raw input')}</p>
-        <p class="text-2xl font-semibold text-ink-strong">
-          {stats ? compactNumber(stats.storage.messages) : '—'}
-        </p>
-        <div class="flex flex-wrap gap-2 text-xs text-ink-muted">
-          <span>{$t('{count} threads', { count: stats?.storage.threads ?? 0 })}</span>
-          <span>{$t('{count} observations', { count: stats?.storage.observations ?? 0 })}</span>
-        </div>
-      </div>
-      <div class="card flex flex-col gap-2">
-        <p class="text-xs uppercase tracking-wide text-ink-muted">{$t('Learned')}</p>
-        <p class="text-2xl font-semibold text-ink-strong">
-          {stats ? compactNumber(stats.storage.activeFacts + stats.storage.activeReflections) : '—'}
-        </p>
-        <div class="flex flex-wrap gap-2 text-xs text-ink-muted">
-          <span>{$t('{count} active facts', { count: stats?.storage.activeFacts ?? 0 })}</span>
-          <span
-            >{$t('{count} active reflections', {
-              count: stats?.storage.activeReflections ?? 0,
-            })}</span
-          >
-        </div>
-      </div>
-    </div>
-    <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)]">
-      <div class="card flex flex-col gap-2 text-sm">
-        <p class="text-xs uppercase tracking-wide text-ink-muted">{$t('Activity')}</p>
-        <div class="grid grid-cols-2 gap-2">
-          <div>
-            <p class="text-ink-muted">{$t('Last raw message')}</p>
-            <p class="text-ink-strong">
-              {stats?.activity.lastMessageAt
-                ? formatTimestamp(stats.activity.lastMessageAt, $locale)
+    {#if statusOpen}
+      <div id="memory-status-details" class="flex flex-col gap-3">
+        <h2 class="section-header">{$t('Memory status')}</h2>
+        <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <div class="card flex flex-col gap-2">
+            <p class="text-xs uppercase tracking-wide text-ink-muted">{$t('Queue')}</p>
+            <p class="text-2xl font-semibold text-ink-strong">
+              {stats ? compactNumber(stats.queue.open) : '—'}
+            </p>
+            <div class="flex flex-wrap gap-2 text-xs text-ink-muted">
+              <span>{$t('{count} pending', { count: stats?.queue.pending ?? 0 })}</span>
+              <span>{$t('{count} running', { count: stats?.queue.running ?? 0 })}</span>
+              <span>{$t('{count} stale', { count: stats?.queue.staleRunning ?? 0 })}</span>
+            </div>
+          </div>
+          <div class="card flex flex-col gap-2">
+            <p class="text-xs uppercase tracking-wide text-ink-muted">{$t('Lag')}</p>
+            <p class="text-2xl font-semibold text-ink-strong">
+              {stats ? ageFromNow(stats.queue.oldestPendingAt) : '—'}
+            </p>
+            <div class="flex flex-col gap-1 text-xs text-ink-muted">
+              <span>{$t('Oldest pending')}</span>
+              <span
+                >{$t('Oldest running: {age}', {
+                  age: ageFromNow(stats?.queue.oldestRunningAt ?? null),
+                })}</span
+              >
+            </div>
+          </div>
+          <div class="card flex flex-col gap-2">
+            <p class="text-xs uppercase tracking-wide text-ink-muted">{$t('Raw input')}</p>
+            <p class="text-2xl font-semibold text-ink-strong">
+              {stats ? compactNumber(stats.storage.messages) : '—'}
+            </p>
+            <div class="flex flex-wrap gap-2 text-xs text-ink-muted">
+              <span>{$t('{count} threads', { count: stats?.storage.threads ?? 0 })}</span>
+              <span>{$t('{count} observations', { count: stats?.storage.observations ?? 0 })}</span>
+            </div>
+          </div>
+          <div class="card flex flex-col gap-2">
+            <p class="text-xs uppercase tracking-wide text-ink-muted">{$t('Learned')}</p>
+            <p class="text-2xl font-semibold text-ink-strong">
+              {stats
+                ? compactNumber(stats.storage.activeFacts + stats.storage.activeReflections)
                 : '—'}
             </p>
-          </div>
-          <div>
-            <p class="text-ink-muted">{$t('Last observation')}</p>
-            <p class="text-ink-strong">
-              {stats?.activity.lastObservationAt
-                ? formatTimestamp(stats.activity.lastObservationAt, $locale)
-                : '—'}
-            </p>
-          </div>
-          <div>
-            <p class="text-ink-muted">{$t('Last completed job')}</p>
-            <p class="text-ink-strong">
-              {stats?.queue.newestDoneAt ? formatTimestamp(stats.queue.newestDoneAt, $locale) : '—'}
-            </p>
-          </div>
-          <div>
-            <p class="text-ink-muted">{$t('Last refreshed')}</p>
-            <p class="text-ink-strong">
-              {stats?.generatedAt ? formatTimestamp(stats.generatedAt, $locale) : '—'}
-            </p>
+            <div class="flex flex-wrap gap-2 text-xs text-ink-muted">
+              <span>{$t('{count} active facts', { count: stats?.storage.activeFacts ?? 0 })}</span>
+              <span
+                >{$t('{count} active reflections', {
+                  count: stats?.storage.activeReflections ?? 0,
+                })}</span
+              >
+            </div>
           </div>
         </div>
-      </div>
-      <div class="card flex flex-col gap-2 text-sm">
-        <p class="text-xs uppercase tracking-wide text-ink-muted">{$t('Jobs by type')}</p>
-        {#if stats === null || stats.queue.byType.length === 0}
-          <p class="text-ink-muted">—</p>
-        {:else}
-          <div class="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1">
-            {#each stats.queue.byType as row (`${row.type}:${row.status}`)}
-              <span class="truncate text-ink-muted"
-                >{$t(enumLabel('memoryJobType', row.type))} · {$t(
-                  enumLabel('memoryJobStatus', row.status),
-                )}</span
-              >
-              <span class="font-mono text-ink-strong">{compactNumber(row.count)}</span>
-            {/each}
-          </div>
-        {/if}
-      </div>
-    </div>
-  </section>
-
-  <!-- Tab switcher: By Scope / By Key. aria-selected drives both a11y + style. -->
-  <div class="flex gap-2" role="tablist">
-    <button
-      type="button"
-      role="tab"
-      aria-selected={tab === 'scope'}
-      class={tab === 'scope' ? 'btn-primary-sm' : 'btn-secondary'}
-      onclick={() => (tab = 'scope')}>{$t('By Scope')}</button
-    >
-    <button
-      type="button"
-      role="tab"
-      aria-selected={tab === 'key'}
-      class={tab === 'key' ? 'btn-primary-sm' : 'btn-secondary'}
-      onclick={() => void openKeyTab()}>{$t('By Key')}</button
-    >
-  </div>
-
-  {#if tab === 'scope'}
-    {#if loadingScopes}
-      <p class="section-desc">{$t('Loading…')}</p>
-    {:else if scopes.length === 0}
-      <div class="empty-state">
-        <p>{$t('No memory yet. The gateway forms facts and reflections as it serves traffic.')}</p>
-      </div>
-    {:else}
-      <div class="cards-table-frame">
-        <table class="cards-table">
-          <thead class="table-head">
-            <tr>
-              <th class="px-3 py-2">{$t('Project')}</th>
-              <th class="px-3 py-2">{$t('Resource')}</th>
-              <th class="px-3 py-2">{$t('Thread')}</th>
-              <th class="px-3 py-2">{$t('Facts')}</th>
-              <th class="px-3 py-2">{$t('Reflections')}</th>
-              <th class="px-3 py-2">{$t('Last updated')}</th>
-              <th class="px-3 py-2"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each scopes as scope (scope.accountId + '|' + scope.projectId + '|' + scope.resourceId + '|' + scope.threadId)}
-              {@const isSelected =
-                selected !== null &&
-                sameScope(selected, {
-                  accountId: scope.accountId,
-                  projectId: scope.projectId,
-                  resourceId: scope.resourceId,
-                  threadId: scope.threadId,
-                })}
-              <tr
-                data-testid="scope-row"
-                class="cursor-pointer align-middle {isSelected ? 'bg-indigo-50' : ''}"
-                onclick={() => pickScopeRow(scope)}
-              >
-                <td data-label={$t('Project')} class="px-3 py-2">
-                  <span class="text-ink-strong">{scope.projectId ?? '—'}</span>
-                </td>
-                <td data-label={$t('Resource')} class="px-3 py-2 text-ink-muted">
-                  {scope.resourceId ?? '—'}
-                </td>
-                <td data-label={$t('Thread')} class="px-3 py-2 text-ink-muted">
-                  {scope.threadId ?? '—'}
-                </td>
-                <td data-label={$t('Facts')} class="px-3 py-2 text-ink-body">{scope.factCount}</td>
-                <td data-label={$t('Reflections')} class="px-3 py-2 text-ink-body"
-                  >{scope.reflectionCount}</td
-                >
-                <td data-label={$t('Last updated')} class="px-3 py-2 text-ink-muted">
-                  {scope.lastUpdated ? formatTimestamp(scope.lastUpdated, $locale) : '—'}
-                </td>
-                <td class="px-3 py-2 table-mode:text-right">
-                  <button type="button" class="btn-secondary" onclick={() => pickScopeRow(scope)}
-                    >{$t('View')}</button
-                  >
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-      {#if scopeTotalPages > 1}
-        <nav class="flex items-center justify-end gap-2" aria-label={$t('Pagination')}>
-          <button
-            type="button"
-            class="btn-secondary"
-            data-testid="scope-pager-prev"
-            disabled={scopePage === 1}
-            onclick={() => void goScopePage(scopePage - 1)}>{$t('Previous')}</button
-          >
-          <span data-testid="scope-pager-status" class="text-sm text-ink-muted">
-            {$t('Page {page} of {pages}', { page: scopePage, pages: scopeTotalPages })}
-          </span>
-          <button
-            type="button"
-            class="btn-secondary"
-            data-testid="scope-pager-next"
-            disabled={scopePage === scopeTotalPages}
-            onclick={() => void goScopePage(scopePage + 1)}>{$t('Next')}</button
-          >
-        </nav>
-      {/if}
-    {/if}
-  {:else}
-    <div class="card flex flex-col gap-2">
-      <label class="field-label" for="memory-key-select">{$t('Key')}</label>
-      <Select
-        id="memory-key-select"
-        fullWidth
-        aria-label={$t('Key')}
-        value={selectedKeyId}
-        options={[
-          { value: '', label: $t('Select a key…') },
-          ...(selectedKeyId !== '' && !keys.some((key) => key.key_id === selectedKeyId)
-            ? [{ value: selectedKeyId, label: selectionLabel || selectedKeyId }]
-            : []),
-          ...keys.map((key) => ({
-            value: key.key_id,
-            label: key.name && key.name.length > 0 ? key.name : key.prefix,
-          })),
-        ]}
-        onfocus={() => void openKeyTab()}
-        onchange={(value) => pickKey(value)}
-      />
-      <p class="field-help">
-        {$t(
-          "Showing memory for this key's account + default project (memory is shared across keys on the same account/project).",
-        )}
-      </p>
-    </div>
-  {/if}
-
-  {#if selected !== null}
-    <div class="flex flex-col gap-8">
-      <!-- Selected scope header: what the sections below are scoped to. -->
-      <div class="border-b border-slate-200 pb-2">
-        <p class="text-xs uppercase tracking-wide text-ink-muted">{$t('Scope')}</p>
-        <p class="font-mono text-sm text-ink-strong">{selectionLabel}</p>
-      </div>
-
-      <!-- Reflections (the merged, slow-changing overview) come FIRST. Rendered as
-           cards because the text is long free-form prose — a table cell clips it. -->
-      <div class="flex flex-col gap-3">
-        <h2 class="section-header">{$t('Reflections')}</h2>
-        {#if loadingReflections}
-          <p class="section-desc">{$t('Loading…')}</p>
-        {:else if reflections.length === 0}
-          <div class="empty-state">
-            <p>{$t('No reflections for this scope.')}</p>
-          </div>
-        {:else}
-          <div class="flex flex-col gap-3">
-            {#each reflections as reflection (reflection.id)}
-              <div data-testid="reflection-row" class="card flex flex-col gap-2">
-                <div class="flex items-start justify-between gap-3">
-                  <div class="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-                    {#if reflection.status === 'active'}
-                      <span class="badge-ok">{$t('active')}</span>
-                    {:else}
-                      <span class="badge-neutral">{$t('archived')}</span>
-                    {/if}
-                    <span>{$t('Version')} {reflection.version}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{formatTimestamp(reflection.updatedAt, $locale)}</span>
-                  </div>
-                  <div class="flex shrink-0 gap-2">
-                    <button
-                      type="button"
-                      class="btn-secondary"
-                      onclick={() => startEditReflection(reflection)}>{$t('Edit')}</button
-                    >
-                    <button
-                      type="button"
-                      class="btn-danger-outline"
-                      onclick={() => askDeleteReflection(reflection)}>{$t('Delete')}</button
-                    >
-                  </div>
-                </div>
-                <p class="whitespace-pre-wrap break-words text-sm text-ink-body">
-                  {reflection.reflectionText}
+        <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)]">
+          <div class="card flex flex-col gap-2 text-sm">
+            <p class="text-xs uppercase tracking-wide text-ink-muted">{$t('Activity')}</p>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <p class="text-ink-muted">{$t('Last raw message')}</p>
+                <p class="text-ink-strong">
+                  {stats?.activity.lastMessageAt
+                    ? formatTimestamp(stats.activity.lastMessageAt, $locale)
+                    : '—'}
                 </p>
               </div>
-            {/each}
+              <div>
+                <p class="text-ink-muted">{$t('Last observation')}</p>
+                <p class="text-ink-strong">
+                  {stats?.activity.lastObservationAt
+                    ? formatTimestamp(stats.activity.lastObservationAt, $locale)
+                    : '—'}
+                </p>
+              </div>
+              <div>
+                <p class="text-ink-muted">{$t('Last completed job')}</p>
+                <p class="text-ink-strong">
+                  {stats?.queue.newestDoneAt
+                    ? formatTimestamp(stats.queue.newestDoneAt, $locale)
+                    : '—'}
+                </p>
+              </div>
+              <div>
+                <p class="text-ink-muted">{$t('Last refreshed')}</p>
+                <p class="text-ink-strong">
+                  {stats?.generatedAt ? formatTimestamp(stats.generatedAt, $locale) : '—'}
+                </p>
+              </div>
+            </div>
           </div>
-          {#if reflectionsTotal > reflections.length}
-            <p class="section-desc">
-              {$t('Showing {count} of {total} reflections.', {
-                count: reflections.length,
-                total: reflectionsTotal,
-              })}
-            </p>
-          {/if}
-        {/if}
-      </div>
-
-      <!-- Facts (the atomic detail) below, with a toolbar: search + status + add. -->
-      <div class="flex flex-col gap-3">
-        <div class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-          <h2 class="section-header">{$t('Facts')}</h2>
-          <div class="flex flex-wrap items-end gap-2">
-            <form
-              class="flex items-end gap-2"
-              onsubmit={(e) => {
-                e.preventDefault();
-                reloadFactsFromFirstPage();
-              }}
-            >
-              <input
-                type="search"
-                class="input w-44"
-                aria-label={$t('Search facts')}
-                placeholder={$t('Search fact text…')}
-                bind:value={factSearch}
-              />
-              <button type="submit" class="btn-secondary">{$t('Search')}</button>
-            </form>
-            <label class="flex items-center gap-2 text-sm">
-              <span class="field-label">{$t('Status')}</span>
-              <Select
-                class="w-40"
-                aria-label={$t('Fact status filter')}
-                value={factStatus}
-                options={[
-                  { value: 'active', label: $t('Active') },
-                  { value: 'superseded', label: $t('Superseded') },
-                  { value: 'archived', label: $t('Archived') },
-                  { value: 'pruned', label: $t('Pruned') },
-                  { value: 'all', label: $t('All') },
-                ]}
-                onchange={(value) => {
-                  factStatus = value as FactStatusFilter;
-                  reloadFactsFromFirstPage();
-                }}
-              />
-            </label>
-            <button
-              type="button"
-              data-testid="add-fact"
-              class="btn-primary-sm"
-              onclick={() => {
-                notice = null;
-                showAddFact = true;
-              }}>{$t('Add fact')}</button
-            >
+          <div class="card flex flex-col gap-2 text-sm">
+            <p class="text-xs uppercase tracking-wide text-ink-muted">{$t('Jobs by type')}</p>
+            {#if stats === null || stats.queue.byType.length === 0}
+              <p class="text-ink-muted">—</p>
+            {:else}
+              <div class="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1">
+                {#each stats.queue.byType as row (`${row.type}:${row.status}`)}
+                  <span class="truncate text-ink-muted"
+                    >{$t(enumLabel('memoryJobType', row.type))} · {$t(
+                      enumLabel('memoryJobStatus', row.status),
+                    )}</span
+                  >
+                  <span class="font-mono text-ink-strong">{compactNumber(row.count)}</span>
+                {/each}
+              </div>
+            {/if}
           </div>
         </div>
+      </div>
+    {/if}
+  </section>
 
-        {#if loadingFacts}
-          <p class="section-desc">{$t('Loading…')}</p>
-        {:else if facts.length === 0}
-          <div class="empty-state">
-            <p>{$t('No facts for this scope and filter.')}</p>
-          </div>
-        {:else}
-          <div class="cards-table-frame">
-            <table class="cards-table">
-              <thead class="table-head">
-                <tr>
-                  <th class="px-3 py-2">{$t('Subject')}</th>
-                  <th class="px-3 py-2">{$t('Fact')}</th>
-                  <th class="px-3 py-2">{$t('Status')}</th>
-                  <th class="px-3 py-2">{$t('Importance')}</th>
-                  <th class="px-3 py-2">{$t('Updated')}</th>
-                  <th class="px-3 py-2"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {#each facts as fact (fact.id)}
-                  {@const badge = factBadge(fact)}
-                  <tr data-testid="fact-row" class="align-top">
-                    <td data-label={$t('Subject')} class="px-3 py-2">
-                      <span class="font-mono text-ink-strong">{fact.subjectKey}</span>
-                    </td>
-                    <td data-label={$t('Fact')} class="px-3 py-2 text-ink-body">
-                      <span class="block whitespace-pre-wrap break-words">{fact.factText}</span>
-                    </td>
-                    <td data-label={$t('Status')} class="px-3 py-2">
-                      <span class={badge.cls}>{badge.text}</span>
-                    </td>
-                    <td data-label={$t('Importance')} class="px-3 py-2 text-ink-muted">
-                      {fact.importance.toFixed(2)}
-                    </td>
-                    <td data-label={$t('Updated')} class="px-3 py-2 text-ink-muted">
-                      {formatTimestamp(fact.updatedAt, $locale)}
-                    </td>
-                    <td class="px-3 py-2 table-mode:text-right">
-                      <div class="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          class="btn-secondary"
-                          onclick={() => startEditFact(fact)}>{$t('Edit')}</button
-                        >
-                        <button
-                          type="button"
-                          class="btn-danger-outline"
-                          onclick={() => askDeleteFact(fact)}>{$t('Delete')}</button
-                        >
-                      </div>
-                    </td>
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          </div>
-          {#if factsTotal > 0}
-            <!-- Pager footer (client-side; facts load via $state, not the loader).
-                 Mirrors the requests-list pager but with buttons since there is no URL
-                 to link to. Shown even on a single page so the total count is visible. -->
-            <div
-              class="flex flex-col gap-3 text-sm text-ink-muted sm:flex-row sm:items-center sm:justify-between"
-            >
-              <span data-testid="pager-status">
-                {$t('Page {page} of {pages}', { page: factPage, pages: factTotalPages })} ·
-                {$t('{total} facts', { total: factsTotal })}
-              </span>
-              <nav class="flex items-center gap-1" aria-label={$t('Pagination')}>
+  <!-- List on the left, the selected scope on the right once the content area is wide
+       enough (container query: the sidebar changes the width, so the viewport lies).
+       Below that the detail opens under the list. -->
+  <div class="@container/mem" data-testid="memory-layout">
+    <div
+      class="grid grid-cols-1 gap-4 @min-[72rem]/mem:grid-cols-[minmax(26rem,30rem)_minmax(0,1fr)] @min-[72rem]/mem:items-start"
+    >
+      <div class="flex min-w-0 flex-col gap-4" data-testid="memory-master">
+        <!-- Tab switcher: By Scope / By Key. aria-selected drives both a11y + style. -->
+        <div class="flex gap-2" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'scope'}
+            class={tab === 'scope' ? 'btn-primary-sm' : 'btn-secondary'}
+            onclick={openScopeTab}>{$t('By Scope')}</button
+          >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'key'}
+            class={tab === 'key' ? 'btn-primary-sm' : 'btn-secondary'}
+            onclick={() => void openKeyTab()}>{$t('By Key')}</button
+          >
+        </div>
+
+        {#if tab === 'scope'}
+          {#if loadingScopes}
+            <p class="section-desc">{$t('Loading…')}</p>
+          {:else if scopes.length === 0}
+            <div class="empty-state">
+              <p>
+                {$t('No memory yet. The gateway forms facts and reflections as it serves traffic.')}
+              </p>
+            </div>
+          {:else}
+            <ul class="card divide-y divide-slate-100 overflow-hidden p-0" data-testid="scope-list">
+              {#each scopes as scope (scope.accountId + '|' + scope.projectId + '|' + scope.resourceId + '|' + scope.threadId)}
+                {@const isSelected =
+                  selected !== null &&
+                  sameScope(selected, {
+                    accountId: scope.accountId,
+                    projectId: scope.projectId,
+                    resourceId: scope.resourceId,
+                    threadId: scope.threadId,
+                  })}
+                <li>
+                  <!-- The whole row is the button: a click anywhere on it opens the scope. -->
+                  <button
+                    type="button"
+                    data-testid="scope-row"
+                    aria-current={isSelected ? 'true' : undefined}
+                    class="block min-h-11 w-full px-3 py-2 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400 fine:min-h-0 {isSelected
+                      ? 'bg-indigo-50'
+                      : ''}"
+                    onclick={() => pickScopeRow(scope)}
+                  >
+                    <span class="block truncate text-sm font-medium text-ink-strong"
+                      >{scopeTitle(scope)}</span
+                    >
+                    <span class="block truncate text-caption text-ink-muted"
+                      >{$t('{count} facts', { count: scope.factCount })} · {$t(
+                        '{count} reflections',
+                        { count: scope.reflectionCount },
+                      )}{scope.lastUpdated
+                        ? ` · ${formatTimestamp(scope.lastUpdated, $locale)}`
+                        : ''}</span
+                    >
+                  </button>
+                </li>
+              {/each}
+            </ul>
+            {#if scopeTotalPages > 1}
+              <nav class="flex items-center justify-end gap-2" aria-label={$t('Pagination')}>
                 <button
                   type="button"
-                  data-testid="pager-prev"
                   class="btn-secondary"
-                  disabled={factPage <= 1}
-                  onclick={() => goFactPage(factPage - 1)}>{$t('Previous')}</button
+                  data-testid="scope-pager-prev"
+                  disabled={scopePage === 1}
+                  onclick={() => void goScopePage(scopePage - 1)}>{$t('Previous')}</button
                 >
-                {#each factPageItems as item, i (item === 'ellipsis' ? `e${i}` : item)}
-                  {#if item === 'ellipsis'}
-                    <span class="px-2 text-ink-muted" aria-hidden="true">…</span>
-                  {:else if item === factPage}
-                    <span
-                      data-testid="pager-page-current"
-                      aria-current="page"
-                      class="inline-flex h-9 min-w-9 items-center justify-center rounded border border-slate-800 bg-slate-800 px-2 text-sm font-medium text-white"
-                      >{item}</span
-                    >
-                  {:else}
-                    <button
-                      type="button"
-                      data-testid="pager-page"
-                      class="inline-flex h-9 min-w-9 cursor-pointer items-center justify-center rounded border border-slate-300 px-2 text-sm text-ink-body transition-colors hover:bg-slate-50"
-                      onclick={() => goFactPage(item)}>{item}</button
-                    >
-                  {/if}
-                {/each}
+                <span data-testid="scope-pager-status" class="text-sm text-ink-muted">
+                  {$t('Page {page} of {pages}', { page: scopePage, pages: scopeTotalPages })}
+                </span>
                 <button
                   type="button"
-                  data-testid="pager-next"
                   class="btn-secondary"
-                  disabled={factPage >= factTotalPages}
-                  onclick={() => goFactPage(factPage + 1)}>{$t('Next')}</button
+                  data-testid="scope-pager-next"
+                  disabled={scopePage === scopeTotalPages}
+                  onclick={() => void goScopePage(scopePage + 1)}>{$t('Next')}</button
                 >
               </nav>
-            </div>
+            {/if}
           {/if}
+        {:else}
+          <div class="flex flex-col gap-2" data-testid="key-list">
+            <p class="field-help">
+              {$t(
+                "Showing memory for this key's account + default project (memory is shared across keys on the same account/project).",
+              )}
+            </p>
+            {#if loadingKeys && keys.length === 0}
+              <p class="section-desc">{$t('Loading…')}</p>
+            {:else if keys.length === 0}
+              <div class="empty-state">
+                <p>{$t('No keys yet.')}</p>
+              </div>
+            {:else}
+              <ul class="card divide-y divide-slate-100 overflow-hidden p-0">
+                {#each keys as key (key.key_id)}
+                  {@const isSelected = selectedKeyId === key.key_id}
+                  <li>
+                    <button
+                      type="button"
+                      data-testid="key-row"
+                      aria-current={isSelected ? 'true' : undefined}
+                      class="block min-h-11 w-full px-3 py-2 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400 fine:min-h-0 {isSelected
+                        ? 'bg-indigo-50'
+                        : ''}"
+                      onclick={() => void pickKey(key.key_id)}
+                    >
+                      <span class="block truncate text-sm font-medium text-ink-strong"
+                        >{key.name && key.name.length > 0 ? key.name : key.prefix}</span
+                      >
+                      <span class="block truncate text-caption text-ink-muted"
+                        >{key.name && key.name.length > 0
+                          ? `${key.prefix} · `
+                          : ''}{key.memory_project_id
+                          ? $t('Project {project}', { project: key.memory_project_id })
+                          : $t('Private to this key')}{key.disabled
+                          ? ` · ${$t('Disabled')}`
+                          : ''}</span
+                      >
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          </div>
+        {/if}
+      </div>
+      <div class="min-w-0" data-testid="memory-detail">
+        {#if selected !== null}
+          <div class="flex flex-col gap-8">
+            <!-- Selected scope header: what the sections below are scoped to. -->
+            <div class="border-b border-slate-200 pb-2">
+              <p class="text-xs uppercase tracking-wide text-ink-muted">{$t('Scope')}</p>
+              <p class="font-mono text-sm text-ink-strong">{selectionLabel}</p>
+            </div>
+
+            <!-- Reflections (the merged, slow-changing overview) come FIRST. Rendered as
+           cards because the text is long free-form prose — a table cell clips it. -->
+            <div class="flex flex-col gap-3">
+              <h2 class="section-header">{$t('Reflections')}</h2>
+              {#if loadingReflections}
+                <p class="section-desc">{$t('Loading…')}</p>
+              {:else if reflections.length === 0}
+                <div class="empty-state">
+                  <p>{$t('No reflections for this scope.')}</p>
+                </div>
+              {:else}
+                <div class="flex flex-col gap-3">
+                  {#each reflections as reflection (reflection.id)}
+                    <div data-testid="reflection-row" class="card flex flex-col gap-2">
+                      <div class="flex items-start justify-between gap-3">
+                        <div class="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                          {#if reflection.status === 'active'}
+                            <span class="badge-ok">{$t('active')}</span>
+                          {:else}
+                            <span class="badge-neutral">{$t('archived')}</span>
+                          {/if}
+                          <span>{$t('Version')} {reflection.version}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{formatTimestamp(reflection.updatedAt, $locale)}</span>
+                        </div>
+                        <div class="flex shrink-0 gap-2">
+                          <button
+                            type="button"
+                            class="btn-secondary"
+                            onclick={() => startEditReflection(reflection)}>{$t('Edit')}</button
+                          >
+                          <button
+                            type="button"
+                            class="btn-danger-outline"
+                            onclick={() => askDeleteReflection(reflection)}>{$t('Delete')}</button
+                          >
+                        </div>
+                      </div>
+                      <p class="whitespace-pre-wrap break-words text-sm text-ink-body">
+                        {reflection.reflectionText}
+                      </p>
+                    </div>
+                  {/each}
+                </div>
+                {#if reflectionsTotal > reflections.length}
+                  <p class="section-desc">
+                    {$t('Showing {count} of {total} reflections.', {
+                      count: reflections.length,
+                      total: reflectionsTotal,
+                    })}
+                  </p>
+                {/if}
+              {/if}
+            </div>
+
+            <!-- Facts (the atomic detail) below, with a toolbar: search + status + add. -->
+            <div class="flex flex-col gap-3">
+              <div class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+                <h2 class="section-header">{$t('Facts')}</h2>
+                <div class="flex flex-wrap items-end gap-2">
+                  <form
+                    class="flex items-end gap-2"
+                    onsubmit={(e) => {
+                      e.preventDefault();
+                      reloadFactsFromFirstPage();
+                    }}
+                  >
+                    <input
+                      type="search"
+                      class="input w-44"
+                      aria-label={$t('Search facts')}
+                      placeholder={$t('Search fact text…')}
+                      bind:value={factSearch}
+                    />
+                    <button type="submit" class="btn-secondary">{$t('Search')}</button>
+                  </form>
+                  <label class="flex items-center gap-2 text-sm">
+                    <span class="field-label">{$t('Status')}</span>
+                    <Select
+                      class="w-40"
+                      aria-label={$t('Fact status filter')}
+                      value={factStatus}
+                      options={[
+                        { value: 'active', label: $t('Active') },
+                        { value: 'superseded', label: $t('Superseded') },
+                        { value: 'archived', label: $t('Archived') },
+                        { value: 'pruned', label: $t('Pruned') },
+                        { value: 'all', label: $t('All') },
+                      ]}
+                      onchange={(value) => {
+                        factStatus = value as FactStatusFilter;
+                        reloadFactsFromFirstPage();
+                      }}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    data-testid="add-fact"
+                    class="btn-primary-sm"
+                    onclick={() => {
+                      notice = null;
+                      showAddFact = true;
+                    }}>{$t('Add fact')}</button
+                  >
+                </div>
+              </div>
+
+              {#if loadingFacts}
+                <p class="section-desc">{$t('Loading…')}</p>
+              {:else if facts.length === 0}
+                <div class="empty-state">
+                  <p>{$t('No facts for this scope and filter.')}</p>
+                </div>
+              {:else}
+                <div class="cards-table-frame">
+                  <table class="cards-table">
+                    <thead class="table-head">
+                      <tr>
+                        <th class="px-3 py-2">{$t('Subject')}</th>
+                        <th class="px-3 py-2">{$t('Fact')}</th>
+                        <th class="px-3 py-2">{$t('Status')}</th>
+                        <th class="px-3 py-2">{$t('Importance')}</th>
+                        <th class="px-3 py-2">{$t('Updated')}</th>
+                        <th class="px-3 py-2"></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {#each facts as fact (fact.id)}
+                        {@const badge = factBadge(fact)}
+                        <tr data-testid="fact-row" class="align-top">
+                          <td data-label={$t('Subject')} class="px-3 py-2">
+                            <span class="font-mono text-ink-strong">{fact.subjectKey}</span>
+                          </td>
+                          <td data-label={$t('Fact')} class="col-span-full px-3 py-2 text-ink-body">
+                            <span class="block whitespace-pre-wrap break-words"
+                              >{fact.factText}</span
+                            >
+                          </td>
+                          <td data-label={$t('Status')} class="px-3 py-2">
+                            <span class={badge.cls}>{badge.text}</span>
+                          </td>
+                          <td data-label={$t('Importance')} class="px-3 py-2 text-ink-muted">
+                            {fact.importance.toFixed(2)}
+                          </td>
+                          <td data-label={$t('Updated')} class="px-3 py-2 text-ink-muted">
+                            {formatTimestamp(fact.updatedAt, $locale)}
+                          </td>
+                          <td class="px-3 py-2 table-mode:text-right">
+                            <div class="flex justify-end gap-2">
+                              <button
+                                type="button"
+                                class="btn-secondary"
+                                onclick={() => startEditFact(fact)}>{$t('Edit')}</button
+                              >
+                              <button
+                                type="button"
+                                class="btn-danger-outline"
+                                onclick={() => askDeleteFact(fact)}>{$t('Delete')}</button
+                              >
+                            </div>
+                          </td>
+                        </tr>
+                      {/each}
+                    </tbody>
+                  </table>
+                </div>
+                {#if factsTotal > 0}
+                  <!-- Pager footer (client-side; facts load via $state, not the loader).
+                 Mirrors the requests-list pager but with buttons since there is no URL
+                 to link to. Shown even on a single page so the total count is visible. -->
+                  <div
+                    class="flex flex-col gap-3 text-sm text-ink-muted sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <span data-testid="pager-status">
+                      {$t('Page {page} of {pages}', { page: factPage, pages: factTotalPages })} ·
+                      {$t('{total} facts', { total: factsTotal })}
+                    </span>
+                    <nav class="flex items-center gap-1" aria-label={$t('Pagination')}>
+                      <button
+                        type="button"
+                        data-testid="pager-prev"
+                        class="btn-secondary"
+                        disabled={factPage <= 1}
+                        onclick={() => goFactPage(factPage - 1)}>{$t('Previous')}</button
+                      >
+                      {#each factPageItems as item, i (item === 'ellipsis' ? `e${i}` : item)}
+                        {#if item === 'ellipsis'}
+                          <span class="px-2 text-ink-muted" aria-hidden="true">…</span>
+                        {:else if item === factPage}
+                          <span
+                            data-testid="pager-page-current"
+                            aria-current="page"
+                            class="inline-flex h-9 min-w-9 items-center justify-center rounded border border-slate-800 bg-slate-800 px-2 text-sm font-medium text-white"
+                            >{item}</span
+                          >
+                        {:else}
+                          <button
+                            type="button"
+                            data-testid="pager-page"
+                            class="inline-flex h-9 min-w-9 cursor-pointer items-center justify-center rounded border border-slate-300 px-2 text-sm text-ink-body transition-colors hover:bg-slate-50"
+                            onclick={() => goFactPage(item)}>{item}</button
+                          >
+                        {/if}
+                      {/each}
+                      <button
+                        type="button"
+                        data-testid="pager-next"
+                        class="btn-secondary"
+                        disabled={factPage >= factTotalPages}
+                        onclick={() => goFactPage(factPage + 1)}>{$t('Next')}</button
+                      >
+                    </nav>
+                  </div>
+                {/if}
+              {/if}
+            </div>
+          </div>
+        {:else}
+          <div data-testid="memory-detail-empty" class="empty-state hidden @min-[72rem]/mem:block">
+            <p>{$t('Choose a scope or a key to see what the gateway remembers.')}</p>
+          </div>
         {/if}
       </div>
     </div>
-  {/if}
+  </div>
 </section>
 
 {#if showMcp}

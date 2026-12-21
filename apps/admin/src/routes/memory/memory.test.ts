@@ -3,6 +3,8 @@ import { chooseValue, readOptions } from '$lib/test/select';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiKeyView } from '$lib/api/keys.js';
 import type { Fact, MemoryScope, MemoryStats, Reflection } from '$lib/api/memory.js';
+import { goto } from '$app/navigation';
+import { resetMockPage, setMockPage } from '$lib/test/app-stores.mock';
 import MemoryPage from './+page.svelte';
 
 // The page consumes scopes + keys from `load` (mocked via the `data` prop) and
@@ -168,6 +170,8 @@ function renderPage(scopes: MemoryScope[], keys: ApiKeyView[] = [key('k1')]) {
 describe('memory page', () => {
   beforeEach(() => {
     localStorage.clear();
+    resetMockPage();
+    vi.mocked(goto).mockReset();
     listFacts.mockReset();
     listReflections.mockReset();
     listScopes.mockReset();
@@ -190,8 +194,7 @@ describe('memory page', () => {
   it('renders both tabs and the By Scope table of scopes', () => {
     renderPage([scope(), scope({ projectId: 'proj-b', factCount: 1, reflectionCount: 0 })]);
     expect(screen.getByTestId('memory-stats')).toBeInTheDocument();
-    expect(screen.getByText('32')).toBeInTheDocument();
-    expect(screen.getByText(/29 pending/i)).toBeInTheDocument();
+    expect(within(screen.getByTestId('memory-status-summary')).getByText('32')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /by scope/i })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /by key/i })).toBeInTheDocument();
     // The By Scope tab is active by default: scope rows are listed.
@@ -233,19 +236,18 @@ describe('memory page', () => {
     ).toBeInTheDocument();
   });
 
-  it('switching to the By Key tab shows a key selector and resolves a scope on pick', async () => {
+  it('switching to the By Key tab lists the keys as rows and resolves a scope on click', async () => {
     renderPage([scope()], [key('k1', { name: 'Prod backend' })]);
     expect(listKeys).not.toHaveBeenCalled();
     await fireEvent.click(screen.getByRole('tab', { name: /by key/i }));
 
-    const select = screen.getByLabelText(/^key$/i);
-    expect(select).toBeInTheDocument();
-    await waitFor(async () =>
-      expect((await readOptions(select)).map((o) => o.label)).toContain('Prod backend'),
-    );
+    await waitFor(() => expect(screen.getAllByTestId('key-row')).toHaveLength(1));
     expect(listKeys).toHaveBeenCalledTimes(1);
+    const row = screen.getByTestId('key-row');
+    expect(row).toHaveTextContent('Prod backend');
+    expect(row).toHaveTextContent('helm_live_k1');
 
-    await chooseValue(select, 'k1');
+    await fireEvent.click(row);
     await waitFor(() => expect(resolveKey).toHaveBeenCalledWith('k1'));
     // Resolving the key loads that account/project scope's facts.
     await waitFor(() => expect(listFacts).toHaveBeenCalled());
@@ -255,6 +257,7 @@ describe('memory page', () => {
       ),
     );
     await waitFor(() => expect(screen.getAllByTestId('fact-row').length).toBeGreaterThan(0));
+    expect(screen.getByTestId('key-row')).toHaveAttribute('aria-current', 'true');
   });
 
   it('delete on an ACTIVE reflection warns it is a soft-delete (archive)', async () => {
@@ -308,14 +311,13 @@ describe('memory page', () => {
     await waitFor(() => expect(listFacts).toHaveBeenCalled());
   });
 
-  it('surfaces an unknown deep-linked key without loading every key first', async () => {
+  it('surfaces an unknown deep-linked key as an error', async () => {
     resolveKey.mockRejectedValue(new Error('key not found'));
     render(MemoryPage, {
       data: { scopePage: { rows: [scope()], total: 1 }, initialKeyId: 'ghost' },
     });
     await waitFor(() => expect(resolveKey).toHaveBeenCalledWith('ghost'));
-    expect(listKeys).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent('key not found');
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('key not found'));
   });
 
   it('paginates scopes on demand', async () => {
@@ -411,5 +413,141 @@ describe('memory page', () => {
         }),
       ),
     );
+  });
+
+  it('folds the status block into a one-line summary until it is expanded', async () => {
+    renderPage([scope()]);
+    const summary = screen.getByTestId('memory-status-summary');
+    // Queue, wait and last activity are all on the one line.
+    expect(summary).toHaveTextContent(/queue\s*32/i);
+    expect(summary).toHaveTextContent(/lag\s*5m/i);
+    expect(summary).toHaveTextContent(/last activity/i);
+    expect(summary.querySelector('[data-health="ok"]')).not.toBeNull();
+    // The detail cards stay hidden.
+    expect(screen.queryByText(/jobs by type/i)).toBeNull();
+    expect(screen.queryByText(/29 pending/i)).toBeNull();
+
+    const toggle = screen.getByTestId('memory-status-toggle');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/29 pending/i)).toBeInTheDocument();
+    expect(screen.getByText(/jobs by type/i)).toBeInTheDocument();
+    expect(localStorage.getItem('helm.memory.status-open')).toBe('1');
+  });
+
+  it('opens expanded when the operator left it expanded last time', () => {
+    localStorage.setItem('helm.memory.status-open', '1');
+    renderPage([scope()]);
+    expect(screen.getByTestId('memory-status-toggle')).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/29 pending/i)).toBeInTheDocument();
+  });
+
+  it('puts the selected scope in the URL', async () => {
+    renderPage([scope()]);
+    await fireEvent.click(screen.getAllByTestId('scope-row')[0]);
+    expect(goto).toHaveBeenCalledWith('?scope=acct%7Cproj-a%7C%7C', expect.anything());
+  });
+
+  it('puts the By Key view and the chosen key in the URL', async () => {
+    renderPage([scope()], [key('k1', { name: 'Prod backend' })]);
+    await fireEvent.click(screen.getByRole('tab', { name: /by key/i }));
+    expect(goto).toHaveBeenLastCalledWith('?view=key', expect.anything());
+    await fireEvent.click(await screen.findByTestId('key-row'));
+    expect(goto).toHaveBeenLastCalledWith('?view=key&key=k1', expect.anything());
+  });
+
+  it('restores the selected scope from the URL on load', async () => {
+    setMockPage({ path: '/memory?scope=acct%7Cproj-a%7C%7C' });
+    renderPage([scope()]);
+    await waitFor(() =>
+      expect(listFacts).toHaveBeenCalledWith(
+        expect.objectContaining({ accountId: 'acct', projectId: 'proj-a' }),
+      ),
+    );
+    await waitFor(() => expect(screen.getAllByTestId('fact-row')).toHaveLength(2));
+    // A load from the URL does not push the same URL again.
+    expect(goto).not.toHaveBeenCalled();
+  });
+
+  it('restores the By Key view and key from the URL on load', async () => {
+    setMockPage({ path: '/memory?view=key&key=k1' });
+    renderPage([scope()]);
+    await waitFor(() => expect(resolveKey).toHaveBeenCalledWith('k1'));
+    expect(screen.getByRole('tab', { name: /by key/i }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('follows back and forward: a URL change that did not come from a click is applied', async () => {
+    renderPage([scope()]);
+    expect(screen.getByRole('tab', { name: /by scope/i }).getAttribute('aria-selected')).toBe(
+      'true',
+    );
+    setMockPage({ path: '/memory?view=key&key=k1' });
+    await waitFor(() => expect(resolveKey).toHaveBeenCalledWith('k1'));
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: /by key/i }).getAttribute('aria-selected')).toBe(
+        'true',
+      ),
+    );
+  });
+
+  it('keeps a detail pane next to the list, with a hint until something is selected', async () => {
+    renderPage([scope()]);
+    expect(screen.getByTestId('memory-layout')).toBeInTheDocument();
+    expect(screen.getByTestId('memory-master')).toContainElement(
+      screen.getAllByTestId('scope-row')[0],
+    );
+    expect(screen.getByTestId('memory-detail-empty')).toBeInTheDocument();
+    await fireEvent.click(screen.getAllByTestId('scope-row')[0]);
+    await waitFor(() => expect(screen.getAllByTestId('fact-row')).toHaveLength(2));
+    expect(screen.getByTestId('memory-detail')).toContainElement(
+      screen.getAllByTestId('fact-row')[0],
+    );
+    expect(screen.queryByTestId('memory-detail-empty')).toBeNull();
+  });
+
+  it('keeps the Connect via MCP button in the header', () => {
+    renderPage([scope()]);
+    expect(screen.getByRole('button', { name: /connect via mcp/i })).toBeInTheDocument();
+  });
+
+  it('shows each scope as a compact row: the path without empty levels, then counts and date', () => {
+    renderPage([
+      scope({
+        projectId: 'ww',
+        resourceId: 'repo-api',
+        threadId: 'thread-9f2a',
+        factCount: 12,
+        reflectionCount: 2,
+      }),
+      scope({
+        projectId: 'personal',
+        resourceId: null,
+        threadId: null,
+        factCount: 1,
+        reflectionCount: 0,
+      }),
+      scope({ projectId: null, resourceId: null, threadId: null }),
+    ]);
+    const rows = screen.getAllByTestId('scope-row');
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveTextContent(/^ww · repo-api · thread-9f2a/);
+    expect(rows[0]).toHaveTextContent('12 facts · 2 reflections ·');
+    expect(rows[1]).toHaveTextContent(/^personal\s*1 facts/);
+    expect(rows[1].textContent).not.toContain('—');
+    expect(rows[2]).toHaveTextContent(/^Whole account/);
+    // No generic label/value card and no separate View button: the row is the control.
+    expect(screen.queryByRole('button', { name: /^view$/i })).toBeNull();
+    expect(screen.queryByText(/^Resource$/)).toBeNull();
+  });
+
+  it('opens a scope from a click anywhere on its row and marks it as the current one', async () => {
+    renderPage([scope(), scope({ projectId: 'proj-b' })]);
+    const rows = screen.getAllByTestId('scope-row');
+    expect(rows[0]).not.toHaveAttribute('aria-current');
+    await fireEvent.click(within(rows[0]).getByText(/facts/));
+    await waitFor(() => expect(listFacts).toHaveBeenCalled());
+    expect(screen.getAllByTestId('scope-row')[0]).toHaveAttribute('aria-current', 'true');
+    expect(screen.getAllByTestId('scope-row')[1]).not.toHaveAttribute('aria-current');
   });
 });

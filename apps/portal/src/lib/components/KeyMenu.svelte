@@ -1,11 +1,12 @@
 <script lang="ts">
   import { Popover } from "@helm/ui";
   import { apiKey, clearKey, keyFingerprint } from "$lib/auth";
+  import { shortKeyFingerprint } from "$lib/key-display";
   import { SUPPORTED_LANGUAGES, type LocaleCode } from "$lib/config/languages";
   import { locale, setLocale, t } from "$lib/i18n";
 
   // The key pill in the header and its menu: the signed-in key's fingerprint, the language
-  // list (only below 768px, where the header has no language switcher) and sign out.
+  // list (only below 1024px, where the header has no language switcher) and sign out.
   let open = $state(false);
 </script>
 
@@ -14,11 +15,12 @@
     <button
       type="button"
       {...props}
-      class="inline-flex min-h-11 items-center rounded-full border border-border bg-canvas px-3 py-1.5 font-mono text-xs text-ink-body hover:text-ink fine:min-h-0"
+      class="inline-flex min-h-11 items-center whitespace-nowrap rounded-full border border-border bg-canvas px-3 py-1.5 font-mono text-xs text-ink-body hover:text-ink fine:min-h-0"
       data-testid="key-menu"
     >
       <span class="sr-only">{$t("Key menu")}:</span>
-      {keyFingerprint($apiKey)}
+      <span class="lg:hidden">{shortKeyFingerprint($apiKey)}</span>
+      <span class="hidden lg:inline">{keyFingerprint($apiKey)}</span>
       <svg
         class="ml-1 h-3.5 w-3.5"
         fill="none"
@@ -37,7 +39,7 @@
   {/snippet}
 
   <div class="flex flex-col gap-1 p-1">
-    <div class="md:hidden">
+    <div class="lg:hidden">
       <p
         class="px-2 pt-1 pb-1 text-caption font-semibold text-ink-muted"
         id="key-menu-language"

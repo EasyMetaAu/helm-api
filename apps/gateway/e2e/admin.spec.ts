@@ -637,6 +637,32 @@ test("admin disables and re-enables an API key without changing its secret", asy
   }
 });
 
+test("memory page folds its status into one line and keeps the view in the URL", async ({
+  page,
+}) => {
+  await page.goto("/admin/memory");
+  const summary = page.getByTestId("memory-status-summary");
+  await expect(summary).toBeVisible();
+  const toggle = page.getByTestId("memory-status-toggle");
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  // The choice is remembered on this browser.
+  await page.reload();
+  await expect(page.getByTestId("memory-status-toggle")).toHaveAttribute("aria-expanded", "true");
+
+  await page.getByRole("tab", { name: "By Key" }).click();
+  await expect(page).toHaveURL(/\/admin\/memory\?view=key$/);
+  await page.reload();
+  await expect(page.getByRole("tab", { name: "By Key" })).toHaveAttribute("aria-selected", "true");
+  await page.goBack();
+  await expect(page.getByRole("tab", { name: "By Scope" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByRole("button", { name: "Connect via MCP" })).toBeVisible();
+});
+
 test("keys: search narrows the list, a row opens the key page, and its tabs live in the URL", async ({
   page,
   request,
