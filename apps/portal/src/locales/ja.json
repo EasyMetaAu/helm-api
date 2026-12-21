@@ -620,7 +620,7 @@
   "parked": "パーク済み",
   "Password (optional)": "パスワード（任意）",
   "Paste the authorization code": "認証コードを貼り付け",
-  "Paste your API key to view your usage and connect your clients.": "API キーを貼り付けると、使用状況の確認とクライアント接続ができます。",
+  "Show key": "キーを表示",
   "Payload capture is available for this call. Large bodies are loaded on demand.": "この呼び出しではペイロードキャプチャを利用できます。大きな本文は必要に応じて読み込まれます。",
   "Payload capture is available for this call. Large bodies are loaded only when you open a section.": "この呼び出しではペイロードキャプチャを利用できます。大きな本文はセクションを開いたときにのみ読み込まれます。",
   "Payload was not available.": "ペイロードは利用できませんでした。",
