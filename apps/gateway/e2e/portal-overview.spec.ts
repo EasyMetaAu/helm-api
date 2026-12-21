@@ -3,7 +3,7 @@ import { checkLayout, LAYOUT_WIDTHS } from "./fixtures/layout-budget.js";
 import { mockPortal } from "./fixtures/portal-overview.js";
 
 // The portal Overview (v2 template T1): a flat page with ONE number strip, the budget as a
-// single line, the trend, tokens by model as ranked bars, the tables and the recent
+// single line, the trend, tokens by model as a donut with ranked bars, the tables and the recent
 // requests. The API is answered here, so the page is measured with every part filled.
 
 test("portal overview: one strip, a budget line, ranked bars and every old number", async ({
@@ -36,12 +36,17 @@ test("portal overview: one strip, a budget line, ranked bars and every old numbe
   await expect(page.getByTestId("budget-remaining")).toHaveText("$37.50");
   await expect(page.getByTestId("budget-reset")).toBeVisible();
 
-  // Tokens by model: top five and one Other row; the rest open in place.
+  // Tokens by model: a donut beside the ranked list (the list is its legend); top five and
+  // one Other row; the rest open in place while the donut keeps its six slices.
   const rows = page.getByTestId("model-share-row");
+  const donut = page.getByTestId("model-donut");
   await expect(rows).toHaveCount(6);
-  await expect(page.getByTestId("model-donut")).toHaveCount(0);
+  await expect(donut).toBeVisible();
+  await expect(donut.locator("path")).toHaveCount(6);
+  await expect(page.getByTestId("model-share-dot")).toHaveCount(6);
   await page.getByTestId("model-share-toggle").click();
   await expect(rows).toHaveCount(8);
+  await expect(donut.locator("path")).toHaveCount(6);
   await expect(page.getByTestId("model-share-name").first()).toHaveText("provider/model-name-1");
 
   await expect(page.getByTestId("recent-requests")).toBeVisible();

@@ -2,8 +2,8 @@
   import { errorText } from "$lib/errors";
   import {
     EmptyState,
+    ModelShare,
     Page,
-    RankedBars,
     rankModels,
     Section,
     Segmented,
@@ -27,6 +27,7 @@
     formatNumber,
   } from "$lib/format";
   import { formatTrendTick, pctDelta } from "$lib/dashboard-chart";
+  import ModelDonut from "$lib/components/ModelDonut.svelte";
   import RangeBar from "$lib/components/RangeBar.svelte";
   import RefreshControl from "$lib/components/RefreshControl.svelte";
   import RequestsTable from "$lib/components/RequestsTable.svelte";
@@ -588,7 +589,7 @@
 
       <Section title={$t("Tokens by model")} testid="model-share-card">
         {#if ranking.top.length > 0}
-          <RankedBars
+          <ModelShare
             top={ranking.top}
             other={ranking.other}
             rest={ranking.rest}
@@ -599,7 +600,11 @@
             collapseLabel={$t("Show fewer models")}
             label={$t("Tokens by model")}
             testid="model-share"
-          />
+          >
+            {#snippet donut(sliceRows)}
+              <ModelDonut rows={sliceRows} />
+            {/snippet}
+          </ModelShare>
         {:else}
           <EmptyState
             title={$t("No token usage recorded in this window yet.")}

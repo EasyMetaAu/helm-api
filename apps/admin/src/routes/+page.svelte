@@ -2,8 +2,8 @@
   import {
     CHART_COLORS,
     EmptyState,
+    ModelShare,
     Page,
-    RankedBars,
     rankModels,
     Section,
     StatStrip,
@@ -16,6 +16,7 @@
   import { base } from '$app/paths';
   import type { RequestListItem } from '$lib/api/requests.js';
   import type { DashboardStats } from '$lib/api/stats.js';
+  import ModelDonut from '$lib/components/ModelDonut.svelte';
   import OnboardingChecklist from '$lib/components/OnboardingChecklist.svelte';
   import OverviewAttention from '$lib/components/OverviewAttention.svelte';
   import RangeBar from '$lib/components/RangeBar.svelte';
@@ -363,7 +364,7 @@
 
   <Section title={$t('Tokens by model')} testid="model-share-card">
     {#if ranking.top.length > 0}
-      <RankedBars
+      <ModelShare
         top={ranking.top}
         other={ranking.other}
         rest={ranking.rest}
@@ -372,7 +373,11 @@
         collapseLabel={$t('Show fewer models')}
         label={$t('Tokens by model')}
         testid="model-share"
-      />
+      >
+        {#snippet donut(sliceRows)}
+          <ModelDonut rows={sliceRows} />
+        {/snippet}
+      </ModelShare>
     {:else}
       <EmptyState title={$t('No token usage recorded in this window yet.')} />
     {/if}

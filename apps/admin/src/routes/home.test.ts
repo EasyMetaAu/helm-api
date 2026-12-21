@@ -517,12 +517,35 @@ describe('overview dashboard layout', () => {
     render(HomePage, { data: withModels(7) });
 
     expect(screen.getByTestId('token-trend')).toBeInTheDocument();
-    expect(screen.queryByTestId('model-donut')).toBeNull();
     const rows = screen.getAllByTestId('model-share-row');
     expect(rows).toHaveLength(6);
     expect(rows[0]).toHaveTextContent('model-0');
     expect(rows[0]).toHaveTextContent('1K');
     expect(rows[5]).toHaveTextContent('Other');
+  });
+
+  it('puts the donut beside the list, and every row carries its slice colour', () => {
+    render(HomePage, { data: withModels(7) });
+
+    const section = screen.getByTestId('model-share-card');
+    expect(within(section).getByTestId('model-donut')).toBeInTheDocument();
+    const dots = screen.getAllByTestId('model-share-dot') as HTMLElement[];
+    expect(dots).toHaveLength(6);
+    expect(dots.map((d) => d.style.backgroundColor)).toEqual([
+      'var(--chart-1)',
+      'var(--chart-2)',
+      'var(--chart-3)',
+      'var(--chart-4)',
+      'var(--chart-5)',
+      'var(--chart-other)',
+    ]);
+  });
+
+  it('shows no donut when no model used any tokens', () => {
+    render(HomePage, { data: withModels(0) });
+
+    expect(screen.queryByTestId('model-donut')).toBeNull();
+    expect(screen.queryAllByTestId('model-share-row')).toHaveLength(0);
   });
 
   it('expands the models behind Other in place, and folds them back', async () => {

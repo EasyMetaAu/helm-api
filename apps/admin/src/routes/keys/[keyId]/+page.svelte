@@ -3,9 +3,10 @@
     createPagedLoader,
     FactGrid,
     InfiniteSentinel,
-    modelShareRows,
+    ModelShare,
     Page,
     type PagedState,
+    rankModels,
     Section,
     SectionNav,
     StatStrip,
@@ -23,7 +24,7 @@
   import KeyDialogs from '$lib/components/KeyDialogs.svelte';
   import KeyMemoryTab from '$lib/components/KeyMemoryTab.svelte';
   import KeyStatus from '$lib/components/KeyStatus.svelte';
-  import ModelShareCard from '$lib/components/ModelShareCard.svelte';
+  import ModelDonut from '$lib/components/ModelDonut.svelte';
   import RangeBar from '$lib/components/RangeBar.svelte';
   import RequestsTable from '$lib/components/RequestsTable.svelte';
   import TokenTrendChart from '$lib/components/TokenTrendChart.svelte';
@@ -210,8 +211,8 @@
   // ── Usage: the same numbers and charts as the Overview page, for this key ─────────
   const avgTps = $derived(formatTps(stats.avgTps, (value) => value));
   const trend = $derived(trendPoints(data.agg.series));
-  const modelRows = $derived(
-    modelShareRows(
+  const ranking = $derived(
+    rankModels(
       data.agg.byModel.map((m) => ({
         name: m.servedModel ?? $t('unknown'),
         tokens: m.totalTokens,
@@ -624,8 +625,21 @@
         {/if}
       </Section>
       <Section title={$t('Tokens by model')} level={3} testid="model-share-card">
-        {#if modelRows.length > 0}
-          <ModelShareCard rows={modelRows} />
+        {#if ranking.top.length > 0}
+          <ModelShare
+            top={ranking.top}
+            other={ranking.other}
+            rest={ranking.rest}
+            format={formatTokens}
+            expandLabel={$t('Show {count} more models', { count: ranking.rest.length })}
+            collapseLabel={$t('Show fewer models')}
+            label={$t('Tokens by model')}
+            testid="model-share"
+          >
+            {#snippet donut(sliceRows)}
+              <ModelDonut rows={sliceRows} />
+            {/snippet}
+          </ModelShare>
         {:else}
           <p class="text-body text-ink-muted">
             {$t('No token usage recorded in this window yet.')}

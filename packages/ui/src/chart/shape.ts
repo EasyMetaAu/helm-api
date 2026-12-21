@@ -77,6 +77,8 @@ export interface ModelRankRow extends ModelShareInput {
   share: number;
   /** Set on the folded "Other" row: how many models it holds. */
   others?: number;
+  /** The colour of this row's donut slice (the folded models share Other's grey). */
+  color?: string;
 }
 
 export interface ModelRanking {
@@ -102,26 +104,32 @@ export function rankModels(
   if (total === 0) return { top: [], other: null, rest: [] };
   const limit = opts.top ?? DONUT_TOP_SLICES;
   const sorted = [...used].sort((a, b) => b.tokens - a.tokens);
-  const withShare = (m: ModelShareInput): ModelRankRow => ({
+  const withShare = (m: ModelShareInput, color: string): ModelRankRow => ({
     ...m,
     share: (m.tokens / total) * 100,
+    color,
   });
-  if (sorted.length <= limit + 1) return { top: sorted.map(withShare), other: null, rest: [] };
+  if (sorted.length <= limit + 1) {
+    return { top: sorted.map((m, i) => withShare(m, sliceColor(i))), other: null, rest: [] };
+  }
   const folded = sorted.slice(limit);
   const tokens = folded.reduce((sum, m) => sum + m.tokens, 0);
   return {
-    top: sorted.slice(0, limit).map(withShare),
+    top: sorted.slice(0, limit).map((m, i) => withShare(m, sliceColor(i))),
     other: {
-      ...withShare({
-        name: opts.otherLabel,
-        tokens,
-        cost: folded.some((m) => m.cost !== null)
-          ? folded.reduce((sum, m) => sum + (m.cost ?? 0), 0)
-          : null,
-      }),
+      ...withShare(
+        {
+          name: opts.otherLabel,
+          tokens,
+          cost: folded.some((m) => m.cost !== null)
+            ? folded.reduce((sum, m) => sum + (m.cost ?? 0), 0)
+            : null,
+        },
+        sliceColor(limit, true),
+      ),
       others: folded.length,
     },
-    rest: folded.map(withShare),
+    rest: folded.map((m) => withShare(m, sliceColor(limit, true))),
   };
 }
 

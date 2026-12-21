@@ -9,6 +9,9 @@
   // Bars are drawn relative to the largest row so the small ones stay readable; the exact
   // share is the number beside the bar. Bars are decoration: the numbers carry the meaning.
   // On a narrow page the name takes its own line above the bar.
+  //
+  // A row that carries a `color` (its donut slice) gets a dot before the name and a bar in that
+  // colour, so a donut beside the list reads as one chart. Without a colour: one plain bar.
   let {
     top,
     other = null,
@@ -55,16 +58,29 @@
         class="grid items-center gap-y-1 [grid-column:1/-1] [grid-template-columns:subgrid]"
       >
         <span
-          data-testid="{testid}-name"
-          title={row.name}
-          class="min-w-0 break-words text-body leading-snug text-ink-strong [grid-column:1/-1] @min-[40rem]:[grid-column:auto]"
-          >{row.name}</span
+          class="flex min-w-0 items-start gap-2 [grid-column:1/-1] @min-[40rem]:[grid-column:auto]"
         >
+          {#if row.color}
+            <span
+              data-testid="{testid}-dot"
+              class="mt-1.5 size-2.5 shrink-0 rounded-full"
+              style:background-color={row.color}
+              aria-hidden="true"
+            ></span>
+          {/if}
+          <span
+            data-testid="{testid}-name"
+            title={row.name}
+            class="min-w-0 break-words text-body leading-snug text-ink-strong">{row.name}</span
+          >
+        </span>
         <span class="h-2 min-w-0 overflow-hidden rounded-full bg-neutral-soft" aria-hidden="true">
           <span
+            data-testid="{testid}-bar"
             class="block h-full rounded-full"
             style:width="{(row.share / maxShare) * 100}%"
-            style:background-color={row === other ? 'var(--chart-other)' : 'var(--chart-1)'}
+            style:background-color={row.color ??
+              (row === other ? 'var(--chart-other)' : 'var(--chart-1)')}
           ></span>
         </span>
         <span class="text-right text-body tabular-nums text-ink-muted"

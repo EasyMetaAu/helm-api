@@ -256,6 +256,68 @@ const PAGES: Array<{
   { name: "lanes", path: "/admin/lanes", phase: "F", migrated: true },
 ];
 
+// The admin stats an Overview with real traffic reads: twelve hourly buckets and eight models,
+// so "Tokens by model" shows the donut, five named rows and "Other".
+function statsWithModels(models = 8) {
+  const now = Date.now();
+  return {
+    totals: {
+      requests: 480,
+      okCount: 470,
+      errorCount: 10,
+      totalCostUsd: 12.34,
+      promptTokens: 4_000_000,
+      completionTokens: 80_000,
+      cachedTokens: 3_000_000,
+      cacheCreationTokens: 0,
+      avgLatencyMs: 2300,
+      avgTps: 61.2,
+    },
+    series: Array.from({ length: 12 }, (_, i) => ({
+      bucketStartMs: now - (12 - i) * 3_600_000,
+      requests: 40,
+      promptTokens: 300_000 + i * 10_000,
+      completionTokens: 6_000,
+      cachedTokens: 200_000,
+      cacheCreationTokens: 0,
+      costUsd: 1,
+    })),
+    byModel: Array.from({ length: models }, (_, i) => ({
+      servedModel: `provider/model-name-${i + 1}`,
+      promptTokens: 900_000 - i * 100_000,
+      completionTokens: 10_000,
+      totalTokens: 910_000 - i * 100_000,
+      requests: 100 - i * 10,
+      costUsd: 1.5 - i * 0.1,
+    })),
+  };
+}
+
+test.describe("admin overview with a donut", () => {
+  test.use({
+    extraHTTPHeaders: { Authorization: basicHeader(ADMIN_USER, ADMIN_PASSWORD) },
+  });
+
+  test("tokens by model keeps the donut beside the list and stays within budget", async ({
+    page,
+  }) => {
+    await page.route("**/admin/api/stats*", (route) => route.fulfill({ json: statsWithModels() }));
+    for (const width of LAYOUT_WIDTHS) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/admin/");
+      const donut = page.getByTestId("model-donut");
+      await expect(donut).toBeVisible();
+      await expect(donut.locator("path")).toHaveCount(6);
+      await expect(page.getByTestId("model-share-row")).toHaveCount(6);
+      // No horizontal scroll inside the section, at any width.
+      const card = page.getByTestId("model-share-card");
+      const overflow = await card.evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(overflow, `${width}px`).toBeLessThanOrEqual(0);
+      expect(await checkLayout(page), `${width}px`).toEqual([]);
+    }
+  });
+});
+
 test.describe("layout budget pages", () => {
   test.use({
     extraHTTPHeaders: { Authorization: basicHeader(ADMIN_USER, ADMIN_PASSWORD) },

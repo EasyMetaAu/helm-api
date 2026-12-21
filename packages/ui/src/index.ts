@@ -95,6 +95,7 @@ export { default as Callout } from './Callout.svelte';
 export { default as EmptyState } from './EmptyState.svelte';
 export { default as Disclosure } from './Disclosure.svelte';
 export { default as RankedBars } from './RankedBars.svelte';
+export { default as ModelShare } from './ModelShare.svelte';
 export { rankModels, trendLegend } from './chart/shape.js';
 export type { ModelRankRow, ModelRanking } from './chart/shape.js';
 export { default as TrendLegend } from './TrendLegend.svelte';
