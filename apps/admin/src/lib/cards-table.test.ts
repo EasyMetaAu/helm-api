@@ -28,10 +28,17 @@ describe('cards table', () => {
     expect(css).toMatch(/@custom-variant table-mode[\s\S]*?@container cards-table/);
   });
 
-  it('packs short request cells two to a line on phones', () => {
-    expect(css).toMatch(/\.cards-table-frame\.dense \.cards-table tr\s*\{[^}]*minmax\(9rem/);
+  it('lays request rows out as two-line cards until the LIST is wide enough for columns', () => {
+    // The .req-list recipe replaces the label/value grid for requests: a measured
+    // container query on the list itself (the sidebar and the XL preview pane both take
+    // width away), never a viewport breakpoint.
+    const recipe = css.slice(css.indexOf('.req-list {'), css.indexOf('/* — Tabs'));
+    expect(recipe).toMatch(/container:\s*req-list \/ inline-size/);
+    expect(recipe).toMatch(/@container req-list \(width >= 58rem\)/);
+    expect(recipe).not.toMatch(/\blg:/);
     const table = readFileSync(join(srcDir, 'lib/components/RequestsTable.svelte'), 'utf8');
-    expect(table).toContain('class="cards-table-frame dense"');
+    expect(table).toContain('class="req-list"');
+    expect(table).not.toContain('cards-table');
   });
 
   it('keeps per-cell table styling on the same container switch', () => {
