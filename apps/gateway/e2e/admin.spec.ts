@@ -80,9 +80,9 @@ test.describe("admin lane editing", () => {
     const newPrimary = `e2e_edited_${Date.now()}`;
 
     await page.goto(`${BASE}/admin/lanes`);
-    const saveButton = page.getByRole("button", { name: /^save$/i });
-    await expect(saveButton.locator("..")).toHaveCSS("position", "fixed");
-    await expect(saveButton).toBeInViewport();
+    // The save bar only appears once something is edited, and it is part of the page
+    // flow (sticky), never a fixed overlay on top of the lane rows.
+    await expect(page.getByTestId("save-bar")).toHaveCount(0);
     // Scope the card by its heading so a lane that merely lists "economy" as a
     // fallback does not also match (the balanced card references economy).
     const card = page
@@ -96,6 +96,11 @@ test.describe("admin lane editing", () => {
     await primary.fill(newPrimary);
     await card.getByRole("switch", { name: /show in codex/i }).click();
     await card.getByRole("switch", { name: /show in claude code/i }).click();
+    const saveBar = page.getByTestId("save-bar");
+    await expect(saveBar).toBeVisible();
+    await expect(saveBar).toHaveCSS("position", "sticky");
+    const saveButton = saveBar.getByRole("button", { name: /^save$/i });
+    await expect(saveButton).toBeInViewport();
     await saveButton.click();
 
     // The one page-level success indicator appears after the atomic write-back.
@@ -114,14 +119,33 @@ test.describe("admin lane editing", () => {
 });
 
 test.describe("admin policy editing", () => {
-  test("policy save controls stay available on the long form", async ({ page }) => {
+  test("policy save bar appears with a change and stays available on the long form", async ({
+    page,
+  }) => {
     await page.goto(`${BASE}/admin/policies`);
-    const saveButton = page.getByRole("button", { name: /^save policies$/i });
-    const actions = saveButton.locator("..").locator("..");
-    await expect(actions).toHaveCSS("position", "fixed");
+    await expect(page.getByTestId("save-bar")).toHaveCount(0);
+    // Adding a rule is a change: the bar shows the count and sticks to the bottom.
+    await page.getByRole("button", { name: /^add policy$/i }).click();
+    const saveBar = page.getByTestId("save-bar");
+    await expect(saveBar).toBeVisible();
+    await expect(saveBar).toHaveCSS("position", "sticky");
+    await expect(saveBar.getByTestId("save-bar-count")).toHaveText(/1/);
+    const saveButton = saveBar.getByRole("button", { name: /^save$/i });
     await expect(saveButton).toBeInViewport();
 
     await saveButton.click();
+    await expect(page.getByTestId("policies-saved")).toBeVisible();
+
+    // Restore the throwaway config: remove the rule that was just added.
+    await page
+      .getByTestId("policy-row")
+      .last()
+      .getByRole("button", { name: /remove/i })
+      .click();
+    await page
+      .getByTestId("save-bar")
+      .getByRole("button", { name: /^save$/i })
+      .click();
     await expect(page.getByTestId("policies-saved")).toBeVisible();
   });
 });
@@ -129,15 +153,16 @@ test.describe("admin policy editing", () => {
 test.describe("admin row action menu", () => {
   test("the ⋯ menu closes on a click outside it and on Escape", async ({ page }) => {
     await page.goto(`${BASE}/admin/keys`);
-    const menu = page.getByTestId("key-actions").first();
-    const panel = menu.locator(".menu-panel");
+    const menu = page.getByTestId("key-menu").first();
+    // The menu is a popover in the top layer, so its panel is not inside the row.
+    const panel = page.getByTestId("key-actions-panel");
 
-    await menu.locator("summary").click();
+    await menu.click();
     await expect(panel).toBeVisible();
     await page.getByRole("heading", { level: 1 }).click();
     await expect(panel).toBeHidden();
 
-    await menu.locator("summary").click();
+    await menu.click();
     await expect(panel).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(panel).toBeHidden();
@@ -265,7 +290,10 @@ test.describe("admin system settings", () => {
     const captureMode = page.getByTestId("capture-mode");
     await expect(captureMode).toHaveAttribute("data-value", "session");
     await chooseOption(captureMode, "none");
-    await page.getByRole("button", { name: /save settings/i }).click();
+    await page
+      .getByTestId("save-bar")
+      .getByRole("button", { name: /^save$/i })
+      .click();
     await expect(page.getByRole("status")).toBeVisible(); // "Saved" badge
 
     // Re-load: the persisted (config_kv) value is reflected.
@@ -274,7 +302,10 @@ test.describe("admin system settings", () => {
 
     // Restore the default so the throwaway DB doesn't affect other specs.
     await chooseOption(page.getByTestId("capture-mode"), "session");
-    await page.getByRole("button", { name: /save settings/i }).click();
+    await page
+      .getByTestId("save-bar")
+      .getByRole("button", { name: /^save$/i })
+      .click();
     await expect(page.getByRole("status")).toBeVisible();
   });
 });
@@ -491,8 +522,11 @@ test("client policy persists through the admin UI and gates the public API", asy
     keyId = minted.key_id;
     await page.goto(`${BASE}/admin/keys`);
     const row = page.locator("tr").filter({ hasText: "e2e client policy" });
-    await row.getByTestId("key-actions").locator("summary").click();
-    await row.getByRole("button", { name: "Edit", exact: true }).click();
+    await row.getByTestId("key-menu").click();
+    await page
+      .getByTestId("key-actions-panel")
+      .getByRole("button", { name: "Edit", exact: true })
+      .click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Restrict clients", { exact: true }).check({ force: true });
     await dialog.getByLabel("Codex App", { exact: true }).check({ force: true });
@@ -517,8 +551,11 @@ test("client policy persists through the admin UI and gates the public API", asy
         (await api.get("/portal/api/me", { headers: { "User-Agent": "curl/8" } })).status(),
       ).toBe(200);
       await page.reload();
-      await row.getByTestId("key-actions").locator("summary").click();
-      await row.getByRole("button", { name: "Edit", exact: true }).click();
+      await row.getByTestId("key-menu").click();
+      await page
+        .getByTestId("key-actions-panel")
+        .getByRole("button", { name: "Edit", exact: true })
+        .click();
       await expect(dialog.getByLabel("Restrict clients", { exact: true })).toBeChecked();
       await expect(dialog.getByLabel("Codex App", { exact: true })).toBeChecked();
       await page.screenshot({ path: "/tmp/helm-client-policy-desktop.png" });
@@ -563,7 +600,11 @@ test("admin disables and re-enables an API key without changing its secret", asy
     await page.goto(`${BASE}/admin/keys`);
     await expect(page).toHaveTitle(/Helm/i);
     const row = page.getByTestId("key-row").filter({ hasText: "Temporary access" });
-    await row.getByRole("button", { name: "禁用", exact: true }).click();
+    // Pause and resume live in the row's ⋯ menu (a popover outside the row).
+    const menuItem = (name: string) =>
+      page.getByTestId("key-actions-panel").getByRole("button", { name, exact: true });
+    await row.getByTestId("key-menu").click();
+    await menuItem("禁用").click();
     await expect(row.getByText("已禁用", { exact: true })).toBeVisible();
     expect((await checkAuth()).status()).toBe(401);
     const headers = { Authorization: `Bearer ${key.plaintext}` };
@@ -572,19 +613,21 @@ test("admin disables and re-enables an API key without changing its secret", asy
     }
     expect((await request.get(`${BASE}/portal/api/me`, { headers })).status()).toBe(401);
     await page.reload();
-    await expect(row.getByRole("button", { name: "启用", exact: true })).toBeVisible();
+    await expect(row.getByText("已禁用", { exact: true })).toBeVisible();
     await row.scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath("key-disabled.png"), fullPage: false });
-    await row.getByRole("button", { name: "启用", exact: true }).click();
-    await expect(row.getByRole("button", { name: "禁用", exact: true })).toBeVisible();
+    await row.getByTestId("key-menu").click();
+    await menuItem("启用").click();
+    await expect(row.getByText("已禁用", { exact: true })).toBeHidden();
     expect((await checkAuth()).status()).toBe(200);
     await page.reload();
-    await expect(row.getByRole("button", { name: "禁用", exact: true })).toBeVisible();
+    await expect(row.getByText("已禁用", { exact: true })).toBeHidden();
     await row.scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath("key-enabled.png"), fullPage: false });
     await page.setViewportSize({ width: 390, height: 844 });
     await row.scrollIntoViewIfNeeded();
-    await expect(row.getByRole("button", { name: "禁用", exact: true })).toBeInViewport();
+    // On a phone the row still shows its ⋯ menu button inside the screen.
+    await expect(row.getByTestId("key-menu")).toBeInViewport();
     await expect(page.locator("vite-error-overlay")).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath("key-mobile.png"), fullPage: false });
     expect(errors).toEqual([]);
@@ -618,4 +661,96 @@ test("memory page folds its status into one line and keeps the view in the URL",
     "true",
   );
   await expect(page.getByRole("button", { name: "Connect via MCP" })).toBeVisible();
+});
+
+test("keys: search narrows the list, a row opens the key page, and its tabs live in the URL", async ({
+  page,
+  request,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const name = `e2e key page ${Date.now()}`;
+  const created = await request.post(`${BASE}/admin/api/keys`, {
+    data: { role: "user", name, allowed_lanes: ["economy"] },
+  });
+  expect(created.status()).toBe(201);
+  const key = (await created.json()) as { key_id: string };
+  try {
+    await page.goto(`${BASE}/admin/keys`);
+    await page.getByTestId("keys-search").fill(name);
+    await expect(page.getByTestId("key-row")).toHaveCount(1);
+    // The search is in the URL, and a restricted key shows its limit as a small tag.
+    await expect(page).toHaveURL(/[?&]q=/);
+    await expect(page.getByTestId("key-row").getByTestId("key-tags")).toContainText("economy");
+    await expect(page.getByTestId("key-row").getByRole("button")).toHaveCount(1);
+
+    // Clicking anywhere on the row opens the key's own page.
+    await page.getByTestId("key-row").getByText(/helm_/).click();
+    await expect(page).toHaveURL(new RegExp(`/admin/keys/${key.key_id}$`));
+    await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+    await expect(
+      page.getByTestId("key-action-bar").getByRole("button", { name: "Edit" }),
+    ).toBeVisible();
+
+    await page.getByTestId("key-tab-requests").click();
+    await expect(page).toHaveURL(/tab=requests/);
+    await expect(page.getByTestId("key-requests")).toBeVisible();
+    await page.getByTestId("key-tab-usage").click();
+    await expect(page).toHaveURL(/tab=usage/);
+    // A key with no traffic gets one friendly message, not a wall of zero cards.
+    await expect(page.getByTestId("key-usage-empty")).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId("key-tab-usage")).toHaveAttribute("aria-selected", "true");
+    expect(errors).toEqual([]);
+  } finally {
+    await request.delete(`${BASE}/admin/api/keys/${key.key_id}`);
+    await request.delete(`${BASE}/admin/api/keys/${key.key_id}?purge=true`);
+  }
+});
+
+test("keys: the create dialog keeps its buttons in view and picks lanes from a searchable list", async ({
+  page,
+  request,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const name = `e2e lane picker ${Date.now()}`;
+  await page.goto(`${BASE}/admin/keys`);
+  await page.getByRole("button", { name: "New key", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Create API key" });
+  await expect(dialog.getByTestId("lane-picker-all")).toBeVisible();
+  // Open every optional section: the dialog must not grow past the screen.
+  for (const summary of await dialog.locator("summary").all()) await summary.click();
+  const box = await dialog.boundingBox();
+  expect(box?.y ?? -1).toBeGreaterThanOrEqual(0);
+  expect((box?.y ?? 0) + (box?.height ?? 9999)).toBeLessThanOrEqual(900);
+  await expect(dialog.getByTestId("modal-header")).toBeInViewport();
+  await expect(dialog.getByRole("button", { name: "Create key", exact: true })).toBeInViewport();
+
+  await dialog.getByLabel("Name", { exact: true }).fill(name);
+  await dialog.getByTestId("lane-picker-open").click();
+  await page.getByTestId("lane-search").fill("econ");
+  await page.getByTestId("lane-options").getByText("economy", { exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(dialog.getByTestId("lane-chip")).toHaveCount(1);
+  await dialog.getByRole("button", { name: "Create key", exact: true }).click();
+  await expect(dialog.getByTestId("plaintext-reveal")).toBeVisible();
+  await dialog.getByRole("button", { name: "I saved it" }).click();
+
+  await page.getByTestId("keys-search").fill(name);
+  await expect(page.getByTestId("key-row")).toHaveCount(1);
+  await expect(page.getByTestId("key-row").getByTestId("key-tags")).toContainText("economy");
+  const list = (await (await request.get(`${BASE}/admin/api/keys`)).json()) as Array<{
+    key_id: string;
+    name: string | null;
+    allowed_lanes: string[] | null;
+  }>;
+  const made = list.find((row) => row.name === name);
+  expect(made?.allowed_lanes).toEqual(["economy"]);
+  expect(errors).toEqual([]);
+  if (made) {
+    await request.delete(`${BASE}/admin/api/keys/${made.key_id}`);
+    await request.delete(`${BASE}/admin/api/keys/${made.key_id}?purge=true`);
+  }
 });

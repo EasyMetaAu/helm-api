@@ -19,6 +19,9 @@
     disabled?: boolean;
     title?: string;
     onchange?: (checked: boolean) => void;
+    /** Lets a <label for> and a help text name and describe the switch. */
+    id?: string;
+    'aria-describedby'?: string;
     [key: `data-${string}`]: string | undefined;
   } = $props();
 

@@ -1,9 +1,10 @@
 <script lang="ts">
   import { errorText } from '$lib/errors';
-  import { PageHeader } from '@helm/ui';
+  import { countKeyedChanges, PageHeader } from '@helm/ui';
   import { tick, untrack } from 'svelte';
   import { page } from '$app/stores';
   import { type Policy, savePolicies, TASK_TYPE_OPTIONS } from '$lib/api/policies.js';
+  import EditSaveBar from '$lib/components/EditSaveBar.svelte';
   import PolicyRow from '$lib/components/PolicyRow.svelte';
   import RoutingFlow from '$lib/components/RoutingFlow.svelte';
   import { t } from '$lib/i18n';
@@ -14,7 +15,8 @@
   // edits/reorders the list and writes the whole set back via the API client.
   let { data }: { data: { policies: Policy[]; lanes?: string[] } } = $props();
 
-  type PolicyRowState = { key: string; policy: Policy };
+  // `fresh` marks a rule the operator just added: its card starts open for editing.
+  type PolicyRowState = { key: string; policy: Policy; fresh?: boolean };
 
   let nextPolicyRowKey = 0;
 
@@ -28,13 +30,26 @@
 
   let policyRows = $state<PolicyRowState[]>(untrack(() => data.policies.map(makePolicyRow)));
   const policies = $derived(policyRows.map((row) => row.policy));
+  // The rules as last saved (same row keys): the save bar counts what differs from this and
+  // Discard goes back to it. `resetNonce` re-creates the cards (each keeps its own copy).
+  const snapshotRows = (rows: PolicyRowState[]) =>
+    structuredClone($state.snapshot(rows)).map(({ key, policy }) => ({ key, policy }));
+  let savedRows = $state.raw(untrack(() => snapshotRows(policyRows)));
+  let resetNonce = $state(0);
+  const changeCount = $derived(
+    countKeyedChanges(
+      savedRows,
+      policyRows.map(({ key, policy }) => ({ key, policy })),
+      (row) => row.key,
+    ),
+  );
   // Lane names for the action dropdowns. Falls back to the well-known set when
   // the load didn't supply them (the gateway is the source of truth on save).
   const lanes = untrack(() => data.lanes ?? ['economy', 'balanced', 'premium', 'coding']);
 
   let error = $state<string | null>(null);
   let saving = $state(false);
-  let saved = $state(false);
+  let justSaved = $state(false);
   let draggingKey = $state<string | null>(null);
   let dropTargetKey = $state<string | null>(null);
   let stopPointerDrag: (() => void) | null = null;
@@ -48,10 +63,12 @@
     policyRows = policyRows.map((row, i) =>
       i === index ? { ...row, policy: { ...next, match: { ...next.match } } } : row,
     );
+    justSaved = false;
   }
 
   function removeRow(index: number): void {
     policyRows = policyRows.filter((_, i) => i !== index);
+    justSaved = false;
   }
 
   function moveRow(from: number, to: number): void {
@@ -62,6 +79,7 @@
     const [moved] = next.splice(from, 1);
     next.splice(to, 0, moved);
     policyRows = next;
+    justSaved = false;
   }
 
   function indexOfKey(key: string): number {
@@ -239,8 +257,12 @@
     // gets the lowest priority (first-match order) and can't shadow existing rules.
     policyRows = [
       ...policyRows,
-      makePolicyRow({ match: { task_type: TASK_TYPE_OPTIONS[0] }, use_lane: lanes[0] }),
+      {
+        ...makePolicyRow({ match: { task_type: TASK_TYPE_OPTIONS[0] }, use_lane: lanes[0] }),
+        fresh: true,
+      },
     ];
+    justSaved = false;
     // The new row appends to the end of a potentially long list, so the click can
     // land below the fold and look like a no-op. Scroll it into view for
     // immediate feedback.
@@ -253,17 +275,28 @@
   // On failure: fail-closed — surface the error, keep the current working list.
   async function handleSave(): Promise<void> {
     error = null;
-    saved = false;
+    justSaved = false;
     saving = true;
     try {
       const result = await savePolicies(policies);
       policyRows = result.map(makePolicyRow);
-      saved = true;
+      savedRows = snapshotRows(policyRows);
+      justSaved = true;
     } catch (e) {
       error = errorText(e, $t('Failed to save policies'));
     } finally {
       saving = false;
     }
+  }
+
+  function handleDiscard(): void {
+    policyRows = savedRows.map(({ key, policy }) => ({
+      key,
+      policy: { ...structuredClone($state.snapshot(policy)) },
+    }));
+    resetNonce += 1;
+    error = null;
+    justSaved = false;
   }
 </script>
 
@@ -283,12 +316,6 @@
     )}
   </p>
 
-  {#if error}
-    <p class="alert-error" role="alert">
-      {error}
-    </p>
-  {/if}
-
   {#if policyRows.length === 0}
     <div class="empty-state" data-testid="policies-empty">
       <p class="font-medium text-ink-body">{$t('No policies yet')}</p>
@@ -300,40 +327,42 @@
     </div>
   {/if}
 
-  <!-- pb-20 keeps the last rule clear of the floating save bar. -->
-  <div class="flex flex-col gap-3 pb-20">
-    {#each policyRows as row, i (row.key)}
-      <PolicyRow
-        policy={row.policy}
-        index={i}
-        total={policyRows.length}
-        {lanes}
-        dragging={draggingKey === row.key}
-        dropTarget={dropTargetKey === row.key}
-        highlight={focusIndex === i}
-        onchange={(next) => updateRow(i, next)}
-        onremove={removeRow}
-        onmove={moveRow}
-        ondragstart={handleDragStart}
-        ondragover={handleDragOver}
-        ondrop={handleDrop}
-        ondragend={resetDrag}
-        onpointerstart={handlePointerStart}
-      />
-    {/each}
+  {#key resetNonce}
+    <div class="flex flex-col gap-2">
+      {#each policyRows as row, i (row.key)}
+        <PolicyRow
+          policy={row.policy}
+          index={i}
+          total={policyRows.length}
+          {lanes}
+          open={row.fresh === true}
+          dragging={draggingKey === row.key}
+          dropTarget={dropTargetKey === row.key}
+          highlight={focusIndex === i}
+          onchange={(next) => updateRow(i, next)}
+          onremove={removeRow}
+          onmove={moveRow}
+          ondragstart={handleDragStart}
+          ondragover={handleDragOver}
+          ondrop={handleDrop}
+          ondragend={resetDrag}
+          onpointerstart={handlePointerStart}
+        />
+      {/each}
+    </div>
+  {/key}
+
+  <div>
+    <button type="button" class="btn-secondary" onclick={addRow}>{$t('Add policy')}</button>
   </div>
 
-  <div
-    class="fixed right-4 bottom-4 z-20 max-sm:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] flex items-center justify-between gap-3 rounded-lg border border-border bg-canvas/95 p-3 shadow-lg backdrop-blur"
-  >
-    <button type="button" class="btn-secondary" onclick={addRow}>{$t('Add policy')}</button>
-    <div class="flex items-center gap-3">
-      {#if saved}
-        <span class="badge-ok" data-testid="policies-saved" role="status">{$t('Saved')}</span>
-      {/if}
-      <button type="button" class="btn-primary" onclick={handleSave} disabled={saving}
-        >{$t('Save policies')}</button
-      >
-    </div>
-  </div>
+  <EditSaveBar
+    count={changeCount}
+    {saving}
+    saved={justSaved}
+    {error}
+    onsave={handleSave}
+    ondiscard={handleDiscard}
+    savedTestid="policies-saved"
+  />
 </section>

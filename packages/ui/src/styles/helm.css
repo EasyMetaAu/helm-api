@@ -665,4 +665,40 @@
   .link-inline {
     @apply text-sky-600 transition-colors hover:text-sky-700 hover:underline;
   }
+
+  /* — Edit shell save bar — (SaveBar.svelte)
+     In the page flow at the end of the content, sticky to the bottom of the scroll area:
+     it never floats over rows. The negative margins cancel the .page padding so the bar
+     is edge to edge and flush with the bottom. On a phone it sits above the tab bar. */
+  .save-bar {
+    @apply sticky bottom-0 z-20 -mx-4 -mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border bg-surface/95 px-4 py-3 backdrop-blur md:-mx-8 md:px-8 max-sm:bottom-[calc(3.5rem+env(safe-area-inset-bottom))];
+  }
+  /* — Setting row — (SettingRow.svelte) title + help | control. Two columns once the
+     card (an `@container` element) is 40rem wide: the text column is capped so a long
+     label never pushes the control to the far side of a wide screen. */
+  .setting-row {
+    @apply grid grid-cols-1 gap-x-8 gap-y-2 border-t border-border-hair py-3 first:border-t-0 first:pt-0 last:pb-0;
+  }
+  @container (min-width: 40rem) {
+    .setting-row {
+      grid-template-columns: minmax(0, 34rem) minmax(0, 20rem);
+      align-items: start;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .save-bar {
+      animation: save-bar-in 160ms ease-out;
+    }
+  }
+}
+
+@keyframes save-bar-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }

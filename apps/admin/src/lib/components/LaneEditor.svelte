@@ -6,7 +6,9 @@
   import { untrack } from 'svelte';
   import { type Lane, REASONING_EFFORTS, type ReasoningEffort } from '$lib/api/lanes.js';
   import type { ModelOption } from '$lib/api/models.js';
+  import { lanePurposeText } from '$lib/lane-purposes';
   import { t } from '$lib/i18n';
+  import { enumLabel } from '$lib/format/enum-labels.js';
 
   // Single-lane editor. Pure form: it owns NO routing/classification logic
   // (that lives in headless core) — only client-side form validation:
@@ -94,6 +96,9 @@
             : undefined;
     return kind ? [source, kind].filter(Boolean).join(' · ') : source;
   }
+
+  // The shipped description is translated; one the operator wrote shows as written.
+  const purposeText = $derived(lanePurposeText(lane.name, lane.purpose, $t));
 
   // Every lane needs a non-empty primary to be coherent; no lane name is special.
   const trimmedPrimary = $derived(primary.trim());
@@ -223,7 +228,7 @@
      editor. Native <details> keeps every field in the DOM (tests, find-in-page),
      and an invalid lane forces itself open so its error is never hidden. -->
 <details
-  class="group rounded-lg border border-slate-200 bg-white"
+  class="group rounded-lg border border-slate-200 bg-white {expanded ? '@6xl:col-span-full' : ''}"
   data-testid="lane-card"
   data-lane-name={lane.name}
   bind:open={expanded}
@@ -243,8 +248,8 @@
     >
     <div class="min-w-0 flex-1">
       <h2 class="text-sm font-semibold text-ink">{lane.name}</h2>
-      {#if lane.purpose}
-        <p class="truncate text-xs text-ink-muted">{lane.purpose}</p>
+      {#if purposeText}
+        <p class="truncate text-xs text-ink-muted">{purposeText}</p>
       {/if}
     </div>
     <div class="hidden min-w-0 items-center gap-2 text-xs sm:flex">
@@ -255,7 +260,9 @@
         <span class="text-ink-muted" title={fallback.join(' → ')}>→ +{fallback.length}</span>
       {/if}
       {#if reasoningEffort}
-        <span class="badge-neutral" title={$t('Forced reasoning effort')}>{reasoningEffort}</span>
+        <span class="badge-neutral" title={$t('Forced reasoning effort')}
+          >{$t('Reasoning effort')} {$t(enumLabel('effort', reasoningEffort))}</span
+        >
       {/if}
     </div>
   </summary>

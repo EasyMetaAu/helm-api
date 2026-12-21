@@ -4,8 +4,10 @@ import {
   DEFAULT_PROVIDER_LIST_FILTERS,
   familyOf,
   filterAndSortRows,
+  LOW_QUOTA_PERCENT,
   mostConstrainedWindow,
   parseProviderListFilters,
+  statusCounts,
   providerListFiltersToSearch,
 } from './account-list';
 
@@ -129,5 +131,56 @@ describe('provider account list', () => {
       ])?.key,
     ).toBe('7d');
     expect(mostConstrainedWindow([])).toBeNull();
+  });
+
+  it('puts accounts that need action at the top of their vendor group, keeping the groups', () => {
+    const claude = familyOf('anthropic', 'Claude');
+    const openai = familyOf('openai', 'OpenAI');
+    const rows = [
+      row({ id: 'claude-ok', family: claude, priority: 1 }),
+      row({ id: 'claude-low', family: claude, priority: 2, remainingPercent: LOW_QUOTA_PERCENT }),
+      row({ id: 'claude-out', family: claude, priority: 3, statusGroup: 'attention' }),
+      row({ id: 'claude-paused', family: claude, priority: 0, statusGroup: 'paused' }),
+      row({ id: 'openai-ok', family: openai, priority: 1 }),
+      row({ id: 'openai-bad', family: openai, priority: 9, statusGroup: 'attention' }),
+    ];
+    expect(filterAndSortRows(rows, DEFAULT_PROVIDER_LIST_FILTERS).map((r) => r.id)).toEqual([
+      'claude-out',
+      'claude-low',
+      'claude-paused',
+      'claude-ok',
+      'openai-bad',
+      'openai-ok',
+    ]);
+  });
+
+  it('keeps an explicit sort exactly as asked (attention-first applies to the default grouping only)', () => {
+    const rows = [
+      row({ id: 'a', priority: 1 }),
+      row({ id: 'b', priority: 2, statusGroup: 'attention' }),
+    ];
+    expect(
+      filterAndSortRows(rows, { ...DEFAULT_PROVIDER_LIST_FILTERS, sort: 'priority' }).map(
+        (r) => r.id,
+      ),
+    ).toEqual(['a', 'b']);
+  });
+
+  it('counts accounts per status for the summary bar, ignoring the status filter itself', () => {
+    const rows = [
+      row({ id: 'a', statusGroup: 'ok' }),
+      row({ id: 'b', statusGroup: 'ok', kind: 'key' }),
+      row({ id: 'c', statusGroup: 'attention' }),
+      row({ id: 'd', statusGroup: 'paused', kind: 'key' }),
+    ];
+    const base = DEFAULT_PROVIDER_LIST_FILTERS;
+    expect(statusCounts(rows, base)).toEqual({ all: 4, ok: 2, attention: 1, paused: 1 });
+    // Type and search narrow the counts; the chosen status does not.
+    expect(statusCounts(rows, { ...base, type: 'key', status: 'ok' })).toEqual({
+      all: 2,
+      ok: 1,
+      attention: 0,
+      paused: 1,
+    });
   });
 });

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { errorText } from '$lib/errors';
   import { Checkbox, Select } from '@helm/ui';
   import { PROXY_TYPE_OPTIONS } from '$lib/select-options';
@@ -33,18 +34,21 @@
     providerId,
     providerName,
     account,
+    initialSection = 'models',
     onsaved,
     onclose,
   }: {
     providerId: string;
     providerName: string;
     account: string;
+    /** The tab to open first (the account page links straight to proxy, schedule, …). */
+    initialSection?: 'models' | 'proxy' | 'schedule' | 'timezone';
     onsaved: () => void;
     onclose: () => void;
   } = $props();
 
   type Section = 'models' | 'proxy' | 'schedule' | 'timezone';
-  let section = $state<Section>('models');
+  let section = $state<Section>(untrack(() => initialSection));
   // Set once a section persists, so the parent invalidates exactly when needed.
   let dirty = false;
 
@@ -73,6 +77,8 @@
       timezoneBusy = false;
     }
   }
+  // Opened straight on the timezone tab (from the account page): it has to load now.
+  if (untrack(() => initialSection) === 'timezone') void loadTimezone();
   async function saveTimezone(): Promise<void> {
     timezoneBusy = true;
     timezoneSaved = false;

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
+  import { Popover } from '@helm/ui';
   import { onMount } from 'svelte';
   import { base } from '$app/paths';
   import type { OAuthQuotaWindow, UpstreamProviderUsage } from '@helm/shared';
@@ -435,13 +436,13 @@
                     {#if quota}
                       {@const credits = quota.credits}
                       {@const resetDetails = quota.resetCreditDetails ?? []}
-                      <details class="menu">
-                        <summary class="btn-secondary list-none [&::-webkit-details-marker]:hidden"
-                          >{$t('Details')}</summary
-                        >
-                        <div
-                          class="menu-panel max-h-96 w-72 max-w-[calc(100vw-3rem)] overflow-y-auto whitespace-normal p-3 text-left text-xs"
-                        >
+                      <Popover label={$t('Details')} class="max-h-96 w-72 p-3 text-left text-xs">
+                        {#snippet trigger(props)}
+                          <button type="button" class="btn-secondary" {...props}
+                            >{$t('Details')}</button
+                          >
+                        {/snippet}
+                        <div>
                           <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 tabular-nums">
                             <dt class="text-ink-muted">{$t('Quota captured at')}</dt>
                             <dd class="text-ink-body">
@@ -509,7 +510,7 @@
                             </ul>
                           {/if}
                         </div>
-                      </details>
+                      </Popover>
                     {:else}
                       <span class="text-xs text-ink-muted">—</span>
                     {/if}

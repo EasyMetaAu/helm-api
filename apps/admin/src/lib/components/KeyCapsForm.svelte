@@ -149,6 +149,7 @@
   import { plainOptions } from '$lib/select-options';
   import DateTimeField from '$lib/components/DateTimeField.svelte';
   import EffortSelect from '$lib/components/EffortSelect.svelte';
+  import LaneMultiSelect from '$lib/components/LaneMultiSelect.svelte';
   import { untrack } from 'svelte';
   import { t } from '$lib/i18n';
 
@@ -202,13 +203,6 @@
     const next = new Set(form.allowedClients.filter((c) => c !== client));
     if (checked) next.add(client);
     form.allowedClients = ClientIdSchema.options.filter((c) => next.has(c));
-  }
-
-  function toggleLane(lane: string, checked: boolean): void {
-    form.allowedLanesTouched = true;
-    form.allowedLanes = checked
-      ? [...form.allowedLanes, lane]
-      : form.allowedLanes.filter((l) => l !== lane);
   }
 
   function updateBlockedModels(value: string): void {
@@ -316,19 +310,16 @@
   >
 </fieldset>
 
-<fieldset class="flex flex-col gap-1 text-sm">
+<fieldset class="flex flex-col gap-2 text-sm">
   <legend class="field-label">{$t('Allowed lanes')}</legend>
-  <div class="flex flex-wrap gap-3">
-    {#each lanes as lane (lane)}
-      <label class="flex items-center gap-1.5">
-        <Checkbox
-          checked={form.allowedLanes.includes(lane)}
-          onchange={(checked) => toggleLane(lane, checked)}
-        />
-        <span class="text-ink-body">{lane}</span>
-      </label>
-    {/each}
-  </div>
+  <LaneMultiSelect
+    {lanes}
+    selected={form.allowedLanes}
+    onchange={(next) => {
+      form.allowedLanesTouched = true;
+      form.allowedLanes = next;
+    }}
+  />
   <span class="field-help"
     >{$t(
       'Restrict this key to a specific set of lanes. Leave all unchecked to allow any lane (no whitelist).',
@@ -394,7 +385,7 @@
           min="0"
           step="1"
           aria-label={$t('Requests per minute (RPM)')}
-          placeholder={$t('Default')}
+          placeholder={$t('Follows system default')}
           class="input"
           bind:value={form.rpm}
         />
@@ -406,7 +397,7 @@
           min="0"
           step="1"
           aria-label={$t('Tokens per minute (TPM)')}
-          placeholder={$t('Default')}
+          placeholder={$t('Follows system default')}
           class="input"
           bind:value={form.tpm}
         />
@@ -530,7 +521,7 @@
             min="1"
             step="1"
             aria-label={$t('Window (seconds)')}
-            placeholder={$t('Default')}
+            placeholder={$t('Follows system default')}
             class="input"
             bind:value={form.budgetWindow}
           />

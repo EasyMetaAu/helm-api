@@ -12,9 +12,6 @@ import {
   resolveWindow,
 } from '$lib/requests-filters.js';
 
-// The key detail page lists 25 requests per page (routes/keys/[keyId]/+page.ts).
-const KEY_DETAIL_PAGE_SIZE = 25;
-
 export interface NeighborQuery {
   /** Every filter of the originating list, without the page number. */
   query: Omit<RequestsQueryParams, 'page'>;
@@ -26,8 +23,10 @@ export function neighborRequestArgs(target: FromTarget, nowMs: number): Neighbor
     const filters = parseKeyDetailFilters(target.search);
     const { start, end } = resolveKeyDetailWindow(filters, nowMs);
     return {
-      startPage: filters.page,
-      query: { keyId: target.keyId, pageSize: KEY_DETAIL_PAGE_SIZE, start, end },
+      // The key page's request tab scrolls in the same batches as the global list and has
+      // no page in its URL, so the row is looked for from the first batch down.
+      startPage: 1,
+      query: { keyId: target.keyId, pageSize: REQUESTS_BATCH_SIZE, start, end },
     };
   }
   const filters = parseFilters(target.search);
