@@ -47,24 +47,23 @@ export function shownLabel(trigger: HTMLElement): string {
   return trigger.textContent?.trim() ?? '';
 }
 
-/** Open a DateTimeField, pick the day (paging back to its month), set the time and Apply. */
+/** Open a DateTimeField, pick the day (paging to its month), set the time and Apply. */
 export async function chooseDateTime(trigger: HTMLElement, value: string): Promise<void> {
   const user = userEvent.setup();
   const [day, time] = value.split('T') as [string, string];
   const [hour, minute] = time.split(':') as [string, string];
+  const wanted = day.slice(0, 7);
   await user.click(trigger);
   const panel = await screen.findByRole('dialog', { name: 'Choose date and time' });
-  const [year, month] = day.split('-').map(Number) as [number, number];
-  for (let guard = 0; guard < 120 && !within(panel).queryByTestId(`day-${day}`); guard++) {
-    const shown = within(panel).getByRole('grid').getAttribute('aria-label') ?? '';
-    const shownDate = new Date(`${shown} 1`);
-    const back = shownDate.getFullYear() * 12 + shownDate.getMonth() > year * 12 + month - 1;
-    await user.click(within(panel).getByRole('button', { name: back ? 'Previous month' : 'Next month' }));
+  for (let guard = 0; guard < 240; guard++) {
+    const shown = within(panel).getByRole('grid').getAttribute('data-month') ?? wanted;
+    if (shown === wanted) break;
+    await user.click(within(panel).getByTestId(shown > wanted ? 'datetime-prev' : 'datetime-next'));
   }
   await user.click(within(panel).getByTestId(`day-${day}`));
-  await user.clear(within(panel).getByRole('textbox', { name: 'Hour' }));
-  await user.type(within(panel).getByRole('textbox', { name: 'Hour' }), hour);
-  await user.clear(within(panel).getByRole('textbox', { name: 'Minute' }));
-  await user.type(within(panel).getByRole('textbox', { name: 'Minute' }), minute);
-  await user.click(within(panel).getByRole('button', { name: 'Apply' }));
+  await user.clear(within(panel).getByTestId('datetime-hour'));
+  await user.type(within(panel).getByTestId('datetime-hour'), hour);
+  await user.clear(within(panel).getByTestId('datetime-minute'));
+  await user.type(within(panel).getByTestId('datetime-minute'), minute);
+  await user.click(within(panel).getByTestId('datetime-apply'));
 }

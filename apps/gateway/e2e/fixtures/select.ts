@@ -14,26 +14,28 @@ export async function chooseOption(trigger: Locator, value: string): Promise<voi
 }
 
 // The admin <DateTimePicker> is a trigger + a calendar/time panel in the top layer, not a
-// `datetime-local` input, so `fill` does not apply. Open it, page back to the month of
-// `value` (English UI: the month title is parsed) (`YYYY-MM-DDTHH:mm`, local), pick the day, set hour and minute, press Apply.
+// `datetime-local` input, so `fill` does not apply. Open it, page to the month of `value`
+// (`YYYY-MM-DDTHH:mm`, local), pick the day, set hour and minute, press Apply. Every hook
+// is a data attribute (`data-month`, `data-testid`), so it works in any UI language.
 export async function chooseDateTime(trigger: Locator, value: string): Promise<void> {
   const [day, time] = value.split("T") as [string, string];
   const [hour, minute] = time.split(":") as [string, string];
+  const wanted = day.slice(0, 7);
   await trigger.click();
-  const panel = trigger.page().getByRole("dialog", { name: "Choose date and time" });
-  const target = panel.getByTestId(`day-${day}`);
-  const [year, month] = day.split("-").map(Number) as [number, number];
-  for (let guard = 0; guard < 120 && (await target.count()) === 0; guard++) {
-    const shown = (await panel.getByRole("grid").getAttribute("aria-label")) ?? "";
-    const shownDate = new Date(`${shown} 1`);
-    const back = shownDate.getFullYear() * 12 + shownDate.getMonth() > year * 12 + month - 1;
-    await panel
-      .getByRole("button")
-      .nth(back ? 0 : 1)
-      .click();
+  const panel = trigger
+    .page()
+    .locator('[role="dialog"][popover]')
+    .filter({
+      has: trigger.page().getByTestId("datetime-apply"),
+    });
+  const grid = panel.getByRole("grid");
+  for (let guard = 0; guard < 240; guard++) {
+    const shown = (await grid.getAttribute("data-month")) ?? wanted;
+    if (shown === wanted) break;
+    await panel.getByTestId(shown > wanted ? "datetime-prev" : "datetime-next").click();
   }
-  await target.click();
-  await panel.getByRole("textbox").nth(0).fill(hour);
-  await panel.getByRole("textbox").nth(1).fill(minute);
-  await panel.getByRole("button").last().click(); // Apply
+  await panel.getByTestId(`day-${day}`).click();
+  await panel.getByTestId("datetime-hour").fill(hour);
+  await panel.getByTestId("datetime-minute").fill(minute);
+  await panel.getByTestId("datetime-apply").click();
 }

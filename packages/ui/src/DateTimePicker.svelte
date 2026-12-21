@@ -292,6 +292,7 @@
         type="button"
         class="btn-icon"
         aria-label={labels.previousMonth}
+        data-testid="datetime-prev"
         disabled={!canPrev}
         onclick={() => shiftMonth(-1)}
       >
@@ -313,6 +314,7 @@
         type="button"
         class="btn-icon"
         aria-label={labels.nextMonth}
+        data-testid="datetime-next"
         disabled={!canNext}
         onclick={() => shiftMonth(1)}
       >
@@ -334,6 +336,7 @@
       role="grid"
       tabindex="-1"
       aria-label={monthLabel(locale, view.year, view.month)}
+      data-month={viewMonthKey}
       class="flex flex-col"
       onkeydown={onGridKeydown}
     >
@@ -392,6 +395,7 @@
         autocomplete="off"
         class="input w-14 text-center tabular-nums"
         aria-label={labels.hour}
+        data-testid="datetime-hour"
         value={hourText}
         oninput={(event) => (hourText = digits(event))}
         onblur={pad}
@@ -403,6 +407,7 @@
         autocomplete="off"
         class="input w-14 text-center tabular-nums"
         aria-label={labels.minute}
+        data-testid="datetime-minute"
         value={minuteText}
         oninput={(event) => (minuteText = digits(event))}
         onblur={pad}
@@ -413,7 +418,13 @@
             {labels.clear}
           </button>
         {/if}
-        <button type="button" class="btn-primary" disabled={!draftDay} onclick={apply}>
+        <button
+          type="button"
+          class="btn-primary"
+          data-testid="datetime-apply"
+          disabled={!draftDay}
+          onclick={apply}
+        >
           {labels.apply}
         </button>
       </div>

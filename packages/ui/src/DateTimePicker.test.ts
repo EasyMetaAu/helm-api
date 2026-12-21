@@ -31,6 +31,19 @@ describe('DateTimePicker', () => {
     expect(minute()).toHaveValue('05');
   });
 
+  it('exposes stable test hooks that do not depend on the UI language', async () => {
+    const user = userEvent.setup();
+    render(DateTimeHarness, { initial: '2026-11-09T07:05' });
+    await user.click(trigger());
+    expect(within(panel()).getByRole('grid')).toHaveAttribute('data-month', '2026-11');
+    await user.click(within(panel()).getByTestId('datetime-next'));
+    expect(within(panel()).getByRole('grid')).toHaveAttribute('data-month', '2026-12');
+    await user.click(within(panel()).getByTestId('datetime-prev'));
+    expect(within(panel()).getByTestId('datetime-hour')).toHaveValue('07');
+    expect(within(panel()).getByTestId('datetime-minute')).toHaveValue('05');
+    expect(within(panel()).getByTestId('datetime-apply')).toBeEnabled();
+  });
+
   it('picks a day and a time, and Apply writes YYYY-MM-DDTHH:mm', async () => {
     const user = userEvent.setup();
     const onchange = vi.fn();
