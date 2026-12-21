@@ -1,6 +1,6 @@
 <script lang="ts">
   import { errorText } from '$lib/errors';
-  import { countKeyedChanges, PageHeader } from '@helm/ui';
+  import { countKeyedChanges, EmptyState, Page, Section } from '@helm/ui';
   import { tick, untrack } from 'svelte';
   import { page } from '$app/stores';
   import { type Policy, savePolicies, TASK_TYPE_OPTIONS } from '$lib/api/policies.js';
@@ -300,61 +300,62 @@
   }
 </script>
 
-<section class="page">
-  <PageHeader
-    title={$t('Routing rules')}
-    description={$t(
-      'Server-side routing rules. Each is a condition → action (force a lane). Policies override task lanes but never the execution fallback chain.',
-    )}
-  />
+<Page
+  title={$t('Routing rules')}
+  description={$t(
+    'Server-side routing rules. Each is a condition → action (force a lane). Policies override task lanes but never the execution fallback chain.',
+  )}
+  testid="policies-page"
+>
   <RoutingFlow current="policies" />
-  <p class="text-sm text-ink-body" data-testid="first-match-explainer">
+  <p class="text-body text-ink-muted" data-testid="first-match-explainer">
     {$t('Rules are evaluated top to bottom; the')}
-    <strong>{$t('first matching')}</strong>
+    <strong class="font-semibold text-ink-strong">{$t('first matching')}</strong>
     {$t(
       'rule wins (first-match). Order is the priority — drag a rule up to give it precedence. Rules apply in plain order, not by any weighting.',
     )}
   </p>
 
-  {#if policyRows.length === 0}
-    <div class="empty-state" data-testid="policies-empty">
-      <p class="font-medium text-ink-body">{$t('No policies yet')}</p>
-      <p class="mt-1 text-sm text-ink-muted">
-        {$t(
+  <Section title={$t('Rules')} count={policyRows.length}>
+    {#snippet actions()}
+      <button type="button" class="btn-secondary" onclick={addRow}>{$t('Add policy')}</button>
+    {/snippet}
+
+    {#if policyRows.length === 0}
+      <EmptyState
+        testid="policies-empty"
+        title={$t('No policies yet')}
+        description={$t(
           'Without a policy, requests are routed only by their task lane. Add a policy to force a lane for matching requests.',
         )}
-      </p>
-    </div>
-  {/if}
+      />
+    {/if}
 
-  {#key resetNonce}
-    <div class="flex flex-col gap-2">
-      {#each policyRows as row, i (row.key)}
-        <PolicyRow
-          policy={row.policy}
-          index={i}
-          total={policyRows.length}
-          {lanes}
-          open={row.fresh === true}
-          dragging={draggingKey === row.key}
-          dropTarget={dropTargetKey === row.key}
-          highlight={focusIndex === i}
-          onchange={(next) => updateRow(i, next)}
-          onremove={removeRow}
-          onmove={moveRow}
-          ondragstart={handleDragStart}
-          ondragover={handleDragOver}
-          ondrop={handleDrop}
-          ondragend={resetDrag}
-          onpointerstart={handlePointerStart}
-        />
-      {/each}
-    </div>
-  {/key}
-
-  <div>
-    <button type="button" class="btn-secondary" onclick={addRow}>{$t('Add policy')}</button>
-  </div>
+    {#key resetNonce}
+      <div class="flex flex-col border-t border-border-hair">
+        {#each policyRows as row, i (row.key)}
+          <PolicyRow
+            policy={row.policy}
+            index={i}
+            total={policyRows.length}
+            {lanes}
+            open={row.fresh === true}
+            dragging={draggingKey === row.key}
+            dropTarget={dropTargetKey === row.key}
+            highlight={focusIndex === i}
+            onchange={(next) => updateRow(i, next)}
+            onremove={removeRow}
+            onmove={moveRow}
+            ondragstart={handleDragStart}
+            ondragover={handleDragOver}
+            ondrop={handleDrop}
+            ondragend={resetDrag}
+            onpointerstart={handlePointerStart}
+          />
+        {/each}
+      </div>
+    {/key}
+  </Section>
 
   <EditSaveBar
     count={changeCount}
@@ -365,4 +366,4 @@
     ondiscard={handleDiscard}
     savedTestid="policies-saved"
   />
-</section>
+</Page>
