@@ -560,7 +560,7 @@
   // row shape (see ./account-list), so the list shows the same columns and actions
   // for all of them. Search, filters and sort live in the URL.
   let filters = $state<ProviderListFilters>(
-    untrack(() => parseProviderListFilters($page.url.searchParams)),
+    parseProviderListFilters(new URLSearchParams(location.search)),
   );
 
   let privateQuery = $state('');
@@ -571,9 +571,16 @@
     replaceState(qs ? `?${qs}` : $page.url.pathname, {});
   }
 
-  // Back/forward restore the filters the URL carries.
+  // Back/forward and links restore the filters the address carries. The address bar
+  // (`location.search`), not `$page.url`, is the source: the shallow `replaceState` above
+  // re-emits `$page` but leaves `page.url` on the OLD address, so reading `$page.url` here would
+  // see the stale filters and undo the click in the same tick. `location` is updated by
+  // `replaceState` at once, and by a real navigation before the store emits.
+  const addressFilters = (): ProviderListFilters =>
+    parseProviderListFilters(new URLSearchParams(location.search));
   $effect(() => {
-    const fromUrl = parseProviderListFilters($page.url.searchParams);
+    void $page; // re-read the address after every navigation (shallow or real)
+    const fromUrl = addressFilters();
     const hideQuery = $accountPrivacy && fromUrl.q !== '';
     untrack(() => {
       if (hideQuery) {
