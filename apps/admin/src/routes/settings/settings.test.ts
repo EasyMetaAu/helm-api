@@ -1,7 +1,10 @@
-import { render, screen } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
-import { readOptions, shownLabel } from '$lib/test/select';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { chooseValue, readOptions, shownLabel } from '$lib/test/select';
 import type { RuntimeSettings } from '$lib/api/settings.js';
+import { saveSettings } from '$lib/api/settings.js';
+import { replaceState } from '$lib/test/app-navigation.mock';
+import { resetMockPage, setMockPage } from '$lib/test/app-stores.mock';
 import SettingsPage from './+page.svelte';
 
 vi.mock('$lib/api/cleanup.js', () => ({
@@ -14,6 +17,57 @@ vi.mock('$lib/api/cleanup.js', () => ({
 vi.mock('$lib/api/settings.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('$lib/api/settings.js')>();
   return { ...actual, saveSettings: vi.fn() };
+});
+
+const SECTIONS = ['traffic', 'privacy', 'logging', 'retention', 'maintenance'];
+
+function fullSettings(overrides: Partial<RuntimeSettings> = {}): RuntimeSettings {
+  return {
+    capture_payloads: false,
+    capture_sessions: true,
+    payload_retention_days: 30,
+    native_protocol_passthrough: true,
+    tool_call_xml_recovery: true,
+    codex_buffered_stream_recovery: false,
+    visual_context_compression: 'off',
+    rate_limit_enabled: false,
+    rate_limit_default_rpm: 0,
+    rate_limit_default_tpm: 0,
+    log_level: 'info',
+    default_lane: 'balanced',
+    concurrency_queue_enabled: false,
+    global_concurrency_limit: 0,
+    concurrency_queue_min_size: 5,
+    concurrency_queue_size_multiplier: 0,
+    concurrency_queue_wait_timeout_ms: 10000,
+    user_message_queue_enabled: false,
+    user_message_queue_delay_ms: 200,
+    user_message_queue_wait_timeout_ms: 5000,
+    cleanup_enabled: true,
+    cleanup_interval_hours: 24,
+    cleanup_archive_enabled: true,
+    telemetry_cleanup_enabled: true,
+    telemetry_retention_days: 90,
+    payloads_cleanup_enabled: true,
+    oauth_usage_cleanup_enabled: true,
+    oauth_usage_retention_days: 180,
+    memory_jobs_cleanup_enabled: true,
+    memory_jobs_retention_days: 30,
+    memory_messages_cleanup_enabled: false,
+    memory_messages_retention_days: 180,
+    memory_derived_cleanup_enabled: false,
+    memory_derived_retention_days: 365,
+    vacuum_enabled: false,
+    vacuum_hour: 4,
+    ...overrides,
+  } as RuntimeSettings;
+}
+
+beforeEach(() => {
+  resetMockPage();
+  replaceState.mockClear();
+  vi.mocked(saveSettings).mockReset();
+  vi.mocked(saveSettings).mockImplementation((value: RuntimeSettings) => Promise.resolve(value));
 });
 
 describe('settings default lane options', () => {
@@ -40,14 +94,12 @@ describe('settings navigation and labels', () => {
     lanes: ['balanced'],
   };
 
-  it('offers an in-page section index linking to every group', () => {
+  it('offers a sticky index with one entry per section, each pointing at a section on the page', () => {
     render(SettingsPage, { data });
     const nav = screen.getByRole('navigation', { name: /settings sections/i });
     const hrefs = Array.from(nav.querySelectorAll('a'), (a) => a.getAttribute('href'));
-    expect(hrefs).toEqual(['#traffic', '#observability', '#retention', '#maintenance']);
-    for (const href of hrefs) {
-      expect(document.querySelector(href ?? '')).not.toBeNull();
-    }
+    expect(hrefs).toEqual(SECTIONS.map((id) => `?section=${id}`));
+    for (const id of SECTIONS) expect(document.getElementById(id)).not.toBeNull();
   });
 
   it('gives the key-queue and account-queue timeouts distinct labels', () => {
@@ -55,5 +107,124 @@ describe('settings navigation and labels', () => {
     expect(screen.getByText('Key queue wait timeout (ms)')).toBeInTheDocument();
     expect(screen.getByText('Account queue wait timeout (ms)')).toBeInTheDocument();
     expect(screen.queryByText('Queue wait timeout (ms)')).toBeNull();
+  });
+
+  it('marks the section from ?section= as current and treats an unknown value as the first', () => {
+    setMockPage({ path: '/settings?section=retention' });
+    render(SettingsPage, { data });
+    const current = (name: string) =>
+      screen.getByRole('link', { name }).getAttribute('aria-current');
+    expect(current('Data retention & cleanup')).toBe('true');
+    expect(current('Traffic controls')).toBeNull();
+    cleanup();
+    setMockPage({ path: '/settings?section=bogus' });
+    render(SettingsPage, { data });
+    expect(screen.getByRole('link', { name: 'Traffic controls' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+  });
+
+  it('clicking an index entry makes it current, scrolls there and writes ?section= to the address', async () => {
+    render(SettingsPage, { data });
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+    await fireEvent.click(screen.getByRole('link', { name: 'Privacy and content recording' }));
+    expect(replaceState).toHaveBeenLastCalledWith('?section=privacy', {});
+    expect(screen.getByRole('link', { name: 'Privacy and content recording' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    expect(scroll).toHaveBeenCalled();
+    expect(scroll.mock.instances.at(-1)).toBe(document.getElementById('privacy'));
+    scroll.mockRestore();
+  });
+});
+
+describe('privacy and content recording', () => {
+  const data = { settings: fullSettings(), lanes: ['balanced'] };
+
+  it('holds request content storage and its retention, no longer in the logging section', () => {
+    render(SettingsPage, { data });
+    const privacy = document.getElementById('privacy') as HTMLElement;
+    const logging = document.getElementById('logging') as HTMLElement;
+    expect(within(privacy).getByTestId('capture-mode')).toBeInTheDocument();
+    expect(within(privacy).getByTestId('retention-days')).toBeInTheDocument();
+    expect(within(logging).getByTestId('log-level')).toBeInTheDocument();
+    expect(within(logging).queryByTestId('capture-mode')).toBeNull();
+    expect(within(logging).queryByTestId('retention-days')).toBeNull();
+  });
+
+  it('says it only affects later requests and that a single key can differ, with a link to API keys', () => {
+    render(SettingsPage, { data });
+    const privacy = document.getElementById('privacy') as HTMLElement;
+    expect(
+      within(privacy).getByText('Only affects requests made after you save.'),
+    ).toBeInTheDocument();
+    expect(
+      within(privacy).getByText(/A single key can have its own setting\./),
+    ).toBeInTheDocument();
+    expect(within(privacy).getByRole('link', { name: 'API Keys' })).toHaveAttribute(
+      'href',
+      '/keys',
+    );
+  });
+});
+
+describe('settings edit shell', () => {
+  const data = { settings: fullSettings(), lanes: ['balanced', 'premium'] };
+
+  it('shows no save bar until a setting changes, and keeps maintenance out of it', () => {
+    render(SettingsPage, { data });
+    expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument();
+    const maintenance = document.getElementById('maintenance') as HTMLElement;
+    expect(within(maintenance).getByTestId('cleanup-run-now')).toBeInTheDocument();
+    expect(maintenance.querySelector('[data-testid="save-bar"]')).toBeNull();
+  });
+
+  it('counts each changed setting once and sends the whole object on Save (same payload)', async () => {
+    render(SettingsPage, { data });
+    await fireEvent.input(screen.getByTestId('retention-days'), { target: { value: '45' } });
+    expect(screen.getByTestId('save-bar-count')).toHaveTextContent('1 unsaved change');
+    await chooseValue(screen.getByTestId('log-level'), 'debug');
+    expect(screen.getByTestId('save-bar-count')).toHaveTextContent('2 unsaved changes');
+
+    await fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(1));
+    expect(saveSettings).toHaveBeenCalledWith({
+      ...fullSettings(),
+      payload_retention_days: 45,
+      log_level: 'debug',
+    });
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'));
+    expect(screen.queryByRole('button', { name: /^save$/i })).not.toBeInTheDocument();
+  });
+
+  it('Discard puts every setting back and sends nothing', async () => {
+    render(SettingsPage, { data });
+    await fireEvent.input(screen.getByTestId('retention-days'), { target: { value: '45' } });
+    await fireEvent.click(screen.getByRole('button', { name: /^discard$/i }));
+    expect(screen.getByTestId('retention-days')).toHaveValue(30);
+    expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument();
+    expect(saveSettings).not.toHaveBeenCalled();
+  });
+
+  it('keeps a failed save in the bar with the error', async () => {
+    vi.mocked(saveSettings).mockRejectedValue(new Error('400 invalid'));
+    render(SettingsPage, { data });
+    await fireEvent.input(screen.getByTestId('retention-days'), { target: { value: '45' } });
+    await fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    const bar = await screen.findByTestId('save-bar');
+    await waitFor(() => expect(within(bar).getByRole('alert')).toBeInTheDocument());
+    expect(within(bar).getByRole('button', { name: /^save$/i })).toBeEnabled();
+  });
+
+  it('switching capture mode round-trips capture_payloads and capture_sessions', async () => {
+    render(SettingsPage, { data });
+    await chooseValue(screen.getByTestId('capture-mode'), 'payload');
+    await fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(1));
+    expect(saveSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ capture_payloads: true, capture_sessions: false }),
+    );
   });
 });
