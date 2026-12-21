@@ -48,8 +48,10 @@ describe('cards table', () => {
     expect(recipe).toMatch(/grid-template-columns:\s*subgrid/);
     const table = readFileSync(join(srcDir, 'lib/components/RequestsTable.svelte'), 'utf8');
     expect(table).toContain('class="req-grid"');
+    // Content-sized tracks (never narrower than their widest cell) that also share spare width,
+    // so a wide screen spreads the columns instead of leaving one big gap.
     for (const column of ['time', 'result', 'tokens', 'cost', 'perf']) {
-      expect(table, column).toMatch(new RegExp(`${column}: 'max-content'`));
+      expect(table, column).toMatch(new RegExp(`${column}: 'minmax\\(max-content,[\\d.]+fr\\)'`));
     }
     expect(table).toMatch(/model: 'minmax\(15rem,2\.4fr\)'/);
   });

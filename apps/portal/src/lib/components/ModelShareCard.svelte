@@ -42,7 +42,10 @@
         </svelte:fragment>
       </PieChart>
     </div>
-    <ul class="flex min-w-0 flex-1 flex-col gap-2" data-testid="model-share-list">
+    <ul
+      class="flex min-w-0 flex-1 flex-col gap-2 @min-[56rem]:grid @min-[56rem]:grid-cols-2 @min-[56rem]:gap-x-8"
+      data-testid="model-share-list"
+    >
       {#each rows as row (row.name)}
         <li class="flex items-start gap-2 text-sm" data-testid="model-share-row">
           <span class="mt-1.5 size-2.5 shrink-0 rounded-full" style:background-color={row.color}
