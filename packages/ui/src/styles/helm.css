@@ -513,6 +513,25 @@
     grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
   }
 
+  /* — Segmented control (@helm/ui <Segmented>) and filter chips — */
+  .segmented {
+    @apply inline-flex max-w-full items-center rounded border border-slate-300 bg-white p-0.5;
+  }
+  .segmented-item {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center whitespace-nowrap rounded-sm px-3 text-sm text-ink-body transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 aria-checked:bg-slate-100 aria-checked:font-semibold aria-checked:text-ink fine:min-h-7;
+  }
+  /* Preset chip (date range): one tap target, `aria-pressed` marks the active one. */
+  .chip {
+    @apply inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 text-sm text-ink-body transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 aria-pressed:border-slate-300 aria-pressed:bg-slate-100 aria-pressed:font-semibold aria-pressed:text-ink fine:min-h-8;
+  }
+  /* An applied filter shown as a removable tag. */
+  .filter-chip {
+    @apply inline-flex max-w-full items-center gap-1 rounded-full border border-slate-200 bg-slate-50 py-0.5 pl-2.5 pr-1 text-sm text-ink-strong;
+  }
+  .filter-chip-remove {
+    @apply inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-slate-200 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400;
+  }
+
   /* — Tabs — */
   /* Underline-style section switcher (e.g. the per-account Manage dialog). The
      selected tab gets a slate underline + strong ink; the rest stay muted. Driven
