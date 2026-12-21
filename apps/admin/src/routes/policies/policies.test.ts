@@ -65,7 +65,7 @@ describe('policies page', () => {
   it("editing a row's match and saving PUTs the whole ordered list", async () => {
     renderPage([policy({ match: { task_type: 'chat' } })]);
     await chooseValue(screen.getByLabelText(/task type/i), 'coding');
-    await fireEvent.click(screen.getByRole('button', { name: /save policies/i }));
+    await fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
     await waitFor(() => expect(savePolicies).toHaveBeenCalledTimes(1));
     const sent = savePolicies.mock.calls[0][0] as Policy[];
@@ -95,7 +95,7 @@ describe('policies page', () => {
     expect(shownLabel(within(rows[0]).getByLabelText(/task type/i))).toBe('Math');
     expect(shownLabel(within(rows[1]).getByLabelText(/task type/i))).toBe('Coding');
 
-    await fireEvent.click(screen.getByRole('button', { name: /save policies/i }));
+    await fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
     await waitFor(() => expect(savePolicies).toHaveBeenCalledTimes(1));
     const sent = savePolicies.mock.calls[0][0] as Policy[];
@@ -178,11 +178,93 @@ describe('policies page', () => {
     renderPage([policy({ match: { task_type: 'coding' } })]);
 
     await chooseValue(screen.getByLabelText(/task type/i), 'math');
-    await fireEvent.click(screen.getByRole('button', { name: /save policies/i }));
+    await fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
     // still exactly one row; the page did not crash or duplicate
     expect(screen.getAllByTestId('policy-row')).toHaveLength(1);
+  });
+});
+
+describe('policies page edit shell', () => {
+  beforeEach(() => {
+    savePolicies.mockReset();
+    savePolicies.mockImplementation((list: Policy[]) => Promise.resolve(list));
+  });
+
+  it('has no save bar and no floating buttons until something changes', () => {
+    renderPage([policy()]);
+    expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^save$/i })).not.toBeInTheDocument();
+    // "Add policy" is part of the list, not a fixed overlay.
+    const add = screen.getByRole('button', { name: /add policy/i });
+    expect(add.closest('.fixed')).toBeNull();
+  });
+
+  it('counts edits, additions, removals and a new order', async () => {
+    renderPage([
+      policy({ match: { task_type: 'coding' } }),
+      policy({ match: { task_type: 'math' } }),
+      policy({ match: { task_type: 'chat' } }),
+    ]);
+    const count = () => screen.getByTestId('save-bar-count').textContent?.trim();
+    await chooseValue(screen.getAllByLabelText(/task type/i)[0], 'writing');
+    expect(count()).toBe('1 unsaved change');
+    await fireEvent.click(screen.getByRole('button', { name: /add policy/i }));
+    expect(count()).toBe('2 unsaved changes');
+    await fireEvent.click(
+      within(screen.getAllByTestId('policy-row')[3]).getByRole('button', { name: /remove/i }),
+    );
+    expect(count()).toBe('1 unsaved change');
+    await fireEvent.keyDown(
+      within(screen.getAllByTestId('policy-row')[2]).getByRole('button', {
+        name: /drag to reorder/i,
+      }),
+      { key: 'ArrowUp' },
+    );
+    expect(count()).toBe('2 unsaved changes');
+  });
+
+  it('a rule that was just added starts open for editing', async () => {
+    renderPage([policy()]);
+    await fireEvent.click(screen.getByRole('button', { name: /add policy/i }));
+    const bodies = screen.getAllByTestId('policy-body');
+    expect(bodies[0]).toHaveAttribute('hidden');
+    expect(bodies[1]).not.toHaveAttribute('hidden');
+  });
+
+  it('Discard restores the saved rules and order without calling the API', async () => {
+    renderPage([
+      policy({ match: { task_type: 'coding' }, use_lane: 'coding' }),
+      policy({ match: { task_type: 'math' }, use_lane: 'premium' }),
+    ]);
+    await fireEvent.keyDown(
+      within(screen.getAllByTestId('policy-row')[1]).getByRole('button', {
+        name: /drag to reorder/i,
+      }),
+      { key: 'ArrowUp' },
+    );
+    await fireEvent.click(
+      within(screen.getAllByTestId('policy-row')[0]).getByRole('button', { name: /remove/i }),
+    );
+    await fireEvent.click(screen.getByRole('button', { name: /^discard$/i }));
+
+    const rows = screen.getAllByTestId('policy-row');
+    expect(rows).toHaveLength(2);
+    expect(shownLabel(within(rows[0]).getByLabelText(/task type/i))).toBe('Coding');
+    expect(shownLabel(within(rows[1]).getByLabelText(/task type/i))).toBe('Math');
+    expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument();
+    expect(savePolicies).not.toHaveBeenCalled();
+  });
+
+  it('after Save the bar says Saved and the saved list is the new baseline', async () => {
+    renderPage([policy({ match: { task_type: 'chat' } })]);
+    await chooseValue(screen.getByLabelText(/task type/i), 'coding');
+    await fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(screen.getByTestId('policies-saved')).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: /^save$/i })).not.toBeInTheDocument();
+    await fireEvent.click(screen.getByRole('button', { name: /add policy/i }));
+    expect(screen.getByTestId('save-bar-count')).toHaveTextContent('1 unsaved change');
   });
 });
 

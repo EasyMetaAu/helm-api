@@ -28,6 +28,7 @@
     dragging = false,
     dropTarget = false,
     highlight = false,
+    open = false,
     onchange,
     onremove,
     onmove,
@@ -45,6 +46,8 @@
     dropTarget?: boolean;
     /** Opened from a request's detail page: this is the rule that matched. */
     highlight?: boolean;
+    /** Starts expanded (a rule that was just added). */
+    open?: boolean;
     onchange: (next: Policy) => void;
     onremove: (index: number) => void;
     onmove: (from: number, to: number) => void;
@@ -59,6 +62,7 @@
   // edits locally and bubbles the WHOLE policy up on every change, so the parent
   // (which owns the ordered list) need not feed props back synchronously between
   // two edits.
+  const uid = $props.id();
   const initial = untrack(() => policy);
   let match = $state<PolicyMatch>({ ...initial.match });
   let useLane = $state<string>(initial.use_lane ?? '');
@@ -96,12 +100,24 @@
     emit();
   }
 
-  // One plain sentence for the header: "coding · simple · JSON → economy · effort low".
+  // One plain sentence for the header: "When Coding · Simple → economy", with the JSON
+  // and reasoning-effort conditions as badges. Stored values never show.
   const conditionText = $derived(
-    [match.task_type, match.complexity, match.needs_json ? 'JSON' : undefined]
+    [
+      match.task_type ? $t(enumLabel('taskType', match.task_type)) : undefined,
+      match.complexity ? $t(enumLabel('complexity', match.complexity)) : undefined,
+    ]
       .filter(Boolean)
       .join(' · ') || $t('any request'),
   );
+
+  // The card is one line; the editor opens on click. A rule that was just added, or the
+  // one a request detail linked to, starts open.
+  let expanded = $state(untrack(() => open));
+  $effect(() => {
+    if (highlight) expanded = true;
+  });
+  const bodyId = `policy-body-${uid}`;
 
   function handleDragKeydown(event: KeyboardEvent): void {
     if (event.key === 'ArrowUp') {
@@ -117,7 +133,7 @@
 </script>
 
 <div
-  class={`card flex flex-col gap-3 transition-shadow ${
+  class={`card @container flex flex-col gap-0 p-0 transition-shadow ${
     dragging ? 'opacity-60 ring-2 ring-slate-300' : ''
   } ${dropTarget ? 'ring-2 ring-slate-400' : ''} ${highlight ? 'ring-2 ring-info' : ''}`}
   data-testid="policy-row"
@@ -127,7 +143,7 @@
   ondragover={(event) => ondragover(index, event)}
   ondrop={(event) => ondrop(index, event)}
 >
-  <header class="flex items-center gap-2">
+  <header class="flex items-center gap-2 px-3 py-2">
     <button
       type="button"
       class="btn-icon shrink-0 cursor-grab text-slate-400 hover:text-slate-700 active:cursor-grabbing"
@@ -147,22 +163,52 @@
       </svg>
     </button>
     <span
-      class="flex h-6 w-6 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white"
+      class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white"
       data-testid="policy-index"
       aria-label={$t('priority')}>{index + 1}</span
     >
-    <span data-testid="policy-summary" class="min-w-0 flex-1 truncate text-sm text-ink-body">
-      <span class="text-ink-muted">{$t('When')}</span>
-      <span class="font-medium text-ink-strong">{conditionText}</span>
-      <span class="text-ink-muted">→</span>
-      <span class="font-medium text-ink-strong">{useLane || '—'}</span>
-      {#if reasoningEffort}
-        <span class="badge-neutral ml-1">{$t('effort')} {reasoningEffort}</span>
-      {/if}
-    </span>
     <button
       type="button"
-      class="btn-icon hover:bg-red-50 hover:text-red-600"
+      class="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 fine:min-h-8"
+      aria-expanded={expanded}
+      aria-controls={bodyId}
+      data-testid="policy-toggle"
+      onclick={() => (expanded = !expanded)}
+    >
+      <span
+        data-testid="policy-summary"
+        class="grid min-w-0 flex-1 grid-cols-1 items-center gap-x-4 gap-y-1 text-sm text-ink-body @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(0,2fr)]"
+      >
+        <span class="min-w-0 truncate">
+          <span class="text-ink-muted">{$t('When')}</span>
+          <span class="font-medium text-ink-strong">{conditionText}</span>
+        </span>
+        <span class="min-w-0 truncate">
+          <span class="text-ink-muted">→</span>
+          <span class="font-medium text-ink-strong">{useLane || '—'}</span>
+        </span>
+        <span class="flex min-w-0 flex-wrap items-center gap-1.5">
+          {#if match.needs_json}<span class="badge-neutral">JSON</span>{/if}
+          {#if reasoningEffort}
+            <span class="badge-neutral"
+              >{$t('Reasoning effort')} {$t(enumLabel('effort', reasoningEffort))}</span
+            >
+          {/if}
+        </span>
+      </span>
+      <svg
+        viewBox="0 0 20 20"
+        class="h-4 w-4 shrink-0 text-ink-faint transition-transform {expanded ? 'rotate-90' : ''}"
+        fill="currentColor"
+        aria-hidden="true"
+        ><path
+          d="M7.2 4.2a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06L8.26 15.8a.75.75 0 1 1-1.06-1.06L11.94 10 7.2 5.26a.75.75 0 0 1 0-1.06Z"
+        /></svg
+      >
+    </button>
+    <button
+      type="button"
+      class="btn-icon shrink-0 hover:bg-red-50 hover:text-red-600"
       aria-label={$t('remove')}
       use:tooltip={$t('remove')}
       onclick={() => onremove(index)}>✕</button
@@ -170,92 +216,99 @@
   </header>
 
   {#if isCatchAll}
-    <p class="alert-warn text-xs" data-testid="catch-all-warning" role="note">
+    <p class="alert-warn mx-3 mb-2 text-xs" data-testid="catch-all-warning" role="note">
       {$t(
         'Empty match = catch-all. It matches every request and, by first-match order, swallows any rule below it — keep it last.',
       )}
     </p>
   {/if}
 
-  <div class="grid gap-3 xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] xl:gap-8">
-    <fieldset class="flex flex-col gap-3">
-      <legend class="field-label">{$t('When a request matches ALL of:')}</legend>
+  <div
+    id={bodyId}
+    class="flex flex-col gap-3 border-t border-border-hair px-4 py-4"
+    data-testid="policy-body"
+    hidden={!expanded}
+  >
+    <div class="grid gap-3 @4xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] @4xl:gap-8">
+      <fieldset class="flex flex-col gap-3">
+        <legend class="field-label">{$t('When a request matches ALL of:')}</legend>
 
-      <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <label class="field">
-          <span class="field-label">{$t('Task type')}</span>
-          <Select
-            fullWidth
-            value={match.task_type ?? ''}
-            options={[
-              { value: '', label: $t('(any)') },
-              ...TASK_TYPE_OPTIONS.map((opt) => ({
-                value: opt,
-                label: $t(enumLabel('taskType', opt)),
-              })),
-            ]}
-            onchange={(value) => emitMatch({ task_type: value })}
+        <div class="grid grid-cols-1 gap-3 @xl:grid-cols-2">
+          <label class="field">
+            <span class="field-label">{$t('Task type')}</span>
+            <Select
+              fullWidth
+              value={match.task_type ?? ''}
+              options={[
+                { value: '', label: $t('(any)') },
+                ...TASK_TYPE_OPTIONS.map((opt) => ({
+                  value: opt,
+                  label: $t(enumLabel('taskType', opt)),
+                })),
+              ]}
+              onchange={(value) => emitMatch({ task_type: value })}
+            />
+          </label>
+
+          <label class="field">
+            <span class="field-label">{$t('Complexity')}</span>
+            <Select
+              fullWidth
+              value={match.complexity ?? ''}
+              options={[
+                { value: '', label: $t('(any)') },
+                ...COMPLEXITY_OPTIONS.map((c) => ({
+                  value: c,
+                  label: $t(enumLabel('complexity', c)),
+                })),
+              ]}
+              onchange={(value) => emitMatch({ complexity: value })}
+            />
+          </label>
+        </div>
+
+        <label class="checkbox-field items-start">
+          <Checkbox
+            class="mt-0.5"
+            checked={match.needs_json === true}
+            onchange={(checked) => emitMatch({ needs_json: checked ? true : undefined })}
           />
+          <span class="flex flex-col">
+            <span class="field-label">{$t('Requires JSON output')}</span>
+            <span class="field-help">{$t('Match requests that ask for a JSON response.')}</span>
+          </span>
         </label>
+      </fieldset>
 
-        <label class="field">
-          <span class="field-label">{$t('Complexity')}</span>
-          <Select
-            fullWidth
-            value={match.complexity ?? ''}
-            options={[
-              { value: '', label: $t('(any)') },
-              ...COMPLEXITY_OPTIONS.map((c) => ({
-                value: c,
-                label: $t(enumLabel('complexity', c)),
-              })),
-            ]}
-            onchange={(value) => emitMatch({ complexity: value })}
-          />
-        </label>
-      </div>
+      <fieldset
+        class="flex flex-col gap-2 border-t border-slate-100 pt-3 @4xl:border-t-0 @4xl:border-l @4xl:pl-8 @4xl:pt-0"
+      >
+        <legend class="field-label">{$t('Then apply actions:')}</legend>
 
-      <label class="checkbox-field items-start">
-        <Checkbox
-          class="mt-0.5"
-          checked={match.needs_json === true}
-          onchange={(checked) => emitMatch({ needs_json: checked ? true : undefined })}
-        />
-        <span class="flex flex-col">
-          <span class="field-label">{$t('Requires JSON output')}</span>
-          <span class="field-help">{$t('Match requests that ask for a JSON response.')}</span>
-        </span>
-      </label>
-    </fieldset>
+        <div class="grid grid-cols-1 gap-3 @xl:grid-cols-2">
+          <label class="field">
+            <span class="field-label">{$t('Force lane')}</span>
+            <Select
+              aria-label={$t('use lane')}
+              fullWidth
+              value={useLane}
+              options={[{ value: '', label: $t('(select lane)') }, ...plainOptions(lanes)]}
+              onchange={(value) => setLane(value)}
+            />
+          </label>
 
-    <fieldset
-      class="flex flex-col gap-2 border-t border-slate-100 pt-3 xl:border-t-0 xl:border-l xl:pl-8 xl:pt-0"
-    >
-      <legend class="field-label">{$t('Then apply actions:')}</legend>
-
-      <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        <label class="field">
-          <span class="field-label">{$t('Force lane')}</span>
-          <Select
-            aria-label={$t('use lane')}
-            fullWidth
-            value={useLane}
-            options={[{ value: '', label: $t('(select lane)') }, ...plainOptions(lanes)]}
-            onchange={(value) => setLane(value)}
-          />
-        </label>
-
-        <label class="field">
-          <span class="field-label">{$t('Forced reasoning effort')}</span>
-          <EffortSelect
-            aria-label={$t('policy reasoning effort')}
-            fullWidth
-            value={reasoningEffort}
-            leading={{ value: '', label: $t('Unset (lane/client decides)') }}
-            onchange={(value) => setReasoningEffort(value)}
-          />
-        </label>
-      </div>
-    </fieldset>
+          <label class="field">
+            <span class="field-label">{$t('Forced reasoning effort')}</span>
+            <EffortSelect
+              aria-label={$t('policy reasoning effort')}
+              fullWidth
+              value={reasoningEffort}
+              leading={{ value: '', label: $t('Unset (lane/client decides)') }}
+              onchange={(value) => setReasoningEffort(value)}
+            />
+          </label>
+        </div>
+      </fieldset>
+    </div>
   </div>
 </div>
