@@ -861,7 +861,6 @@
   "Search model": "Pesquisar modelo",
   "Secondary": "Secundário",
   "See the full decision trail for every request the gateway handled.": "Veja a trilha de decisão completa de cada solicitação processada pelo gateway.",
-  "Select a key…": "Selecione uma chave…",
   "Send": "Enviar",
   "Send a short message through this account and stream the reply.": "Envie uma mensagem curta por esta conta e transmita a resposta em streaming.",
   "Sending… {duration}": "Enviando… {duration}",
@@ -1528,5 +1527,12 @@
   "Only part of the response was delivered by {model}": "{model} entregou apenas parte da resposta",
   "The response did not complete.": "A resposta não foi concluída.",
   "Choose a scope or a key to see what the gateway remembers.": "Escolha um escopo ou uma chave para ver o que o gateway lembra.",
-  "Last activity": "Última atividade"
+  "Last activity": "Última atividade",
+  "Disabled": "Desativada",
+  "No keys yet.": "Ainda não há chaves.",
+  "Private to this key": "Privada desta chave",
+  "Project {project}": "Projeto {project}",
+  "Whole account": "Toda a conta",
+  "{count} facts": "{count} fatos",
+  "{count} reflections": "{count} reflexões"
 }

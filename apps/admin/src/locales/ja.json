@@ -861,7 +861,6 @@
   "Search model": "モデルを検索",
   "Secondary": "セカンダリ",
   "See the full decision trail for every request the gateway handled.": "ゲートウェイが処理したすべてのリクエストの完全な判断経路を確認します。",
-  "Select a key…": "キーを選択…",
   "Send": "送信",
   "Send a short message through this account and stream the reply.": "このアカウント経由で短いメッセージを送信し、応答をストリーミング表示します。",
   "Sending… {duration}": "送信中… {duration}",
@@ -1528,5 +1527,12 @@
   "Only part of the response was delivered by {model}": "{model} からは応答の一部のみ届きました",
   "The response did not complete.": "レスポンスが完了しませんでした。",
   "Choose a scope or a key to see what the gateway remembers.": "スコープまたはキーを選ぶと、ゲートウェイが記憶している内容を表示します。",
-  "Last activity": "最終アクティビティ"
+  "Last activity": "最終アクティビティ",
+  "Disabled": "無効",
+  "No keys yet.": "まだキーがありません。",
+  "Private to this key": "このキー専用",
+  "Project {project}": "プロジェクト {project}",
+  "Whole account": "アカウント全体",
+  "{count} facts": "{count} 件の事実",
+  "{count} reflections": "{count} 件のリフレクション"
 }

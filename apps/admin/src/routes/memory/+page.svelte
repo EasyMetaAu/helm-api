@@ -138,6 +138,16 @@
     return q;
   }
 
+  // The scope as a path: project · resource · thread, leaving out the levels it does not have.
+  function scopeTitle(s: {
+    projectId: string | null;
+    resourceId: string | null;
+    threadId: string | null;
+  }): string {
+    const parts = [s.projectId, s.resourceId, s.threadId].filter((v): v is string => v !== null);
+    return parts.length > 0 ? parts.join(' · ') : $t('Whole account');
+  }
+
   function compactNumber(value: number): string {
     return new Intl.NumberFormat().format(value);
   }
@@ -294,6 +304,7 @@
   async function applyQuery(query: MemoryQuery): Promise<void> {
     tab = query.view;
     if (query.view === 'key') {
+      void loadKeyList();
       if (query.key === null) clearSelection();
       else if (query.key !== selectedKeyId) await loadKey(query.key);
     } else if (query.scope === null) {
@@ -740,66 +751,42 @@
               </p>
             </div>
           {:else}
-            <div class="cards-table-frame">
-              <table class="cards-table">
-                <thead class="table-head">
-                  <tr>
-                    <th class="px-3 py-2">{$t('Project')}</th>
-                    <th class="px-3 py-2">{$t('Resource')}</th>
-                    <th class="px-3 py-2">{$t('Thread')}</th>
-                    <th class="px-3 py-2">{$t('Facts')}</th>
-                    <th class="px-3 py-2">{$t('Reflections')}</th>
-                    <th class="px-3 py-2">{$t('Last updated')}</th>
-                    <th class="px-3 py-2"></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {#each scopes as scope (scope.accountId + '|' + scope.projectId + '|' + scope.resourceId + '|' + scope.threadId)}
-                    {@const isSelected =
-                      selected !== null &&
-                      sameScope(selected, {
-                        accountId: scope.accountId,
-                        projectId: scope.projectId,
-                        resourceId: scope.resourceId,
-                        threadId: scope.threadId,
-                      })}
-                    <tr
-                      data-testid="scope-row"
-                      class="cursor-pointer align-middle @min-[72rem]/mem:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.7fr)_auto] {isSelected ? 'bg-indigo-50' : ''}"
-                      onclick={() => pickScopeRow(scope)}
+            <ul class="card divide-y divide-slate-100 overflow-hidden p-0" data-testid="scope-list">
+              {#each scopes as scope (scope.accountId + '|' + scope.projectId + '|' + scope.resourceId + '|' + scope.threadId)}
+                {@const isSelected =
+                  selected !== null &&
+                  sameScope(selected, {
+                    accountId: scope.accountId,
+                    projectId: scope.projectId,
+                    resourceId: scope.resourceId,
+                    threadId: scope.threadId,
+                  })}
+                <li>
+                  <!-- The whole row is the button: a click anywhere on it opens the scope. -->
+                  <button
+                    type="button"
+                    data-testid="scope-row"
+                    aria-current={isSelected ? 'true' : undefined}
+                    class="block min-h-11 w-full px-3 py-2 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400 fine:min-h-0 {isSelected
+                      ? 'bg-indigo-50'
+                      : ''}"
+                    onclick={() => pickScopeRow(scope)}
+                  >
+                    <span class="block truncate text-sm font-medium text-ink-strong"
+                      >{scopeTitle(scope)}</span
                     >
-                      <td data-label={$t('Project')} class="px-3 py-2">
-                        <span class="text-ink-strong">{scope.projectId ?? '—'}</span>
-                      </td>
-                      <td data-label={$t('Resource')} class="px-3 py-2 text-ink-muted">
-                        {scope.resourceId ?? '—'}
-                      </td>
-                      <td data-label={$t('Thread')} class="px-3 py-2 text-ink-muted">
-                        {scope.threadId ?? '—'}
-                      </td>
-                      <td data-label={$t('Facts')} class="px-3 py-2 text-ink-body"
-                        >{scope.factCount}</td
-                      >
-                      <td data-label={$t('Reflections')} class="px-3 py-2 text-ink-body"
-                        >{scope.reflectionCount}</td
-                      >
-                      <td data-label={$t('Last updated')} class="px-3 py-2 text-ink-muted">
-                        {scope.lastUpdated ? formatTimestamp(scope.lastUpdated, $locale) : '—'}
-                      </td>
-                      <td
-                        class="px-3 py-2 table-mode:text-right @min-[72rem]/mem:col-start-4 @min-[72rem]/mem:row-span-2 @min-[72rem]/mem:row-start-1 @min-[72rem]/mem:self-center"
-                      >
-                        <button
-                          type="button"
-                          class="btn-secondary"
-                          onclick={() => pickScopeRow(scope)}>{$t('View')}</button
-                        >
-                      </td>
-                    </tr>
-                  {/each}
-                </tbody>
-              </table>
-            </div>
+                    <span class="block truncate text-caption text-ink-muted"
+                      >{$t('{count} facts', { count: scope.factCount })} · {$t(
+                        '{count} reflections',
+                        { count: scope.reflectionCount },
+                      )}{scope.lastUpdated
+                        ? ` · ${formatTimestamp(scope.lastUpdated, $locale)}`
+                        : ''}</span
+                    >
+                  </button>
+                </li>
+              {/each}
+            </ul>
             {#if scopeTotalPages > 1}
               <nav class="flex items-center justify-end gap-2" aria-label={$t('Pagination')}>
                 <button
@@ -823,31 +810,49 @@
             {/if}
           {/if}
         {:else}
-          <div class="card flex flex-col gap-2">
-            <label class="field-label" for="memory-key-select">{$t('Key')}</label>
-            <Select
-              id="memory-key-select"
-              fullWidth
-              aria-label={$t('Key')}
-              value={selectedKeyId}
-              options={[
-                { value: '', label: $t('Select a key…') },
-                ...(selectedKeyId !== '' && !keys.some((key) => key.key_id === selectedKeyId)
-                  ? [{ value: selectedKeyId, label: selectionLabel || selectedKeyId }]
-                  : []),
-                ...keys.map((key) => ({
-                  value: key.key_id,
-                  label: key.name && key.name.length > 0 ? key.name : key.prefix,
-                })),
-              ]}
-              onfocus={() => void openKeyTab()}
-              onchange={(value) => pickKey(value)}
-            />
+          <div class="flex flex-col gap-2" data-testid="key-list">
             <p class="field-help">
               {$t(
                 "Showing memory for this key's account + default project (memory is shared across keys on the same account/project).",
               )}
             </p>
+            {#if loadingKeys && keys.length === 0}
+              <p class="section-desc">{$t('Loading…')}</p>
+            {:else if keys.length === 0}
+              <div class="empty-state">
+                <p>{$t('No keys yet.')}</p>
+              </div>
+            {:else}
+              <ul class="card divide-y divide-slate-100 overflow-hidden p-0">
+                {#each keys as key (key.key_id)}
+                  {@const isSelected = selectedKeyId === key.key_id}
+                  <li>
+                    <button
+                      type="button"
+                      data-testid="key-row"
+                      aria-current={isSelected ? 'true' : undefined}
+                      class="block min-h-11 w-full px-3 py-2 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400 fine:min-h-0 {isSelected
+                        ? 'bg-indigo-50'
+                        : ''}"
+                      onclick={() => void pickKey(key.key_id)}
+                    >
+                      <span class="block truncate text-sm font-medium text-ink-strong"
+                        >{key.name && key.name.length > 0 ? key.name : key.prefix}</span
+                      >
+                      <span class="block truncate text-caption text-ink-muted"
+                        >{key.name && key.name.length > 0
+                          ? `${key.prefix} · `
+                          : ''}{key.memory_project_id
+                          ? $t('Project {project}', { project: key.memory_project_id })
+                          : $t('Private to this key')}{key.disabled
+                          ? ` · ${$t('Disabled')}`
+                          : ''}</span
+                      >
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
           </div>
         {/if}
       </div>
