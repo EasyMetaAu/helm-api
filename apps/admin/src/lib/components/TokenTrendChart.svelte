@@ -1,0 +1,144 @@
+<script lang="ts">
+  import { CHART_COLORS, type TrendPoint } from '@helm/ui';
+  import { AreaChart, Tooltip } from 'layerchart';
+  import { formatTrendTick, trendAxisTicks, type TrendBucket } from '$lib/dashboard-chart.js';
+  import { formatDate, formatTimestamp, formatTokens, formatUsd } from '$lib/format.js';
+  import { locale, t } from '$lib/i18n';
+
+  // Token trend: INPUT is the main line with a light fill and CACHED a dashed line on the
+  // same axis; OUTPUT is ~300x smaller, so it gets its own thin band underneath sharing
+  // the x axis instead of being squashed flat on the big scale. The tooltip names all
+  // four numbers of the bucket (input, output, cached, cost).
+  let { points, bucket }: { points: TrendPoint[]; bucket: TrendBucket } = $props();
+
+  const ticks = $derived(trendAxisTicks(points));
+  // Both charts reserve the same left gutter so their plots line up on x.
+  const PAD_TOP = { left: 48, right: 8, top: 6, bottom: 4 };
+  const PAD_BAND = { left: 48, right: 8, top: 4, bottom: 22 };
+
+  const INPUT = CHART_COLORS[0];
+  const OUTPUT = CHART_COLORS[1];
+  const CACHED = CHART_COLORS[2];
+
+  const topSeries = $derived([
+    {
+      key: 'input',
+      label: $t('Input tokens'),
+      value: (d: TrendPoint) => d.input,
+      color: INPUT,
+      props: { fillOpacity: 0.12, line: { strokeWidth: 1.75 } },
+    },
+    {
+      key: 'cached',
+      label: $t('Cached tokens'),
+      value: (d: TrendPoint) => d.cached,
+      color: CACHED,
+      props: { fillOpacity: 0, line: { strokeWidth: 1.5, class: '[stroke-dasharray:5_4]' } },
+    },
+  ]);
+  const bandSeries = $derived([
+    {
+      key: 'output',
+      label: $t('Output tokens'),
+      value: (d: TrendPoint) => d.output,
+      color: OUTPUT,
+      props: { fillOpacity: 0.12, line: { strokeWidth: 1.5 } },
+    },
+  ]);
+  const rows = $derived([
+    { label: $t('Input tokens'), color: INPUT, get: (d: TrendPoint) => d.input },
+    { label: $t('Output tokens'), color: OUTPUT, get: (d: TrendPoint) => d.output },
+    { label: $t('Cached tokens'), color: CACHED, get: (d: TrendPoint) => d.cached },
+  ]);
+
+  // Axis ticks and the tooltip header follow the active locale (re-derived on a language
+  // switch): zh `11:00` / `12月21日`, never `12:00 AM`.
+  const axisFormat = $derived.by(() => {
+    const loc = $locale;
+    return (value: unknown): string => {
+      const date = value instanceof Date ? value : new Date(value as string | number);
+      return Number.isNaN(date.getTime())
+        ? String(value ?? '')
+        : formatTrendTick(date, bucket, loc);
+    };
+  });
+  const headerFormat = $derived.by(() => {
+    const loc = $locale;
+    return (value: unknown): string => {
+      const date = value instanceof Date ? value : new Date(value as string | number);
+      if (Number.isNaN(date.getTime())) return String(value ?? '');
+      return bucket === 'day'
+        ? formatDate(date, loc)
+        : formatTimestamp(date, loc, { seconds: false });
+    };
+  });
+</script>
+
+{#snippet tip(data: TrendPoint, header: unknown)}
+  <Tooltip.Header value={header} format={headerFormat} />
+  <Tooltip.List>
+    {#each rows as r (r.label)}
+      <Tooltip.Item
+        label={r.label}
+        value={r.get(data)}
+        color={r.color}
+        format={formatTokens}
+        valueAlign="right"
+      />
+    {/each}
+    <Tooltip.Separator />
+    <Tooltip.Item label={$t('Total cost')} valueAlign="right">{formatUsd(data.cost)}</Tooltip.Item>
+  </Tooltip.List>
+{/snippet}
+
+<div data-testid="token-trend" class="flex flex-col gap-2">
+  <ul class="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-ink-muted">
+    <li class="flex items-center gap-1.5">
+      <span class="h-0.5 w-4 rounded" style:background-color={INPUT}></span>{$t('Input tokens')}
+    </li>
+    <li class="flex items-center gap-1.5">
+      <span class="h-0 w-4 border-t-2 border-dashed" style:border-color={CACHED}></span>{$t(
+        'Cached tokens',
+      )}
+    </li>
+    <li class="flex items-center gap-1.5">
+      <span class="h-0.5 w-4 rounded" style:background-color={OUTPUT}></span>{$t('Output tokens')}
+    </li>
+  </ul>
+
+  <!-- LayerChart reads series labels and axis formatters once at mount, so a locale
+       change must remount it or the labels stay in the old language. -->
+  {#key $locale}
+    <div class="h-48 @min-[48rem]:h-56">
+      <AreaChart
+        data={points}
+        x={(d) => d.date}
+        series={topSeries}
+        axis="y"
+        padding={PAD_TOP}
+        props={{ yAxis: { ticks: 4, format: formatTokens } }}
+      >
+        <svelte:fragment slot="tooltip" let:x>
+          <Tooltip.Root let:data>{@render tip(data, x(data))}</Tooltip.Root>
+        </svelte:fragment>
+      </AreaChart>
+    </div>
+    <div class="h-[72px]" data-testid="token-trend-output">
+      <AreaChart
+        data={points}
+        x={(d) => d.date}
+        series={bandSeries}
+        padding={PAD_BAND}
+        grid={false}
+        props={{
+          xAxis: { ticks, format: axisFormat },
+          yAxis: { ticks: 2, format: formatTokens },
+        }}
+      >
+        <svelte:fragment slot="tooltip" let:x>
+          <Tooltip.Root let:data>{@render tip(data, x(data))}</Tooltip.Root>
+        </svelte:fragment>
+      </AreaChart>
+    </div>
+  {/key}
+</div>

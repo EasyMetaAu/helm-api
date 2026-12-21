@@ -28,7 +28,6 @@
     keyDetailFiltersToSearch,
   } from '$lib/key-detail-filters.js';
   import {
-    DEFAULT_PAGE_SIZE,
     type RangeKey,
     filtersToSearch,
     todayLocalDate,
@@ -91,8 +90,6 @@
     const search = filtersToSearch({
       range: 'all',
       sessionRef,
-      page: 1,
-      pageSize: DEFAULT_PAGE_SIZE,
     });
     return `${base}/requests?${search}`;
   }
@@ -221,8 +218,6 @@
       startDate: data.filters.startDate,
       endDate: data.filters.endDate,
       keyId: data.keyId,
-      page: 1,
-      pageSize: DEFAULT_PAGE_SIZE,
     });
     return `${base}/requests${qs ? `?${qs}` : ''}`;
   });

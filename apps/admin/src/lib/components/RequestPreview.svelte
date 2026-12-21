@@ -96,7 +96,9 @@
     <p class="alert-error" data-testid="preview-error">{$t('Could not load this request.')}</p>
   {:else}
     <div class="flex flex-wrap items-center gap-2">
-      <span class={isError ? 'badge-error' : 'badge-ok'}>{$t(enumLabel('status', detail.status))}</span>
+      <span class={isError ? 'badge-error' : 'badge-ok'}
+        >{$t(enumLabel('status', detail.status))}</span
+      >
       <span class="text-sm text-ink-muted">{formatTimestamp(detail.ts, $locale)}</span>
     </div>
     <p data-testid="preview-headline" class="text-body text-ink-strong">{headline}</p>
@@ -131,7 +133,7 @@
       </dd>
       <dt class="text-ink-muted">{$t('Duration')}</dt>
       <dd class="font-mono tabular-nums text-ink-strong">
-        {formatDurationMs(detail.latency_ms)}
+        {detail.latency_ms === null ? '—' : formatDurationMs(detail.latency_ms)}
         <span class="text-ink-muted">
           · {formatTps(detail.tps, (value) => $t('{value} tok/s', { value }))}</span
         >

@@ -4,6 +4,7 @@ import { invalidateAll } from '$app/navigation';
 import type { RequestListItem } from '$lib/api/requests.js';
 import type { DashboardStats } from '$lib/api/stats.js';
 import type { TrendBucket } from '$lib/dashboard-chart.js';
+import type { OverviewSources } from '$lib/overview-sources.js';
 import type { RangeKey } from '$lib/requests-filters.js';
 import { load } from './+page.js';
 
@@ -36,7 +37,7 @@ const EMPTY_STATS = mocks.emptyStats;
 // LayerChart touches browser-only APIs and is expensive to import in jsdom. The
 // component test uses an empty aggregate, so charts render empty states and these
 // stubs are never instantiated.
-vi.mock('layerchart', () => ({ AreaChart: () => {}, PieChart: () => {} }));
+vi.mock('layerchart', () => ({ AreaChart: () => {}, PieChart: () => {}, Tooltip: {} }));
 
 import HomePage from './+page.svelte';
 
@@ -64,6 +65,7 @@ type HomePageData = {
   stats: HomeStats;
   agg: DashboardStats;
   compare: Record<string, { pct: number | null; base: number }> | null;
+  sources: Promise<OverviewSources>;
 };
 
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
@@ -73,6 +75,16 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   });
   return { promise, resolve };
 }
+
+// A working instance: accounts connected, a client key, traffic seen.
+const HEALTHY_SOURCES: OverviewSources = {
+  oauthAccounts: [{ healthy: true, schedulable: true, usageLimitedUntilMs: null }],
+  keyAccounts: [],
+  keys: [],
+  accounts: 1,
+  userKeys: 1,
+  requestsEver: 50,
+};
 
 function pageData(overrides: Partial<HomePageData> = {}): HomePageData {
   return {
@@ -95,6 +107,7 @@ function pageData(overrides: Partial<HomePageData> = {}): HomePageData {
     },
     agg: EMPTY_STATS,
     compare: null,
+    sources: Promise.resolve(HEALTHY_SOURCES),
     ...overrides,
   };
 }
@@ -281,5 +294,188 @@ describe('home dashboard loader', () => {
       compare: unknown;
     };
     expect(result.compare).toBeNull();
+  });
+});
+
+describe('overview dashboard layout', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  function busy(overrides: Partial<HomeStats> = {}): HomePageData {
+    const data = pageData();
+    data.stats = {
+      ...data.stats,
+      total: 200,
+      ok: 190,
+      errors: 10,
+      successRate: 95,
+      avgLatency: 1200,
+      avgTps: 41.5,
+      totalCost: 3.2,
+      totalTokens: 1500,
+      inputTokens: 1000,
+      outputTokens: 500,
+      cachedTokens: 400,
+      cacheHitRate: 40,
+      ...overrides,
+    };
+    return data;
+  }
+
+  it('shows six KPI cards with ONE merged token card', () => {
+    const { container } = render(HomePage, { data: busy() });
+
+    expect(container.querySelectorAll('.kpi')).toHaveLength(6);
+    const tokens = screen.getByTestId('stat-tokens');
+    expect(tokens).toHaveTextContent('1.5K');
+    expect(tokens).toHaveTextContent('Input');
+    expect(tokens).toHaveTextContent('1K');
+    expect(tokens).toHaveTextContent('Output');
+    expect(tokens).toHaveTextContent('500');
+    expect(tokens).toHaveTextContent('Cached');
+    expect(tokens).toHaveTextContent('400');
+    expect(tokens).toHaveTextContent('Hit rate: 40%');
+  });
+
+  it('links the error count to the failed requests of the same window', () => {
+    render(HomePage, { data: busy({}) });
+
+    const href = screen.getByTestId('stat-errors-link').getAttribute('href') ?? '';
+    expect(href).toContain('/requests');
+    expect(href).toContain('status=error');
+  });
+
+  it('opens "view all" on the same window without page params', () => {
+    render(HomePage, { data: { ...busy(), range: '7d' } });
+
+    const href = screen.getByRole('link', { name: /View all/ }).getAttribute('href') ?? '';
+    expect(href).toContain('range=7d');
+    expect(href).not.toContain('page');
+  });
+
+  it('puts the attention strip before the KPI row, with each item a link', async () => {
+    const sources: OverviewSources = {
+      ...HEALTHY_SOURCES,
+      oauthAccounts: [{ healthy: false, schedulable: true, usageLimitedUntilMs: null }],
+    };
+    render(HomePage, { data: { ...busy(), sources: Promise.resolve(sources) } });
+
+    const accounts = await screen.findByTestId('attention-accounts');
+    expect(accounts.getAttribute('href')).toContain('/providers?status=attention');
+    const errors = screen.getByTestId('attention-errors');
+    expect(errors.getAttribute('href')).toContain('status=error');
+    const strip = screen.getByTestId('attention-strip');
+    const kpi = screen.getByTestId('stat-tokens');
+    expect(strip.compareDocumentPosition(kpi) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('shows one quiet line when everything is fine', async () => {
+    render(HomePage, {
+      data: { ...busy({ errors: 0, ok: 200, successRate: 100 }) },
+    });
+
+    const calm = await screen.findByTestId('attention-calm');
+    expect(calm).toHaveTextContent('All good');
+    expect(screen.queryByTestId('attention-strip')).toBeNull();
+  });
+
+  it('shows nothing in the strip when every source failed to load', async () => {
+    const dead: OverviewSources = {
+      oauthAccounts: null,
+      keyAccounts: null,
+      keys: null,
+      accounts: null,
+      userKeys: null,
+      requestsEver: null,
+    };
+    render(HomePage, { data: { ...busy({ errors: 0 }), sources: Promise.resolve(dead) } });
+
+    await screen.findByTestId('stat-tokens');
+    expect(screen.queryByTestId('attention-calm')).toBeNull();
+    expect(screen.queryByTestId('attention-strip')).toBeNull();
+    expect(screen.queryByTestId('onboarding')).toBeNull();
+  });
+
+  it('shows the onboarding checklist on a fresh instance and hides it when all is done', async () => {
+    const fresh: OverviewSources = {
+      oauthAccounts: [],
+      keyAccounts: [],
+      keys: [],
+      accounts: 0,
+      userKeys: 0,
+      requestsEver: 0,
+    };
+    const first = render(HomePage, { data: { ...pageData(), sources: Promise.resolve(fresh) } });
+
+    expect(await screen.findByTestId('onboarding')).toBeInTheDocument();
+    expect(screen.getByTestId('onboarding-client').getAttribute('href')).toContain(
+      '/keys?connect=1',
+    );
+    expect(screen.getByTestId('onboarding-provider').getAttribute('href')).toContain('/providers');
+    first.unmount();
+
+    render(HomePage, { data: busy({ errors: 0 }) });
+    await screen.findByTestId('attention-calm');
+    expect(screen.queryByTestId('onboarding')).toBeNull();
+  });
+
+  it('remembers that the lanes step was opened', async () => {
+    const fresh: OverviewSources = {
+      oauthAccounts: [],
+      keyAccounts: [],
+      keys: [],
+      accounts: 0,
+      userKeys: 0,
+      requestsEver: 0,
+    };
+    render(HomePage, { data: { ...pageData(), sources: Promise.resolve(fresh) } });
+    const step = await screen.findByTestId('onboarding-lanes');
+    expect(step).toHaveAttribute('data-done', 'false');
+    step.addEventListener('click', (e) => e.preventDefault()); // jsdom cannot navigate
+
+    await fireEvent.click(step);
+
+    expect(localStorage.getItem('helm_admin_onboarding_lanes_visited')).toBe('1');
+    expect(screen.getByTestId('onboarding-lanes')).toHaveAttribute('data-done', 'true');
+  });
+
+  it('lists the top models with their share and folds the rest into Other', () => {
+    const data = busy();
+    data.agg = {
+      ...EMPTY_STATS,
+      series: [
+        {
+          bucketStartMs: 1000,
+          requests: 1,
+          promptTokens: 10,
+          completionTokens: 5,
+          cachedTokens: 1,
+          cacheCreationTokens: 0,
+          costUsd: 0.1,
+        },
+      ],
+      byModel: Array.from({ length: 7 }, (_, i) => ({
+        servedModel: `model-${i}`,
+        totalTokens: 1000 - i * 100,
+        costUsd: 0.5,
+      })) as unknown as DashboardStats['byModel'],
+    };
+    render(HomePage, { data });
+
+    expect(screen.getByTestId('token-trend')).toBeInTheDocument();
+    const rows = screen.getAllByTestId('model-share-row');
+    expect(rows).toHaveLength(6);
+    expect(rows[0]).toHaveTextContent('model-0');
+    expect(rows[5]).toHaveTextContent('Other');
+  });
+
+  it('keeps the page root free of a width cap and offers an icon-only refresh on phones', () => {
+    const { container } = render(HomePage, { data: busy() });
+
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.className).not.toMatch(/max-w-|mx-auto/);
+    expect(screen.getByTestId('refresh-now').querySelector('.max-sm\\:sr-only')).not.toBeNull();
   });
 });
