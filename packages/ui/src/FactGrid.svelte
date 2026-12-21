@@ -96,7 +96,7 @@
             {#if fact.copy}
               <button
                 type="button"
-                class="btn-icon ml-1 align-middle"
+                class="btn-icon -my-1 ml-1 align-middle"
                 aria-label={copyLabel}
                 onclick={() => copy(fact)}
               >
