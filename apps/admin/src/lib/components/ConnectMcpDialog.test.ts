@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ConnectMcpDialog from './ConnectMcpDialog.svelte';
 
@@ -128,6 +128,24 @@ describe('ConnectMcpDialog', () => {
     expect(writeText.mock.calls[0][0]).toContain(`helm-memory ${MCP_URL}`);
     await waitFor(() =>
       expect(screen.getAllByRole('button', { name: /copied/i }).length).toBeGreaterThan(0),
+    );
+  });
+
+  it('is a fixed-height dialog: title and tabs, the Close button and ONE scroll area', async () => {
+    setup();
+    const dialog = screen.getByRole('dialog', { name: /connect via mcp/i });
+    const header = within(dialog).getByTestId('modal-header');
+    const body = within(dialog).getByTestId('modal-body');
+    const footer = within(dialog).getByTestId('modal-footer');
+    expect(dialog.className).toMatch(/h-\[min\(46rem/);
+    expect(header).toContainElement(screen.getByRole('tablist'));
+    expect(within(footer).getByRole('button', { name: 'Close' })).toBeInTheDocument();
+    expect(body).toContainElement(screen.getByTestId('snippet-mcp-chatgpt'));
+    expect(body.className).toContain('overflow-y-auto');
+    // Switching tabs never adds a second scrollbar.
+    await fireEvent.click(screen.getByRole('tab', { name: /^curl$/i }));
+    expect(body.querySelectorAll('.overflow-auto, .overflow-y-auto, [class*="max-h-"]')).toHaveLength(
+      0,
     );
   });
 

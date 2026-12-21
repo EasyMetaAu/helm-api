@@ -16,11 +16,14 @@
   // `header` + `footer` (both optional, either one switches it on) make a fixed-height
   // dialog: the header and footer stay put and `children` is the ONE scroll area, so
   // opening a fold or filtering a list never changes the dialog's size or hides its buttons.
+  // `fit` keeps that layout but sizes the panel to its content (up to the same cap) instead
+  // of a fixed height. Use it for short wizards and forms with no tabs, filters or search.
   let {
     label,
     onclose,
     dismissible = true,
     wide = false,
+    fit = false,
     header,
     footer,
     children,
@@ -29,6 +32,7 @@
     onclose: () => void;
     dismissible?: boolean;
     wide?: boolean;
+    fit?: boolean;
     header?: Snippet;
     footer?: Snippet;
     children: Snippet;
@@ -73,7 +77,11 @@
   <div
     bind:this={panel}
     class={`modal-panel${wide ? ' max-w-3xl' : ''}${
-      fixed ? ' flex h-[min(46rem,calc(100dvh-2rem))] flex-col overflow-hidden p-0' : ''
+      fixed
+        ? ` flex ${
+            fit ? 'max-h-[min(46rem,calc(100dvh-2rem))]' : 'h-[min(46rem,calc(100dvh-2rem))]'
+          } flex-col overflow-hidden p-0`
+        : ''
     }`}
     role="dialog"
     aria-modal="true"
@@ -88,7 +96,7 @@
         {@render children()}
       </div>
       {#if footer}
-        <div class="shrink-0 border-t border-slate-100 px-5 py-3" data-testid="modal-footer">
+        <div class="shrink-0 border-t border-border-hair px-5 py-3" data-testid="modal-footer">
           {@render footer()}
         </div>
       {/if}

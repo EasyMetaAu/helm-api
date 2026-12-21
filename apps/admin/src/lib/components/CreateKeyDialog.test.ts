@@ -26,6 +26,11 @@ function setup() {
   return { oncreated, onclose };
 }
 
+// The optional cap groups are shared Disclosure rows: their fields mount when opened.
+async function openSection(name: RegExp): Promise<void> {
+  await fireEvent.click(screen.getByRole('button', { name }));
+}
+
 describe('CreateKeyDialog', () => {
   beforeEach(() => {
     createKey.mockReset();
@@ -86,6 +91,7 @@ describe('CreateKeyDialog', () => {
 
   it('submits per-key rate limits when filled, and omits them when left blank', async () => {
     setup();
+    await openSection(/^Rate & concurrency/);
     await fireEvent.input(screen.getByLabelText(/requests per minute|rpm/i), {
       target: { value: '60' },
     });
@@ -99,6 +105,7 @@ describe('CreateKeyDialog', () => {
 
   it('submits a request-content override when selected', async () => {
     setup();
+    await openSection(/^Request content storage/);
     await chooseValue(screen.getByLabelText('Request content storage'), 'payload');
     await fireEvent.click(screen.getByRole('button', { name: /create key/i }));
     await waitFor(() => expect(createKey).toHaveBeenCalledTimes(1));
@@ -112,10 +119,12 @@ describe('CreateKeyDialog', () => {
     expect(screen.getByLabelText('Blocked models')).toBeInTheDocument();
     expect(screen.getByLabelText('allow custom model')).toBeInTheDocument();
     expect(screen.getByLabelText('allow client-requested Fast mode')).toBeInTheDocument();
-    // The three optional groups render as <details> sections, all closed.
-    const sections = document.querySelectorAll('details');
+    // The four optional groups are shared advanced Disclosure rows, all closed, and no
+    // raw <details> is left.
+    expect(document.querySelectorAll('details')).toHaveLength(0);
+    const sections = document.querySelectorAll('[data-ui="disclosure"][data-kind="advanced"]');
     expect(sections).toHaveLength(4);
-    for (const section of sections) expect(section.open).toBe(false);
+    for (const section of sections) expect(section.getAttribute('data-open')).toBe('false');
     // Each closed section carries a one-line state summary so the operator can
     // see "nothing configured" without expanding.
     expect(screen.getByText(/rate & concurrency/i)).toBeInTheDocument();
@@ -125,6 +134,7 @@ describe('CreateKeyDialog', () => {
 
   it('submits budget fields edited inside a collapsed section', async () => {
     setup();
+    await openSection(/^Usage budgets/);
     await fireEvent.input(screen.getByLabelText(/max spend/i), { target: { value: '5' } });
     await fireEvent.click(screen.getByRole('button', { name: /create key/i }));
     await waitFor(() => expect(createKey).toHaveBeenCalledTimes(1));
@@ -212,6 +222,7 @@ describe('weekly quota creation', () => {
   });
   it('sends an explicit seven-day anchor and rejects over-budget requests', async () => {
     setup();
+    await openSection(/^Usage budgets/);
     await chooseValue(screen.getByLabelText('Budget period'), 'weekly');
     await chooseDateTime(screen.getByLabelText('Cycle start (local time)'), '2026-11-09T00:00');
     await fireEvent.input(screen.getByLabelText('Max requests'), { target: { value: '50' } });

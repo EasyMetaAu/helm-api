@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ConnectProviderDialog from './ConnectProviderDialog.svelte';
 
@@ -42,6 +42,30 @@ describe('ConnectProviderDialog device-code polling', () => {
       'America/Los_Angeles',
       true,
     );
+  });
+
+  it('keeps the title and the buttons outside the one scroll area, in every step', async () => {
+    oauth.startManualPaste.mockResolvedValue({ sessionId: 's', authorizeUrl: 'https://auth.test' });
+    render(ConnectProviderDialog, {
+      providers: [{ id: 'anthropic', name: 'Claude', flow: 'manual_paste', accounts: [] }],
+      onconnected: vi.fn(),
+      onclose: vi.fn(),
+    });
+    const dialog = screen.getByRole('dialog', { name: 'Connect a subscription' });
+    const header = within(dialog).getByTestId('modal-header');
+    const body = within(dialog).getByTestId('modal-body');
+    const footer = within(dialog).getByTestId('modal-footer');
+    // A short wizard sizes to its content, capped, with a fixed header and footer.
+    expect(dialog.className).toMatch(/max-h-\[min\(46rem/);
+    expect(dialog.className).not.toMatch(/\sh-\[min\(46rem/);
+    expect(header).toHaveTextContent('Connect a subscription');
+    expect(body).toContainElement(screen.getByLabelText(/Account label/));
+    expect(footer).toContainElement(screen.getByRole('button', { name: 'Start sign-in' }));
+    expect(body).not.toContainElement(footer);
+    await fireEvent.click(screen.getByRole('button', { name: 'Start sign-in' }));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(within(footer).getByRole('button', { name: 'Finish' })).toBeInTheDocument();
+    expect(body).toContainElement(screen.getByRole('textbox'));
   });
 
   beforeEach(() => {

@@ -27,7 +27,7 @@ test("weekly quota can be created, edited and read back through the real admin U
   const dialog = page.getByRole("dialog", { name: "Create API key" });
   const name = `weekly-ui-${Date.now()}`;
   await dialog.getByLabel("Name", { exact: true }).fill(name);
-  await dialog.locator("summary").filter({ hasText: "Usage budgets" }).click();
+  await dialog.getByRole("button", { name: /^Usage budgets/ }).click();
   await chooseOption(dialog.getByLabel("Budget period", { exact: true }), "weekly");
   await chooseDateTime(dialog.getByLabel("Cycle start (local time)"), "2026-11-09T00:00");
   await dialog.getByLabel("Max requests", { exact: true }).fill("2");
