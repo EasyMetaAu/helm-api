@@ -1,15 +1,9 @@
 {
   "G2": {
-    "apps/admin/src/lib/components/ManagedProviders.svelte": 2,
-    "apps/portal/src/routes/connect/+page.svelte": 4,
-    "apps/portal/src/routes/login/+page.svelte": 1
+    "apps/admin/src/lib/components/ManagedProviders.svelte": 2
   },
-  "G3": {
-    "apps/portal/src/routes/connect/+page.svelte": 1
-  },
-  "G4": {
-    "apps/portal/src/routes/connect/+page.svelte": 1
-  },
+  "G3": {},
+  "G4": {},
   "G5": {
     "apps/admin/src/lib/components/ApiKeyPools.svelte": 4,
     "apps/admin/src/lib/components/ConversationTurn.svelte": 4,
@@ -76,8 +70,6 @@
     "apps/portal/src/lib/components/TextPreview.svelte": 2,
     "apps/portal/src/lib/components/TokensCell.svelte": 1,
     "apps/portal/src/routes/+layout.svelte": 1,
-    "apps/portal/src/routes/connect/+page.svelte": 19,
-    "apps/portal/src/routes/login/+page.svelte": 1,
     "apps/portal/src/routes/memory/+page.svelte": 3
   },
   "G9": {
@@ -95,8 +87,7 @@
     "apps/admin/src/lib/components/TestAccountDialog.svelte": 4,
     "apps/portal/src/lib/components/ConversationTurn.svelte": 2,
     "apps/portal/src/lib/components/LocaleSwitcher.svelte": 1,
-    "apps/portal/src/lib/components/RefreshControl.svelte": 7,
-    "apps/portal/src/routes/connect/+page.svelte": 2
+    "apps/portal/src/lib/components/RefreshControl.svelte": 7
   },
   "G13": {}
 }

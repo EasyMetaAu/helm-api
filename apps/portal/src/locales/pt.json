@@ -620,7 +620,7 @@
   "parked": "em espera",
   "Password (optional)": "Senha (opcional)",
   "Paste the authorization code": "Cole o código de autorização",
-  "Paste your API key to view your usage and connect your clients.": "Cole sua API key para ver seu uso e conectar seus clientes.",
+  "Show key": "Mostrar key",
   "Payload capture is available for this call. Large bodies are loaded on demand.": "A captura de payload está disponível para esta chamada. Corpos grandes são carregados sob demanda.",
   "Payload capture is available for this call. Large bodies are loaded only when you open a section.": "A captura de payload está disponível para esta chamada. Corpos grandes são carregados apenas quando você abre uma seção.",
   "Payload was not available.": "O payload não estava disponível.",

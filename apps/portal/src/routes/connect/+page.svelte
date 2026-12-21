@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { PageHeader, Segmented, Select } from "@helm/ui";
+  import { Callout, FactGrid, Page, Section, Segmented, Select } from "@helm/ui";
   import { base } from "$app/paths";
   import { goto } from "$app/navigation";
   import { page as pageStore } from "$app/stores";
@@ -244,199 +244,167 @@ args = ["-y", "mcp-remote", "${mcpUrl}", "--header", "Authorization:Bearer <KEY>
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`;
 </script>
 
-<div class="@container w-full" data-testid="connect-wizard">
-  <PageHeader
-    class="mb-4"
-    title={$t("Connect a client")}
-    description={$t(
-      "Point your tool at Helm. The base URL is filled in for you — copy and go.",
-    )}
-  />
-
-  <!-- Three steps side by side once the page is wide enough (container query, not the
-       window: the page width is what matters); below that they stack in order. -->
-  <div
-    class="grid grid-cols-1 items-start gap-x-6 gap-y-6 @min-[74rem]:grid-cols-[minmax(15rem,1fr)_minmax(0,2fr)_minmax(20rem,1.3fr)]"
-  >
-    <!-- ① Choose a client -->
-    <section aria-labelledby="step-client">
-      <h2 id="step-client" class="section-header mb-2">
-        {$t("1. Choose a client")}
-      </h2>
-      <div
-        class="flex flex-wrap gap-2 @min-[74rem]:flex-col"
-        role="tablist"
-        aria-orientation="vertical"
-        aria-label={$t("Client")}
-      >
-        {#each clientTabs as ct (ct.id)}
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === ct.id}
-            data-testid={`client-${ct.id}`}
-            aria-label={ct.label}
-            aria-describedby={`client-hint-${ct.id}`}
-            class="flex min-h-11 flex-col items-start rounded-lg border px-3 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60 fine:min-h-0 {tab ===
-            ct.id
-              ? 'border-brand bg-brand-soft text-ink'
-              : 'border-slate-200 bg-white text-ink-body hover:bg-slate-50'}"
-            disabled={testRunning}
-            onclick={() =>
-              navigate({ client: ct.id, os: osChosen ? os : null })}
+<Page
+  title={$t("Connect a client")}
+  description={$t(
+    "Point your tool at Helm. The base URL is filled in for you — copy and go.",
+  )}
+  testid="connect-wizard"
+>
+  <!-- ① Choose a client: one row of options, wrapping on a phone. -->
+  <Section title={$t("1. Choose a client")} testid="connect-step-client">
+    <div class="flex flex-wrap gap-3" role="tablist" aria-label={$t("Client")}>
+      {#each clientTabs as ct (ct.id)}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === ct.id}
+          data-testid={`client-${ct.id}`}
+          aria-label={ct.label}
+          aria-describedby={`client-hint-${ct.id}`}
+          class="flex min-h-11 min-w-0 flex-1 basis-56 cursor-pointer flex-col items-start gap-0.5 rounded-container border px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60 {tab ===
+          ct.id
+            ? 'border-ink-strong bg-canvas text-ink'
+            : 'border-border bg-surface text-ink-body hover:bg-canvas'}"
+          disabled={testRunning}
+          onclick={() => navigate({ client: ct.id, os: osChosen ? os : null })}
+        >
+          <span class="text-body font-semibold">{ct.label}</span>
+          <span id={`client-hint-${ct.id}`} class="text-caption text-ink-muted"
+            >{ct.hint}</span
           >
-            <span class="text-sm font-medium">{ct.label}</span>
-            <span
-              id={`client-hint-${ct.id}`}
-              class="hidden text-caption text-ink-muted @min-[74rem]:block"
-              >{ct.hint}</span
-            >
-          </button>
-        {/each}
-      </div>
-    </section>
+        </button>
+      {/each}
+    </div>
+  </Section>
 
-    <!-- ② Apply the configuration -->
-    <section
-      aria-labelledby="step-config"
-      class="min-w-0 {tab === 'mcp' ? '@min-[74rem]:col-span-2' : ''}"
-    >
-      <div class="mb-2 flex flex-wrap items-center gap-2">
-        <h2 id="step-config" class="section-header">
-          {$t("2. Apply the configuration")}
-        </h2>
-        {#if tab !== "mcp"}<span class="badge badge-neutral"
-            >{configCopied
-              ? $t("Configuration copied")
-              : $t("Configuration ready to copy")}</span
-          >{/if}
-      </div>
-      <p class="field-help mb-3">
-        {$t(
-          "Copying does not change files on your computer. Apply the settings below in your client.",
-        )}
-      </p>
-      <!-- Key row -->
-      <div
-        class="card mb-3 flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between"
-      >
-        <div class="min-w-0">
-          <div class="section-desc">{$t("Your API key")}</div>
-          <div class="mt-1 overflow-x-auto whitespace-nowrap font-mono text-sm">{keyForDisplay}</div>
-        </div>
-        <div class="flex shrink-0 gap-2">
-          <button class="btn-secondary" onclick={() => (showKey = !showKey)}>
-            {showKey ? $t("Hide") : $t("Show full key")}
-          </button>
-          <button class="btn-secondary" onclick={() => copy(key, "key")}>
-            {copied === "key" ? $t("Copied") : $t("Copy")}
-          </button>
-        </div>
-      </div>
+  <!-- ② Apply the configuration -->
+  <Section
+    title={$t("2. Apply the configuration")}
+    description={$t(
+      "Copying does not change files on your computer. Apply the settings below in your client.",
+    )}
+    testid="connect-step-config"
+  >
+    {#snippet actions()}
+      {#if tab !== "mcp"}<span class="badge badge-neutral"
+          >{configCopied
+            ? $t("Configuration copied")
+            : $t("Configuration ready to copy")}</span
+        >{/if}
+    {/snippet}
+    <!-- One column at every width: key and choices first, then the warning and commands.
+         A split left a large empty area on a wide screen. -->
+    <div class="flex flex-col gap-6">
+      <div class="flex min-w-0 flex-col gap-4">
+        <FactGrid
+          layout="rows"
+          items={[{ label: $t("Your API key"), content: keyValue }]}
+        />
 
-      {#if tab !== "mcp"}
-        <div class="mb-3 flex flex-wrap items-start gap-x-6 gap-y-3">
-          <div class="w-full sm:w-64">
-            <label class="block text-sm" for="connection-lane"
-              >{$t("Lane")}</label
-            >
-            <Select
-              id="connection-lane"
-              class="mt-1"
-              fullWidth
-              aria-label={$t("Lane")}
-              bind:value={laneChoice}
-              options={laneOptions}
-              disabled={testRunning}
-              onchange={laneChanged}
-            />
-            {#if laneChoice === CUSTOM_LANE}
-              <input
-                class="input mt-2"
-                aria-label={$t("Lane or model name")}
-                bind:value={customLane}
-                oninput={laneChanged}
+        {#if tab !== "mcp"}
+          <div class="flex flex-wrap items-end gap-x-8 gap-y-4">
+            <div class="w-64 max-w-full">
+              <label class="block text-label text-ink-muted" for="connection-lane"
+                >{$t("Lane")}</label
+              >
+              <Select
+                id="connection-lane"
+                class="mt-1"
+                fullWidth
+                aria-label={$t("Lane")}
+                bind:value={laneChoice}
+                options={laneOptions}
                 disabled={testRunning}
+                onchange={laneChanged}
               />
+              {#if laneChoice === CUSTOM_LANE}
+                <input
+                  class="input mt-2"
+                  aria-label={$t("Lane or model name")}
+                  bind:value={customLane}
+                  oninput={laneChanged}
+                  disabled={testRunning}
+                />
+              {/if}
+            </div>
+            {#if tab === "claude" || tab === "codex"}
+              <div>
+                <div class="mb-1 block text-label text-ink-muted">
+                  {$t("Operating system")}
+                </div>
+                <Segmented
+                  data-testid="os-switch"
+                  label={$t("Operating system")}
+                  value={os}
+                  options={[
+                    {
+                      value: "unix",
+                      label: $t("macOS / Linux"),
+                      testid: "os-unix",
+                    },
+                    {
+                      value: "windows",
+                      label: $t("Windows"),
+                      testid: "os-windows",
+                    },
+                  ]}
+                  onchange={(next) => navigate({ client: tab, os: next })}
+                />
+              </div>
             {/if}
           </div>
-          {#if tab === "claude" || tab === "codex"}
-            <div>
-              <div class="mb-1 block text-sm">{$t("Operating system")}</div>
-              <Segmented
-                data-testid="os-switch"
-                label={$t("Operating system")}
-                value={os}
-                options={[
-                  {
-                    value: "unix",
-                    label: $t("macOS / Linux"),
-                    testid: "os-unix",
-                  },
-                  {
-                    value: "windows",
-                    label: $t("Windows"),
-                    testid: "os-windows",
-                  },
-                ]}
-                onchange={(next) => navigate({ client: tab, os: next })}
-              />
-            </div>
-          {/if}
-        </div>
-        <p class="field-help mb-3">
-          {$t(
-            '"auto" lets Helm pick the lane for each request from its content.',
-          )}
-        </p>
-      {/if}
-      {#if copyFailed}<p role="alert" class="alert-error mb-3">
-          {$t("Copy failed. Select and copy the configuration manually.")}
-        </p>{/if}
-      <div class="card space-y-4 p-3 sm:p-4">
-        {#if tab === "claude"}
-          <p class="alert-warn">
-            ⚠️ {$t(
-              "Base URL must NOT include /v1 for Claude Code, or you will get a 404.",
+          <p class="text-caption text-ink-muted">
+            {$t(
+              '"auto" lets Helm pick the lane for each request from its content.',
             )}
           </p>
-          {@render codeBlock(claudeSnippet, "claude")}
-          <p class="field-help">
+        {/if}
+        {#if copyFailed}
+          <Callout tone="danger">
+            {$t("Copy failed. Select and copy the configuration manually.")}
+          </Callout>
+        {/if}
+      </div>
+
+      <div class="flex min-w-0 flex-col gap-4">
+        {#if tab === "claude"}
+          <Callout tone="warn">
+            {$t(
+              "Base URL must NOT include /v1 for Claude Code, or you will get a 404.",
+            )}
+          </Callout>
+          {@render codeBlock(claudeSnippet, "claude", "Claude Code")}
+          <p class="text-caption text-ink-muted">
             {$t(
               "These variables only last for the current terminal window. Set them again in a new window.",
             )}
           </p>
-          <p class="field-help">
+          <p class="text-caption text-ink-muted">
             {$t("Claude Code will route through Helm on its next run.")}
           </p>
         {:else if tab === "codex"}
-          <p class="alert-warn">
-            ⚠️ {$t(
+          <Callout tone="warn">
+            {$t(
               'Codex base URL MUST include /v1 (the opposite of Claude Code) and use wire_api = "responses".',
             )}
-          </p>
-          {@render codeBlock(codexSnippet, "codex")}
-          <p class="field-help">
+          </Callout>
+          {@render codeBlock(codexSnippet, "codex", "Codex")}
+          <p class="text-caption text-ink-muted">
             {$t(
               "These variables only last for the current terminal window. Set them again in a new window.",
             )}
           </p>
         {:else if tab === "sdk"}
-          <p class="section-desc">
+          <p class="text-body text-ink-muted">
             {$t(
               'Any OpenAI-compatible client (SDKs, Cline, Roo, Cursor) works with this base URL + key. Use model "auto" to let Helm route.',
             )}
           </p>
-          <div>
-            <div class="section-header mb-1">Python</div>
-            {@render codeBlock(sdkPython, "py")}
-          </div>
-          <div>
-            <div class="section-header mb-1">Node</div>
-            {@render codeBlock(sdkNode, "node")}
-          </div>
+          {@render codeBlock(sdkPython, "py", "Python")}
+          {@render codeBlock(sdkNode, "node", "Node")}
         {:else if tab === "mcp"}
-          <p class="section-desc">
+          <p class="text-body text-ink-muted">
             {$t(
               "Give an agent access to your Helm memory over MCP. The server URL is the bare origin plus /mcp.",
             )}
@@ -484,15 +452,17 @@ args = ["-y", "mcp-remote", "${mcpUrl}", "--header", "Authorization:Bearer <KEY>
             >
           </div>
 
-          <div class="space-y-3">
+          <div class="flex flex-col gap-3">
             {#if mcpTab === "chatgpt"}
-              <p class="text-sm text-ink-body">
+              <p class="text-body text-ink-body">
                 {$t(
                   "ChatGPT connects over OAuth, not a bearer key — you won't paste your key into ChatGPT. Instead, ChatGPT opens a Helm login page where you paste it to authorize.",
                 )}
               </p>
               {@render codeBlock(mcpUrl, "mcp-chatgpt")}
-              <ol class="list-decimal space-y-1.5 pl-5 text-sm text-ink-body">
+              <ol
+                class="flex list-decimal flex-col gap-1.5 pl-5 text-body text-ink-body"
+              >
                 <li>
                   {$t(
                     "In ChatGPT, open Settings → Connectors and add a custom connector / MCP server (you may need to turn on developer mode).",
@@ -518,34 +488,34 @@ args = ["-y", "mcp-remote", "${mcpUrl}", "--header", "Authorization:Bearer <KEY>
                   )}
                 </li>
               </ol>
-              <p class="section-desc">
+              <p class="text-caption text-ink-muted">
                 {$t(
                   "This requires memory.mcp.oauth.enabled on the gateway, in addition to memory.mcp.enabled.",
                 )}
               </p>
             {:else if mcpTab === "claude"}
-              <p class="text-sm text-ink-body">
+              <p class="text-body text-ink-body">
                 {$t(
                   "Register the server with one command. Claude Code connects over HTTP and sends your key as a bearer token.",
                 )}
               </p>
               {@render codeBlock(mcpClaude, "mcp-claude")}
             {:else if mcpTab === "json"}
-              <p class="text-sm text-ink-body">
+              <p class="text-body text-ink-body">
                 {$t(
                   "Or add it to a .mcp.json file at project or user scope. The same entry works in other MCP-aware editors.",
                 )}
               </p>
               {@render codeBlock(mcpJson, "mcp-json")}
             {:else if mcpTab === "codex"}
-              <p class="text-sm text-ink-body">
+              <p class="text-body text-ink-body">
                 {$t(
                   "Codex and other stdio-only clients reach the HTTP server through the mcp-remote bridge in ~/.codex/config.toml.",
                 )}
               </p>
               {@render codeBlock(mcpCodex, "mcp-codex")}
             {:else}
-              <p class="text-sm text-ink-body">
+              <p class="text-body text-ink-body">
                 {$t(
                   "Check connectivity and auth with a raw JSON-RPC call. It lists the memory tools the server exposes.",
                 )}
@@ -555,182 +525,204 @@ args = ["-y", "mcp-remote", "${mcpUrl}", "--header", "Authorization:Bearer <KEY>
           </div>
         {/if}
       </div>
-    </section>
+    </div>
+  </Section>
 
-    <!-- ③ Test and verify -->
-    {#if tab !== "mcp"}
-      <section
-        aria-labelledby="step-verify"
-        class="flex min-w-0 flex-col gap-4"
-      >
-        <h2 id="step-verify" class="section-header">
-          {$t("3. Test and verify")}
-        </h2>
-        <section class="card" aria-labelledby="test-heading">
-          <h3 id="test-heading" class="section-header">
-            {$t("Test through this browser")}
-          </h3>
-          <p class="field-help">
-            {$t(
-              "Browser checks do not verify your local client configuration.",
-            )}
-          </p>
-          <p class="mt-2 text-sm text-ink-muted">
-            {$t(
-              "Sends one short model request using this key's permissions and budget. Provider charges may apply.",
-            )}
-          </p>
-          <div class="mt-4 flex flex-wrap items-center gap-3">
-            <button
-              class="btn-primary shrink-0"
-              onclick={testConnection}
-              disabled={testRunning || !testLane.trim()}
-            >
-              {testRunning ? $t("Testing…") : $t("Test inference")}
-            </button>
-            {#if testRunning}<button
-                class="btn-secondary"
-                onclick={() => testAbort?.abort()}>{$t("Cancel")}</button
-              >{/if}
-            <div aria-live="polite" class="flex flex-wrap items-center gap-2">
-              {#if testRunning}<span class="text-sm"
-                  >{testStage === "auth"
-                    ? $t("Checking authentication…")
-                    : $t(
-                        "Authentication passed. Waiting for a complete response…",
-                      )}</span
+  <!-- ③ Test and verify: two short parts, separated by a hairline. -->
+  {#if tab !== "mcp"}
+    <Section title={$t("3. Test and verify")} testid="connect-step-verify">
+      <div class="flex flex-col divide-y divide-border-hair">
+        <div class="pb-6">
+          <Section level={3} title={$t("Test through this browser")}>
+            <div class="flex flex-col gap-2">
+              <p class="text-body text-ink-muted">
+                {$t(
+                  "Browser checks do not verify your local client configuration.",
+                )}
+              </p>
+              <p class="text-caption text-ink-muted">
+                {$t(
+                  "Sends one short model request using this key's permissions and budget. Provider charges may apply.",
+                )}
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+              <button
+                class="btn-primary shrink-0"
+                onclick={testConnection}
+                disabled={testRunning || !testLane.trim()}
+              >
+                {testRunning ? $t("Testing…") : $t("Test inference")}
+              </button>
+              {#if testRunning}<button
+                  class="btn-secondary"
+                  onclick={() => testAbort?.abort()}>{$t("Cancel")}</button
                 >{/if}
-              {#if testResult}
-                <span
-                  class:badge-ok={testResult.auth}
-                  class:badge-error={testResult.failure === "authentication"}
-                  class:badge-neutral={!testResult.auth &&
-                    testResult.failure !== "authentication"}
-                  class="badge"
-                  >{testResult.auth
-                    ? $t("Authentication passed")
-                    : testResult.failure === "authentication"
-                      ? $t("Authentication failed")
-                      : $t("Authentication not confirmed")}</span
-                >
-                <span
-                  class:badge-ok={testResult.inference}
-                  class:badge-error={!testResult.inference &&
-                    testResult.failure !== "cancelled"}
-                  class:badge-neutral={testResult.failure === "cancelled"}
-                  class="badge"
-                  >{testResult.inference
-                    ? $t("Inference completed")
-                    : $t("Inference not confirmed")}</span
-                >
-                {#if testResult.status !== null}<span class="text-sm"
-                    >HTTP {testResult.status}</span
+              <div aria-live="polite" class="flex flex-wrap items-center gap-2">
+                {#if testRunning}<span class="text-body"
+                    >{testStage === "auth"
+                      ? $t("Checking authentication…")
+                      : $t(
+                          "Authentication passed. Waiting for a complete response…",
+                        )}</span
                   >{/if}
-                {#if testResult.firstOutputMs !== null}<span class="text-sm"
-                    >{$t("First output")}: {testResult.firstOutputMs} ms</span
-                  >{/if}
-              {/if}
+                {#if testResult}
+                  <span
+                    class:badge-ok={testResult.auth}
+                    class:badge-error={testResult.failure === "authentication"}
+                    class:badge-neutral={!testResult.auth &&
+                      testResult.failure !== "authentication"}
+                    class="badge"
+                    >{testResult.auth
+                      ? $t("Authentication passed")
+                      : testResult.failure === "authentication"
+                        ? $t("Authentication failed")
+                        : $t("Authentication not confirmed")}</span
+                  >
+                  <span
+                    class:badge-ok={testResult.inference}
+                    class:badge-error={!testResult.inference &&
+                      testResult.failure !== "cancelled"}
+                    class:badge-neutral={testResult.failure === "cancelled"}
+                    class="badge"
+                    >{testResult.inference
+                      ? $t("Inference completed")
+                      : $t("Inference not confirmed")}</span
+                  >
+                  {#if testResult.status !== null}<span class="text-body"
+                      >HTTP {testResult.status}</span
+                    >{/if}
+                  {#if testResult.firstOutputMs !== null}<span class="text-body"
+                      >{$t("First output")}: {testResult.firstOutputMs} ms</span
+                    >{/if}
+                {/if}
+              </div>
             </div>
-          </div>
-          {#if testResult}
-            <div class="mt-3 space-y-2 text-sm" role="status">
-              {#if testResult.failure === "authentication"}
-                <p>
-                  {$t(
-                    "Check your key and its permissions, then sign in again if needed.",
-                  )}
-                </p>
-              {:else if testResult.failure === "cancelled"}
-                <p>{$t("Test cancelled. Run it again when ready.")}</p>
-              {:else if testResult.failure === "timeout"}
-                <p>
-                  {$t(
-                    "The test timed out after 30 seconds. Check request details before retrying.",
-                  )}
-                </p>
-              {:else if testResult.failure === "network"}
-                <p>
-                  {$t(
-                    "The connection was interrupted. Check your network and retry.",
-                  )}
-                </p>
-              {:else if testResult.failure === "http"}
-                <p>
-                  {$t(
-                    "Check the lane and available capacity, then retry. An administrator can inspect the request details.",
-                  )}
-                </p>
-              {:else if testResult.failure === "stream"}
-                <p>
-                  {$t(
-                    "No complete answer was received. Open request details to investigate.",
-                  )}
-                </p>
-              {/if}
-              {#if testResult.requestId}
-                <a
-                  class="text-link underline underline-offset-2"
-                  href={`${base}/requests/${encodeURIComponent(testResult.requestId)}`}
-                  >{$t("View test request")}</a
-                >
-                <p class="field-help">
-                  {$t("The request record may take a moment to appear.")}
-                </p>
-              {/if}
-            </div>
-          {/if}
-        </section>
-        <section class="card space-y-2" aria-labelledby="client-check-heading">
-          <div class="flex flex-wrap items-center gap-2">
-            <h3 id="client-check-heading" class="section-header">
-              {$t("Verify in your client")}
-            </h3>
-            <span class="badge badge-neutral"
-              >{$t("Local client not verified")}</span
-            >
-          </div>
-          <p class="text-sm text-ink-body">
-            {#if tab === "claude"}
-              {$t(
-                "Start a new Claude Code session in the configured terminal and send a short message.",
-              )}
-            {:else if tab === "codex"}
-              {$t(
-                "Start Codex with the helm profile in the configured terminal and send a short message.",
-              )}
-            {:else}
-              {$t(
-                "Run the configured SDK example once to send a real client request.",
-              )}
+            {#if testResult}
+              <div class="flex flex-col gap-2 text-body" role="status">
+                {#if testResult.failure === "authentication"}
+                  <p>
+                    {$t(
+                      "Check your key and its permissions, then sign in again if needed.",
+                    )}
+                  </p>
+                {:else if testResult.failure === "cancelled"}
+                  <p>{$t("Test cancelled. Run it again when ready.")}</p>
+                {:else if testResult.failure === "timeout"}
+                  <p>
+                    {$t(
+                      "The test timed out after 30 seconds. Check request details before retrying.",
+                    )}
+                  </p>
+                {:else if testResult.failure === "network"}
+                  <p>
+                    {$t(
+                      "The connection was interrupted. Check your network and retry.",
+                    )}
+                  </p>
+                {:else if testResult.failure === "http"}
+                  <p>
+                    {$t(
+                      "Check the lane and available capacity, then retry. An administrator can inspect the request details.",
+                    )}
+                  </p>
+                {:else if testResult.failure === "stream"}
+                  <p>
+                    {$t(
+                      "No complete answer was received. Open request details to investigate.",
+                    )}
+                  </p>
+                {/if}
+                {#if testResult.requestId}
+                  <a
+                    class="link-inline"
+                    href={`${base}/requests/${encodeURIComponent(testResult.requestId)}`}
+                    >{$t("View test request")}</a
+                  >
+                  <p class="text-caption text-ink-muted">
+                    {$t("The request record may take a moment to appear.")}
+                  </p>
+                {/if}
+              </div>
             {/if}
-          </p>
-          <p class="field-help">
-            {$t(
-              "Find that request in your history and check its time and result. Browser test requests also appear there.",
-            )}
-          </p>
-          <a
-            class="text-sm text-link underline underline-offset-2"
-            href={`${base}/requests`}>{$t("Open request history")}</a
-          >
-        </section>
-      </section>
-    {/if}
-  </div>
-</div>
+          </Section>
+        </div>
 
-{#snippet codeBlock(code: string, id: string)}
-  <div>
-    <div class="mb-1 flex justify-end">
+        <div class="pt-6">
+          <Section level={3} title={$t("Verify in your client")}>
+            {#snippet actions()}
+              <span class="badge badge-neutral"
+                >{$t("Local client not verified")}</span
+              >
+            {/snippet}
+            <p class="text-body text-ink-body">
+              {#if tab === "claude"}
+                {$t(
+                  "Start a new Claude Code session in the configured terminal and send a short message.",
+                )}
+              {:else if tab === "codex"}
+                {$t(
+                  "Start Codex with the helm profile in the configured terminal and send a short message.",
+                )}
+              {:else}
+                {$t(
+                  "Run the configured SDK example once to send a real client request.",
+                )}
+              {/if}
+            </p>
+            <p class="text-caption text-ink-muted">
+              {$t(
+                "Find that request in your history and check its time and result. Browser test requests also appear there.",
+              )}
+            </p>
+            <div>
+              <a class="link-inline text-body" href={`${base}/requests`}
+                >{$t("Open request history")}</a
+              >
+            </div>
+          </Section>
+        </div>
+      </div>
+    </Section>
+  {/if}
+</Page>
+
+{#snippet keyValue()}
+  <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+    <span class="min-w-0 overflow-x-auto font-mono whitespace-nowrap"
+      >{keyForDisplay}</span
+    >
+    <span class="flex flex-wrap gap-2">
       <button
-        class="btn-secondary px-2 py-1 text-xs"
-        onclick={() => copy(code, id)}
+        type="button"
+        class="btn-secondary"
+        onclick={() => (showKey = !showKey)}
       >
+        {showKey ? $t("Hide") : $t("Show full key")}
+      </button>
+      <button
+        type="button"
+        class="btn-secondary"
+        onclick={() => copy(key, "key")}
+      >
+        {copied === "key" ? $t("Copied") : $t("Copy")}
+      </button>
+    </span>
+  </div>
+{/snippet}
+
+{#snippet codeBlock(code: string, id: string, label?: string)}
+  <div class="overflow-hidden rounded-container border border-border bg-canvas">
+    <div
+      class="flex items-center justify-between gap-3 border-b border-border-hair px-3 py-1.5"
+    >
+      <span class="text-caption font-semibold text-ink-muted">{label ?? ""}</span>
+      <button type="button" class="btn-secondary" onclick={() => copy(code, id)}>
         {copied === id ? $t("Copied") : $t("Copy")}
       </button>
     </div>
     <pre
-      class="overflow-x-auto rounded-lg border border-border bg-canvas p-3 font-mono text-xs leading-relaxed"><code
+      class="overflow-x-auto p-3 font-mono text-caption leading-relaxed"><code
         >{code.replaceAll("<KEY>", keyForDisplay)}</code
       ></pre>
   </div>
