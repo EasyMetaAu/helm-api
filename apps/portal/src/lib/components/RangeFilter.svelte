@@ -2,6 +2,8 @@
   import type { RangeKey } from "$lib/requests-filters.js";
   import { t } from "$lib/i18n";
 
+  // Preset chips: one line that scrolls sideways on a phone instead of wrapping.
+  // Stateless: the parent owns the active `value` (from the URL).
   let {
     value,
     onChange,
@@ -22,7 +24,7 @@
 </script>
 
 <div
-  class="flex flex-wrap items-center gap-2"
+  class="-mx-1 flex items-center gap-2 overflow-x-auto px-1 py-0.5 sm:flex-wrap sm:overflow-visible"
   role="group"
   aria-label={label ?? $t("Date range")}
 >
@@ -30,9 +32,7 @@
     <button
       type="button"
       data-testid="range-{opt.key}"
-      class="{value === opt.key
-        ? 'btn-primary-sm'
-        : 'btn-secondary'} min-h-11 fine:min-h-0"
+      class="chip"
       aria-pressed={value === opt.key}
       onclick={() => onChange(opt.key)}
     >
