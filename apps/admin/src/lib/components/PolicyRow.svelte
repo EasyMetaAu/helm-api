@@ -27,6 +27,7 @@
     lanes,
     dragging = false,
     dropTarget = false,
+    highlight = false,
     onchange,
     onremove,
     onmove,
@@ -42,6 +43,8 @@
     lanes: string[];
     dragging?: boolean;
     dropTarget?: boolean;
+    /** Opened from a request's detail page: this is the rule that matched. */
+    highlight?: boolean;
     onchange: (next: Policy) => void;
     onremove: (index: number) => void;
     onmove: (from: number, to: number) => void;
@@ -116,8 +119,9 @@
 <div
   class={`card flex flex-col gap-3 transition-shadow ${
     dragging ? 'opacity-60 ring-2 ring-slate-300' : ''
-  } ${dropTarget ? 'ring-2 ring-slate-400' : ''}`}
+  } ${dropTarget ? 'ring-2 ring-slate-400' : ''} ${highlight ? 'ring-2 ring-info' : ''}`}
   data-testid="policy-row"
+  data-highlighted={highlight ? 'true' : undefined}
   role="group"
   aria-label={`${$t('priority')} ${index + 1}`}
   ondragover={(event) => ondragover(index, event)}

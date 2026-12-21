@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 import { chooseValue, shownLabel } from '$lib/test/select';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Policy } from '$lib/api/policies.js';
+import { resetMockPage, setMockPage } from '$lib/test/app-stores.mock';
 import PoliciesPage from './+page.svelte';
 
 // The page consumes data from `load` (mocked via the `data` prop) and writes
@@ -129,21 +130,18 @@ describe('policies page', () => {
     main.scrollBy = scrollBy as unknown as typeof main.scrollBy;
     document.body.append(main);
 
-    render(
-      PoliciesPage,
-      {
-        target: main,
-        props: {
-          data: {
-            policies: [
-              policy({ match: { task_type: 'coding' }, use_lane: 'coding' }),
-              policy({ match: { task_type: 'math' }, use_lane: 'premium' }),
-              policy({ match: { task_type: 'chat' }, use_lane: 'economy' }),
-            ],
-          },
+    render(PoliciesPage, {
+      target: main,
+      props: {
+        data: {
+          policies: [
+            policy({ match: { task_type: 'coding' }, use_lane: 'coding' }),
+            policy({ match: { task_type: 'math' }, use_lane: 'premium' }),
+            policy({ match: { task_type: 'chat' }, use_lane: 'economy' }),
+          ],
         },
       },
-    );
+    });
 
     const rowRect = (row: HTMLElement): DOMRect => {
       const rows = Array.from(document.querySelectorAll('[data-testid="policy-row"]'));
@@ -170,8 +168,9 @@ describe('policies page', () => {
     expect(scrollTop).toBeGreaterThan(0);
     const nextRows = screen.getAllByTestId('policy-row');
     expect(shownLabel(within(nextRows[0]).getByLabelText(/task type/i))).toBe('Math');
-    expect(nextRows.map((row) => within(row).getByTestId('policy-index').textContent?.trim()))
-      .toEqual(['1', '2', '3']);
+    expect(
+      nextRows.map((row) => within(row).getByTestId('policy-index').textContent?.trim()),
+    ).toEqual(['1', '2', '3']);
   });
 
   it('on save failure shows an error and keeps the pre-save list (fail-closed, no dirty write)', async () => {
@@ -184,5 +183,37 @@ describe('policies page', () => {
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
     // still exactly one row; the page did not crash or duplicate
     expect(screen.getAllByTestId('policy-row')).toHaveLength(1);
+  });
+});
+
+describe('policies page deep link (?rule=)', () => {
+  beforeEach(() => resetMockPage());
+
+  const rules = [
+    policy({ id: 'rule-a' }),
+    policy({ id: 'rule-b', match: { task_type: 'coding' } }),
+    policy({ match: { task_type: 'math' } }),
+  ];
+  const highlighted = () =>
+    screen
+      .getAllByTestId('policy-row')
+      .map((row) => row.getAttribute('data-highlighted') === 'true');
+
+  it('highlights the rule whose id the request detail linked to', () => {
+    setMockPage({ path: '/policies?rule=rule-b' });
+    renderPage(rules);
+    expect(highlighted()).toEqual([false, true, false]);
+  });
+
+  it('reads a number as the rule position when no rule has that id', () => {
+    setMockPage({ path: '/policies?rule=3' });
+    renderPage(rules);
+    expect(highlighted()).toEqual([false, false, true]);
+  });
+
+  it('highlights nothing without the param or for an unknown rule', () => {
+    setMockPage({ path: '/policies?rule=missing' });
+    renderPage(rules);
+    expect(highlighted()).toEqual([false, false, false]);
   });
 });
