@@ -6,13 +6,45 @@ const read = (path: string) =>
 const connect = read("connect/+page.svelte");
 const memory = read("memory/+page.svelte");
 
-describe("Connect page: three-step wizard", () => {
-  it("lays the steps side by side by the page's own width and stacks them below that", () => {
-    expect(connect).toContain("@container");
-    expect(connect).toContain("@min-[74rem]:grid-cols-[");
-    for (const step of ["1. Choose a client", "2. Apply the configuration", "3. Test and verify"]) {
-      expect(connect).toContain(`$t("${step}")`);
-    }
+describe("Connect page: three vertical steps", () => {
+  const markup = connect.split("</script>").pop() ?? "";
+
+  it("shows the three numbered steps one under the other, in order, as flat sections", () => {
+    const steps = ["1. Choose a client", "2. Apply the configuration", "3. Test and verify"];
+    const at = steps.map((step) => markup.indexOf(`title={$t("${step}")}`));
+    for (const index of at) expect(index).toBeGreaterThan(-1);
+    expect(at).toEqual([...at].sort((a, b) => a - b));
+    expect(markup).toContain("<Page");
+    expect(markup.match(/<Section\b/g)?.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("has no page-level column split and no outer cards", () => {
+    expect(markup).not.toMatch(/@min-\[\d+rem\]:grid-cols-\[/);
+    expect(markup).not.toMatch(/(?<![-\w])(?:col|row)-span-/);
+    expect(markup).not.toMatch(/class="[^"]*(?<![-\w])card(?![-\w])/);
+  });
+
+  it("only splits inside a step, and only when each column is at least 40rem", () => {
+    expect(markup).toContain("minmax(min(100%,40rem),1fr)");
+  });
+
+  it("offers the clients as one wrapping row of selectable options", () => {
+    const start = markup.indexOf('role="tablist"');
+    const open = markup.lastIndexOf("<div", start);
+    const row = markup.slice(open, markup.indexOf(">", start));
+    const picker = markup.slice(open, markup.indexOf("{/each}", start));
+    expect(row).toContain("flex-wrap");
+    expect(row).not.toContain("flex-col");
+    expect(picker).not.toContain("aria-orientation");
+    expect(picker).toContain('data-testid={`client-${ct.id}`}');
+    expect(picker).toContain("navigate({ client: ct.id");
+    // The hint is always visible: the option shows its name and one line about it.
+    expect(markup).not.toContain("hidden text-caption");
+  });
+
+  it("states the warning as a Callout and the key as a fact row", () => {
+    expect(markup).toContain('<Callout tone="warn"');
+    expect(markup).toContain("<FactGrid");
   });
 
   it("keeps the client and the shell in the URL", () => {
