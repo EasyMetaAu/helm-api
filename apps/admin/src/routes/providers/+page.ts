@@ -4,6 +4,7 @@ import {
   type OAuthOverview,
 } from '$lib/api/oauth.js';
 import type { PageLoad } from './$types.js';
+import { errorText } from '$lib/errors';
 
 const IDLE_REFRESH: OAuthAdminRefreshStatus = {
   state: 'idle',
@@ -31,7 +32,7 @@ export const load: PageLoad = async (): Promise<ProvidersPageData> => {
       usage: [],
       quota: [],
       refresh: IDLE_REFRESH,
-      loadError: error instanceof Error ? error.message : 'Failed to load OAuth providers',
+      loadError: errorText(error, 'Failed to load OAuth providers'),
     };
   }
 };

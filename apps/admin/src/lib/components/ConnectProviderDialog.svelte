@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorText } from '$lib/errors';
   import { Checkbox, Select } from '@helm/ui';
   import { PROXY_TYPE_OPTIONS } from '$lib/select-options';
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
@@ -120,7 +121,7 @@
   });
 
   function msg(e: unknown): string {
-    return e instanceof Error ? e.message : String(e);
+    return errorText(e, String(e));
   }
 
   function oauthErrorCode(e: unknown): unknown {

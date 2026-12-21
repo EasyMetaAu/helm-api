@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorText } from '$lib/errors';
   import { Checkbox, PageHeader, Select } from '@helm/ui';
   import { untrack } from 'svelte';
   import { EvalCandidateSchema, type EvalCandidate } from '@helm/shared';
@@ -108,7 +109,7 @@
       saved = true;
     } catch (e) {
       // fail-closed: surface the error and leave the displayed config unchanged.
-      error = e instanceof Error ? e.message : $t('Failed to save classifier config');
+      error = errorText(e, $t('Failed to save classifier config'));
     } finally {
       saving = false;
     }

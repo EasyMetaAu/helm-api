@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorText } from '$lib/errors';
   import { PageHeader } from '@helm/ui';
   import { tick, untrack } from 'svelte';
   import { type Policy, savePolicies, TASK_TYPE_OPTIONS } from '$lib/api/policies.js';
@@ -240,7 +241,7 @@
       policyRows = result.map(makePolicyRow);
       saved = true;
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to save policies');
+      error = errorText(e, $t('Failed to save policies'));
     } finally {
       saving = false;
     }

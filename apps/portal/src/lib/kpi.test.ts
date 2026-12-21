@@ -1,0 +1,36 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
+const read = (path: string) => readFileSync(join(root, path), "utf8");
+const locale = (name: string) =>
+  JSON.parse(read(`apps/portal/src/locales/${name}.json`)) as Record<string, string>;
+
+describe("portal KPI cards", () => {
+  it("shortens the comparison label so it stays on one line", () => {
+    const key = "vs the same-length period before";
+    expect(locale("en")[key]).toBe("vs previous period");
+    expect(locale("zh-hans")[key]).toBe("较上一时段");
+    expect(locale("zh-hant")[key]).toBe("較上一時段");
+    for (const name of ["ja", "ko", "es", "pt"]) {
+      expect(locale(name)[key].length).toBeLessThanOrEqual(20);
+    }
+  });
+
+  it("keeps the number and its unit together, with the unit at the small size", () => {
+    const page = read("apps/portal/src/routes/+page.svelte");
+    expect(page).not.toContain('"{value} tok/s"');
+    expect(page).toContain('class="kpi-unit"');
+    expect(page).toContain('$t("tok/s")');
+  });
+
+  it("never wraps a KPI value or its unit", () => {
+    const css = read("packages/ui/src/styles/helm.css");
+    for (const rule of [".kpi-value", ".kpi-unit"]) {
+      const body = css.slice(css.indexOf(`${rule} {`)).split("}")[0];
+      expect(body, rule).toContain("whitespace-nowrap");
+    }
+  });
+});

@@ -64,6 +64,8 @@
   } = $props();
 
   const stats = $derived(data.stats);
+  // Speed number without its unit: the unit renders beside it as a smaller .kpi-unit.
+  const avgTps = $derived(formatTps(stats.avgTps, (value) => value));
   const recent = $derived(data.items.slice(0, 10));
 
   // The delta baseline differs by view: the TODAY view compares today-so-far against
@@ -347,7 +349,7 @@
         data-testid="stat-avg-tps"
         class="mt-1 whitespace-nowrap text-xl font-semibold text-slate-900 xl:text-2xl"
       >
-        {formatTps(stats.avgTps, (value) => $t('{value} tok/s', { value }))}
+        {avgTps}{#if avgTps !== '—'}<span class="kpi-unit">{$t('tok/s')}</span>{/if}
       </div>
     </div>
     <div class="card col-span-2 md:col-span-1">

@@ -1216,7 +1216,7 @@
   "Security": "安全",
   "Reason": "原因",
   "vs the full day before": "较前一天全天",
-  "vs the same-length period before": "较此前同等时长的时段",
+  "vs the same-length period before": "较上一时段",
   "via": "经由",
   "{value} tok/s": "{value} Token/秒",
   "Pass-through": "直通",
@@ -1234,5 +1234,7 @@
   "Something went wrong": "出了点问题",
   "This page could not be loaded. Try again in a moment, or go back to the overview.": "这个页面暂时打不开。请稍后再试，或返回概览。",
   "We could not find this request. It may have expired, or the link may be wrong.": "找不到这条请求，可能已过期或链接有误。",
-  "We could not find this page. The link may be wrong.": "找不到这个页面，链接可能有误。"
+  "We could not find this page. The link may be wrong.": "找不到这个页面，链接可能有误。",
+  "Cannot reach the gateway. Check your network and try again.": "无法连接到网关，请检查网络后重试",
+  "tok/s": "Token/秒"
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorText } from '$lib/errors';
   import { Checkbox, Select } from '@helm/ui';
   import { PROXY_TYPE_OPTIONS } from '$lib/select-options';
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
@@ -67,7 +68,7 @@
       timezoneEffective = result.effective;
       timezoneSource = result.source;
     } catch (e) {
-      timezoneError = e instanceof Error ? e.message : String(e);
+      timezoneError = errorText(e, String(e));
     } finally {
       timezoneBusy = false;
     }
@@ -82,7 +83,7 @@
       timezoneSaved = true;
       await loadTimezone();
     } catch (e) {
-      timezoneError = e instanceof Error ? e.message : String(e);
+      timezoneError = errorText(e, String(e));
     } finally {
       timezoneBusy = false;
     }
@@ -117,7 +118,7 @@
       modelsMode = res.modelsMode;
       canPull = res.canPull;
     } catch (e) {
-      modelsError = e instanceof Error ? e.message : $t('Failed to load models');
+      modelsError = errorText(e, $t('Failed to load models'));
     } finally {
       modelsLoading = false;
     }
@@ -152,7 +153,7 @@
       dirty = true;
       modelsSaved = true;
     } catch (e) {
-      modelsError = e instanceof Error ? e.message : $t('Failed to save models');
+      modelsError = errorText(e, $t('Failed to save models'));
     } finally {
       modelsSaving = false;
     }
@@ -197,7 +198,7 @@
         proxyConfigured = true;
       }
     } catch (e) {
-      proxyError = e instanceof Error ? e.message : $t('Failed to load proxy');
+      proxyError = errorText(e, $t('Failed to load proxy'));
     } finally {
       proxyLoading = false;
     }
@@ -229,7 +230,7 @@
       dirty = true;
       proxySaved = true;
     } catch (e) {
-      proxyError = e instanceof Error ? e.message : $t('Failed to save proxy');
+      proxyError = errorText(e, $t('Failed to save proxy'));
     } finally {
       proxySaving = false;
     }
@@ -248,7 +249,7 @@
       proxyPass = '';
       dirty = true;
     } catch (e) {
-      proxyError = e instanceof Error ? e.message : $t('Failed to clear proxy');
+      proxyError = errorText(e, $t('Failed to clear proxy'));
     } finally {
       proxySaving = false;
     }
@@ -286,7 +287,7 @@
       allowSpendRemainingCredits = s.allowSpendRemainingCredits;
       fastMode = s.fastMode;
     } catch (e) {
-      scheduleError = e instanceof Error ? e.message : $t('Failed to load schedule');
+      scheduleError = errorText(e, $t('Failed to load schedule'));
     } finally {
       scheduleLoading = false;
     }
@@ -312,7 +313,7 @@
       dirty = true;
       scheduleSaved = true;
     } catch (e) {
-      scheduleError = e instanceof Error ? e.message : $t('Failed to save schedule');
+      scheduleError = errorText(e, $t('Failed to save schedule'));
     } finally {
       scheduleSaving = false;
     }

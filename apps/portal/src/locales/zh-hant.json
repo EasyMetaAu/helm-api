@@ -1216,7 +1216,7 @@
   "Security": "安全",
   "Reason": "原因",
   "vs the full day before": "較前一天全天",
-  "vs the same-length period before": "較此前同等時長的時段",
+  "vs the same-length period before": "較上一時段",
   "via": "經由",
   "{value} tok/s": "{value} Token/秒",
   "Pass-through": "直通",
@@ -1234,5 +1234,7 @@
   "Something went wrong": "出了點問題",
   "This page could not be loaded. Try again in a moment, or go back to the overview.": "這個頁面暫時無法開啟。請稍後再試，或返回總覽。",
   "We could not find this request. It may have expired, or the link may be wrong.": "找不到這筆請求，可能已過期或連結有誤。",
-  "We could not find this page. The link may be wrong.": "找不到這個頁面，連結可能有誤。"
+  "We could not find this page. The link may be wrong.": "找不到這個頁面，連結可能有誤。",
+  "Cannot reach the gateway. Check your network and try again.": "無法連線到閘道，請檢查網路後再試",
+  "tok/s": "Token/秒"
 }

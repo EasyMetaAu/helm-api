@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorText } from "$lib/errors";
   import { untrack } from "svelte";
   import { type Reflection, updateReflection } from "$lib/api/memory.js";
   import Modal from "$lib/components/Modal.svelte";
@@ -29,7 +30,7 @@
       onsaved(updated);
     } catch (e) {
       error =
-        e instanceof Error ? e.message : $t("Failed to update reflection");
+        errorText(e, $t("Failed to update reflection"));
     } finally {
       saving = false;
     }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorText } from '$lib/errors';
   import { PageHeader } from '@helm/ui';
   import { untrack } from 'svelte';
   import { saveLanes, type Lane } from '$lib/api/lanes.js';
@@ -49,7 +50,7 @@
       lanes = await saveLanes(lanes);
       saved = true;
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to save lane');
+      error = errorText(e, $t('Failed to save lane'));
     } finally {
       saving = false;
     }

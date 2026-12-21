@@ -1216,7 +1216,7 @@
   "Security": "Security",
   "Reason": "Reason",
   "vs the full day before": "vs the full day before",
-  "vs the same-length period before": "vs the same-length period before",
+  "vs the same-length period before": "vs previous period",
   "via": "via",
   "{value} tok/s": "{value} tok/s",
   "Pass-through": "Pass-through",
@@ -1234,5 +1234,7 @@
   "Something went wrong": "Something went wrong",
   "This page could not be loaded. Try again in a moment, or go back to the overview.": "This page could not be loaded. Try again in a moment, or go back to the overview.",
   "We could not find this request. It may have expired, or the link may be wrong.": "We could not find this request. It may have expired, or the link may be wrong.",
-  "We could not find this page. The link may be wrong.": "We could not find this page. The link may be wrong."
+  "We could not find this page. The link may be wrong.": "We could not find this page. The link may be wrong.",
+  "Cannot reach the gateway. Check your network and try again.": "Cannot reach the gateway. Check your network and try again.",
+  "tok/s": "tok/s"
 }

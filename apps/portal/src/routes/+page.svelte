@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorText } from "$lib/errors";
   import {
     CHART_COLORS,
     CHART_OTHER_COLOR,
@@ -56,6 +57,10 @@
   // before the selected one: for today, the same number of hours just before midnight
   // (NOT yesterday's whole day); for yesterday, the full day before; 7d/30d, the
   // previous 7/30 days. The label names that baseline.
+  // Speed number without its unit: the unit renders beside it as a smaller .kpi-unit.
+  const avgTps = $derived(
+    formatTps(stats?.totals.avg_tps, (value) => value),
+  );
   const deltaLabel = $derived(
     range === "today"
       ? $t("vs the same-length period before")
@@ -90,7 +95,7 @@
       previousStats = p;
       recent = r.items;
     } catch (e) {
-      error = e instanceof Error ? e.message : "load failed";
+      error = errorText(e, "load failed");
     } finally {
       loading = false;
     }
@@ -346,28 +351,28 @@
   <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
     <div class="card">
       <div class="section-desc">{$t("Requests")}</div>
-      <div class="mt-1 text-2xl font-semibold">
+      <div class="mt-1 whitespace-nowrap text-2xl font-semibold">
         {formatTokens(stats.totals.requests)}
       </div>
       {@render deltaBadge(deltas?.requests, formatTokens)}
     </div>
     <div class="card">
       <div class="section-desc">{$t("Success rate")}</div>
-      <div class="mt-1 text-2xl font-semibold">
+      <div class="mt-1 whitespace-nowrap text-2xl font-semibold">
         {successRate === null ? "—" : `${successRate}%`}
       </div>
       {@render deltaBadge(deltas?.successRate, (n) => `${Math.round(n)}%`)}
     </div>
     <div class="card">
       <div class="section-desc">{$t("Total tokens")}</div>
-      <div class="mt-1 text-2xl font-semibold">
+      <div class="mt-1 whitespace-nowrap text-2xl font-semibold">
         {formatTokens(stats.totals.total_tokens)}
       </div>
       {@render deltaBadge(deltas?.totalTokens, formatTokens)}
     </div>
     <div class="card">
       <div class="section-desc">{$t("Spend")}</div>
-      <div class="mt-1 text-2xl font-semibold">{formatUsd(spent)}</div>
+      <div class="mt-1 whitespace-nowrap text-2xl font-semibold">{formatUsd(spent)}</div>
       {@render deltaBadge(deltas?.spend, formatUsd)}
     </div>
   </div>
@@ -377,7 +382,7 @@
       <div class="section-desc">
         {$t("Errors")}
       </div>
-      <div class="mt-1 text-2xl font-semibold">
+      <div class="mt-1 whitespace-nowrap text-2xl font-semibold">
         {formatTokens(stats.totals.error_count)}
       </div>
       <div class="mt-0.5 text-xs text-ink-muted">
@@ -390,7 +395,7 @@
       <div class="section-desc">
         {$t("Avg latency")}
       </div>
-      <div class="mt-1 text-2xl font-semibold">
+      <div class="mt-1 whitespace-nowrap text-2xl font-semibold">
         {stats.totals.avg_latency_ms == null
           ? "—"
           : formatDurationMs(stats.totals.avg_latency_ms)}
@@ -400,17 +405,15 @@
       <div class="section-desc">
         {$t("Avg speed")}
       </div>
-      <div class="mt-1 text-2xl font-semibold">
-        {formatTps(stats.totals.avg_tps, (value) =>
-          $t("{value} tok/s", { value }),
-        )}
+      <div class="mt-1 whitespace-nowrap text-2xl font-semibold">
+        {avgTps}{#if avgTps !== "—"}<span class="kpi-unit">{$t("tok/s")}</span>{/if}
       </div>
     </div>
     <div class="card">
       <div class="section-desc">
         {$t("Cache hit rate")}
       </div>
-      <div class="mt-1 text-2xl font-semibold">
+      <div class="mt-1 whitespace-nowrap text-2xl font-semibold">
         {stats.totals.cache_hit_rate == null
           ? "—"
           : new Intl.NumberFormat($locale, {

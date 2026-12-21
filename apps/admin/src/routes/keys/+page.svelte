@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorText } from '$lib/errors';
   import { PageHeader } from '@helm/ui';
   import { tooltip } from '$lib/tooltip';
   import { untrack } from 'svelte';
@@ -184,7 +185,7 @@
         unavailableRevealKey = key;
         return;
       }
-      error = e instanceof Error ? e.message : $t('Failed to reveal key');
+      error = errorText(e, $t('Failed to reveal key'));
     } finally {
       revealing = null;
     }
@@ -217,7 +218,7 @@
       confirmingRotate = null;
       rotatedKey = rotated;
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to rotate key');
+      error = errorText(e, $t('Failed to rotate key'));
     } finally {
       rotating = null;
     }
@@ -231,7 +232,7 @@
       await updateKey(key.key_id, { suspended });
       keys = keys.map((k) => (k.key_id === key.key_id ? { ...k, suspended } : k));
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to update key status');
+      error = errorText(e, $t('Failed to update key status'));
     } finally {
       changingStatus = null;
     }
@@ -252,7 +253,7 @@
       keys = keys.map((k) => (k.key_id === keyId ? { ...k, disabled: true } : k));
       confirmingRevoke = null;
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to revoke key');
+      error = errorText(e, $t('Failed to revoke key'));
     } finally {
       revoking = null;
     }
@@ -278,7 +279,7 @@
       keys = keys.filter((k) => k.key_id !== keyId);
       confirmingDelete = null;
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to delete key');
+      error = errorText(e, $t('Failed to delete key'));
     } finally {
       deleting = null;
     }

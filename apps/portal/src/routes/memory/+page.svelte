@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorText } from "$lib/errors";
   import { PageHeader, Select } from "@helm/ui";
   import { locale, t } from "$lib/i18n";
   import {
@@ -124,7 +125,7 @@
       ) {
         disabled = true;
       } else {
-        error = e instanceof Error ? e.message : $t("Failed to load memory");
+        error = errorText(e, $t("Failed to load memory"));
       }
     } finally {
       loading = false;
@@ -196,7 +197,7 @@
       notice = $t("Fact deleted.");
       await load();
     } catch (e) {
-      error = e instanceof Error ? e.message : $t("Failed to delete fact");
+      error = errorText(e, $t("Failed to delete fact"));
     }
   }
 
@@ -211,7 +212,7 @@
       await load();
     } catch (e) {
       error =
-        e instanceof Error ? e.message : $t("Failed to delete reflection");
+        errorText(e, $t("Failed to delete reflection"));
     }
   }
 </script>

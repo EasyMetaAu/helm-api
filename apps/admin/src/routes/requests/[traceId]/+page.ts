@@ -7,6 +7,7 @@ import {
 } from '$lib/api/requests.js';
 import { safeBackTo } from '$lib/nav.js';
 import type { PageLoad } from './$types.js';
+import { errorText } from '$lib/errors';
 
 // SPA load: fetch the full decision trail + a lightweight payload summary for one request.
 // On failure (e.g. the request does not exist / 404) we resolve to a friendly error
@@ -41,7 +42,7 @@ export const load: PageLoad = async ({
       payload: await payloadP,
       requestId,
       backTo,
-      loadError: e instanceof Error ? e.message : 'Failed to load request',
+      loadError: errorText(e, 'Failed to load request'),
     };
   }
 };

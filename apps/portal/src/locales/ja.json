@@ -1216,7 +1216,7 @@
   "Security": "セキュリティ",
   "Reason": "理由",
   "vs the full day before": "前日の丸1日との比較",
-  "vs the same-length period before": "直前の同じ長さの期間との比較",
+  "vs the same-length period before": "前期間比",
   "via": "経由",
   "{value} tok/s": "{value} トークン/秒",
   "Pass-through": "パススルー",
@@ -1234,5 +1234,7 @@
   "Something went wrong": "問題が発生しました",
   "This page could not be loaded. Try again in a moment, or go back to the overview.": "このページを読み込めませんでした。しばらくしてからもう一度お試しいただくか、概要に戻ってください。",
   "We could not find this request. It may have expired, or the link may be wrong.": "このリクエストが見つかりません。期限切れか、リンクが正しくない可能性があります。",
-  "We could not find this page. The link may be wrong.": "このページが見つかりません。リンクが正しくない可能性があります。"
+  "We could not find this page. The link may be wrong.": "このページが見つかりません。リンクが正しくない可能性があります。",
+  "Cannot reach the gateway. Check your network and try again.": "ゲートウェイに接続できません。ネットワークを確認して、もう一度お試しください。",
+  "tok/s": "トークン/秒"
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorText } from '$lib/errors';
   import { Checkbox, PageHeader, Select } from '@helm/ui';
   import { plainOptions } from '$lib/select-options';
   import { onMount, untrack } from 'svelte';
@@ -107,7 +108,7 @@
       form = await saveSettings(form);
       saved = true;
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to save settings');
+      error = errorText(e, $t('Failed to save settings'));
     } finally {
       saving = false;
     }
@@ -155,7 +156,7 @@
       lastRun = await runCleanupNow();
       await refreshCleanupStatus();
     } catch (e) {
-      cleanupError = e instanceof Error ? e.message : $t('Cleanup failed');
+      cleanupError = errorText(e, $t('Cleanup failed'));
     } finally {
       cleaning = false;
       confirmingClean = false;
@@ -168,7 +169,7 @@
     try {
       await vacuumDatabase();
     } catch (e) {
-      cleanupError = e instanceof Error ? e.message : $t('Compaction failed');
+      cleanupError = errorText(e, $t('Compaction failed'));
     } finally {
       vacuuming = false;
       confirmingVacuum = false;

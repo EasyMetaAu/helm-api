@@ -1,6 +1,8 @@
 <script lang="ts">
   import { Checkbox, Select } from '@helm/ui';
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
+  import { errorText } from '$lib/errors';
+  import { isNetworkFailure } from '$lib/network-error';
   import { onMount } from 'svelte';
   import {
     ManagedProviderInputSchema,
@@ -165,8 +167,9 @@
       await load();
       onchange();
     } catch (e) {
-      error =
-        e instanceof Error && !e.message.startsWith('[')
+      error = isNetworkFailure(e)
+        ? errorText(e, '')
+        : e instanceof Error && !e.message.startsWith('[')
           ? e.message
           : $t('Check the endpoint, model associations and advanced settings.');
     } finally {

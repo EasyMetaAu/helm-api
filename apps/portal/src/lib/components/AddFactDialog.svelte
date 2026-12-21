@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorText } from "$lib/errors";
   import { createFact, type FactCreateResult } from "$lib/api/memory.js";
   import Modal from "$lib/components/Modal.svelte";
   import { t } from "$lib/i18n";
@@ -32,7 +33,7 @@
       );
       onsaved(result);
     } catch (e) {
-      error = e instanceof Error ? e.message : $t("Failed to create fact");
+      error = errorText(e, $t("Failed to create fact"));
     } finally {
       saving = false;
     }

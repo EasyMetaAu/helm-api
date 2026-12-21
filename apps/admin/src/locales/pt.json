@@ -1465,5 +1465,7 @@
   "We could not find this account. It may have been removed, or the link may be wrong.": "Não encontramos esta conta. Ela pode ter sido removida ou o link pode estar incorreto.",
   "We could not find this API key. It may have been deleted, or the link may be wrong.": "Não encontramos esta chave de API. Ela pode ter sido excluída ou o link pode estar incorreto.",
   "We could not find this request. It may have expired, or the link may be wrong.": "Não encontramos esta solicitação. Ela pode ter expirado ou o link pode estar incorreto.",
-  "We could not find this page. The link may be wrong.": "Não encontramos esta página. O link pode estar incorreto."
+  "We could not find this page. The link may be wrong.": "Não encontramos esta página. O link pode estar incorreto.",
+  "Cannot reach the gateway. Check your network and try again.": "Não foi possível conectar ao gateway. Verifique sua rede e tente novamente.",
+  "tok/s": "tok/s"
 }

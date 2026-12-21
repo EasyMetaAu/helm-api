@@ -414,10 +414,10 @@
     @apply text-caption text-ink-muted;
   }
   .kpi-value {
-    @apply text-display font-semibold tabular-nums text-ink;
+    @apply text-display font-semibold whitespace-nowrap tabular-nums text-ink;
   }
   .kpi-unit {
-    @apply ml-1 text-body font-normal text-ink-muted;
+    @apply ml-1 text-body font-normal whitespace-nowrap text-ink-muted;
   }
   .kpi-delta {
     @apply text-caption tabular-nums text-ink-muted;

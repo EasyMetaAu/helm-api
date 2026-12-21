@@ -105,4 +105,6 @@
   )}{$t('Security')}
   <!-- RangeFilter chips (RangeFilter.svelte, $t(opt.label)) -->
   {$t('7d')}{$t('30d')}
+  <!-- lib/network-error.ts: dropped-connection message, passed to translate() as a variable -->
+  {$t('Cannot reach the gateway. Check your network and try again.')}
 {/if}

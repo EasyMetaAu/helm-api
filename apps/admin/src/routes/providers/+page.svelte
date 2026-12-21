@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorText } from '$lib/errors';
   import { Checkbox, PageHeader, Select, Switch } from '@helm/ui';
   import {
     accountAlias,
@@ -664,7 +665,7 @@
       return next;
     } catch (e) {
       if (!destroyed) {
-        error = e instanceof Error ? e.message : $t('Failed to load OAuth providers');
+        error = errorText(e, $t('Failed to load OAuth providers'));
       }
       return null;
     }
@@ -695,7 +696,7 @@
       const next = await refreshCachedOverview();
       if (next && refreshActive(next.refresh)) void pollRefresh(next.refresh.jobId);
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to refresh providers');
+      error = errorText(e, $t('Failed to refresh providers'));
     }
   }
 
@@ -752,7 +753,7 @@
       await setAccountSchedule(providerId, account, patch);
       await invalidateAll();
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to update scheduling');
+      error = errorText(e, $t('Failed to update scheduling'));
     } finally {
       savingSchedule = { ...savingSchedule, [k]: false };
     }
@@ -789,7 +790,7 @@
       await setSelectionStrategy(selectionStrategy);
       await invalidateAll();
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to update strategy');
+      error = errorText(e, $t('Failed to update strategy'));
     } finally {
       savingStrategy = false;
     }
@@ -806,7 +807,7 @@
       await resetUsageLimit(providerId, account);
       await invalidateAll();
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to retry account');
+      error = errorText(e, $t('Failed to retry account'));
     } finally {
       resetting = { ...resetting, [k]: false };
     }
@@ -863,7 +864,7 @@
             ? $t('Reset {n} window(s)', { n: result.windowsReset })
             : $t('Reset limit consumed');
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to reset limit');
+      error = errorText(e, $t('Failed to reset limit'));
     } finally {
       resettingLimit = false;
     }
@@ -882,7 +883,7 @@
         );
       confirmingAnthropicReset = { account, status, grant };
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to read Claude reset status');
+      error = errorText(e, $t('Failed to read Claude reset status'));
     }
   }
   async function confirmAnthropicReset(): Promise<void> {
@@ -904,7 +905,7 @@
       resetNotice =
         result.result === 'reset' ? $t('Claude usage reset') : $t('Claude reset was not applied');
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to reset Claude usage');
+      error = errorText(e, $t('Failed to reset Claude usage'));
     } finally {
       resettingLimit = false;
     }
@@ -919,7 +920,7 @@
       confirming = null;
       await invalidateAll();
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to disconnect');
+      error = errorText(e, $t('Failed to disconnect'));
     } finally {
       disconnecting = false;
     }

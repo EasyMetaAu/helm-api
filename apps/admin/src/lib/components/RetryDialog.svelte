@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorText } from '$lib/errors';
   import { untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { base } from '$app/paths';
@@ -70,7 +71,7 @@
       // An abort is the operator's own Cancel, not a failure — return silently to
       // the editable state so they can tweak and resend.
       if (!(e instanceof DOMException && e.name === 'AbortError')) {
-        error = e instanceof Error ? e.message : $t('Failed to retry request');
+        error = errorText(e, $t('Failed to retry request'));
       }
     } finally {
       sending = false;

@@ -1216,7 +1216,7 @@
   "Security": "Segurança",
   "Reason": "Motivo",
   "vs the full day before": "vs. o dia inteiro anterior",
-  "vs the same-length period before": "vs. o período anterior de igual duração",
+  "vs the same-length period before": "vs período anterior",
   "via": "via",
   "{value} tok/s": "{value} tok/s",
   "Pass-through": "Direto",
@@ -1234,5 +1234,7 @@
   "Something went wrong": "Algo deu errado",
   "This page could not be loaded. Try again in a moment, or go back to the overview.": "Não foi possível carregar esta página. Tente novamente em instantes ou volte para a visão geral.",
   "We could not find this request. It may have expired, or the link may be wrong.": "Não encontramos esta solicitação. Ela pode ter expirado ou o link pode estar incorreto.",
-  "We could not find this page. The link may be wrong.": "Não encontramos esta página. O link pode estar incorreto."
+  "We could not find this page. The link may be wrong.": "Não encontramos esta página. O link pode estar incorreto.",
+  "Cannot reach the gateway. Check your network and try again.": "Não foi possível conectar ao gateway. Verifique sua rede e tente novamente.",
+  "tok/s": "tok/s"
 }

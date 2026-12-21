@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorText } from "$lib/errors";
   import { PageHeader } from "@helm/ui";
   import { CLIENT_LABELS } from "@helm/shared";
   import { locale, t } from "$lib/i18n";
@@ -31,7 +32,7 @@
         tokensUsed = stats.totals.total_tokens;
         requestsUsed = stats.totals.requests;
       } catch (e) {
-        loadError = e instanceof Error ? e.message : "load failed";
+        loadError = errorText(e, "load failed");
       } finally {
         loading = false;
       }

@@ -1465,5 +1465,7 @@
   "We could not find this account. It may have been removed, or the link may be wrong.": "找不到這個帳號，可能已被刪除或連結有誤。",
   "We could not find this API key. It may have been deleted, or the link may be wrong.": "找不到這把金鑰，可能已被刪除或連結有誤。",
   "We could not find this request. It may have expired, or the link may be wrong.": "找不到這筆請求，可能已過期或連結有誤。",
-  "We could not find this page. The link may be wrong.": "找不到這個頁面，連結可能有誤。"
+  "We could not find this page. The link may be wrong.": "找不到這個頁面，連結可能有誤。",
+  "Cannot reach the gateway. Check your network and try again.": "無法連線到閘道，請檢查網路後再試",
+  "tok/s": "Token/秒"
 }

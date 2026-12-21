@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorText } from '$lib/errors';
   import { untrack } from 'svelte';
   import { type ApiKeyView, type UpdateKeyInput, updateKey } from '$lib/api/keys.js';
   import KeyCapsForm, {
@@ -110,7 +111,7 @@
       });
       onclose();
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to update key');
+      error = errorText(e, $t('Failed to update key'));
     } finally {
       saving = false;
     }

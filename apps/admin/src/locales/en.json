@@ -1465,5 +1465,7 @@
   "We could not find this account. It may have been removed, or the link may be wrong.": "We could not find this account. It may have been removed, or the link may be wrong.",
   "We could not find this API key. It may have been deleted, or the link may be wrong.": "We could not find this API key. It may have been deleted, or the link may be wrong.",
   "We could not find this request. It may have expired, or the link may be wrong.": "We could not find this request. It may have expired, or the link may be wrong.",
-  "We could not find this page. The link may be wrong.": "We could not find this page. The link may be wrong."
+  "We could not find this page. The link may be wrong.": "We could not find this page. The link may be wrong.",
+  "Cannot reach the gateway. Check your network and try again.": "Cannot reach the gateway. Check your network and try again.",
+  "tok/s": "tok/s"
 }
