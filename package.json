@@ -1,6 +1,6 @@
 {
   "name": "helm-api",
-  "version": "0.30.142",
+  "version": "0.30.143",
   "private": true,
   "type": "module",
   "engines": {
