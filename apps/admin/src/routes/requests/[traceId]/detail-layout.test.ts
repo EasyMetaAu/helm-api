@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { replaceState } from '$app/navigation';
 import type { RequestDetail } from '$lib/api/requests.js';
@@ -118,6 +119,17 @@ describe('conclusion bar', () => {
     expect(screen.getByTestId('metric-first-token')).toHaveTextContent('460ms');
     expect(screen.getByTestId('metric-cost')).toHaveTextContent('$0.0103');
     expect(screen.getByTestId('metric-tokens')).toHaveTextContent('1.2K in · 340 out');
+  });
+
+  it('leads an ordinary success with the plain outcome and shows the stream caveat second, muted', () => {
+    open(detail({ stream_outcome: null }));
+    expect(screen.getByTestId('conclusion-text')).toHaveTextContent(
+      'Completed by claude-x · Lane premium',
+    );
+    expect(screen.getByTestId('conclusion-text')).not.toHaveTextContent('stream completion');
+    expect(screen.getByTestId('conclusion-note')).toHaveTextContent(
+      'The request succeeded; stream completion was not recorded.',
+    );
   });
 
   it('puts the failure reason first and counts the candidates that were tried', () => {
@@ -261,9 +273,49 @@ describe('content tabs', () => {
       'request-detail-tab-response',
     );
   });
+
+  it('keeps the chosen tab when SvelteKit re-emits the page with its old URL (shallow routing)', async () => {
+    // replaceState() leaves page.url untouched, so the page store fires again with the
+    // URL from before the click. That must not reset the tab to the default.
+    setMockPage({ path: '/requests/req_2?from=%2Frequests' });
+    open(detail());
+    await fireEvent.click(screen.getByTestId('tab-response'));
+    setMockPage({ path: '/requests/req_2?from=%2Frequests' });
+    await tick();
+    expect(screen.getByTestId('tab-response')).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('carries the chosen tab into the previous / next links', async () => {
+    setMockPage({ path: `/requests/req_2?from=${encodeURIComponent('/requests?range=all')}` });
+    listRequests.mockResolvedValue({
+      items: [{ request_id: 'req_1' }, { request_id: 'req_2' }, { request_id: 'req_3' }],
+      total: 3,
+      page: 1,
+      pageSize: 50,
+    });
+    open(detail());
+    await fireEvent.click(screen.getByTestId('tab-response'));
+    const next = await screen.findByTestId('next-request');
+    expect(next.getAttribute('href')).toContain('tab=response');
+  });
 });
 
 describe('two-column body', () => {
+  it('goes two columns (5/12 summary, 7/12 route) from 56rem and three only from 140rem', () => {
+    open(detail());
+    const grid = screen.getByTestId('request-detail-grid');
+    expect(grid.className).toContain('@min-[56rem]:grid-cols-[5fr_7fr]');
+    expect(grid.className).toContain('@min-[140rem]:grid-cols-');
+    expect(grid.className).not.toContain('@min-[80rem]');
+  });
+
+  it('packs the summary pairs with an auto-fit grid instead of fixed columns', () => {
+    open(detail());
+    const list = screen.getByTestId('request-summary-list');
+    expect(list.className).toContain('grid-cols-[repeat(auto-fit,minmax(min(12rem,100%),1fr))]');
+    expect(list.className).not.toMatch(/(^|\s)grid-cols-[23](\s|$)/);
+  });
+
   it('shows the summary, one usage card with three parts, and the route timeline', () => {
     open(detail());
     expect(screen.getByTestId('request-summary')).toBeInTheDocument();

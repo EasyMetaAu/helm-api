@@ -10,12 +10,15 @@
   let {
     tone,
     text,
+    note,
     metrics = [],
     nav,
     actions,
   }: {
     tone: ConclusionTone;
     text: string;
+    /** A technical caveat shown under the sentence in muted text. */
+    note?: string;
     metrics?: Array<{ label: string; value: string; testid?: string }>;
     /** Previous / next request controls (left of the actions). */
     nav?: Snippet;
@@ -49,13 +52,18 @@
   <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
     <div class="flex min-w-0 flex-1 basis-72 items-start gap-2.5">
       <span class="mt-2 size-2 shrink-0 rounded-full {dot}" aria-hidden="true"></span>
-      <p
-        data-testid="conclusion-text"
-        role="status"
-        class="min-w-0 break-words text-heading font-semibold text-ink"
-      >
-        {text}
-      </p>
+      <div class="min-w-0">
+        <p
+          data-testid="conclusion-text"
+          role="status"
+          class="min-w-0 break-words text-heading font-semibold text-ink"
+        >
+          {text}
+        </p>
+        {#if note}
+          <p data-testid="conclusion-note" class="mt-0.5 text-body text-ink-muted">{note}</p>
+        {/if}
+      </div>
     </div>
     {#if nav || actions}
       <div class="ml-auto flex flex-wrap items-center gap-2">

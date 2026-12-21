@@ -11,6 +11,8 @@ export interface Conclusion {
   kind: ConclusionKind;
   tone: ConclusionTone;
   text: string;
+  /** A technical caveat that does not change the outcome; shown as a second muted line. */
+  note?: string;
 }
 
 /** The slice of a request detail the sentence needs (admin and portal both satisfy it). */
@@ -96,7 +98,8 @@ export function buildConclusion(input: ConclusionInput, deps: ConclusionDeps): C
     return {
       kind: 'unverified',
       tone: 'neutral',
-      text: t('The request succeeded; stream completion was not recorded.'),
+      text: `${t('Completed by {model}', { model })}${lanePart(input, t)}`,
+      note: t('The request succeeded; stream completion was not recorded.'),
     };
   }
 

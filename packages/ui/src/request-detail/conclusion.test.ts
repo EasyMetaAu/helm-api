@@ -154,13 +154,19 @@ describe('buildConclusion', () => {
     }
   });
 
-  it('keeps an ok request without a recorded stream outcome neutral', () => {
+  it('leads an ok request without a recorded stream outcome with the plain outcome, caveat second', () => {
     const c = buildConclusion(input({ stream_outcome: null }), { t, errorLabel });
     expect(c).toEqual({
       kind: 'unverified',
       tone: 'neutral',
-      text: 'The request succeeded; stream completion was not recorded.',
+      text: 'Completed by claude-x · Lane premium',
+      note: 'The request succeeded; stream completion was not recorded.',
     });
+  });
+
+  it('adds no caveat line to a verified success', () => {
+    const c = buildConclusion(input(), { t, errorLabel });
+    expect(c.note).toBeUndefined();
   });
 
   it('says so when there is no completion evidence at all', () => {

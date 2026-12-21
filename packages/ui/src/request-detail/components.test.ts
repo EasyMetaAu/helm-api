@@ -40,6 +40,16 @@ describe('ConclusionBar', () => {
     expect(bar.className).toContain('lg:sticky');
     expect(bar.className).not.toMatch(/(^|\s)sticky/);
   });
+
+  it('shows a caveat as a second muted line under the sentence, and none by default', () => {
+    const { unmount } = render(ConclusionBar, { tone: 'neutral', text: 'Completed by x' });
+    expect(screen.queryByTestId('conclusion-note')).toBeNull();
+    unmount();
+    render(ConclusionBar, { tone: 'neutral', text: 'Completed by x', note: 'Not verified' });
+    expect(screen.getByTestId('conclusion-text')).toHaveTextContent('Completed by x');
+    expect(screen.getByTestId('conclusion-note')).toHaveTextContent('Not verified');
+    expect(screen.getByTestId('conclusion-note').className).toContain('text-ink-muted');
+  });
 });
 
 describe('EntityLinks', () => {

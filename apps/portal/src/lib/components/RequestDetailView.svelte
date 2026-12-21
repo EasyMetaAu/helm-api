@@ -357,7 +357,7 @@
       base,
       requestId,
       from: fromList ?? '',
-      tab: $page.url.searchParams.get('tab'),
+      tab: rawTab,
     });
   }
 
@@ -373,8 +373,14 @@
     }),
   );
   let rawTab = $state<string | null>(untrack(() => $page.url.searchParams.get('tab')));
-  // Follow the address bar (back/forward, a neighbor link, a pasted link).
+  // Follow the address bar when the page really navigated (a neighbor link, a pasted
+  // link). `replaceState` leaves `page.url` untouched and re-emits the store with the old
+  // URL, so only a changed search string counts; otherwise the chosen tab would reset.
+  let seenSearch = untrack(() => $page.url.search);
   $effect(() => {
+    const search = $page.url.search;
+    if (search === seenSearch) return;
+    seenSearch = search;
     rawTab = $page.url.searchParams.get('tab');
   });
   const activeTab = $derived(
@@ -423,7 +429,10 @@
   <div class="flex flex-col gap-4">
     <section data-testid="request-summary" class="card @container text-sm">
       <h2 class="section-header mb-3">{$t('Request summary')}</h2>
-      <dl class="grid grid-cols-2 gap-x-6 gap-y-3 @min-[34rem]:grid-cols-3 [&>div]:min-w-0">
+      <dl
+        data-testid="request-summary-list"
+        class="grid grid-cols-[repeat(auto-fit,minmax(min(12rem,100%),1fr))] gap-x-6 gap-y-3 [&>div]:min-w-0"
+      >
         <div>
           <dt class="text-caption text-ink-muted">{$t('Key')}</dt>
           <dd class="mt-0.5 text-ink-body">
@@ -947,7 +956,12 @@
 
     <div class="@container flex flex-col gap-4" data-testid="request-detail">
       {#if conclusion}
-        <ConclusionBar tone={conclusion.tone} text={conclusion.text} {metrics}>
+        <ConclusionBar
+          tone={conclusion.tone}
+          text={conclusion.text}
+          note={conclusion.note}
+          {metrics}
+        >
           {#snippet nav()}
             {#if neighbors}
               <div class="flex items-center gap-1" data-testid="request-neighbors">
@@ -1036,11 +1050,12 @@
         </div>
       {:else}
         <div
-          class="grid grid-cols-1 gap-4 @min-[80rem]:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)] @min-[140rem]:grid-cols-[minmax(22rem,28rem)_minmax(26rem,36rem)_minmax(0,1fr)]"
+          data-testid="request-detail-grid"
+          class="grid grid-cols-1 gap-4 @min-[56rem]:grid-cols-[5fr_7fr] @min-[140rem]:grid-cols-[minmax(22rem,28rem)_minmax(26rem,36rem)_minmax(0,1fr)]"
         >
           <div class="min-w-0">{@render summaryPanel(d)}</div>
           <div class="min-w-0">{@render routePanel(d)}</div>
-          <section class="card min-w-0 @min-[80rem]:col-span-2 @min-[140rem]:col-span-1">
+          <section class="card min-w-0 @min-[56rem]:col-span-2 @min-[140rem]:col-span-1">
             <DetailTabs
               {tabs}
               active={activeTab}

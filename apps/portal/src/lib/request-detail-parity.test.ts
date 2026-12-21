@@ -48,7 +48,7 @@ describe("Portal full request-detail parity", () => {
       "resolveDetailTab",
       "tabSearch",
       "findNeighbors",
-      "@min-[80rem]:",
+      "@min-[56rem]:",
       "@min-[140rem]:",
     ]) {
       expect(admin).toContain(piece);
