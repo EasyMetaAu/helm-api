@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { invalidateAll } from '$app/navigation';
 import type { RequestListItem } from '$lib/api/requests.js';
@@ -324,10 +324,22 @@ describe('overview dashboard layout', () => {
     return data;
   }
 
-  it('shows six KPI cards with ONE merged token card', () => {
+  it('shows the six numbers as ONE flat strip, with ONE merged token stat', () => {
     const { container } = render(HomePage, { data: busy() });
 
-    expect(container.querySelectorAll('.kpi')).toHaveLength(6);
+    // One band, no tiles: the strip replaces the old boxed KPI cards.
+    expect(container.querySelectorAll('[data-ui=stat-strip]')).toHaveLength(1);
+    expect(container.querySelectorAll('.kpi, .card')).toHaveLength(0);
+    for (const id of [
+      'stat-requests',
+      'stat-success',
+      'stat-latency',
+      'stat-avg-tps',
+      'stat-spend',
+      'stat-tokens',
+    ]) {
+      expect(screen.getByTestId(id).closest('[data-ui=stat-strip]'), id).not.toBeNull();
+    }
     const tokens = screen.getByTestId('stat-tokens');
     expect(tokens).toHaveTextContent('1.5K');
     expect(tokens).toHaveTextContent('Input');
@@ -337,6 +349,42 @@ describe('overview dashboard layout', () => {
     expect(tokens).toHaveTextContent('Cached');
     expect(tokens).toHaveTextContent('400');
     expect(tokens).toHaveTextContent('Hit rate: 40%');
+    // The speed keeps its unit beside the number, and the success rate its error count.
+    expect(screen.getByTestId('stat-avg-tps')).toHaveTextContent('41.5');
+    expect(screen.getByTestId('stat-avg-tps')).toHaveTextContent('tok/s');
+    expect(screen.getByTestId('stat-success')).toHaveTextContent('95%');
+    expect(screen.getByTestId('stat-success')).toHaveTextContent('Errors: 10');
+  });
+
+  it('keeps the day-over-day deltas, with the baseline as the hover text', () => {
+    const data = busy();
+    data.compare = {
+      requests: { pct: 32, base: 150 },
+      totalCost: { pct: -8, base: 3.5 },
+      totalTokens: { pct: null, base: 0 },
+    };
+    render(HomePage, { data });
+
+    const requests = screen.getByTestId('stat-requests');
+    const up = within(requests).getByText(/32%/);
+    expect(up).toHaveTextContent("32% vs yesterday's full day");
+    expect(up).toHaveAttribute('data-trend', 'up');
+    expect(up).toHaveAttribute('title', 'Yesterday: 150');
+    expect(within(screen.getByTestId('stat-spend')).getByText(/8%/)).toHaveAttribute(
+      'data-trend',
+      'down',
+    );
+    // no baseline → no delta line
+    expect(within(screen.getByTestId('stat-tokens')).queryByText(/vs yesterday/)).toBeNull();
+  });
+
+  it('puts the window and the refresh control in the page header', () => {
+    render(HomePage, { data: busy() });
+
+    const actions = screen.getByTestId('page-header-actions');
+    expect(within(actions).getByTestId('range-today')).toBeInTheDocument();
+    expect(within(actions).getByTestId('range-custom')).toBeInTheDocument();
+    expect(within(actions).getByTestId('refresh-now')).toBeInTheDocument();
   });
 
   it('links the error count to the failed requests of the same window', () => {
@@ -441,7 +489,7 @@ describe('overview dashboard layout', () => {
     expect(screen.getByTestId('onboarding-lanes')).toHaveAttribute('data-done', 'true');
   });
 
-  it('lists the top models with their share and folds the rest into Other', () => {
+  function withModels(count: number): HomePageData {
     const data = busy();
     data.agg = {
       ...EMPTY_STATS,
@@ -456,19 +504,47 @@ describe('overview dashboard layout', () => {
           costUsd: 0.1,
         },
       ],
-      byModel: Array.from({ length: 7 }, (_, i) => ({
+      byModel: Array.from({ length: count }, (_, i) => ({
         servedModel: `model-${i}`,
         totalTokens: 1000 - i * 100,
         costUsd: 0.5,
       })) as unknown as DashboardStats['byModel'],
     };
-    render(HomePage, { data });
+    return data;
+  }
+
+  it('lists the top models as ranked bars and folds the rest into Other', () => {
+    render(HomePage, { data: withModels(7) });
 
     expect(screen.getByTestId('token-trend')).toBeInTheDocument();
+    expect(screen.queryByTestId('model-donut')).toBeNull();
     const rows = screen.getAllByTestId('model-share-row');
     expect(rows).toHaveLength(6);
     expect(rows[0]).toHaveTextContent('model-0');
+    expect(rows[0]).toHaveTextContent('1K');
     expect(rows[5]).toHaveTextContent('Other');
+  });
+
+  it('expands the models behind Other in place, and folds them back', async () => {
+    render(HomePage, { data: withModels(8) });
+
+    const toggle = screen.getByTestId('model-share-toggle');
+    expect(toggle).toHaveTextContent('Show 3 more models');
+    await fireEvent.click(toggle);
+    const names = screen.getAllByTestId('model-share-name').map((n) => n.textContent);
+    expect(names).toEqual(Array.from({ length: 8 }, (_, i) => `model-${i}`));
+    await fireEvent.click(toggle);
+    expect(screen.getAllByTestId('model-share-row')).toHaveLength(6);
+  });
+
+  it('has no trend legend inside the chart: it sits on the section heading line', () => {
+    render(HomePage, { data: withModels(2) });
+
+    const heading = screen.getByTestId('trend-card').querySelector('header');
+    expect(heading).not.toBeNull();
+    expect(heading).toHaveTextContent('Input tokens');
+    expect(heading).toHaveTextContent('Cached tokens');
+    expect(heading).toHaveTextContent('Output tokens');
   });
 
   it('puts the recent requests full width below the charts, never in a side rail', () => {

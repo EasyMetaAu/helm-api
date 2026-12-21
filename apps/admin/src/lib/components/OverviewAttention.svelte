@@ -4,10 +4,10 @@
   import { t } from '$lib/i18n';
   import { attentionHref, type AttentionSummary } from '$lib/overview-attention.js';
 
-  // The strip at the top of the Overview: what needs a look right now, each item a link to
-  // the already-filtered list. Calm → one quiet line. Presentation only (see
-  // overview-attention.ts); `summary` is null while the reads are in flight or all failed,
-  // in which case nothing is drawn.
+  // The line at the top of the Overview: what needs a look right now, each item a text link
+  // (status dot, one line) to the already-filtered list. Calm → one quiet sentence. Nothing
+  // to report → nothing drawn. Presentation only (see overview-attention.ts); `summary` is
+  // null while the reads are in flight or all failed, in which case nothing is drawn.
   let { summary }: { summary: AttentionSummary | null } = $props();
 
   function label(item: AttentionSummary['items'][number]): string {
@@ -24,9 +24,10 @@
     return $t('{count} keys over budget', { count: formatCount(item.count) });
   }
 
-  const TONE: Record<'warning' | 'danger', string> = {
-    warning: 'border-warning/30 bg-warning-soft text-warning-fg hover:border-warning/60',
-    danger: 'border-danger/30 bg-danger-soft text-danger-fg hover:border-danger/60',
+  // A link, not a chip: coloured text with a dot, no border and no fill.
+  const TONE: Record<'warning' | 'danger', { link: string; dot: string }> = {
+    warning: { link: 'text-warning-fg', dot: 'bg-warning' },
+    danger: { link: 'text-danger-fg', dot: 'bg-danger' },
   };
 </script>
 
@@ -34,7 +35,7 @@
   {#if summary.calm}
     <p
       data-testid="attention-calm"
-      class="flex flex-wrap items-center gap-x-2 text-sm text-ink-muted"
+      class="flex flex-wrap items-center gap-x-2 text-body text-ink-muted"
     >
       <span class="text-success" aria-hidden="true">✓</span>
       <span class="font-medium text-ink-strong">{$t('All good')}</span>
@@ -54,25 +55,25 @@
         >
       {/if}
     </p>
-  {:else}
+  {:else if summary.items.length > 0}
     <ul
       data-testid="attention-strip"
-      class="flex flex-wrap gap-2"
+      class="flex flex-wrap gap-x-6 gap-y-1"
       aria-label={$t('Needs attention')}
     >
       {#each summary.items as item (item.kind)}
         <li>
           <a
             data-testid="attention-{item.kind}"
-            class="inline-flex min-h-11 items-center gap-2 rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 fine:min-h-9 {TONE[
+            class="inline-flex min-h-11 items-center gap-2 rounded text-body font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 fine:min-h-8 {TONE[
               item.tone
-            ]}"
+            ].link}"
             href={attentionHref(base, item.href)}
           >
             <span
-              class="size-2 shrink-0 rounded-full {item.tone === 'danger'
-                ? 'bg-danger'
-                : 'bg-warning'}"
+              data-ui="status-dot"
+              class="size-2 shrink-0 rounded-full {TONE[item.tone].dot}"
+              aria-hidden="true"
             ></span>
             {label(item)}
             <span aria-hidden="true">→</span>
