@@ -12,7 +12,7 @@
 //
 // The strings are also listed in lib/i18n/extraction-anchors.svelte (dynamic `$t(var)`
 // is invisible to the extractor) and covered by enum-label-locales.test.ts.
-import { SELECTION_LABELS } from '@helm/ui';
+import { SELECTION_LABELS } from '@helm/ui/request-detail/selection';
 
 export const ENUM_LABELS = {
   // Why an account was chosen or ruled out (the account-selection table of a request).
