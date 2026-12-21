@@ -1,6 +1,6 @@
 <script lang="ts">
   import { errorText } from '$lib/errors';
-  import { Checkbox, Select } from '@helm/ui';
+  import { Checkbox, RowMenu, Select } from '@helm/ui';
   import { plainOptions, PROXY_TYPE_OPTIONS } from '$lib/select-options';
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
   import { onMount, onDestroy } from 'svelte';
@@ -18,7 +18,6 @@
   import { t, locale } from '$lib/i18n';
   import { formatCount, formatTimestamp, formatTokens, formatUsd } from '$lib/format';
   import Modal from './Modal.svelte';
-  import RowMenu from './RowMenu.svelte';
 
   let {
     headless = false,
@@ -540,7 +539,7 @@
                             disabled={busy}
                             onclick={() => edit(pool.id, account)}>{$t('Manage')}</button
                           >
-                          <RowMenu class="w-48" disabled={busy}>
+                          <RowMenu label={$t('More actions')} class="w-48" disabled={busy}>
                             <button
                               type="button"
                               class="menu-item"
@@ -810,9 +809,10 @@
             </p>
             {#each providers.filter((p) => p.poolId === currentPool.id) as provider (provider.id)}
               <div class="mt-3 flex items-center justify-between gap-3">
-                <span class="text-sm"
+                <span class="min-w-0 text-sm"
                   >{displayAccount($accountPrivacy, provider.id, provider.id, provider.label)}<span
-                    class="field-help block break-all"
+                    class="field-help block truncate"
+                    title={$accountPrivacy ? undefined : provider.base_url}
                     >{$accountPrivacy ? '' : provider.base_url}</span
                   ></span
                 >

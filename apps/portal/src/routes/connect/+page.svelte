@@ -322,7 +322,7 @@ args = ["-y", "mcp-remote", "${mcpUrl}", "--header", "Authorization:Bearer <KEY>
       >
         <div class="min-w-0">
           <div class="section-desc">{$t("Your API key")}</div>
-          <div class="mt-1 break-all font-mono text-sm">{keyForDisplay}</div>
+          <div class="mt-1 overflow-x-auto whitespace-nowrap font-mono text-sm">{keyForDisplay}</div>
         </div>
         <div class="flex shrink-0 gap-2">
           <button class="btn-secondary" onclick={() => (showKey = !showKey)}>

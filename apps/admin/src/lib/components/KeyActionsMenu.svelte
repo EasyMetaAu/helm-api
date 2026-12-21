@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Popover } from '@helm/ui';
+  import { RowMenu } from '@helm/ui';
   import type { ApiKeyView } from '$lib/api/keys.js';
   import { keyActionsFor } from '$lib/key-actions.js';
   import { t } from '$lib/i18n';
@@ -34,87 +34,78 @@
   );
   const hasDanger = $derived((all && can.revoke) || can.remove);
 
-  let open = $state(false);
+  // RowMenu closes itself and returns focus when an item is chosen.
   function pick(run: () => void): void {
-    open = false;
     run();
   }
 </script>
 
 {#if can.reveal}
-  <Popover bind:open label={$t('More actions')} class="w-56">
-    {#snippet trigger(props)}
+  <RowMenu
+    label={$t('More actions')}
+    testid="key-menu"
+    panelTestid="key-actions-panel"
+    class="w-56"
+  >
+    {#if can.reveal}
       <button
         type="button"
-        {...props}
-        data-testid="key-menu"
-        class="btn-icon"
-        aria-label={$t('More actions')}
+        class="menu-item"
+        disabled={revealing}
+        onclick={() => pick(() => void dialogs?.reveal(key))}
+        >{revealing ? $t('Revealing…') : $t('View full key')}</button
       >
-        <span aria-hidden="true">⋯</span>
-      </button>
-    {/snippet}
-    <div class="flex flex-col" data-testid="key-actions-panel">
-      {#if can.reveal}
-        <button
-          type="button"
-          class="menu-item"
-          disabled={revealing}
-          onclick={() => pick(() => void dialogs?.reveal(key))}
-          >{revealing ? $t('Revealing…') : $t('View full key')}</button
-        >
-      {/if}
-      {#if can.share}
-        <button
-          type="button"
-          class="menu-item"
-          disabled={revealing}
-          onclick={() => pick(() => void dialogs?.share(key))}>{$t('Share with a teammate')}</button
-        >
-      {/if}
-      {#if all && can.edit}
-        <button type="button" class="menu-item" onclick={() => pick(() => dialogs?.edit(key))}
-          >{$t('Edit')}</button
-        >
-      {/if}
-      {#if all && can.toggle}
-        <button
-          type="button"
-          class="menu-item"
-          disabled={changing}
-          onclick={() => pick(() => void dialogs?.toggleSuspended(key))}
-          >{key.suspended ? $t('Enable') : $t('Disable')}</button
-        >
-      {/if}
-      {#if all && can.rotate}
-        <button
-          type="button"
-          class="menu-item"
-          onclick={() => pick(() => dialogs?.askRotate(key.key_id))}>{$t('Rotate')}</button
-        >
-      {/if}
-      {#if can.connect}
-        <button type="button" class="menu-item" onclick={() => pick(onconnect)}
-          >{$t('Connect a client')}</button
-        >
-      {/if}
-      {#if hasSafe && hasDanger}
-        <hr class="my-1 border-border-hair" />
-      {/if}
-      {#if all && can.revoke}
-        <button
-          type="button"
-          class="menu-item-danger"
-          onclick={() => pick(() => dialogs?.askRevoke(key.key_id))}>{$t('Revoke')}</button
-        >
-      {/if}
-      {#if can.remove}
-        <button
-          type="button"
-          class="menu-item-danger"
-          onclick={() => pick(() => dialogs?.askDelete(key.key_id))}>{$t('Delete')}</button
-        >
-      {/if}
-    </div>
-  </Popover>
+    {/if}
+    {#if can.share}
+      <button
+        type="button"
+        class="menu-item"
+        disabled={revealing}
+        onclick={() => pick(() => void dialogs?.share(key))}>{$t('Share with a teammate')}</button
+      >
+    {/if}
+    {#if all && can.edit}
+      <button type="button" class="menu-item" onclick={() => pick(() => dialogs?.edit(key))}
+        >{$t('Edit')}</button
+      >
+    {/if}
+    {#if all && can.toggle}
+      <button
+        type="button"
+        class="menu-item"
+        disabled={changing}
+        onclick={() => pick(() => void dialogs?.toggleSuspended(key))}
+        >{key.suspended ? $t('Enable') : $t('Disable')}</button
+      >
+    {/if}
+    {#if all && can.rotate}
+      <button
+        type="button"
+        class="menu-item"
+        onclick={() => pick(() => dialogs?.askRotate(key.key_id))}>{$t('Rotate')}</button
+      >
+    {/if}
+    {#if can.connect}
+      <button type="button" class="menu-item" onclick={() => pick(onconnect)}
+        >{$t('Connect a client')}</button
+      >
+    {/if}
+    {#if hasSafe && hasDanger}
+      <hr class="my-1 border-border-hair" />
+    {/if}
+    {#if all && can.revoke}
+      <button
+        type="button"
+        class="menu-item-danger"
+        onclick={() => pick(() => dialogs?.askRevoke(key.key_id))}>{$t('Revoke')}</button
+      >
+    {/if}
+    {#if can.remove}
+      <button
+        type="button"
+        class="menu-item-danger"
+        onclick={() => pick(() => dialogs?.askDelete(key.key_id))}>{$t('Delete')}</button
+      >
+    {/if}
+  </RowMenu>
 {/if}

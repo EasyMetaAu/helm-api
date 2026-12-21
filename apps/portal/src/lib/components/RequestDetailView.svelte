@@ -10,6 +10,7 @@
     PageHeader,
     parseFromTarget,
     resolveDetailTab,
+    shortenIdentifier,
     tabSearch,
     tooltip,
     visibleTabs,
@@ -455,7 +456,9 @@
               {#if data.session.label}
                 <span class="text-ink-strong">{data.session.label}</span>
               {/if}
-              <code class="break-all font-mono text-xs text-ink-muted">{data.session.ref}</code>
+              <code class="font-mono text-xs text-ink-muted" title={data.session.ref}
+                >{shortenIdentifier(data.session.ref, 8, 6)}</code
+              >
             </dd>
           </div>
         {/if}
@@ -486,7 +489,10 @@
           <dt class="text-caption text-ink-muted">
             {$t(d.serving_account?.kind === 'api_key' ? 'Upstream API key' : 'Upstream account')}
           </dt>
-          <dd class="mt-0.5 break-all font-mono text-ink-body" title={d.serving_account?.account}>
+          <dd
+            class="mt-0.5 truncate font-mono text-ink-body"
+            title={d.serving_account?.account}
+          >
             {d.serving_account ? servingAccountLabel(d.serving_account, displayAccount) : '—'}
           </dd>
           {#if d.serving_account?.selection}
@@ -542,11 +548,15 @@
         </div>
         <div>
           <dt class="text-caption text-ink-muted">{$t('Served model')}</dt>
-          <dd class="mt-0.5 break-all font-mono text-ink-body">{d.final_model ?? '—'}</dd>
+          <dd class="mt-0.5 truncate font-mono text-ink-body" title={d.final_model ?? undefined}>
+            {d.final_model ?? '—'}
+          </dd>
         </div>
         <div>
           <dt class="text-caption text-ink-muted">{$t('Requested model')}</dt>
-          <dd class="mt-0.5 break-all font-mono text-ink-body">{d.requested_model ?? '—'}</dd>
+          <dd class="mt-0.5 truncate font-mono text-ink-body" title={d.requested_model ?? undefined}>
+            {d.requested_model ?? '—'}
+          </dd>
         </div>
         <div>
           <dt class="text-caption text-ink-muted">{$t('Reasoning effort')}</dt>
@@ -678,7 +688,7 @@
               : $t('Load conversation')}</button
           >
           {#if payloadErrors.request || payloadErrors.response}
-            <p class="mt-2 text-sm text-red-600">
+            <p class="mt-2 text-sm text-danger">
               {payloadErrors.request ?? payloadErrors.response}
             </p>
           {/if}
@@ -714,7 +724,7 @@
                 : $t('Load request body')}</button
             >
             {#if payloadErrors.request}
-              <p class="mt-2 text-sm text-red-600">{payloadErrors.request}</p>
+              <p class="mt-2 text-sm text-danger">{payloadErrors.request}</p>
             {/if}
           </div>
         {:else}
@@ -756,7 +766,7 @@
               >{payloadStatus.request === 'loading' ? $t('Loading') : $t('Load transcript')}</button
             >
             {#if payloadErrors.request}
-              <p class="mt-2 text-sm text-red-600">{payloadErrors.request}</p>
+              <p class="mt-2 text-sm text-danger">{payloadErrors.request}</p>
             {/if}
           </div>
         {/if}
@@ -788,7 +798,7 @@
               : $t('Load upstream request')}</button
           >
           {#if payloadErrors.upstream_request || payloadErrors.request}
-            <p class="mt-2 text-sm text-red-600">
+            <p class="mt-2 text-sm text-danger">
               {payloadErrors.upstream_request ?? payloadErrors.request}
             </p>
           {/if}
@@ -805,7 +815,7 @@
     <!-- Final response meta or structured error -->
     {#if d.error}
       <section data-testid="request-error" role="alert" class="alert-error text-sm">
-        <h2 class="section-header text-red-700">{$t('Error')}</h2>
+        <h2 class="section-header text-danger-fg">{$t('Error')}</h2>
         <div>
           {$t('Error type')}:
           <span title={d.error.error_class}>{$t(attemptCodeLabel(d.error.error_class))}</span>
@@ -818,7 +828,7 @@
           >
         </div>
         <div>{$t('Message')}: {d.error.message}</div>
-        <div class="mt-1 text-xs text-red-500">
+        <div class="mt-1 text-xs text-danger">
           {$t('Raw provider response')}: {d.error.provider_raw === null
             ? $t('redacted')
             : JSON.stringify(d.error.provider_raw)}
@@ -842,7 +852,7 @@
                 : $t('Load response body')}</button
             >
             {#if payloadErrors.response}
-              <p class="mt-2 text-sm text-red-600">{payloadErrors.response}</p>
+              <p class="mt-2 text-sm text-danger">{payloadErrors.response}</p>
             {/if}
           </div>
         {:else if isSseStream(payloadValues.response)}
