@@ -22,8 +22,9 @@ describe("portal KPI cards", () => {
   it("keeps the number and its unit together, with the unit at the small size", () => {
     const page = read("apps/portal/src/routes/+page.svelte");
     expect(page).not.toContain('"{value} tok/s"');
-    expect(page).toContain('class="kpi-unit"');
-    expect(page).toContain('$t("tok/s")');
+    // The unit is its own field of the strip stat, which draws it as the small .kpi-unit.
+    expect(page).toContain('unit: avgTps === "—" ? undefined : $t("tok/s")');
+    expect(read("packages/ui/src/StatStrip.svelte")).toContain('class="kpi-unit"');
   });
 
   it("never wraps a KPI value or its unit", () => {

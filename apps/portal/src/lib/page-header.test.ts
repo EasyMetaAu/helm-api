@@ -9,7 +9,6 @@ const read = (path: string) =>
 const markup = (path: string) => read(path).split("</script>").pop() ?? "";
 
 const pages = [
-  "../routes/+page.svelte",
   "../routes/requests/+page.svelte",
   "../routes/memory/+page.svelte",
   "../routes/connect/+page.svelte",
@@ -18,6 +17,7 @@ const pages = [
 // Pages on the v2 `Page` primitive get the same title block through it.
 const v2Pages = [
   "./components/RequestDetailView.svelte",
+  "../routes/+page.svelte",
   "../routes/account/+page.svelte",
 ];
 
