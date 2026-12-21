@@ -517,7 +517,6 @@
   "Memory mode": "Memory mode",
   "Memory settings": "Memory settings",
   "Memory status": "Memory status",
-  "Menu": "Menu",
   "Message": "Message",
   "Metrics": "Metrics",
   "Minimum queue size": "Minimum queue size",
@@ -1224,5 +1223,16 @@
   "Standard": "Standard",
   "Needs reasoning": "Needs reasoning",
   "7d": "7d",
-  "30d": "30d"
+  "30d": "30d",
+  "My key": "My key",
+  "Main navigation": "Main navigation",
+  "Quick navigation": "Quick navigation",
+  "Key menu": "Key menu",
+  "Back to {name}": "Back to {name}",
+  "Go to Overview": "Go to Overview",
+  "Page not found": "Page not found",
+  "Something went wrong": "Something went wrong",
+  "This page could not be loaded. Try again in a moment, or go back to the overview.": "This page could not be loaded. Try again in a moment, or go back to the overview.",
+  "We could not find this request. It may have expired, or the link may be wrong.": "We could not find this request. It may have expired, or the link may be wrong.",
+  "We could not find this page. The link may be wrong.": "We could not find this page. The link may be wrong."
 }

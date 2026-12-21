@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PageHeader } from "@helm/ui";
   import { base } from "$app/paths";
   import { t } from "$lib/i18n";
   import { getKey } from "$lib/auth";
@@ -166,12 +167,13 @@ args = ["-y", "mcp-remote", "${mcpUrl}", "--header", "Authorization:Bearer <KEY>
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`;
 </script>
 
-<h1 class="page-title mb-1">{$t("Connect a client")}</h1>
-<p class="section-desc mb-4">
-  {$t(
+<PageHeader
+  class="mb-2"
+  title={$t("Connect a client")}
+  description={$t(
     "Point your tool at Helm. The base URL is filled in for you — copy and go.",
   )}
-</p>
+/>
 
 <h2 class="section-header mb-2">{$t("1. Choose a client")}</h2>
 

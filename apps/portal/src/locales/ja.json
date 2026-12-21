@@ -517,7 +517,6 @@
   "Memory mode": "メモリモード",
   "Memory settings": "Memory 設定",
   "Memory status": "メモリ状態",
-  "Menu": "メニュー",
   "Message": "メッセージ",
   "Metrics": "指標",
   "Minimum queue size": "最小キューサイズ",
@@ -1224,5 +1223,16 @@
   "Standard": "標準",
   "Needs reasoning": "推論が必要",
   "7d": "7日",
-  "30d": "30日"
+  "30d": "30日",
+  "My key": "マイキー",
+  "Main navigation": "メインナビゲーション",
+  "Quick navigation": "クイックナビゲーション",
+  "Key menu": "キーメニュー",
+  "Back to {name}": "{name}に戻る",
+  "Go to Overview": "概要へ移動",
+  "Page not found": "ページが見つかりません",
+  "Something went wrong": "問題が発生しました",
+  "This page could not be loaded. Try again in a moment, or go back to the overview.": "このページを読み込めませんでした。しばらくしてからもう一度お試しいただくか、概要に戻ってください。",
+  "We could not find this request. It may have expired, or the link may be wrong.": "このリクエストが見つかりません。期限切れか、リンクが正しくない可能性があります。",
+  "We could not find this page. The link may be wrong.": "このページが見つかりません。リンクが正しくない可能性があります。"
 }

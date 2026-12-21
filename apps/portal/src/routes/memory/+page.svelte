@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Select } from "@helm/ui";
+  import { PageHeader, Select } from "@helm/ui";
   import { locale, t } from "$lib/i18n";
   import {
     formatCount,
@@ -216,29 +216,25 @@
   }
 </script>
 
-<header
-  class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+<PageHeader
+  class="mb-2"
+  title={$t("Memory")}
+  description={$t("Review and curate what Helm remembers across sessions.")}
 >
-  <div class="min-w-0">
-    <div class="flex items-center gap-2">
-      <h1 class="page-title">{$t("Memory")}</h1>
-      <button
-        type="button"
-        class="btn-help"
-        class:btn-help-open={showInfo}
-        aria-label={$t("What is memory?")}
-        aria-expanded={showInfo}
-        title={$t("What is memory?")}
-        onclick={() => (showInfo = !showInfo)}
-      >
-        ?
-      </button>
-    </div>
-    <p class="section-desc mt-1">
-      {$t("Review and curate what Helm remembers across sessions.")}
-    </p>
-  </div>
-  <div class="flex shrink-0 items-center gap-2">
+  {#snippet titleExtra()}
+    <button
+      type="button"
+      class="btn-help"
+      class:btn-help-open={showInfo}
+      aria-label={$t("What is memory?")}
+      aria-expanded={showInfo}
+      title={$t("What is memory?")}
+      onclick={() => (showInfo = !showInfo)}
+    >
+      ?
+    </button>
+  {/snippet}
+  {#snippet secondary()}
     <button
       type="button"
       class="btn-secondary"
@@ -248,8 +244,8 @@
       {$t("Settings")}
     </button>
     <RefreshControl onRefresh={load} />
-  </div>
-</header>
+  {/snippet}
+</PageHeader>
 
 {#if stats}
   <div

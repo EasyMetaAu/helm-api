@@ -3,6 +3,7 @@
     CHART_COLORS,
     CHART_OTHER_COLOR,
     groupTopSlices,
+    PageHeader,
     sliceColor,
   } from "@helm/ui";
   import { AreaChart, PieChart, Tooltip } from "layerchart";
@@ -317,15 +318,12 @@
   {/if}
 {/snippet}
 
-<header
-  class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
->
-  <h1 class="page-title">{$t("Overview")}</h1>
-  <div class="flex flex-wrap items-center gap-3">
+<PageHeader class="mb-2" title={$t("Overview")}>
+  {#snippet secondary()}
     <RangeFilter value={range} onChange={selectRange} />
     <RefreshControl onRefresh={() => load()} />
-  </div>
-</header>
+  {/snippet}
+</PageHeader>
 
 {#if error}
   <p class="alert-error">{error}</p>

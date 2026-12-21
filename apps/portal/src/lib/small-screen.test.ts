@@ -153,15 +153,18 @@ describe("header", () => {
     expect(ids.length).toBe(layout.match(/<LocaleSwitcher/g)?.length);
   });
 
-  it("uses an icon button, not a unicode glyph, for the hamburger", () => {
+  it("has no hamburger: phones get the bottom tab bar, and no unicode glyph stands in for an icon", () => {
     expect(layout).not.toContain("☰");
-    expect(layout).toMatch(/aria-label=\{\$t\("Menu"\)\}[\s\S]*?<svg/);
+    expect(layout).not.toContain('aria-label={$t("Menu")}');
+    expect(layout).toContain('data-testid="bottom-tab-bar"');
   });
 
-  it("does not repeat the header locale switcher inside the drawer from sm up", () => {
-    const drawer = layout.slice(layout.indexOf("Mobile nav drawer"));
-    expect(drawer).toMatch(
-      /<div class="[^"]*\bsm:hidden\b[^"]*">\s*<LocaleSwitcher/,
+  it("does not repeat the header locale switcher inside the key menu from md up", () => {
+    const keyMenu = readFileSync(
+      join(srcDir, "lib/components/KeyMenu.svelte"),
+      "utf8",
     );
+    expect(keyMenu).toMatch(/<div class="md:hidden">\s*<p/);
+    expect(layout).toMatch(/<div class="hidden md:block">\s*<LocaleSwitcher/);
   });
 });

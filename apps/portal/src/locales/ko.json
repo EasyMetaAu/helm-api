@@ -517,7 +517,6 @@
   "Memory mode": "메모리 모드",
   "Memory settings": "Memory 설정",
   "Memory status": "메모리 상태",
-  "Menu": "메뉴",
   "Message": "메시지",
   "Metrics": "지표",
   "Minimum queue size": "최소 대기열 크기",
@@ -1224,5 +1223,16 @@
   "Standard": "표준",
   "Needs reasoning": "추론 필요",
   "7d": "7일",
-  "30d": "30일"
+  "30d": "30일",
+  "My key": "내 키",
+  "Main navigation": "기본 내비게이션",
+  "Quick navigation": "빠른 이동",
+  "Key menu": "키 메뉴",
+  "Back to {name}": "{name}(으)로 돌아가기",
+  "Go to Overview": "개요로 이동",
+  "Page not found": "페이지를 찾을 수 없습니다",
+  "Something went wrong": "문제가 발생했습니다",
+  "This page could not be loaded. Try again in a moment, or go back to the overview.": "이 페이지를 불러오지 못했습니다. 잠시 후 다시 시도하거나 개요로 돌아가세요.",
+  "We could not find this request. It may have expired, or the link may be wrong.": "이 요청을 찾을 수 없습니다. 만료되었거나 링크가 잘못되었을 수 있습니다.",
+  "We could not find this page. The link may be wrong.": "이 페이지를 찾을 수 없습니다. 링크가 잘못되었을 수 있습니다."
 }

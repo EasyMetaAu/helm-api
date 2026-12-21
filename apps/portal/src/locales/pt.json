@@ -517,7 +517,6 @@
   "Memory mode": "Modo de memória",
   "Memory settings": "Configurações de Memória",
   "Memory status": "Status da memória",
-  "Menu": "Menu",
   "Message": "Mensagem",
   "Metrics": "Métricas",
   "Minimum queue size": "Tamanho mínimo da fila",
@@ -1224,5 +1223,16 @@
   "Standard": "Padrão",
   "Needs reasoning": "Exige raciocínio",
   "7d": "7 d",
-  "30d": "30 d"
+  "30d": "30 d",
+  "My key": "Minha chave",
+  "Main navigation": "Navegação principal",
+  "Quick navigation": "Navegação rápida",
+  "Key menu": "Menu da chave",
+  "Back to {name}": "Voltar para {name}",
+  "Go to Overview": "Ir para a Visão geral",
+  "Page not found": "Página não encontrada",
+  "Something went wrong": "Algo deu errado",
+  "This page could not be loaded. Try again in a moment, or go back to the overview.": "Não foi possível carregar esta página. Tente novamente em instantes ou volte para a visão geral.",
+  "We could not find this request. It may have expired, or the link may be wrong.": "Não encontramos esta solicitação. Ela pode ter expirado ou o link pode estar incorreto.",
+  "We could not find this page. The link may be wrong.": "Não encontramos esta página. O link pode estar incorreto."
 }

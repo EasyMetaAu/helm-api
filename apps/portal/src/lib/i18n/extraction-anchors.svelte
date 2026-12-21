@@ -12,8 +12,13 @@
 </script>
 
 {#if false}
-  <!-- sidebar navigation -->
-  {$t("Connect")}
+  <!-- top nav + phone tab bar (lib/shell.ts PORTAL_NAV, rendered via $t(item.label)) -->
+  {$t("Overview")}{$t("Requests")}{$t("Memory")}{$t("Connect")}{$t("My key")}
+  <!-- error page copy (lib/shell.ts describeError) -->
+  {$t("Page not found")}{$t("Something went wrong")}
+  {$t("We could not find this request. It may have expired, or the link may be wrong.")}
+  {$t("We could not find this page. The link may be wrong.")}
+  {$t("This page could not be loaded. Try again in a moment, or go back to the overview.")}
   <!-- request date ranges -->
   {$t("Today")}{$t("Yesterday")}
   <!-- memory fact status -->
