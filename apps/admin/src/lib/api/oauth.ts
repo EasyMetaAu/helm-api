@@ -22,6 +22,7 @@ import {
   type AnthropicResetStatus,
 } from '@helm/shared';
 import { clientTzOffsetMinutes } from '$lib/requests-filters.js';
+import { errorText } from '$lib/errors';
 
 export type OAuthFlow = 'manual_paste' | 'device_code';
 export type OAuthSelectionStrategy = AccountSelectionTrace['strategy'];
@@ -512,7 +513,7 @@ export async function* streamAccountTest(
     });
   } catch (e) {
     if (signal?.aborted) return;
-    yield { type: 'error', error: e instanceof Error ? e.message : 'request failed' };
+    yield { type: 'error', error: errorText(e, 'request failed') };
     return;
   }
   if (!res.ok || !res.body) {
@@ -546,7 +547,7 @@ export async function* streamAccountTest(
     if (last) yield last;
   } catch (e) {
     if (signal?.aborted) return;
-    yield { type: 'error', error: e instanceof Error ? e.message : 'stream interrupted' };
+    yield { type: 'error', error: errorText(e, 'stream interrupted') };
   }
 }
 

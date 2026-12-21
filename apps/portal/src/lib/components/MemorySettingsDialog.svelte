@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorText } from "$lib/errors";
   import { Checkbox, Select } from "@helm/ui";
   import { t } from "$lib/i18n";
   import { updateMemorySettings, type Me } from "$lib/api/portal";
@@ -49,7 +50,7 @@
       );
       onsaved(result.memory);
     } catch (e) {
-      error = e instanceof Error ? e.message : $t("Failed to save settings");
+      error = errorText(e, $t("Failed to save settings"));
     } finally {
       saving = false;
     }

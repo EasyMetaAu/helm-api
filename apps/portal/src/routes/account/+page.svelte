@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { errorText } from "$lib/errors";
+  import { PageHeader } from "@helm/ui";
   import { CLIENT_LABELS } from "@helm/shared";
   import { locale, t } from "$lib/i18n";
   import { formatUsd, formatTokens, formatNumber } from "$lib/format";
@@ -30,7 +32,7 @@
         tokensUsed = stats.totals.total_tokens;
         requestsUsed = stats.totals.requests;
       } catch (e) {
-        loadError = e instanceof Error ? e.message : "load failed";
+        loadError = errorText(e, "load failed");
       } finally {
         loading = false;
       }
@@ -53,12 +55,13 @@
 </script>
 
 <div>
-  <h1 class="page-title mb-1">{$t("Account")}</h1>
-  <p class="section-desc mb-4">
-    {$t(
+  <PageHeader
+    class="mb-2"
+    title={$t("My key")}
+    description={$t(
       "Your key and its limits. These are read-only — contact your administrator to change them.",
     )}
-  </p>
+  />
 
   {#if loading}
     <p class="section-desc">{$t("Loading…")}</p>

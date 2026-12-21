@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Select } from '@helm/ui';
+  import { errorText } from '$lib/errors';
+  import { PageHeader, Select } from '@helm/ui';
   import { onMount, untrack } from 'svelte';
   import { listKeys, type ApiKeyView } from '$lib/api/keys.js';
   import {
@@ -178,7 +179,7 @@
     try {
       stats = await getMemoryStats(scope === null ? {} : scopeQuery(scope));
     } catch (e) {
-      statsError = e instanceof Error ? e.message : $t('Failed to load memory status');
+      statsError = errorText(e, $t('Failed to load memory status'));
     }
   }
 
@@ -196,7 +197,7 @@
       facts = page.rows;
       factsTotal = page.total;
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to load facts');
+      error = errorText(e, $t('Failed to load facts'));
     } finally {
       loadingFacts = false;
     }
@@ -218,7 +219,7 @@
       scopesTotal = page.total;
       scopePage = n;
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to load memory scopes');
+      error = errorText(e, $t('Failed to load memory scopes'));
     } finally {
       loadingScopes = false;
     }
@@ -233,7 +234,7 @@
       keys = await listKeys();
       keysLoaded = true;
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to load keys');
+      error = errorText(e, $t('Failed to load keys'));
     } finally {
       loadingKeys = false;
     }
@@ -258,7 +259,7 @@
       reflections = page.rows;
       reflectionsTotal = page.total;
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to load reflections');
+      error = errorText(e, $t('Failed to load reflections'));
     } finally {
       loadingReflections = false;
     }
@@ -316,7 +317,7 @@
         label,
       );
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to resolve key');
+      error = errorText(e, $t('Failed to resolve key'));
     }
   }
 
@@ -385,7 +386,7 @@
       confirmingFactDelete = null;
       await Promise.all([loadFacts(), loadStats()]);
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to delete fact');
+      error = errorText(e, $t('Failed to delete fact'));
     }
   }
 
@@ -403,7 +404,7 @@
       confirmingReflectionDelete = null;
       await Promise.all([loadReflections(), loadStats()]);
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to delete reflection');
+      error = errorText(e, $t('Failed to delete reflection'));
     }
   }
 
@@ -422,21 +423,18 @@
 </script>
 
 <section class="page">
-  <header class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-    <div class="flex min-w-0 flex-col gap-1">
-      <h1 class="page-title">{$t('Memory')}</h1>
-      <p class="section-desc">
-        {$t(
-          'Manage the long-term memory the gateway has learned — the discrete facts it remembers and the per-scope reflections it merges. Browse by scope or by key, then edit or remove what it keeps.',
-        )}
-      </p>
-    </div>
-    <div class="flex shrink-0 gap-2">
+  <PageHeader
+    title={$t('Memory')}
+    description={$t(
+      'Manage the long-term memory the gateway has learned — the discrete facts it remembers and the per-scope reflections it merges. Browse by scope or by key, then edit or remove what it keeps.',
+    )}
+  >
+    {#snippet secondary()}
       <button type="button" class="btn-secondary" onclick={() => (showMcp = true)}
         >{$t('Connect via MCP')}</button
       >
-    </div>
-  </header>
+    {/snippet}
+  </PageHeader>
 
   {#if error}
     <p class="alert-error" role="alert">{error}</p>

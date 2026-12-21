@@ -1,7 +1,7 @@
 <script lang="ts">
+  import { PageHeader } from '@helm/ui';
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
   import { servingAccountLabel } from '$lib/format/serving-account.js';
-  import { base } from '$app/paths';
   import { invalidateAll } from '$app/navigation';
   import {
     getRequestPayloadPart,
@@ -44,9 +44,8 @@
     };
   } = $props();
 
-  // Return to the originating list (carries its filters/page via the loader's
-  // `from`); falls back to the bare list when opened directly / via a stale link.
-  const backTo = $derived(data.backTo ?? `${base}/requests`);
+  // The way back is the header breadcrumb (see lib/shell.ts): the shell reads the
+  // loader's `backTo` (the validated ?from=) from the page data.
 
   let copied = $state(false);
   let showRetry = $state(false);
@@ -237,10 +236,6 @@
 </script>
 
 <section class="page">
-  <a href={backTo} data-testid="back-to-requests" class="link-inline text-sm"
-    >&larr; {$t('Back to requests')}</a
-  >
-
   {#if !data.detail}
     <div data-testid="detail-error" role="alert" class="alert-error text-center">
       <p class="font-medium">{$t('Could not load this request.')}</p>
@@ -254,17 +249,14 @@
     </div>
   {:else}
     {@const d = data.detail}
-    <header class="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h1 class="page-title">{$t('Request trail')}</h1>
-        <p class="section-desc">
-          {$t('Follow how this request was classified, routed, and billed — step by step.')}
-        </p>
-        <p class="mt-1 text-sm text-ink-muted">
-          {formatTimestamp(d.ts, $locale) || $t('time not recorded')}
-        </p>
-      </div>
-      <div class="flex flex-wrap items-center gap-2">
+    <PageHeader
+      title={$t('Request trail')}
+      description={$t('Follow how this request was classified, routed, and billed — step by step.')}
+    >
+      {#snippet meta()}
+        <span>{formatTimestamp(d.ts, $locale) || $t('time not recorded')}</span>
+      {/snippet}
+      {#snippet secondary()}
         <code
           class="basis-full rounded bg-slate-100 px-2 py-1 font-mono text-xs text-slate-700 md:basis-auto"
           >{d.trace_id}</code
@@ -272,6 +264,8 @@
         <button type="button" data-testid="copy-trace" class="btn-secondary" onclick={copyTrace}
           >{copied ? $t('Copied') : $t('Copy trace ID')}</button
         >
+      {/snippet}
+      {#snippet primary()}
         <button
           type="button"
           data-testid="retry-request"
@@ -281,8 +275,8 @@
           onclick={openRetry}
           >{payloadStatus.request === 'loading' ? $t('Loading') : $t('Retry')}</button
         >
-      </div>
-    </header>
+      {/snippet}
+    </PageHeader>
 
     {#if showRetry && replayBody && typeof replayBody === 'object'}
       <RetryDialog

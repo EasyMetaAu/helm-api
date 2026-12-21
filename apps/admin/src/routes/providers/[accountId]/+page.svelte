@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PageHeader } from '@helm/ui';
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
   import { selectCodexAccountWeeklyQuotaWindows } from '@helm/shared';
   import { accountDetailHref } from '$lib/oauth-account-id.js';
@@ -153,23 +154,26 @@
 </script>
 
 <div class="w-full px-4 py-6 md:px-8">
-  <header class="mb-5">
-    <a class="link-inline text-sm" href={`${base}/providers`}>← {$t('Providers')}</a>
-    <div class="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-      <h1 class="page-title">{displayAccount($accountPrivacy, data.providerId, data.account)}</h1>
-      {#if data.source}<p class="text-sm text-ink-muted">
+  <PageHeader
+    class="mb-4"
+    title={displayAccount($accountPrivacy, data.providerId, data.account)}
+    description={$t(
+      'Token usage per quota reset period. Periods marked ≈ have approximate boundaries.',
+    )}
+  >
+    {#snippet titleExtra()}
+      <code class="font-mono text-sm text-ink-muted">{data.providerId}</code>
+    {/snippet}
+    {#snippet meta()}
+      {#if data.source}<span>
           {$t('Upstream usage')}: {#if !$accountPrivacy}{data.source} ·{/if}
           {$t('Read-only')}
-        </p>{/if}
-      <code class="font-mono text-sm text-ink-muted">{data.providerId}</code>
-    </div>
-    <p class="mt-1 text-sm text-ink-muted">
-      {$t('Token usage per quota reset period. Periods marked ≈ have approximate boundaries.')}
-    </p>
-    <div class="mt-3">
+        </span>{/if}
+    {/snippet}
+    {#snippet secondary()}
       <RefreshControl onRefresh={invalidateAll} />
-    </div>
-  </header>
+    {/snippet}
+  </PageHeader>
 
   {#if windowKeys.length === 0 && history.length === 0}
     <div class="empty-state">{$t('No usage recorded for this account yet.')}</div>

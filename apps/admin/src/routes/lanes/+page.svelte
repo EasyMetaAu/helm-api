@@ -1,8 +1,11 @@
 <script lang="ts">
+  import { errorText } from '$lib/errors';
+  import { PageHeader } from '@helm/ui';
   import { untrack } from 'svelte';
   import { saveLanes, type Lane } from '$lib/api/lanes.js';
   import type { ModelOption } from '$lib/api/models.js';
   import LaneEditor from '$lib/components/LaneEditor.svelte';
+  import RoutingFlow from '$lib/components/RoutingFlow.svelte';
   import { t } from '$lib/i18n';
 
   // Data comes from `+page.ts`'s load (mocked via the `data` prop in tests).
@@ -47,7 +50,7 @@
       lanes = await saveLanes(lanes);
       saved = true;
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to save lane');
+      error = errorText(e, $t('Failed to save lane'));
     } finally {
       saving = false;
     }
@@ -55,14 +58,13 @@
 </script>
 
 <section class="page">
-  <header>
-    <h1 class="page-title">{$t('Lanes')}</h1>
-    <p class="section-desc">
-      {$t(
-        'A lane is a quality/cost tier (like economy, balanced, or premium). Each lane has one primary model and an ordered fallback chain that is tried when the primary is unavailable.',
-      )}
-    </p>
-  </header>
+  <PageHeader
+    title={$t('Lanes')}
+    description={$t(
+      'A lane is a quality/cost tier (like economy, balanced, or premium). Each lane has one primary model and an ordered fallback chain that is tried when the primary is unavailable.',
+    )}
+  />
+  <RoutingFlow current="lanes" />
 
   {#if error}
     <p class="alert-error" role="alert">
@@ -91,7 +93,7 @@
   {/if}
 
   <div
-    class="fixed right-4 bottom-4 z-20 flex items-center gap-3 rounded-lg border border-border bg-canvas/95 p-3 shadow-lg backdrop-blur"
+    class="fixed right-4 bottom-4 z-20 max-sm:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] flex items-center gap-3 rounded-lg border border-border bg-canvas/95 p-3 shadow-lg backdrop-blur"
   >
     {#if saved}
       <span class="badge-ok" data-testid="lanes-saved" role="status">{$t('Saved')}</span>

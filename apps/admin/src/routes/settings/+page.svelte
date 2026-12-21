@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Checkbox, Select } from '@helm/ui';
+  import { errorText } from '$lib/errors';
+  import { Checkbox, PageHeader, Select } from '@helm/ui';
   import { plainOptions } from '$lib/select-options';
   import { onMount, untrack } from 'svelte';
   import {
@@ -107,7 +108,7 @@
       form = await saveSettings(form);
       saved = true;
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to save settings');
+      error = errorText(e, $t('Failed to save settings'));
     } finally {
       saving = false;
     }
@@ -155,7 +156,7 @@
       lastRun = await runCleanupNow();
       await refreshCleanupStatus();
     } catch (e) {
-      cleanupError = e instanceof Error ? e.message : $t('Cleanup failed');
+      cleanupError = errorText(e, $t('Cleanup failed'));
     } finally {
       cleaning = false;
       confirmingClean = false;
@@ -168,7 +169,7 @@
     try {
       await vacuumDatabase();
     } catch (e) {
-      cleanupError = e instanceof Error ? e.message : $t('Compaction failed');
+      cleanupError = errorText(e, $t('Compaction failed'));
     } finally {
       vacuuming = false;
       confirmingVacuum = false;
@@ -177,12 +178,10 @@
 </script>
 
 <section class="page gap-6">
-  <header class="flex flex-col gap-2">
-    <h1 class="page-title">{$t('Settings')}</h1>
-    <p class="section-desc">
-      {$t('Runtime settings that take effect immediately, no restart needed.')}
-    </p>
-  </header>
+  <PageHeader
+    title={$t('Settings')}
+    description={$t('Runtime settings that take effect immediately, no restart needed.')}
+  />
 
   {#if error}
     <p class="alert-error" role="alert">{error}</p>

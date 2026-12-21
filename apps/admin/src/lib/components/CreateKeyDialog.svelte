@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorText } from '$lib/errors';
   import { Select } from '@helm/ui';
   import {
     type ApiKeyView,
@@ -102,7 +103,7 @@
     try {
       revealed = await createKey(input);
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to create key');
+      error = errorText(e, $t('Failed to create key'));
     } finally {
       creating = false;
     }

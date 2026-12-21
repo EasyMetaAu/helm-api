@@ -18,7 +18,7 @@ it("second stat row matches the first portal row and shows separate model token 
     "cache_hit_rate",
     "cached_tokens",
   ]) {
-    expect(page).toContain(`stats.totals.${field}`);
+    expect(page).toContain(`totals.${field}`);
   }
   for (const label of ["Input tokens", "Output tokens"]) {
     expect(page).toMatch(

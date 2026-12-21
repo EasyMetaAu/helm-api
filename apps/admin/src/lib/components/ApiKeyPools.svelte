@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorText } from '$lib/errors';
   import { Checkbox, Select } from '@helm/ui';
   import { plainOptions, PROXY_TYPE_OPTIONS } from '$lib/select-options';
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
@@ -183,7 +184,7 @@
     try {
       await action();
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('API key operation failed');
+      error = errorText(e, $t('API key operation failed'));
     } finally {
       busy = false;
     }

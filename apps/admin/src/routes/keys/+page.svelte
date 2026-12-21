@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { errorText } from '$lib/errors';
+  import { PageHeader } from '@helm/ui';
   import { tooltip } from '$lib/tooltip';
   import { untrack } from 'svelte';
   import { base } from '$app/paths';
@@ -183,7 +185,7 @@
         unavailableRevealKey = key;
         return;
       }
-      error = e instanceof Error ? e.message : $t('Failed to reveal key');
+      error = errorText(e, $t('Failed to reveal key'));
     } finally {
       revealing = null;
     }
@@ -216,7 +218,7 @@
       confirmingRotate = null;
       rotatedKey = rotated;
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to rotate key');
+      error = errorText(e, $t('Failed to rotate key'));
     } finally {
       rotating = null;
     }
@@ -230,7 +232,7 @@
       await updateKey(key.key_id, { suspended });
       keys = keys.map((k) => (k.key_id === key.key_id ? { ...k, suspended } : k));
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to update key status');
+      error = errorText(e, $t('Failed to update key status'));
     } finally {
       changingStatus = null;
     }
@@ -251,7 +253,7 @@
       keys = keys.map((k) => (k.key_id === keyId ? { ...k, disabled: true } : k));
       confirmingRevoke = null;
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to revoke key');
+      error = errorText(e, $t('Failed to revoke key'));
     } finally {
       revoking = null;
     }
@@ -277,7 +279,7 @@
       keys = keys.filter((k) => k.key_id !== keyId);
       confirmingDelete = null;
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to delete key');
+      error = errorText(e, $t('Failed to delete key'));
     } finally {
       deleting = null;
     }
@@ -285,24 +287,23 @@
 </script>
 
 <section class="page">
-  <header class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-    <div class="flex min-w-0 flex-col gap-1">
-      <h1 class="page-title">{$t('API Keys')}</h1>
-      <p class="section-desc">
-        {$t(
-          'An API key authenticates a client and can be restricted to a specific set of lanes. Keys authenticate by hash; recoverable rows can be revealed or rotated from this page.',
-        )}
-      </p>
-    </div>
-    <div class="flex shrink-0 gap-2">
+  <PageHeader
+    title={$t('API Keys')}
+    description={$t(
+      'An API key authenticates a client and can be restricted to a specific set of lanes. Keys authenticate by hash; recoverable rows can be revealed or rotated from this page.',
+    )}
+  >
+    {#snippet secondary()}
       <button type="button" class="btn-secondary" onclick={() => (showConnect = true)}
         >{$t('Connect a client')}</button
       >
+    {/snippet}
+    {#snippet primary()}
       <button type="button" class="btn-primary" onclick={() => (showCreate = true)}
         >{$t('New key')}</button
       >
-    </div>
-  </header>
+    {/snippet}
+  </PageHeader>
 
   {#if error}
     <p class="alert-error" role="alert">

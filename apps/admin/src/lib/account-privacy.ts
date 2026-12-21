@@ -27,15 +27,22 @@ const enabled = writable(false, (set) => {
 
 export const accountPrivacy = { subscribe: enabled.subscribe };
 
+// True while the browser refused to store the choice. Privacy mode then stays on (fail
+// closed), and the header menu and the Providers page say why the switch cannot be turned off.
+const storageFailed = writable(false);
+export const privacyStorageFailed = { subscribe: storageFailed.subscribe };
+
 export function setAccountPrivacy(value: boolean): boolean {
   try {
     window.localStorage.setItem(preference, value ? 'on' : 'off');
   } catch {
     storageWriteFailed = true;
+    storageFailed.set(true);
     enabled.set(true);
     return false;
   }
   storageWriteFailed = false;
+  storageFailed.set(false);
   enabled.set(value);
   return true;
 }

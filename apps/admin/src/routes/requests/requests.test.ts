@@ -503,7 +503,9 @@ describe('requests detail page', () => {
     replayRequest.mockReset();
   });
 
-  it('Back link returns to the originating page passed via the loader (backTo)', () => {
+  it('leaves the way back to the header breadcrumb (no in-page back link)', () => {
+    // The parent crumb ("Requests ›") is rendered by the shell from the loader's backTo,
+    // with the same ?from= destination — see layout-sidebar.test.ts and lib/shell.test.ts.
     render(DetailPage, {
       data: {
         detail: detail(),
@@ -512,10 +514,8 @@ describe('requests detail page', () => {
         backTo: '/requests?status=error&page=2',
       },
     });
-    expect(screen.getByTestId('back-to-requests')).toHaveAttribute(
-      'href',
-      '/requests?status=error&page=2',
-    );
+    expect(screen.queryByTestId('back-to-requests')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Request trail' })).toBeInTheDocument();
   });
 
   it('uses request_id for Replay while keeping the client trace visible and copyable', async () => {
@@ -548,13 +548,6 @@ describe('requests detail page', () => {
         expect.any(AbortSignal),
       ),
     );
-  });
-
-  it('Back link falls back to the bare list when no backTo was provided', () => {
-    render(DetailPage, {
-      data: { detail: detail(), payload: { captured: false }, requestId: 'tr_1' },
-    });
-    expect(screen.getByTestId('back-to-requests')).toHaveAttribute('href', '/requests');
   });
 
   it('renders the decision chain, cost breakdown (incl. eval) and a not-recorded notice when capture is off', () => {

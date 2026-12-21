@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { Checkbox, Select } from '@helm/ui';
+  import { errorText } from '$lib/errors';
+  import { Checkbox, PageHeader, Select } from '@helm/ui';
   import { untrack } from 'svelte';
   import { EvalCandidateSchema, type EvalCandidate } from '@helm/shared';
   import { saveClassifier, type ClassifierConfig } from '$lib/api/classifier.js';
   import DimensionTable from '$lib/components/DimensionTable.svelte';
+  import RoutingFlow from '$lib/components/RoutingFlow.svelte';
   import { formatDurationMs } from '$lib/format.js';
   import { t } from '$lib/i18n';
 
@@ -107,7 +109,7 @@
       saved = true;
     } catch (e) {
       // fail-closed: surface the error and leave the displayed config unchanged.
-      error = e instanceof Error ? e.message : $t('Failed to save classifier config');
+      error = errorText(e, $t('Failed to save classifier config'));
     } finally {
       saving = false;
     }
@@ -115,23 +117,22 @@
 </script>
 
 <section class="page">
-  <header class="flex flex-col gap-1">
-    <h1 class="page-title">{$t('Classification')}</h1>
-    <p class="section-desc">
-      {$t('The classifier decides which lane each request is routed to.')}
-    </p>
-    <p class="section-desc" data-testid="rules-runtime-status">
-      {#if cfg.rules.enabled}
-        {$t(
-          'Layer-1 rules are enabled (deterministic, zero-cost). You can tune the confidence threshold below.',
-        )}
-      {:else}
-        {$t(
-          'Layer-1 rules are disabled; requests go directly to Layer-2 eval when it is enabled, otherwise they use the terminal fallback lane.',
-        )}
-      {/if}
-    </p>
-  </header>
+  <PageHeader
+    title={$t('Classification')}
+    description={$t('The classifier decides which lane each request is routed to.')}
+  />
+  <RoutingFlow current="classifier" />
+  <p class="section-desc" data-testid="rules-runtime-status">
+    {#if cfg.rules.enabled}
+      {$t(
+        'Layer-1 rules are enabled (deterministic, zero-cost). You can tune the confidence threshold below.',
+      )}
+    {:else}
+      {$t(
+        'Layer-1 rules are disabled; requests go directly to Layer-2 eval when it is enabled, otherwise they use the terminal fallback lane.',
+      )}
+    {/if}
+  </p>
 
   {#if error}
     <p class="alert-error" role="alert">

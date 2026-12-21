@@ -1,6 +1,7 @@
 import { listLanes } from '$lib/api/lanes.js';
 import { getSettings, type RuntimeSettings } from '$lib/api/settings.js';
 import type { PageLoad } from './$types.js';
+import { errorText } from '$lib/errors';
 
 // SPA load: fetch the live runtime settings + the lane names (for the default-lane
 // dropdown). On failure resolve to an error state rather than throwing — the page
@@ -24,7 +25,7 @@ export const load: PageLoad = async (): Promise<{
     return {
       settings: null,
       lanes: [],
-      loadError: e instanceof Error ? e.message : 'Failed to load settings',
+      loadError: errorText(e, 'Failed to load settings'),
     };
   }
 };

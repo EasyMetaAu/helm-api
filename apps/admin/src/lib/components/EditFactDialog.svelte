@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { errorText } from '$lib/errors';
   import { Select } from '@helm/ui';
   import { untrack } from 'svelte';
   import { type Fact, type FactPatch, type MemoryStatus, updateFact } from '$lib/api/memory.js';
@@ -44,7 +45,7 @@
       const updated = await updateFact(fact.id, patch);
       onsaved(updated);
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to update fact');
+      error = errorText(e, $t('Failed to update fact'));
     } finally {
       saving = false;
     }

@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { Checkbox, Select, Switch } from '@helm/ui';
+  import { errorText } from '$lib/errors';
+  import { Checkbox, PageHeader, Select, Switch } from '@helm/ui';
   import {
     accountAlias,
     accountPrivacy,
     displayAccount,
-    setAccountPrivacy,
+    privacyStorageFailed,
   } from '$lib/account-privacy';
   import UpstreamProviderUsage from '$lib/components/UpstreamProviderUsage.svelte';
   import ManagedProviders from '$lib/components/ManagedProviders.svelte';
@@ -664,7 +665,7 @@
       return next;
     } catch (e) {
       if (!destroyed) {
-        error = e instanceof Error ? e.message : $t('Failed to load OAuth providers');
+        error = errorText(e, $t('Failed to load OAuth providers'));
       }
       return null;
     }
@@ -695,7 +696,7 @@
       const next = await refreshCachedOverview();
       if (next && refreshActive(next.refresh)) void pollRefresh(next.refresh.jobId);
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to refresh providers');
+      error = errorText(e, $t('Failed to refresh providers'));
     }
   }
 
@@ -752,7 +753,7 @@
       await setAccountSchedule(providerId, account, patch);
       await invalidateAll();
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to update scheduling');
+      error = errorText(e, $t('Failed to update scheduling'));
     } finally {
       savingSchedule = { ...savingSchedule, [k]: false };
     }
@@ -789,7 +790,7 @@
       await setSelectionStrategy(selectionStrategy);
       await invalidateAll();
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to update strategy');
+      error = errorText(e, $t('Failed to update strategy'));
     } finally {
       savingStrategy = false;
     }
@@ -806,7 +807,7 @@
       await resetUsageLimit(providerId, account);
       await invalidateAll();
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to retry account');
+      error = errorText(e, $t('Failed to retry account'));
     } finally {
       resetting = { ...resetting, [k]: false };
     }
@@ -863,7 +864,7 @@
             ? $t('Reset {n} window(s)', { n: result.windowsReset })
             : $t('Reset limit consumed');
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to reset limit');
+      error = errorText(e, $t('Failed to reset limit'));
     } finally {
       resettingLimit = false;
     }
@@ -882,7 +883,7 @@
         );
       confirmingAnthropicReset = { account, status, grant };
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to read Claude reset status');
+      error = errorText(e, $t('Failed to read Claude reset status'));
     }
   }
   async function confirmAnthropicReset(): Promise<void> {
@@ -904,7 +905,7 @@
       resetNotice =
         result.result === 'reset' ? $t('Claude usage reset') : $t('Claude reset was not applied');
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to reset Claude usage');
+      error = errorText(e, $t('Failed to reset Claude usage'));
     } finally {
       resettingLimit = false;
     }
@@ -919,7 +920,7 @@
       confirming = null;
       await invalidateAll();
     } catch (e) {
-      error = e instanceof Error ? e.message : $t('Failed to disconnect');
+      error = errorText(e, $t('Failed to disconnect'));
     } finally {
       disconnecting = false;
     }
@@ -956,11 +957,15 @@
     });
   });
 
-  let persistenceError = $state(false);
-  function togglePrivacy(value: boolean): void {
-    persistenceError = !setAccountPrivacy(value);
+  // Privacy mode itself is switched in the header account menu. A search typed while it
+  // was on is private, so it is dropped whenever the mode flips (either way).
+  let lastPrivacy = $accountPrivacy;
+  $effect(() => {
+    const next = $accountPrivacy;
+    if (next === lastPrivacy) return;
+    lastPrivacy = next;
     privateQuery = '';
-  }
+  });
 
   function sortBy(key: SortKey): void {
     // The account header cycles name ↑ → name ↓ → back to the default vendor grouping.
@@ -1379,17 +1384,33 @@
 </script>
 
 <section class="page">
-  <header class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-    <div class="min-w-0">
-      <h1 class="page-title">{$t('Providers')}</h1>
-      <p class="section-desc">{$t('Manage subscriptions and API key accounts in one place.')}</p>
-    </div>
-    <label class="flex shrink-0 items-center gap-2 text-sm font-medium text-ink-body">
-      {$t('Privacy mode')}
-      <Switch checked={$accountPrivacy} label={$t('Privacy mode')} onchange={togglePrivacy} />
-    </label>
-  </header>
-  {#if persistenceError}<p class="alert-warn" role="alert">
+  <PageHeader
+    title={$t('Providers')}
+    description={$t('Manage subscriptions and API key accounts in one place.')}
+  >
+    {#snippet meta()}
+      <!-- Read-only reminder: the switch lives in the header account menu. -->
+      {#if $accountPrivacy}
+        <span class="inline-flex items-center gap-1.5" data-testid="privacy-hint">
+          <svg
+            class="h-4 w-4 shrink-0"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke-width="1.6"
+            stroke="currentColor"
+            aria-hidden="true"
+            ><path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z"
+            /></svg
+          >
+          {$t('Privacy mode is on')}
+        </span>
+      {/if}
+    {/snippet}
+  </PageHeader>
+  {#if $privacyStorageFailed}<p class="alert-warn" role="alert">
       {$t('Browser storage is unavailable. Account labels are hidden.')}
     </p>{/if}
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PageHeader } from '@helm/ui';
   import { accountPseudonym, servingAccountLabel } from '$lib/format/serving-account.js';
   import { base } from '$app/paths';
   import {
@@ -253,17 +254,14 @@
     </div>
   {:else}
     {@const d = data.detail}
-    <header class="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h1 class="page-title">{$t('Request trail')}</h1>
-        <p class="section-desc">
-          {$t('Follow how this request was classified, routed, and billed — step by step.')}
-        </p>
-        <p class="mt-1 text-sm text-ink-muted">
-          {formatTimestamp(d.ts, $locale) || $t('time not recorded')}
-        </p>
-      </div>
-      <div class="flex flex-wrap items-center gap-2">
+    <PageHeader
+      title={$t('Request trail')}
+      description={$t('Follow how this request was classified, routed, and billed — step by step.')}
+    >
+      {#snippet meta()}
+        <span>{formatTimestamp(d.ts, $locale) || $t('time not recorded')}</span>
+      {/snippet}
+      {#snippet secondary()}
         <code
           class="basis-full rounded bg-slate-100 px-2 py-1 font-mono text-xs text-slate-700 md:basis-auto"
           >{d.trace_id}</code
@@ -281,8 +279,8 @@
             : $t('Replay unavailable — no replayable request was recorded.')}
           onclick={() => (showReplay = true)}>{$t('Replay')}</button
         >
-      </div>
-    </header>
+      {/snippet}
+    </PageHeader>
 
     {#if showReplay}
       <ReplayDialog requestId={data.requestId} {backTo} onclose={() => (showReplay = false)} />

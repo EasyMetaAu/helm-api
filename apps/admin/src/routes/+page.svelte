@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CHART_COLORS, groupTopSlices, sliceColor } from '@helm/ui';
+  import { CHART_COLORS, groupTopSlices, PageHeader, sliceColor } from '@helm/ui';
   import { AreaChart, PieChart, Tooltip } from 'layerchart';
   import { untrack } from 'svelte';
   import { goto, invalidateAll } from '$app/navigation';
@@ -64,6 +64,8 @@
   } = $props();
 
   const stats = $derived(data.stats);
+  // Speed number without its unit: the unit renders beside it as a smaller .kpi-unit.
+  const avgTps = $derived(formatTps(stats.avgTps, (value) => value));
   const recent = $derived(data.items.slice(0, 10));
 
   // The delta baseline differs by view: the TODAY view compares today-so-far against
@@ -254,21 +256,19 @@
 </script>
 
 <div class="w-full px-4 py-6 md:px-8 md:py-8">
-  <header class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-    <div class="min-w-0">
-      <h1 class="page-title">{$t('Overview')}</h1>
-      <p class="section-desc mt-1">
-        {$t(
-          'A live snapshot of how the gateway is routing requests right now, plus shortcuts to manage it.',
-        )}
-      </p>
-    </div>
-    <!-- Refresh now + auto-refresh cadence. Re-runs the dashboard loader, covering
-         stats, comparisons, charts, and the recent-request preview in one pass. -->
-    <div class="shrink-0">
+  <PageHeader
+    class="mb-4"
+    title={$t('Overview')}
+    description={$t(
+      'A live snapshot of how the gateway is routing requests right now, plus shortcuts to manage it.',
+    )}
+  >
+    {#snippet secondary()}
+      <!-- Refresh now + auto-refresh cadence. Re-runs the dashboard loader, covering
+           stats, comparisons, charts, and the recent-request preview in one pass. -->
       <RefreshControl onRefresh={() => invalidateAll()} />
-    </div>
-  </header>
+    {/snippet}
+  </PageHeader>
 
   <!-- Date-range filter: scopes the stat cards + recent-request preview to a window.
        A preset (RangeFilter) OR a custom From/To day range — the active control
@@ -349,7 +349,7 @@
         data-testid="stat-avg-tps"
         class="mt-1 whitespace-nowrap text-xl font-semibold text-slate-900 xl:text-2xl"
       >
-        {formatTps(stats.avgTps, (value) => $t('{value} tok/s', { value }))}
+        {avgTps}{#if avgTps !== '—'}<span class="kpi-unit">{$t('tok/s')}</span>{/if}
       </div>
     </div>
     <div class="card col-span-2 md:col-span-1">

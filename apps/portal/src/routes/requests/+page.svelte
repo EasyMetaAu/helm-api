@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Select } from "@helm/ui";
+  import { PageHeader, Select } from "@helm/ui";
   import { base } from "$app/paths";
   import { goto } from "$app/navigation";
   import { page as pageStore } from "$app/stores";
@@ -252,19 +252,15 @@
   }
 </script>
 
-<header
-  class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+<PageHeader
+  class="mb-2"
+  title={$t("Requests")}
+  description={$t("Your requests, filtered by time, status, model, or lane.")}
 >
-  <div class="min-w-0">
-    <h1 class="page-title">{$t("Requests")}</h1>
-    <p class="section-desc mt-1">
-      {$t("Your requests, filtered by time, status, model, or lane.")}
-    </p>
-  </div>
-  <div class="shrink-0">
+  {#snippet secondary()}
     <RefreshControl onRefresh={() => load()} />
-  </div>
-</header>
+  {/snippet}
+</PageHeader>
 
 <div
   class="mb-4 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between"
