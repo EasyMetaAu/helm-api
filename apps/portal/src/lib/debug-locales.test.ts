@@ -13,7 +13,7 @@ it("keeps the Portal debug strings and placeholders in all seven locales", async
     "Concurrency limit",
     "Kept {days} days",
     "{count} taking too long",
-    "{value} tokens/s",
+    "{value} tok/s",
   ];
   for (const locale of [
     "en",

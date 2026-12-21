@@ -18,4 +18,6 @@
   {$t("Today")}{$t("Yesterday")}
   <!-- memory fact status -->
   {$t("pruned")}
+  <!-- enum display labels (lib/format/enum-labels.ts, rendered via $t(enumLabel(...))) -->
+  {$t("ok")}{$t("error")}{$t("partial")}{$t("rules")}{$t("eval")}{$t("default")}{$t("fallback")}{$t("None")}{$t("Minimal")}{$t("Low")}{$t("Medium")}{$t("High")}{$t("Extra high")}{$t("Max")}{$t("Pinned model")}{$t("Off")}{$t("Observe")}{$t("Inject")}{$t("Standard key")}{$t("Admin key")}{$t("degrade")}{$t("reject")}{$t("Simple")}{$t("Complex")}{$t("Chat")}{$t("Coding")}{$t("Math")}{$t("Writing")}{$t("Data extraction")}{$t("Tool use")}{$t("Vision")}{$t("Web")}{$t("Data")}{$t("Security")}
 {/if}
