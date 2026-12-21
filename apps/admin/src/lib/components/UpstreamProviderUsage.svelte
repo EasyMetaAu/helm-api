@@ -1,6 +1,6 @@
 <script lang="ts">
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
-  import { Popover } from '@helm/ui';
+  import QuotaDetails from '$lib/providers/QuotaDetails.svelte';
   import { onMount } from 'svelte';
   import { base } from '$app/paths';
   import type { OAuthQuotaWindow, UpstreamProviderUsage } from '@helm/shared';
@@ -155,17 +155,6 @@
     return $t('auto-recovers in {m}m', { m: p.m });
   }
 
-  // Credit amounts arrive as long decimal strings; show a short number and keep the
-  // exact value for the tooltip only when rounding changed it.
-  function amount(value: string | number | null | undefined): { text: string; full?: string } {
-    if (value == null) return { text: $t('Unknown') };
-    const raw = String(value);
-    const parsed = Number(raw);
-    if (raw.trim() === '' || !Number.isFinite(parsed)) return { text: raw };
-    const text = numberFormat.format(parsed);
-    return text === raw ? { text } : { text, full: raw };
-  }
-
   function rateLimitLabel(type: string): string {
     switch (type) {
       case 'rate_limit_reached':
@@ -178,21 +167,6 @@
         return $t('Workspace usage limit reached');
       default:
         return type;
-    }
-  }
-
-  function creditStatusLabel(status: string): string {
-    switch (status) {
-      case 'available':
-        return $t('Available');
-      case 'redeeming':
-        return $t('Redeeming');
-      case 'redeemed':
-        return $t('Redeemed');
-      case 'unknown':
-        return $t('Unknown');
-      default:
-        return status;
     }
   }
 
@@ -225,7 +199,7 @@
   {@const countdown = resetIn(resetsAtMs)}
   <!-- Same block sizing as the main providers list: stacked when narrow, side by side when wide. -->
   <div class="w-full table-mode:w-52">
-    <div class="flex items-center justify-between gap-1 text-xs text-ink-muted">
+    <div class="flex items-center justify-between gap-1 text-caption text-ink-muted">
       <span>{label}</span>
       <span class="shrink-0 tabular-nums" title={Number.isFinite(pct) ? `${pct}%` : undefined}
         >{roundedPercent(pct)}</span
@@ -338,14 +312,14 @@
                         {provider.name}
                       </div>
                       <code
-                        class="block truncate font-mono text-xs text-ink-strong group-hover:text-indigo-600"
+                        class="block truncate font-mono text-caption text-ink-strong group-hover:text-indigo-600"
                         title={displayAccount($accountPrivacy, provider.id, account.account)}
                       >
                         {displayAccount($accountPrivacy, provider.id, account.account)}
                       </code>
                     </a>
                     {#if (!$accountPrivacy && account.email && account.email !== account.account) || plan}
-                      <div class="mt-1 flex max-w-52 flex-col items-start gap-1 text-xs">
+                      <div class="mt-1 flex max-w-52 flex-col items-start gap-1 text-caption">
                         {#if !$accountPrivacy && account.email && account.email !== account.account}
                           <span
                             class="block max-w-full truncate text-ink-body"
@@ -379,7 +353,7 @@
                   </td>
 
                   <!-- Today's usage; an absent row is unavailable, a zero row is measured. -->
-                  <td data-label={$t('Today')} class="text-xs tabular-nums">
+                  <td data-label={$t('Today')} class="text-caption tabular-nums">
                     {#if usage}
                       <div class="text-ink-body">
                         <span>{$t('{n} req', { n: formatCount(usage.requests) })}</span>
@@ -417,7 +391,9 @@
                         {/if}
                       </div>
                     {:else}
-                      <span class="text-xs text-ink-muted" title={$t('Quota unavailable')}>—</span>
+                      <span class="text-caption text-ink-muted" title={$t('Quota unavailable')}
+                        >—</span
+                      >
                     {/if}
                     {#if quota?.rateLimitReachedType}
                       <div class="mt-1 text-[10px] text-ink-muted">
@@ -438,85 +414,15 @@
                   <!-- Details: exact timestamps, credits and limits for this snapshot. -->
                   <td data-label={$t('Details')} class="table-mode:text-right">
                     {#if quota}
-                      {@const credits = quota.credits}
-                      {@const resetDetails = quota.resetCreditDetails ?? []}
-                      <Popover label={$t('Details')} class="max-h-96 w-72 p-3 text-left text-xs">
-                        {#snippet trigger(props)}
-                          <button type="button" class="btn-secondary" {...props}
-                            >{$t('Details')}</button
-                          >
-                        {/snippet}
-                        <div>
-                          <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 tabular-nums">
-                            <dt class="text-ink-muted">{$t('Quota captured at')}</dt>
-                            <dd class="text-ink-body">
-                              {timestamp(quota.capturedAt)}{#if stale}
-                                · {$t('Stale quota snapshot')}{/if}
-                            </dd>
-                            {#each quota.windows as window (`${window.limitId ?? ''}/${window.key}`)}
-                              <dt class="text-ink-muted">{quotaWindowLabel(window)}</dt>
-                              <dd class="text-ink-body">
-                                {percentText(window.usedPercent)} · {$t('Resets at')}: {timestamp(
-                                  window.resetsAtMs,
-                                )}
-                              </dd>
-                            {/each}
-                            {#if limitedUntil}
-                              <dt class="text-ink-muted">{$t('Limited until')}</dt>
-                              <dd class="text-ink-body">{timestamp(limitedUntil)}</dd>
-                            {/if}
-                            {#if quota.rateLimitReachedType}
-                              <dt class="text-ink-muted">{$t('Limit reached')}</dt>
-                              <dd class="text-ink-body">
-                                {rateLimitLabel(quota.rateLimitReachedType)}
-                              </dd>
-                            {/if}
-                            {#if credits}
-                              {@const balance = amount(credits.balance)}
-                              <dt class="text-ink-muted">{$t('Credits')}</dt>
-                              <dd
-                                class="text-ink-body"
-                                title={credits.unlimited ? undefined : balance.full}
-                              >
-                                {credits.unlimited ? $t('Unlimited') : balance.text}
-                              </dd>
-                            {/if}
-                            {#if quota.resetCredits != null}
-                              <dt class="text-ink-muted">{$t('Reset credits')}</dt>
-                              <dd class="text-ink-body">{quota.resetCredits}</dd>
-                            {/if}
-                            {#if spend}
-                              {@const used = amount(spend.used)}
-                              {@const limit = amount(spend.limit)}
-                              <dt class="text-ink-muted">{$t('Monthly credit limit')}</dt>
-                              <dd class="text-ink-body">
-                                <span title={used.full}>{used.text}</span> /
-                                <span title={limit.full}>{limit.text}</span>
-                              </dd>
-                              <dt class="text-ink-muted">{$t('Remaining')}</dt>
-                              <dd class="text-ink-body">{percentText(spend.remainingPercent)}</dd>
-                              <dt class="text-ink-muted">{$t('Resets at')}</dt>
-                              <dd class="text-ink-body">{timestamp(spend.resetsAtMs)}</dd>
-                            {/if}
-                          </dl>
-                          {#if resetDetails.length > 0}
-                            <ul class="mt-2 flex flex-col gap-1 tabular-nums text-ink-muted">
-                              {#each resetDetails as credit (credit.id)}
-                                <li>
-                                  {credit.title ??
-                                    (credit.resetType === 'codexRateLimits'
-                                      ? $t('Reset credits')
-                                      : $t('Unknown'))} · {creditStatusLabel(credit.status)} · {$t(
-                                    'Expires',
-                                  )}: {timestamp(credit.expiresAt)}
-                                </li>
-                              {/each}
-                            </ul>
-                          {/if}
-                        </div>
-                      </Popover>
+                      <!-- The same quota details popover the providers page uses. -->
+                      <QuotaDetails
+                        {quota}
+                        {stale}
+                        label={$t('Details')}
+                        labelOf={quotaWindowLabel}
+                      />
                     {:else}
-                      <span class="text-xs text-ink-muted">—</span>
+                      <span class="text-caption text-ink-muted">—</span>
                     {/if}
                   </td>
                 </tr>
@@ -527,7 +433,7 @@
       {/if}
 
       {#if keyRows.length > 0}
-        <h3 class="mt-2 text-sm font-semibold text-ink-strong">{$t('API key accounts')}</h3>
+        <h3 class="mt-2 text-body font-semibold text-ink-strong">{$t('API key accounts')}</h3>
         <div class="cards-table-frame">
           <table class="cards-table">
             <caption class="sr-only">{$t('API key accounts')}</caption>
@@ -549,7 +455,7 @@
                       {$accountPrivacy ? $t('API key') : pool.id}
                     </div>
                     <code
-                      class="block truncate font-mono text-xs text-ink-strong"
+                      class="block truncate font-mono text-caption text-ink-strong"
                       title={displayAccount($accountPrivacy, pool.id, account.id, account.name)}
                       >{displayAccount($accountPrivacy, pool.id, account.id, account.name)}</code
                     >
@@ -567,7 +473,7 @@
                       {/if}
                     </div>
                   </td>
-                  <td data-label={$t('Last 24 hours')} class="text-xs tabular-nums">
+                  <td data-label={$t('Last 24 hours')} class="text-caption tabular-nums">
                     {#if usage}
                       <div class="text-ink-body">
                         {$t('{n} req', { n: formatCount(usage.requests) })}

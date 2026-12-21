@@ -145,7 +145,7 @@
 </script>
 
 <script lang="ts">
-  import { Checkbox, Select } from '@helm/ui';
+  import { Checkbox, Disclosure, Select } from '@helm/ui';
   import { plainOptions } from '$lib/select-options';
   import DateTimeField from '$lib/components/DateTimeField.svelte';
   import EffortSelect from '$lib/components/EffortSelect.svelte';
@@ -156,8 +156,9 @@
   // Progressive disclosure: the fields that define what the key can reach or must
   // never reach (lanes + model denylist + passthrough) are always visible; the
   // tuning groups most operators never touch (rates, budgets, memory) are
-  // collapsed <details> sections, each with a one-line state summary so a closed
-  // section is never a mystery.
+  // advanced Disclosure rows, each with a one-line state summary so a closed
+  // section is never a mystery. Their fields mount when the row is opened; the values
+  // live in `form`, so closing a row never loses an edit.
   let {
     form = $bindable(),
     lanes,
@@ -252,28 +253,8 @@
   });
 </script>
 
-{#snippet sectionHead(title: string, open: boolean, summary: string)}
-  <svg
-    class="h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform {open ? 'rotate-90' : ''}"
-    viewBox="0 0 16 16"
-    fill="none"
-    stroke="currentColor"
-    stroke-width="2"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-    aria-hidden="true"
-  >
-    <path d="M6 4l4 4-4 4" />
-  </svg>
-  <span class="field-label">{title}</span>
-  <span class="badge-neutral">{$t('Optional')}</span>
-  {#if !open}
-    <span class="ml-auto truncate pl-2 text-xs text-slate-500">{summary}</span>
-  {/if}
-{/snippet}
-
 <!-- Basics: what the key can reach, and what it must never reach. Always visible. -->
-<fieldset class="flex flex-col gap-2 text-sm">
+<fieldset class="flex flex-col gap-2 text-body">
   <legend class="field-label">{$t('Allowed clients')}</legend>
   <label class="flex items-center gap-1.5">
     <Checkbox bind:checked={form.restrictClients} />
@@ -310,7 +291,7 @@
   >
 </fieldset>
 
-<fieldset class="flex flex-col gap-2 text-sm">
+<fieldset class="flex flex-col gap-2 text-body">
   <legend class="field-label">{$t('Allowed lanes')}</legend>
   <LaneMultiSelect
     {lanes}
@@ -327,7 +308,7 @@
   >
 </fieldset>
 
-<label class="flex flex-col gap-1 text-sm">
+<label class="flex flex-col gap-1 text-body">
   <span class="field-label">{$t('Blocked models')}</span>
   <textarea
     rows="3"
@@ -372,13 +353,15 @@
 </div>
 
 <!-- Optional tuning, folded by default. -->
-<details class="form-section" bind:open={openRates}>
-  <summary class="form-section-summary">
-    {@render sectionHead($t('Rate & concurrency'), openRates, ratesSummary)}
-  </summary>
-  <div class="form-section-body">
+<Disclosure
+  kind="advanced"
+  label={$t('Rate & concurrency')}
+  summary={ratesSummary}
+  bind:open={openRates}
+>
+  <div class="flex flex-col gap-3 pt-2">
     <div class="grid grid-cols-2 gap-3">
-      <label class="flex flex-col gap-1 text-sm">
+      <label class="flex flex-col gap-1 text-body">
         <span class="field-label">{$t('Requests per minute (RPM)')}</span>
         <input
           type="number"
@@ -390,7 +373,7 @@
           bind:value={form.rpm}
         />
       </label>
-      <label class="flex flex-col gap-1 text-sm">
+      <label class="flex flex-col gap-1 text-body">
         <span class="field-label">{$t('Tokens per minute (TPM)')}</span>
         <input
           type="number"
@@ -408,7 +391,7 @@
         'Per-key rate limits. Leave blank to use the system default. 0 means unlimited for that dimension.',
       )}</span
     >
-    <label class="flex flex-col gap-1 text-sm">
+    <label class="flex flex-col gap-1 text-body">
       <span class="field-label">{$t('Max concurrent requests')}</span>
       <input
         type="number"
@@ -425,7 +408,7 @@
         )}</span
       >
     </label>
-    <label class="flex flex-col gap-1 text-sm">
+    <label class="flex flex-col gap-1 text-body">
       <span class="field-label">{$t('Max reasoning effort')}</span>
       <EffortSelect
         fullWidth
@@ -440,14 +423,16 @@
       >
     </label>
   </div>
-</details>
+</Disclosure>
 
-<details class="form-section" bind:open={openBudget}>
-  <summary class="form-section-summary">
-    {@render sectionHead($t('Usage budgets'), openBudget, budgetSummary)}
-  </summary>
-  <div class="form-section-body">
-    <label class="flex flex-col gap-1 text-sm">
+<Disclosure
+  kind="advanced"
+  label={$t('Usage budgets')}
+  summary={budgetSummary}
+  bind:open={openBudget}
+>
+  <div class="flex flex-col gap-3 pt-2">
+    <label class="flex flex-col gap-1 text-body">
       <span class="field-label">{$t('Budget period')}</span>
       <Select
         fullWidth
@@ -460,7 +445,7 @@
       />
     </label>
     {#if form.budgetPeriod === 'weekly'}
-      <label class="flex flex-col gap-1 text-sm">
+      <label class="flex flex-col gap-1 text-body">
         <span class="field-label">{$t('Cycle start (local time)')}</span>
         <DateTimeField
           required
@@ -477,7 +462,7 @@
       </p>
     {/if}
     <div class="grid grid-cols-2 gap-3">
-      <label class="flex flex-col gap-1 text-sm">
+      <label class="flex flex-col gap-1 text-body">
         <span class="field-label">{$t('Max requests')}</span>
         <input
           type="number"
@@ -489,7 +474,7 @@
           bind:value={form.budgetRequests}
         />
       </label>
-      <label class="flex flex-col gap-1 text-sm">
+      <label class="flex flex-col gap-1 text-body">
         <span class="field-label">{$t('Max tokens')}</span>
         <input
           type="number"
@@ -501,7 +486,7 @@
           bind:value={form.budgetTokens}
         />
       </label>
-      <label class="flex flex-col gap-1 text-sm">
+      <label class="flex flex-col gap-1 text-body">
         <span class="field-label">{$t('Max spend (USD)')}</span>
         <input
           type="number"
@@ -514,7 +499,7 @@
         />
       </label>
       {#if form.budgetPeriod === 'rolling'}
-        <label class="flex flex-col gap-1 text-sm">
+        <label class="flex flex-col gap-1 text-body">
           <span class="field-label">{$t('Window (seconds)')}</span>
           <input
             type="number"
@@ -529,7 +514,7 @@
       {/if}
     </div>
     {#if form.budgetPeriod === 'rolling'}
-      <label class="flex flex-col gap-1 text-sm">
+      <label class="flex flex-col gap-1 text-body">
         <span class="field-label">{$t('When over budget')}</span>
         <Select
           bind:value={form.overBudgetBehavior}
@@ -542,7 +527,7 @@
         />
       </label>
       {#if form.overBudgetBehavior === 'degrade'}
-        <label class="flex flex-col gap-1 text-sm">
+        <label class="flex flex-col gap-1 text-body">
           <span class="field-label">{$t('Degrade lane')}</span>
           <Select
             bind:value={form.degradeLane}
@@ -567,14 +552,16 @@
       >
     {/if}
   </div>
-</details>
+</Disclosure>
 
-<details class="form-section" bind:open={openRequestContent}>
-  <summary class="form-section-summary">
-    {@render sectionHead($t('Request content storage'), openRequestContent, requestContentSummary)}
-  </summary>
-  <div class="form-section-body">
-    <label class="flex flex-col gap-1 text-sm">
+<Disclosure
+  kind="advanced"
+  label={$t('Request content storage')}
+  summary={requestContentSummary}
+  bind:open={openRequestContent}
+>
+  <div class="flex flex-col gap-3 pt-2">
+    <label class="flex flex-col gap-1 text-body">
       <span class="field-label">{$t('Request content storage')}</span>
       <Select
         fullWidth
@@ -594,15 +581,17 @@
       )}</span
     >
   </div>
-</details>
+</Disclosure>
 
-<details class="form-section" bind:open={openMemory}>
-  <summary class="form-section-summary">
-    {@render sectionHead($t('Memory defaults'), openMemory, memorySummary)}
-  </summary>
-  <div class="form-section-body">
+<Disclosure
+  kind="advanced"
+  label={$t('Memory defaults')}
+  summary={memorySummary}
+  bind:open={openMemory}
+>
+  <div class="flex flex-col gap-3 pt-2">
     <div class="grid grid-cols-2 gap-3">
-      <label class="flex flex-col gap-1 text-sm">
+      <label class="flex flex-col gap-1 text-body">
         <span class="field-label">{$t('Memory mode')}</span>
         <Select
           fullWidth
@@ -615,7 +604,7 @@
           ]}
         />
       </label>
-      <label class="flex flex-col gap-1 text-sm">
+      <label class="flex flex-col gap-1 text-body">
         <span class="field-label">{$t('Thread source')}</span>
         <Select
           fullWidth
@@ -628,7 +617,7 @@
         />
       </label>
     </div>
-    <label class="flex flex-col gap-1 text-sm">
+    <label class="flex flex-col gap-1 text-body">
       <span class="field-label">{$t('Default project id')}</span>
       <input
         type="text"
@@ -644,4 +633,4 @@
       )}</span
     >
   </div>
-</details>
+</Disclosure>

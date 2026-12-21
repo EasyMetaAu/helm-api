@@ -1,6 +1,6 @@
 <script lang="ts">
   import { errorText } from '$lib/errors';
-  import { countKeyedChanges, PageHeader } from '@helm/ui';
+  import { countKeyedChanges, EmptyState, Page, Section } from '@helm/ui';
   import { tick, untrack } from 'svelte';
   import { base } from '$app/paths';
   import { page } from '$app/stores';
@@ -53,14 +53,13 @@
     vendor: () => $t('Lanes pinned to one vendor’s models, such as Claude, GPT, Gemini or Grok.'),
     other: () => $t('Lanes that do not belong to a group above.'),
   };
-  // The everyday tiers and the lanes the operator added are open; the long vendor and
-  // dedicated-model lists start closed so the first screen stays short.
-  let groupOpen = $state<Record<LaneGroupId, boolean>>({
-    general: true,
-    specialized: false,
-    vendor: false,
-    other: true,
-  });
+  // A group of up to 12 lanes is always shown. A longer one (the dedicated-model and vendor
+  // lists) starts closed behind a labelled "Show all N" button, so the first screen stays
+  // short. `groupChoice` holds what the operator chose; no entry means "follow the size".
+  const LONG_GROUP = 12;
+  let groupChoice = $state<Partial<Record<LaneGroupId, boolean>>>({});
+  const groupOpen = (id: LaneGroupId, size: number): boolean =>
+    groupChoice[id] ?? size <= LONG_GROUP;
 
   function handleChange(next: Lane): void {
     lanes = lanes.map((lane) => (lane.name === next.name ? next : lane));
@@ -103,7 +102,7 @@
     const name = focusLane;
     if (!name) return;
     if (untrack(() => lanes.some((lane) => lane.name === name))) {
-      groupOpen[laneGroupOf(name)] = true;
+      groupChoice[laneGroupOf(name)] = true;
     }
     void tick().then(() => {
       const cards = document.querySelectorAll<HTMLElement>('[data-lane-name]');
@@ -114,67 +113,51 @@
   });
 </script>
 
-<section class="page">
-  <PageHeader
-    title={$t('Lanes')}
-    description={$t(
-      'A lane is a quality/cost tier (like economy, balanced, or premium). Each lane has one primary model and an ordered fallback chain that is tried when the primary is unavailable.',
-    )}
-  />
+<Page
+  title={$t('Lanes')}
+  description={$t(
+    'A lane is a quality/cost tier (like economy, balanced, or premium). Each lane has one primary model and an ordered fallback chain that is tried when the primary is unavailable.',
+  )}
+  testid="lanes-page"
+>
   <RoutingFlow current="lanes" />
 
-  <div
-    class="card flex flex-wrap items-center gap-x-4 gap-y-1 py-3"
-    data-testid="default-lane-note"
-  >
-    <span class="field-label">{$t('Default fallback lane')}</span>
-    <code class="rounded bg-neutral-soft px-2 py-0.5 font-mono text-sm text-ink-strong"
-      >{defaultLane}</code
-    >
-    <span class="field-help min-w-0 flex-1 basis-80">
-      {$t(
-        'Where a request lands when the classifier cannot decide or nothing else matches. Complexity tiers (simple/medium/complex) are unaffected. Defaults to balanced.',
-      )}
-    </span>
-    <a class="link-inline text-sm" href={`${base}/settings?section=traffic`}
-      >{$t('Change in Settings')}</a
-    >
-  </div>
+  <p class="text-body text-ink-muted" data-testid="default-lane-note">
+    {$t('Default fallback lane')}
+    <code class="font-mono font-semibold text-ink">{defaultLane}</code>
+    — {$t('Used when the classifier cannot decide or no rule matches.')}
+    <a class="link-inline" href={`${base}/settings?section=traffic`}>{$t('Change in Settings')}</a>
+  </p>
 
   {#if lanes.length === 0}
-    <div class="empty-state">
-      {$t('No lanes are configured yet.')}
-    </div>
+    <EmptyState title={$t('No lanes are configured yet.')} />
   {:else}
     {#key resetNonce}
-      <div class="flex flex-col gap-4">
-        {#each groups as group (group.id)}
-          <details
-            class="group/section flex flex-col gap-2"
-            data-testid="lane-group"
-            data-group={group.id}
-            bind:open={groupOpen[group.id]}
+      {#each groups as group (group.id)}
+        {@const open = groupOpen(group.id, group.lanes.length)}
+        <div data-testid="lane-group" data-group={group.id}>
+          <Section
+            title={GROUP_TITLE[group.id]()}
+            count={group.lanes.length}
+            description={GROUP_HELP[group.id]()}
           >
-            <summary
-              class="flex cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-0.5 rounded-lg px-1 py-2 hover:bg-slate-50 [&::-webkit-details-marker]:hidden"
-            >
-              <svg
-                viewBox="0 0 20 20"
-                class="h-4 w-4 shrink-0 self-center text-ink-faint transition-transform group-open/section:rotate-90"
-                fill="currentColor"
-                aria-hidden="true"
-                ><path
-                  d="M7.2 4.2a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06L8.26 15.8a.75.75 0 1 1-1.06-1.06L11.94 10 7.2 5.26a.75.75 0 0 1 0-1.06Z"
-                /></svg
-              >
-              <h2 class="section-header">{GROUP_TITLE[group.id]()}</h2>
-              <span class="badge-neutral tabular-nums" data-testid="lane-group-count"
-                >{group.lanes.length}</span
-              >
-              <span class="field-help min-w-0 flex-1 basis-64">{GROUP_HELP[group.id]()}</span>
-            </summary>
-            <div class="@container">
-              <div class="grid grid-cols-1 items-start gap-2 @6xl:grid-cols-2">
+            {#snippet actions()}
+              {#if group.lanes.length > LONG_GROUP}
+                <button
+                  type="button"
+                  class="btn-secondary"
+                  data-testid="lane-group-toggle"
+                  aria-expanded={open}
+                  onclick={() => (groupChoice[group.id] = !open)}
+                >
+                  {open
+                    ? $t('Collapse')
+                    : $t('Show all {count} lanes', { count: group.lanes.length })}
+                </button>
+              {/if}
+            {/snippet}
+            {#if open}
+              <div class="flex flex-col border-t border-border-hair">
                 {#each group.lanes as lane (lane.name)}
                   <LaneEditor
                     {lane}
@@ -187,10 +170,10 @@
                   />
                 {/each}
               </div>
-            </div>
-          </details>
-        {/each}
-      </div>
+            {/if}
+          </Section>
+        </div>
+      {/each}
     {/key}
   {/if}
 
@@ -205,4 +188,4 @@
     ondiscard={handleDiscard}
     savedTestid="lanes-saved"
   />
-</section>
+</Page>

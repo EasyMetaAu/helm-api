@@ -11,6 +11,9 @@ const writeAddress = (url: string | URL, _state?: object): void =>
   history.replaceState(null, '', url);
 export const replaceState = vi.fn(writeAddress);
 export const pushState = vi.fn(writeAddress);
+// `afterNavigate` runs its callback once the page is on screen (the first load included). The
+// mock runs it at once, so a page that rewrites its address there is testable.
+export const afterNavigate = vi.fn((callback: () => void) => callback());
 
 // `beforeNavigate` registers a callback that the real router calls before every
 // navigation. The mock keeps the callbacks so a test can play a navigation with

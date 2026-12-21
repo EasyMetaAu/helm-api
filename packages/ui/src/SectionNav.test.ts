@@ -124,6 +124,20 @@ describe('SectionNav', () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
+  it('a deep link is not overridden by the scroll its own jump causes', () => {
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+    const onreplace = vi.fn();
+    render(SectionNavHarness, { active: 'logging', onreplace });
+    // A short page cannot bring the last section to the top, so the spy would pick an earlier one.
+    placeSections({ traffic: [-500, -100], privacy: [-90, -10], logging: [120, 400] });
+    document.dispatchEvent(new Event('scroll'));
+    expect(onreplace).not.toHaveBeenCalled();
+    expect(screen.getByRole('link', { name: 'Logging' })).toHaveAttribute(
+      'aria-current',
+      'location',
+    );
+  });
+
   it('uses onreplace when given', () => {
     const onreplace = vi.fn();
     render(SectionNavHarness, { onreplace });

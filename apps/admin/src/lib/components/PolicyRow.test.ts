@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import {
   COMPLEXITY_OPTIONS,
@@ -52,7 +52,54 @@ describe('PolicyRow', () => {
     expect(screen.queryByText(/first match wins/i)).toBeNull();
   });
 
-  it('starts as a one-line card and opens the editor when the summary is clicked', async () => {
+  it('is a flat hairline row, not a bordered card', () => {
+    render(PolicyRow, {
+      policy: makePolicy({ match: { task_type: 'coding' } }),
+      index: 0,
+      total: 2,
+      lanes: LANES,
+      onchange: vi.fn(),
+      onremove: vi.fn(),
+      onmove: vi.fn(),
+    });
+    const row = screen.getByTestId('policy-row');
+    expect(row.className).not.toMatch(/(^|\s)card(\s|$)/);
+    expect(row.className).toContain('border-b');
+    expect(row.className).not.toMatch(/rounded/);
+  });
+
+  it('opens the editor from a click anywhere on the row, not only on the summary text', async () => {
+    render(PolicyRow, {
+      policy: makePolicy({ match: { task_type: 'coding' } }),
+      index: 0,
+      total: 2,
+      lanes: LANES,
+      onchange: vi.fn(),
+      onremove: vi.fn(),
+      onmove: vi.fn(),
+    });
+    const toggle = screen.getByTestId('policy-toggle');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await fireEvent.click(screen.getByTestId('policy-header'));
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    // A click on a control inside the row keeps its own job: it does not toggle the editor.
+    const onremove = vi.fn();
+    cleanup();
+    render(PolicyRow, {
+      policy: makePolicy({ match: { task_type: 'coding' } }),
+      index: 0,
+      total: 2,
+      lanes: LANES,
+      onchange: vi.fn(),
+      onremove,
+      onmove: vi.fn(),
+    });
+    await fireEvent.click(screen.getByRole('button', { name: /remove/i }));
+    expect(onremove).toHaveBeenCalledWith(0);
+    expect(screen.getByTestId('policy-toggle')).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('starts as a one-line row and opens the editor when the summary is clicked', async () => {
     render(PolicyRow, {
       policy: makePolicy({ match: { task_type: 'coding' } }),
       index: 0,

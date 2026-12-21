@@ -15,10 +15,24 @@
   // the create-key reveal, the freshly-minted plaintext is injected (one-time) so
   // the operator can copy a complete, working config — it is passed in as a prop,
   // never persisted or re-fetched here (CLAUDE.md 原则7 / docs/06).
+  //
+  // Layout: a fixed-height dialog. The title and the tab row stay on top, the Close
+  // button stays at the bottom, and the text + snippet in between is the ONE scroll
+  // area, so switching tabs never changes the dialog's size.
   let { plaintextKey, onclose }: { plaintextKey?: string; onclose: () => void } = $props();
 
   type Tab = 'claude' | 'codex' | 'grok' | 'gemini' | 'openclaw' | 'sdk';
   let tab = $state<Tab>('claude');
+
+  // One tab per client; the base-URL convention differs across them by design.
+  const tabs = $derived<{ id: Tab; label: string }[]>([
+    { id: 'claude', label: $t('Claude Code') },
+    { id: 'codex', label: $t('Codex CLI') },
+    { id: 'grok', label: 'Grok Build' },
+    { id: 'gemini', label: $t('Gemini') },
+    { id: 'openclaw', label: $t('OpenClaw') },
+    { id: 'sdk', label: $t('OpenAI / Anthropic SDK') },
+  ]);
 
   // The gateway is same-origin with this SPA (Hono serves the admin at /admin), so
   // window.location.origin IS the public base URL. SSR-safe default for the first
@@ -79,143 +93,111 @@
 </script>
 
 {#snippet codeBlock(id: string, code: string, testid: string)}
-  <div class="overflow-hidden rounded-lg border border-slate-200">
+  <div class="overflow-hidden rounded-lg border border-border-frame">
     <div
-      class="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5"
+      class="flex items-center justify-between gap-2 border-b border-border-frame bg-canvas px-3 py-1.5"
     >
-      <span class="font-mono text-xs text-ink-muted">{testid.replace('snippet-', '')}</span>
+      <span class="font-mono text-caption text-ink-muted">{testid.replace('snippet-', '')}</span>
       <button type="button" class="btn-primary-sm" onclick={() => copy(id, code)}
         >{copiedId === id ? $t('Copied') : $t('Copy')}</button
       >
     </div>
     <pre
       data-testid={testid}
-      class="overflow-auto whitespace-pre-wrap break-words bg-white p-3 font-mono text-xs leading-relaxed text-ink-strong [overflow-wrap:anywhere]">{code}</pre>
+      class="whitespace-pre-wrap break-words bg-surface p-3 font-mono text-caption leading-relaxed text-ink-strong [overflow-wrap:anywhere]">{code}</pre>
   </div>
 {/snippet}
 
-<Modal label={$t('Connect a client')} {onclose} wide>
-  <div class="flex max-h-[80dvh] flex-col">
-    <h2 class="section-header">{$t('Connect a client')}</h2>
-    <p class="mt-1 text-sm text-ink-muted">
-      {$t(
-        'Point your tool at Helm by setting its base URL and API key, then send model "auto" (or a lane name) — the gateway picks the model.',
-      )}
+{#snippet header()}
+  <h2 class="section-header">{$t('Connect a client')}</h2>
+  <div
+    class="mt-3 flex max-w-full gap-4 overflow-x-auto border-b border-border [scrollbar-width:thin]"
+    role="tablist"
+    aria-label={$t('Connect a client')}
+  >
+    {#each tabs as item (item.id)}
+      <button
+        type="button"
+        role="tab"
+        class="tab-btn shrink-0 whitespace-nowrap"
+        aria-selected={tab === item.id}
+        onclick={() => (tab = item.id)}>{item.label}</button
+      >
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet footer()}
+  <div class="flex justify-end">
+    <button type="button" class="btn-secondary" onclick={onclose}>{$t('Close')}</button>
+  </div>
+{/snippet}
+
+<Modal label={$t('Connect a client')} {onclose} wide {header} {footer}>
+  <p class="text-body text-ink-muted">
+    {$t(
+      'Point your tool at Helm by setting its base URL and API key, then send model "auto" (or a lane name) — the gateway picks the model.',
+    )}
+  </p>
+
+  {#if plaintextKey}
+    <p data-testid="connect-secret-note" class="mt-2 text-body text-amber-700">
+      {$t('These snippets include your API key. Copy what you need now and keep it private.')}
     </p>
+  {/if}
 
-    {#if plaintextKey}
-      <p data-testid="connect-secret-note" class="mt-2 text-sm text-amber-700">
-        {$t('These snippets include your API key. Copy what you need now and keep it private.')}
+  <div class="mt-4">
+    {#if tab === 'claude'}
+      <p class="mb-2 text-body text-ink-body">
+        {$t(
+          'Set these environment variables. The base URL is the bare origin — do NOT add /v1 (Anthropic clients append /v1/messages themselves).',
+        )}
       </p>
+      {@render codeBlock('claude-env', claudeEnv, 'snippet-claude')}
+    {:else if tab === 'codex'}
+      <p class="mb-2 text-body text-ink-body">
+        {$t(
+          'Add a provider to ~/.codex/config.toml. The base URL MUST end in /v1 (Codex appends /responses).',
+        )}
+      </p>
+      {@render codeBlock('codex-toml', codexToml, 'snippet-codex')}
+    {:else if tab === 'grok'}
+      <p class="mb-2 text-body text-ink-body">
+        {$t(
+          'Set these environment variables. The base URL MUST end in /v1 so Grok Build can discover Helm models, then start with model "auto".',
+        )}
+      </p>
+      {@render codeBlock('grok-env', grokEnv, 'snippet-grok')}
+    {:else if tab === 'gemini'}
+      <p class="mb-2 text-body text-ink-body">
+        {$t(
+          'Point the Gemini CLI at Helm with these environment variables. The base URL is the bare origin — the CLI appends /v1beta/models/{model}:generateContent itself.',
+        )}
+      </p>
+      {@render codeBlock('gemini-env', geminiEnv, 'snippet-gemini-env')}
+      <p class="mb-2 mt-3 text-body text-ink-body">
+        {$t(
+          "Or call Helm's native Gemini route directly. The base URL is the bare origin; the request path adds /v1beta/models/{model}:generateContent, and auth uses x-goog-api-key.",
+        )}
+      </p>
+      {@render codeBlock('gemini-curl', geminiCurl, 'snippet-gemini')}
+    {:else if tab === 'openclaw'}
+      <p class="mb-2 text-body text-ink-body">
+        {$t(
+          'Configure an OpenAI-compatible provider. The base URL ends in /v1; for the Anthropic path, use the bare origin instead.',
+        )}
+      </p>
+      {@render codeBlock('openclaw-cfg', openclawCfg, 'snippet-openclaw')}
+    {:else}
+      <p class="mb-2 text-body text-ink-body">
+        {$t(
+          'Any OpenAI- or Anthropic-compatible SDK works — only the base URL and key change. Note the /v1 on the OpenAI base URL and its absence on the Anthropic one.',
+        )}
+      </p>
+      <div class="flex flex-col gap-3">
+        {@render codeBlock('sdk-openai', sdkOpenai, 'snippet-sdk-openai')}
+        {@render codeBlock('sdk-anthropic', sdkAnthropic, 'snippet-sdk-anthropic')}
+      </div>
     {/if}
-
-    <!-- One tab per client; the base-URL convention differs across them by design. -->
-    <div
-      class="mt-4 flex max-w-full gap-4 overflow-x-auto border-b border-slate-200 [scrollbar-width:thin]"
-      role="tablist"
-      aria-label={$t('Connect a client')}
-    >
-      <button
-        type="button"
-        role="tab"
-        class="tab-btn shrink-0 whitespace-nowrap"
-        aria-selected={tab === 'claude'}
-        onclick={() => (tab = 'claude')}>{$t('Claude Code')}</button
-      >
-      <button
-        type="button"
-        role="tab"
-        class="tab-btn shrink-0 whitespace-nowrap"
-        aria-selected={tab === 'codex'}
-        onclick={() => (tab = 'codex')}>{$t('Codex CLI')}</button
-      >
-      <button
-        type="button"
-        role="tab"
-        class="tab-btn shrink-0 whitespace-nowrap"
-        aria-selected={tab === 'grok'}
-        onclick={() => (tab = 'grok')}>Grok Build</button
-      >
-      <button
-        type="button"
-        role="tab"
-        class="tab-btn shrink-0 whitespace-nowrap"
-        aria-selected={tab === 'gemini'}
-        onclick={() => (tab = 'gemini')}>{$t('Gemini')}</button
-      >
-      <button
-        type="button"
-        role="tab"
-        class="tab-btn shrink-0 whitespace-nowrap"
-        aria-selected={tab === 'openclaw'}
-        onclick={() => (tab = 'openclaw')}>{$t('OpenClaw')}</button
-      >
-      <button
-        type="button"
-        role="tab"
-        class="tab-btn shrink-0 whitespace-nowrap"
-        aria-selected={tab === 'sdk'}
-        onclick={() => (tab = 'sdk')}>{$t('OpenAI / Anthropic SDK')}</button
-      >
-    </div>
-
-    <div class="mt-4 min-h-0 flex-1 overflow-auto">
-      {#if tab === 'claude'}
-        <p class="mb-2 text-sm text-ink-body">
-          {$t(
-            'Set these environment variables. The base URL is the bare origin — do NOT add /v1 (Anthropic clients append /v1/messages themselves).',
-          )}
-        </p>
-        {@render codeBlock('claude-env', claudeEnv, 'snippet-claude')}
-      {:else if tab === 'codex'}
-        <p class="mb-2 text-sm text-ink-body">
-          {$t(
-            'Add a provider to ~/.codex/config.toml. The base URL MUST end in /v1 (Codex appends /responses).',
-          )}
-        </p>
-        {@render codeBlock('codex-toml', codexToml, 'snippet-codex')}
-      {:else if tab === 'grok'}
-        <p class="mb-2 text-sm text-ink-body">
-          {$t(
-            'Set these environment variables. The base URL MUST end in /v1 so Grok Build can discover Helm models, then start with model "auto".',
-          )}
-        </p>
-        {@render codeBlock('grok-env', grokEnv, 'snippet-grok')}
-      {:else if tab === 'gemini'}
-        <p class="mb-2 text-sm text-ink-body">
-          {$t(
-            'Point the Gemini CLI at Helm with these environment variables. The base URL is the bare origin — the CLI appends /v1beta/models/{model}:generateContent itself.',
-          )}
-        </p>
-        {@render codeBlock('gemini-env', geminiEnv, 'snippet-gemini-env')}
-        <p class="mb-2 mt-3 text-sm text-ink-body">
-          {$t(
-            "Or call Helm's native Gemini route directly. The base URL is the bare origin; the request path adds /v1beta/models/{model}:generateContent, and auth uses x-goog-api-key.",
-          )}
-        </p>
-        {@render codeBlock('gemini-curl', geminiCurl, 'snippet-gemini')}
-      {:else if tab === 'openclaw'}
-        <p class="mb-2 text-sm text-ink-body">
-          {$t(
-            'Configure an OpenAI-compatible provider. The base URL ends in /v1; for the Anthropic path, use the bare origin instead.',
-          )}
-        </p>
-        {@render codeBlock('openclaw-cfg', openclawCfg, 'snippet-openclaw')}
-      {:else}
-        <p class="mb-2 text-sm text-ink-body">
-          {$t(
-            'Any OpenAI- or Anthropic-compatible SDK works — only the base URL and key change. Note the /v1 on the OpenAI base URL and its absence on the Anthropic one.',
-          )}
-        </p>
-        <div class="flex flex-col gap-3">
-          {@render codeBlock('sdk-openai', sdkOpenai, 'snippet-sdk-openai')}
-          {@render codeBlock('sdk-anthropic', sdkAnthropic, 'snippet-sdk-anthropic')}
-        </div>
-      {/if}
-    </div>
-
-    <div class="mt-4 flex justify-end">
-      <button type="button" class="btn-secondary" onclick={onclose}>{$t('Close')}</button>
-    </div>
   </div>
 </Modal>

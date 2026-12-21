@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Checkbox, Select } from '@helm/ui';
+  import { Checkbox, Disclosure, Select } from '@helm/ui';
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
   import { errorText } from '$lib/errors';
   import { isNetworkFailure } from '$lib/network-error';
@@ -41,7 +41,11 @@
   let importLegacy = $state(false);
   let developerRole = $state(false);
   let reasoningAlias = $state(false);
-  let models = $state<Array<{ alias: string; provider_model: string; metadata: string }>>([]);
+  // `open` is only the state of the metadata fold; it is never sent to the gateway.
+  let models = $state<
+    Array<{ alias: string; provider_model: string; metadata: string; open: boolean }>
+  >([]);
+  let compatOpen = $state(false);
   const presets: Record<string, { label: string; type: string; url: string }> = {
     kimi: { label: 'Kimi', type: 'openai', url: 'https://api.kimi.ai/coding/v1' },
     openai: { label: 'OpenAI', type: 'openai', url: 'https://api.openai.com/v1' },
@@ -113,11 +117,14 @@
     importLegacy = !!provider?.legacyCredentialAvailable;
     developerRole = provider?.map_developer_role_to_system ?? false;
     reasoningAlias = provider?.normalize_reasoning_delta_alias ?? false;
+    compatOpen = developerRole || reasoningAlias;
+    // A model that already carries metadata starts with its fold open: a value is not hidden.
     models = provider?.models.map(({ alias, provider_model, ...metadata }) => ({
       alias,
       provider_model,
       metadata: Object.keys(metadata).length ? JSON.stringify(metadata, null, 2) : '',
-    })) ?? [{ alias: '', provider_model: '', metadata: '' }];
+      open: Object.keys(metadata).length > 0,
+    })) ?? [{ alias: '', provider_model: '', metadata: '', open: false }];
     open = provider ? 'api' : 'choice';
   }
   function choosePreset() {
@@ -208,6 +215,33 @@
   </p>{/if}
 {#if notice}<p class="alert-success" role="status">{notice}</p>{/if}
 
+{#snippet apiHeader()}
+  <h2 class="section-header">
+    {editing ? $t('Configure provider') : $t('Add API provider')}
+  </h2>
+  <p class="field-help mt-1">{$t('Keys are encrypted. Changes apply without a restart.')}</p>
+  {#if error}<p class="alert-error mt-3" role="alert">
+      {$accountPrivacy ? $t('Failed') : error}
+    </p>{/if}
+  {#if !available}<p class="alert-warn mt-3">
+      {$t('Encrypted storage is unavailable. Configure the server encryption key first.')}
+    </p>{/if}
+{/snippet}
+
+<!-- Outside the form element, so the Save button points at it with the form attribute. -->
+{#snippet apiFooter()}
+  <div class="flex justify-end gap-2">
+    <button type="button" class="btn-secondary" disabled={busy} onclick={close}
+      >{$t('Cancel')}</button
+    ><button
+      type="submit"
+      form="managed-provider-form"
+      class="btn-primary"
+      disabled={busy || !available}>{busy ? $t('Saving…') : $t('Save provider')}</button
+    >
+  </div>
+{/snippet}
+
 {#if open === 'choice'}
   <Modal label={$t('Add provider')} onclose={close}>
     <h2 class="section-header">{$t('Add provider')}</h2>
@@ -216,25 +250,25 @@
     </p>
     <div class="mt-5 grid gap-3 sm:grid-cols-2">
       <button
-        class="card cursor-pointer text-left transition-colors hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-control"
+        class="cursor-pointer rounded-lg border border-border bg-surface p-4 text-left transition-colors hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-control"
         aria-label={$t('OAuth login')}
         onclick={() => {
           close();
           onOAuth();
         }}
-        ><strong class="block text-lg">{$t('OAuth login')}</strong><span
-          class="mt-2 block text-sm text-ink-muted"
+        ><strong class="block text-heading">{$t('OAuth login')}</strong><span
+          class="mt-2 block text-body text-ink-muted"
           >{$t('Authorize a supported subscription account in your browser.')}</span
         ></button
       >
       <button
-        class="card cursor-pointer text-left transition-colors hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-control"
+        class="cursor-pointer rounded-lg border border-border bg-surface p-4 text-left transition-colors hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-control"
         aria-label={$t('API key')}
         onclick={() => {
           open = 'api';
         }}
-        ><strong class="block text-lg">{$t('API key')}</strong><span
-          class="mt-2 block text-sm text-ink-muted"
+        ><strong class="block text-heading">{$t('API key')}</strong><span
+          class="mt-2 block text-body text-ink-muted"
           >{$t('Enter a key and endpoint for an official or compatible provider.')}</span
         ></button
       >
@@ -244,29 +278,21 @@
   <Modal
     label={editing ? $t('Configure provider') : $t('Add API provider')}
     wide
+    fit
     onclose={close}
     dismissible={!busy}
+    header={apiHeader}
+    footer={apiFooter}
   >
     <form
+      id="managed-provider-form"
       class="space-y-5"
       onsubmit={(e) => {
         e.preventDefault();
         void save();
       }}
     >
-      <div>
-        <h2 class="section-header">
-          {editing ? $t('Configure provider') : $t('Add API provider')}
-        </h2>
-        <p class="field-help mt-1">{$t('Keys are encrypted. Changes apply without a restart.')}</p>
-      </div>
-      {#if error}<p class="alert-error" role="alert">
-          {$accountPrivacy ? $t('Failed') : error}
-        </p>{/if}
-      {#if !available}<p class="alert-warn">
-          {$t('Encrypted storage is unavailable. Configure the server encryption key first.')}
-        </p>{/if}
-      {#if !editing}<label class="block text-sm"
+      {#if !editing}<label class="block text-body"
           >{$t('Provider preset')}<Select
             class="mt-1"
             fullWidth
@@ -279,7 +305,7 @@
           /></label
         >{/if}
       <div class="grid gap-3 sm:grid-cols-2">
-        <label class="block text-sm"
+        <label class="block text-body"
           >{$t('Display name')}<input
             class="input mt-1 w-full"
             type={$accountPrivacy ? 'password' : 'text'}
@@ -288,7 +314,7 @@
             maxlength="80"
             placeholder="Kimi"
           /></label
-        ><label class="block text-sm"
+        ><label class="block text-body"
           >{$t('Provider ID')}<input
             class="input mt-1 w-full"
             type={$accountPrivacy ? 'password' : 'text'}
@@ -301,14 +327,14 @@
         >
       </div>
       <div class="grid gap-3 sm:grid-cols-[1fr_2fr]">
-        <label class="block text-sm"
+        <label class="block text-body"
           >{$t('Protocol')}<Select
             class="mt-1"
             fullWidth
             bind:value={type}
             options={protocols.map(([value, label]) => ({ value, label }))}
           /></label
-        ><label class="block text-sm"
+        ><label class="block text-body"
           >{$t('API base URL')}<input
             class="input mt-1 w-full"
             type="url"
@@ -319,7 +345,7 @@
         >
       </div>
       {#if ['bailian-media', 'minimax-media', 'doubao-speech'].includes(type)}<label
-          class="block text-sm"
+          class="block text-body"
           >{$t('Media account identity')}<input
             class="input mt-1 w-full"
             type={$accountPrivacy ? 'password' : 'text'}
@@ -333,15 +359,15 @@
         </p>
       {:else}
         <fieldset class="form-section p-4">
-          <legend class="px-2 text-sm font-semibold">{$t('API key account')}</legend>
+          <legend class="px-2 text-body font-semibold">{$t('API key account')}</legend>
           <div class="grid gap-3 sm:grid-cols-[1fr_2fr]">
-            <label class="block text-sm"
+            <label class="block text-body"
               >{$t('Account name')}<input
                 class="input mt-1 w-full"
                 type={$accountPrivacy ? 'password' : 'text'}
                 bind:value={accountName}
               /></label
-            ><label class="block text-sm"
+            ><label class="block text-body"
               >{$t('API key')}<input
                 class="input mt-1 w-full"
                 type="password"
@@ -363,20 +389,20 @@
         </fieldset>
       {/if}
       <fieldset class="space-y-3">
-        <legend class="text-sm font-semibold">{$t('Model associations')}</legend>
+        <legend class="text-body font-semibold">{$t('Model associations')}</legend>
         <p class="field-help">
           {$t('The alias is used by Helm routes. The upstream ID is sent to the provider.')}
         </p>
-        {#each models as model, i}<div class="form-section p-3">
+        {#each models as model, i}<div class="border-t border-border-hair pt-3">
             <div class="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
-              <label class="block text-sm"
+              <label class="block text-body"
                 >{$t('Model alias')}<input
                   class="input mt-1 w-full"
                   bind:value={model.alias}
                   required
                   placeholder="kimi/pro"
                 /></label
-              ><label class="block text-sm"
+              ><label class="block text-body"
                 >{$t('Upstream model ID')}<input
                   class="input mt-1 w-full"
                   bind:value={model.provider_model}
@@ -391,33 +417,37 @@
                 onclick={() => (models = models.filter((_, n) => n !== i))}>{$t('Remove')}</button
               >
             </div>
-            <details class="mt-3">
-              <summary class="cursor-pointer text-xs text-ink-muted"
-                >{$t('Capabilities and pricing (optional JSON)')}</summary
-              ><textarea
-                class="input mt-2 w-full font-mono text-xs"
-                rows="5"
-                aria-label={`${$t('Model metadata')} ${i + 1}`}
-                bind:value={model.metadata}
-                placeholder={'{"capabilities": {...}, "pricing": {...}}'}
-              ></textarea>
-              <p class="field-help">
-                {$t(
-                  'Existing catalog values are inherited. Media models need matching output capabilities and pricing.',
-                )}
-              </p>
-            </details>
+            <div class="mt-3">
+              <Disclosure
+                kind="advanced"
+                label={$t('Capabilities and pricing (optional JSON)')}
+                bind:open={model.open}
+              >
+                <textarea
+                  class="input mt-2 w-full font-mono text-caption"
+                  rows="5"
+                  aria-label={`${$t('Model metadata')} ${i + 1}`}
+                  bind:value={model.metadata}
+                  placeholder={'{"capabilities": {...}, "pricing": {...}}'}
+                ></textarea>
+                <p class="field-help">
+                  {$t(
+                    'Existing catalog values are inherited. Media models need matching output capabilities and pricing.',
+                  )}
+                </p>
+              </Disclosure>
+            </div>
           </div>{/each}
         <button
           type="button"
           class="btn-secondary"
-          onclick={() => (models = [...models, { alias: '', provider_model: '', metadata: '' }])}
+          onclick={() =>
+            (models = [...models, { alias: '', provider_model: '', metadata: '', open: false }])}
           >{$t('Add model')}</button
         >
       </fieldset>
-      <details>
-        <summary class="cursor-pointer text-sm font-medium">{$t('Compatibility settings')}</summary>
-        <div class="mt-3 space-y-2">
+      <Disclosure kind="advanced" label={$t('Compatibility settings')} bind:open={compatOpen}>
+        <div class="space-y-2 pt-2">
           <label class="checkbox-field"
             ><Checkbox bind:checked={developerRole} />{$t('Map developer role to system')}</label
           ><label class="checkbox-field"
@@ -426,14 +456,7 @@
             )}</label
           >
         </div>
-      </details>
-      <div class="card-actions">
-        <button type="button" class="btn-secondary" disabled={busy} onclick={close}
-          >{$t('Cancel')}</button
-        ><button class="btn-primary" disabled={busy || !available}
-          >{busy ? $t('Saving…') : $t('Save provider')}</button
-        >
-      </div>
+      </Disclosure>
     </form>
   </Modal>
 {/if}
@@ -449,7 +472,7 @@
         deleting.label,
       )}
     </h2>
-    <p class="my-4 text-sm">
+    <p class="my-4 text-body">
       {$t(
         'This removes this connection. Unshared keys are deleted and existing routes may become unavailable.',
       )}

@@ -139,7 +139,7 @@
 <Modal label={$t('Edit key')} {onclose} {header} {footer}>
   <div class="flex flex-col gap-3">
     <!-- Immutable identity: shown for reference, never editable. -->
-    <div class="flex items-baseline gap-4 text-sm">
+    <div class="flex items-baseline gap-4 text-body">
       <div class="flex flex-col gap-1">
         <span class="field-label">{$t('Key (prefix)')}</span>
         <code class="font-mono text-ink-strong">{key.prefix}</code>
@@ -154,7 +154,7 @@
     >
 
     <!-- Name IS editable (unlike the identity above). Blank clears it to unnamed. -->
-    <label class="flex flex-col gap-1 text-sm">
+    <label class="flex flex-col gap-1 text-body">
       <span class="field-label">{$t('Name')}</span>
       <input
         type="text"

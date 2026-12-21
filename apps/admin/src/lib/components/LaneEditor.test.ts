@@ -48,30 +48,89 @@ describe('LaneEditor', () => {
     expect(idxPremium).toBeLessThan(idxBalanced);
   });
 
-  it('collapses to a one-line summary (primary → fallback count, effort) and expands to edit', async () => {
+  it('is one flat row (name, model chain, effort) that opens the editor from its name button', async () => {
     render(LaneEditor, {
       lane: makeLane({ reasoning_effort: 'high' }),
       onchange: vi.fn(),
     });
     const card = screen.getByTestId('lane-card');
-    expect(card.tagName).toBe('DETAILS');
-    expect(card).not.toHaveAttribute('open');
+    // No native disclosure triangle and no box: a plain row.
+    expect(card.tagName).toBe('DIV');
+    expect(card.querySelector('details, summary')).toBeNull();
     const summary = within(card).getByTestId('lane-summary');
+    expect(summary).toHaveAttribute('aria-expanded', 'false');
     expect(summary).toHaveTextContent('coding');
-    expect(summary).toHaveTextContent('best_code_model');
-    expect(summary).toHaveTextContent('+2');
+    // primary → fallbacks, inline, in order
+    expect(within(card).getByTestId('lane-chain')).toHaveTextContent(
+      'best_code_model → premium → balanced',
+    );
     // The stored value (`high`) never shows; the plain-language label does.
-    expect(summary).toHaveTextContent('Reasoning effort High');
-    expect(summary.textContent).not.toMatch(/\bhigh\b/);
+    const effort = within(card).getByTestId('lane-effort');
+    expect(effort).toHaveTextContent('Reasoning effort High');
+    expect(effort.textContent).not.toMatch(/\bhigh\b/);
     // The lane name stays a heading so pages/e2e can scope a card by it.
     expect(within(card).getByRole('heading', { name: 'coding' })).toBeInTheDocument();
     await fireEvent.click(summary);
-    expect(card).toHaveAttribute('open');
+    expect(summary).toHaveAttribute('aria-expanded', 'true');
+    expect(within(card).getByTestId('lane-editor')).not.toHaveClass('hidden');
+  });
+
+  it('keeps the editor fields mounted while closed, so edits and reads still work', () => {
+    render(LaneEditor, { lane: makeLane(), onchange: vi.fn() });
+    expect(screen.getByTestId('lane-editor')).toHaveClass('hidden');
+    expect(screen.getByLabelText(/primary/i)).toHaveValue('best_code_model');
+  });
+
+  it('opens when a click lands anywhere on the row, not only on the name', async () => {
+    render(LaneEditor, { lane: makeLane(), onchange: vi.fn() });
+    const summary = screen.getByTestId('lane-summary');
+    await fireEvent.click(screen.getByTestId('lane-chain'));
+    expect(summary).toHaveAttribute('aria-expanded', 'true');
+    await fireEvent.click(screen.getByTestId('lane-chain'));
+    expect(summary).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('starts expanded when asked to (e.g. a lane with a validation error)', () => {
     render(LaneEditor, { lane: makeLane(), onchange: vi.fn(), open: true });
-    expect(screen.getByTestId('lane-card')).toHaveAttribute('open');
+    expect(screen.getByTestId('lane-summary')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('shows the first three models of a long chain and a +N button that expands the rest inline', async () => {
+    render(LaneEditor, {
+      lane: makeLane({ primary: 'm1', fallback: ['m2', 'm3', 'm4', 'm5', 'm6'] }),
+      onchange: vi.fn(),
+    });
+    const chain = screen.getByTestId('lane-chain');
+    expect(chain).toHaveTextContent('m1 → m2 → m3');
+    expect(chain).not.toHaveTextContent('m4');
+    const more = within(chain).getByRole('button', { name: 'Show 3 more models' });
+    expect(more).toHaveTextContent('+3');
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+
+    await fireEvent.click(more);
+    expect(chain).toHaveTextContent('m1 → m2 → m3 → m4 → m5 → m6');
+    // It expands the chain only; the editor stays closed.
+    expect(screen.getByTestId('lane-summary')).toHaveAttribute('aria-expanded', 'false');
+
+    await fireEvent.click(within(chain).getByRole('button', { name: 'Show fewer models' }));
+    expect(chain).toHaveTextContent('m1 → m2 → m3');
+    expect(chain).not.toHaveTextContent('m4');
+  });
+
+  it('has no +N button when the whole chain fits in three names', () => {
+    render(LaneEditor, { lane: makeLane({ primary: 'm1', fallback: ['m2', 'm3'] }), onchange: vi.fn() });
+    expect(screen.queryByTestId('lane-chain-more')).not.toBeInTheDocument();
+  });
+
+  it('keeps the chain current as the primary and fallbacks are edited', async () => {
+    render(LaneEditor, { lane: makeLane({ fallback: ['premium'] }), onchange: vi.fn() });
+    await fireEvent.input(screen.getByLabelText(/primary/i), { target: { value: 'new_model' } });
+    expect(screen.getByTestId('lane-chain')).toHaveTextContent('new_model → premium');
+    await fireEvent.input(screen.getByTestId('fallback-add-input'), {
+      target: { value: 'economy' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: /add fallback/i }));
+    expect(screen.getByTestId('lane-chain')).toHaveTextContent('new_model → premium → economy');
   });
 
   it('emits the complete lane when primary changes', async () => {
@@ -233,7 +292,7 @@ describe('LaneEditor', () => {
 
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent(/cannot be empty|required/i);
-    expect(screen.getByTestId('lane-card')).toHaveAttribute('open');
+    expect(screen.getByTestId('lane-summary')).toHaveAttribute('aria-expanded', 'true');
     expect(onchange.mock.lastCall?.[0].primary).toBe('');
   });
 

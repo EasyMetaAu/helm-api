@@ -517,6 +517,8 @@ describe('keys page', () => {
     await fireEvent.click(within(dialog).getByTestId('lane-picker-open'));
     await fireEvent.click(screen.getByLabelText('economy'));
     await fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    // Rates are an advanced Disclosure row, closed while nothing is capped.
+    await fireEvent.click(within(dialog).getByRole('button', { name: /^Rate & concurrency/ }));
     await fireEvent.input(within(dialog).getByLabelText(/requests per minute/i), {
       target: { value: '120' },
     });

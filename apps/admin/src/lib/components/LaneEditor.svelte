@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Checkbox, Switch } from '@helm/ui';
+  import { Checkbox, SettingGroup, SettingRow, Switch } from '@helm/ui';
   import EffortSelect from '$lib/components/EffortSelect.svelte';
   import { accountPrivacy } from '$lib/account-privacy';
   import { tooltip } from '$lib/tooltip';
@@ -104,10 +104,28 @@
   const trimmedPrimary = $derived(primary.trim());
   const primaryEmpty = $derived(trimmedPrimary.length === 0);
   let expanded = $state(false);
-  // Keep native summary toggles across edits; validation only forces expansion.
+  // A manual open/close survives edits; a deep link or a validation error only forces it open.
   $effect(() => {
     if (open || primaryEmpty) expanded = true;
   });
+  const uid = $props.id();
+  const bodyId = `lane-body-${uid}`;
+
+  // The model chain on the row: primary → fallbacks. The first three names show; the rest sit
+  // behind a labelled "+N" button that expands them in place (it never opens the editor).
+  const CHAIN_PREVIEW = 3;
+  let chainOpen = $state(false);
+  const chain = $derived([trimmedPrimary || '—', ...fallback]);
+  const shownChain = $derived(chainOpen ? chain : chain.slice(0, CHAIN_PREVIEW));
+  const hiddenCount = $derived(Math.max(0, chain.length - CHAIN_PREVIEW));
+
+  // The whole row opens the editor; controls inside the row (the +N button, the name button
+  // itself) keep their own click.
+  function onrowclick(event: MouseEvent): void {
+    const target = event.target as Element | null;
+    if (target?.closest('a, button, input, select, textarea, label')) return;
+    expanded = !expanded;
+  }
 
   function emit(): void {
     const next: Lane = {
@@ -223,51 +241,103 @@
   }
 </script>
 
-<!-- Collapsed by default: a long lane list reads as a scannable table of
-     "name · primary → +N fallbacks · effort"; expanding a row reveals the full
-     editor. Native <details> keeps every field in the DOM (tests, find-in-page),
-     and an invalid lane forces itself open so its error is never hidden. -->
-<details
-  class="group rounded-lg border border-slate-200 bg-white {expanded ? '@6xl:col-span-full' : ''}"
+<!-- One lane is one hairline row: name and description, the model chain (primary → fallbacks,
+     the first three inline, the rest behind a +N button), the forced reasoning effort and, on
+     a wide page, the lane's flags. The whole row opens the editor below it. The editor stays
+     in the DOM while closed (find-in-page, tests), and an invalid lane forces itself open so
+     its error is never hidden. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+<div
+  class="@container border-b border-border-hair"
   data-testid="lane-card"
   data-lane-name={lane.name}
-  bind:open={expanded}
+  data-open={expanded ? 'true' : 'false'}
 >
-  <summary
-    data-testid="lane-summary"
-    class="flex cursor-pointer list-none items-center gap-3 px-4 py-3 hover:bg-slate-50 [&::-webkit-details-marker]:hidden"
+  <div
+    class="grid cursor-pointer grid-cols-1 items-start gap-x-4 gap-y-1 px-1 py-3 hover:bg-canvas @3xl:grid-cols-[minmax(0,4fr)_minmax(0,5fr)_minmax(0,2fr)] @6xl:grid-cols-[minmax(0,4fr)_minmax(0,5fr)_minmax(0,2fr)_minmax(0,3fr)]"
+    onclick={onrowclick}
   >
-    <svg
-      viewBox="0 0 20 20"
-      class="h-4 w-4 shrink-0 text-ink-faint transition-transform group-open:rotate-90"
-      fill="currentColor"
-      aria-hidden="true"
-      ><path
-        d="M7.2 4.2a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06L8.26 15.8a.75.75 0 1 1-1.06-1.06L11.94 10 7.2 5.26a.75.75 0 0 1 0-1.06Z"
-      /></svg
-    >
-    <div class="min-w-0 flex-1">
-      <h2 class="text-sm font-semibold text-ink">{lane.name}</h2>
+    <div class="min-w-0">
+      <h3 class="text-body font-semibold text-ink">
+        <button
+          type="button"
+          data-testid="lane-summary"
+          class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 fine:min-h-0"
+          aria-expanded={expanded}
+          aria-controls={bodyId}
+          onclick={() => (expanded = !expanded)}
+        >
+          <svg
+            viewBox="0 0 20 20"
+            class="size-4 shrink-0 text-ink-faint transition-transform {expanded
+              ? 'rotate-90'
+              : ''}"
+            fill="currentColor"
+            aria-hidden="true"
+            ><path
+              d="M7.2 4.2a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06L8.26 15.8a.75.75 0 1 1-1.06-1.06L11.94 10 7.2 5.26a.75.75 0 0 1 0-1.06Z"
+            /></svg
+          >
+          {lane.name}
+        </button>
+      </h3>
       {#if purposeText}
-        <p class="truncate text-xs text-ink-muted">{purposeText}</p>
+        <p class="pl-6 text-caption text-ink-muted">{purposeText}</p>
       {/if}
     </div>
-    <div class="hidden min-w-0 items-center gap-2 text-xs sm:flex">
-      <code class="max-w-[11rem] truncate font-mono text-ink-body lg:max-w-[16rem]"
-        >{trimmedPrimary || '—'}</code
-      >
-      {#if fallback.length > 0}
-        <span class="text-ink-muted" title={fallback.join(' → ')}>→ +{fallback.length}</span>
+
+    <div
+      class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 pl-6 text-caption @3xl:pl-0 @3xl:pt-2.5"
+      data-testid="lane-chain"
+    >
+      {#each shownChain as model, index (index)}
+        {#if index > 0}{' '}<span class="text-ink-faint" aria-hidden="true">→</span>{/if}
+        <code class="break-all font-mono text-ink-body">{model}</code>
+      {/each}
+      {#if hiddenCount > 0}
+        <button
+          type="button"
+          class="rounded px-1 font-medium text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+          data-testid="lane-chain-more"
+          aria-expanded={chainOpen}
+          aria-label={chainOpen
+            ? $t('Show fewer models')
+            : $t('Show {count} more models', { count: hiddenCount })}
+          onclick={() => (chainOpen = !chainOpen)}
+        >
+          {chainOpen ? $t('Show fewer models') : `+${hiddenCount}`}
+        </button>
       {/if}
+    </div>
+
+    <div class="flex min-w-0 flex-wrap items-center gap-1.5 pl-6 @3xl:pl-0 @3xl:pt-2">
       {#if reasoningEffort}
-        <span class="badge-neutral" title={$t('Forced reasoning effort')}
+        <span class="badge-neutral" data-testid="lane-effort" title={$t('Forced reasoning effort')}
           >{$t('Reasoning effort')} {$t(enumLabel('effort', reasoningEffort))}</span
         >
       {/if}
     </div>
-  </summary>
 
-  <div class="flex flex-col gap-3 border-t border-slate-100 px-4 pt-3 pb-4">
+    <!-- A wide page has room for the lane's switches and limits too. -->
+    <div
+      class="hidden min-w-0 flex-wrap items-center gap-1.5 @6xl:flex @6xl:pt-2"
+      data-testid="lane-flags"
+    >
+      {#if showInCodex}<span class="badge-neutral">Codex</span>{/if}
+      {#if showInClaude}<span class="badge-neutral">Claude Code</span>{/if}
+      {#if sharedPriority}<span class="badge-rules">{$t('In pool')}</span>{/if}
+      {#if requireTools}<span class="badge-neutral">{$t('Require tools')}</span>{/if}
+      {#if requireJson}<span class="badge-neutral">{$t('Require JSON')}</span>{/if}
+    </div>
+  </div>
+
+  <!-- Closed with a CSS class, so the fields stay mounted (their edits are kept and the page can
+       read them) while the row is one line. -->
+  <div
+    id={bodyId}
+    class="{expanded ? 'flex' : 'hidden'} flex-col gap-4 px-1 pt-2 pb-4"
+    data-testid="lane-editor"
+  >
     <label class="flex flex-col gap-1">
       <span class="field-label flex items-center gap-2"
         >{$t('Primary')}{#if sharedPriority}<span
@@ -314,14 +384,14 @@
       <ul class="flex flex-col gap-1" bind:this={fallbackList}>
         {#each fallback as f, i (i + ':' + f)}
           <li
-            class={`flex items-center gap-2 rounded bg-slate-50 px-2 py-1 text-sm ${draggingIndex === i ? 'opacity-60 ring-2 ring-slate-300' : ''}`}
+            class={`flex items-center gap-2 rounded bg-canvas px-2 py-1 text-body ${draggingIndex === i ? 'opacity-60 ring-2 ring-border-frame' : ''}`}
             data-testid="fallback-item"
             ondragover={(event) => event.preventDefault()}
             ondrop={(event) => handleDrop(i, event)}
           >
             <button
               type="button"
-              class="btn-icon shrink-0 cursor-grab text-slate-400 hover:text-slate-700 active:cursor-grabbing"
+              class="btn-icon shrink-0 cursor-grab text-ink-faint hover:text-ink-strong active:cursor-grabbing"
               aria-label={$t('drag to reorder fallback')}
               use:tooltip={$t('drag to reorder fallback')}
               disabled={fallback.length < 2}
@@ -356,7 +426,7 @@
           </li>
         {/each}
         {#if fallback.length === 0}
-          <li class="text-sm text-ink-muted">
+          <li class="text-body text-ink-muted">
             {$t('No fallback models yet. Add one below.')}
           </li>
         {/if}
@@ -375,61 +445,63 @@
       </div>
     </fieldset>
 
-    <div class="flex items-start gap-3 rounded-lg border border-slate-200 p-3">
-      <Switch
-        label={$t('Mix accounts by priority')}
-        checked={sharedPriority}
-        onchange={(value) => {
-          sharedPriority = value;
-          emit();
-        }}
-      />
-      <div class="flex min-w-0 flex-col gap-0.5">
-        <span class="field-label">{$t('Mix accounts by priority')}</span>
-        <span class="field-help">
-          {$t(
-            'When on, every account behind the models listed directly in this lane (subscriptions, API keys, other providers) is used in one order by its priority — lower numbers first, and accounts with the same number share traffic. Lane names stay as fallbacks after them. Set priorities on the Providers page.',
-          )}
-        </span>
-      </div>
-    </div>
-
-    <div class="flex items-start gap-3 rounded-lg border border-slate-200 p-3">
-      <Switch
-        label={$t('Show in Codex')}
-        checked={showInCodex}
-        onchange={(value) => {
-          showInCodex = value;
-          emit();
-        }}
-      />
-      <div class="flex min-w-0 flex-col gap-0.5">
-        <span class="field-label">{$t('Show in Codex')}</span>
-        <span class="field-help">
-          {$t(
-            'Codex App and CLI use the smallest context window across permitted models. Each model needs a known context size, streaming and tool support.',
-          )}
-        </span>
-      </div>
-    </div>
-
-    <div class="flex items-start gap-3 rounded-lg border border-slate-200 p-3">
-      <Switch
-        label={$t('Show in Claude Code')}
-        checked={showInClaude}
-        onchange={(value) => {
-          showInClaude = value;
-          emit();
-        }}
-      />
-      <div class="flex min-w-0 flex-col gap-0.5">
-        <span class="field-label">{$t('Show in Claude Code')}</span>
-        <span class="field-help">
-          {$t('Enable gateway discovery in Claude Code and restart the CLI.')}
-          <code class="break-words">CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1</code>
-        </span>
-      </div>
-    </div>
+    <SettingGroup>
+      <SettingRow
+        title={$t('Mix accounts by priority')}
+        help={$t(
+          'When on, every account behind the models listed directly in this lane (subscriptions, API keys, other providers) is used in one order by its priority — lower numbers first, and accounts with the same number share traffic. Lane names stay as fallbacks after them. Set priorities on the Providers page.',
+        )}
+      >
+        {#snippet control({ id, describedby, label })}
+          <Switch
+            {id}
+            aria-describedby={describedby}
+            {label}
+            checked={sharedPriority}
+            onchange={(value) => {
+              sharedPriority = value;
+              emit();
+            }}
+          />
+        {/snippet}
+      </SettingRow>
+      <SettingRow
+        title={$t('Show in Codex')}
+        help={$t(
+          'Codex App and CLI use the smallest context window across permitted models. Each model needs a known context size, streaming and tool support.',
+        )}
+      >
+        {#snippet control({ id, describedby, label })}
+          <Switch
+            {id}
+            aria-describedby={describedby}
+            {label}
+            checked={showInCodex}
+            onchange={(value) => {
+              showInCodex = value;
+              emit();
+            }}
+          />
+        {/snippet}
+      </SettingRow>
+      <SettingRow
+        title={$t('Show in Claude Code')}
+        help={`${$t('Enable gateway discovery in Claude Code and restart the CLI.')} CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1`}
+      >
+        {#snippet control({ id, describedby, label })}
+          <Switch
+            {id}
+            aria-describedby={describedby}
+            {label}
+            checked={showInClaude}
+            onchange={(value) => {
+              showInClaude = value;
+              emit();
+            }}
+          />
+        {/snippet}
+      </SettingRow>
+    </SettingGroup>
 
     <div class="flex flex-col gap-2">
       <span class="field-label">{$t('Constraints')}</span>
@@ -497,7 +569,7 @@
       </p>
     {/if}
 
-    <div class="flex justify-end border-t border-slate-100 pt-3">
+    <div class="flex justify-end border-t border-border-hair pt-3">
       <button
         type="button"
         class="btn-danger-outline"
@@ -507,4 +579,4 @@
       >
     </div>
   </div>
-</details>
+</div>

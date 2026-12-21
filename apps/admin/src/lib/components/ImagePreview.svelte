@@ -123,7 +123,7 @@
   <Modal label={label ?? $t('View image')} onclose={close} wide>
     <div class="flex max-h-[80dvh] flex-col">
       <div class="mb-3 flex items-center justify-between gap-2">
-        <h2 class="truncate font-mono text-sm text-ink-body">{label ?? $t('View image')}</h2>
+        <h2 class="truncate font-mono text-body text-ink-body">{label ?? $t('View image')}</h2>
         <button
           type="button"
           class="btn-secondary"
@@ -142,7 +142,7 @@
           onclick={() => zoomBy(1 / STEP)}>−</button
         >
         <span
-          class="min-w-[3.5rem] text-center font-mono text-sm tabular-nums text-ink-body"
+          class="min-w-[3.5rem] text-center font-mono text-body tabular-nums text-ink-body"
           data-testid="image-preview-zoom-level">{percent}%</span
         >
         <button

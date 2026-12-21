@@ -35,7 +35,7 @@
 {#if pending}
   <Modal label={$t('Leave without saving?')} onclose={() => (pending = null)}>
     <h2 class="section-header">{$t('Leave without saving?')}</h2>
-    <p class="mt-2 text-sm text-ink-body">
+    <p class="mt-2 text-body text-ink-body">
       {$t('You have unsaved changes on this page. If you leave now, they will be lost.')}
     </p>
     <div class="mt-4 flex justify-end gap-2">

@@ -219,14 +219,28 @@ test("settings: a section click stays on that section and lives in the URL", asy
   await expect(page).toHaveURL(/[?&]section=privacy\b/);
 });
 
-test("classifier: a tab click stays on that tab and lives in the URL", async ({ page }) => {
+test("classifier: a section click stays on that section and lives in the URL", async ({ page }) => {
   await page.goto(`${BASE}/admin/classifier`);
   const review = page.getByTestId("tab-review");
-  await expect(page.getByTestId("tab-rules")).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("tab-rules")).toHaveAttribute("aria-current", "location");
   await review.click();
-  await expect(page).toHaveURL(/[?&]tab=review\b/);
+  await expect(page).toHaveURL(/[?&]section=review\b/);
   await page.waitForTimeout(300);
-  await expect(review).toHaveAttribute("aria-selected", "true");
+  await expect(review).toHaveAttribute("aria-current", "location");
+  await expect(page).toHaveURL(/[?&]section=review\b/);
+});
+
+test("classifier: Back and Forward follow the address bar between sections", async ({ page }) => {
+  await page.goto(`${BASE}/admin/classifier`);
+  const rules = page.getByTestId("tab-rules");
+  const review = page.getByTestId("tab-review");
+  await review.click();
+  await expect(page).toHaveURL(/[?&]section=review\b/);
+  await page.goBack();
+  await expect(rules).toHaveAttribute("aria-current", "location");
+  await expect(page).not.toHaveURL(/[?&]section=review\b/);
+  await page.goForward();
+  await expect(review).toHaveAttribute("aria-current", "location");
 });
 
 // Back/forward and the sidebar entry must follow the ADDRESS BAR. The pages read `location`, not
@@ -256,13 +270,13 @@ test("settings: the sidebar entry returns to the first section", async ({ page }
   );
 });
 
-test("classifier: the sidebar entry returns to the first tab", async ({ page }) => {
+test("classifier: the sidebar entry returns to the first section", async ({ page }) => {
   await page.goto(`${BASE}/admin/classifier`);
   await page.getByTestId("tab-review").click();
-  await expect(page).toHaveURL(/[?&]tab=review\b/);
+  await expect(page).toHaveURL(/[?&]section=review\b/);
   await page.locator('aside a[href$="/admin/classifier"]').click();
-  await expect(page).not.toHaveURL(/[?&]tab=/);
-  await expect(page.getByTestId("tab-rules")).toHaveAttribute("aria-selected", "true");
+  await expect(page).not.toHaveURL(/[?&]section=/);
+  await expect(page.getByTestId("tab-rules")).toHaveAttribute("aria-current", "location");
 });
 
 test("key page: a section pushed to history follows Back, and the sidebar leaves for the list", async ({

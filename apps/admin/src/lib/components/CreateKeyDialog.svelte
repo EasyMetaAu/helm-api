@@ -215,7 +215,7 @@
 >
   {#if revealed}
     <h2 class="section-header">{$t('Your new API key')}</h2>
-    <p class="mt-1 text-sm text-amber-700">
+    <p class="mt-1 text-body text-amber-700">
       {#if revealed.recoverable === false}
         {$t(
           'Copy it now — key reveal encryption is not configured, so it cannot be recovered later.',
@@ -227,7 +227,7 @@
     <div class="mt-3 flex items-center gap-2">
       <code
         data-testid="plaintext-reveal"
-        class="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded bg-slate-100 px-3 py-2 font-mono text-sm text-ink-strong"
+        class="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded bg-surface-300 px-3 py-2 font-mono text-body text-ink-strong"
         >{revealed.plaintext}</code
       >
       <button type="button" class="btn-primary-sm" onclick={copyPlaintext}
@@ -261,7 +261,7 @@
     {/if}
   {:else}
     <div class="flex flex-col gap-3">
-      <label class="flex flex-col gap-1 text-sm">
+      <label class="flex flex-col gap-1 text-body">
         <span class="field-label">{$t('Name')}</span>
         <input
           type="text"
@@ -278,7 +278,7 @@
         >
       </label>
 
-      <label class="flex flex-col gap-1 text-sm">
+      <label class="flex flex-col gap-1 text-body">
         <span class="field-label">{$t('Role')}</span>
         <Select
           bind:value={role}
@@ -295,7 +295,7 @@
           )}</span
         >
         {#if role === 'root'}
-          <span class="text-xs text-amber-700"
+          <span class="text-caption text-amber-700"
             >{$t(
               'Root keys are for the bootstrap/management plane only — do not feed production traffic.',
             )}</span
