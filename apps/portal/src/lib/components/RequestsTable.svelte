@@ -36,15 +36,16 @@
   const COLUMNS = ["time", "result", "model", "route", "tokens", "cost", "perf"] as const;
   type ColumnId = (typeof COLUMNS)[number];
   // Tracks of the shared grid (see `.req-list` in helm.css): time, result, tokens, cost and
-  // speed are as wide as their widest cell; model and route share the rest.
+  // speed are at least as wide as their widest cell and every track takes a share of spare
+  // width (model the most), so on a wide screen the columns spread out.
   const WIDTHS: Record<ColumnId, string> = {
-    time: "max-content",
-    result: "max-content",
+    time: "minmax(max-content,0.8fr)",
+    result: "minmax(max-content,0.5fr)",
     model: "minmax(15rem,2.4fr)",
     route: "minmax(7rem,1.4fr)",
-    tokens: "max-content",
-    cost: "max-content",
-    perf: "max-content",
+    tokens: "minmax(max-content,0.6fr)",
+    cost: "minmax(max-content,0.5fr)",
+    perf: "minmax(max-content,0.6fr)",
   };
   const template = COLUMNS.map((c) => WIDTHS[c]).join(" ");
   const colOf = (id: ColumnId): number => COLUMNS.indexOf(id) + 1;

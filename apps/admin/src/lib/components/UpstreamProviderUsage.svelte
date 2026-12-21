@@ -122,8 +122,8 @@
 
   // Same ramp as the Providers page: calm under 75%, warning to 90%, danger beyond.
   function barColor(pct: number): string {
-    if (pct >= 90) return 'bg-red-500';
-    if (pct >= 75) return 'bg-amber-500';
+    if (pct >= 90) return 'bg-danger';
+    if (pct >= 75) return 'bg-warning';
     return 'bg-indigo-500';
   }
 
@@ -262,7 +262,7 @@
       <h2 id="upstream-usage-title" class="section-header shrink-0">{$t('Upstream usage')}</h2>
       {#if result?.configured}
         <p class="field-help order-2 w-full min-w-0 tabular-nums md:order-none md:w-auto md:flex-1">
-          {#if !$accountPrivacy}<span class="break-all">{result.source}</span> ·{/if}
+          {#if !$accountPrivacy}<span class="break-words">{result.source}</span> ·{/if}
           {$t('Snapshot read at')}: {timestamp(result.snapshot.generatedAt)}
         </p>
       {/if}
@@ -338,7 +338,8 @@
                         {provider.name}
                       </div>
                       <code
-                        class="break-all font-mono text-xs text-ink-strong group-hover:text-indigo-600"
+                        class="block truncate font-mono text-xs text-ink-strong group-hover:text-indigo-600"
+                        title={displayAccount($accountPrivacy, provider.id, account.account)}
                       >
                         {displayAccount($accountPrivacy, provider.id, account.account)}
                       </code>
@@ -346,7 +347,10 @@
                     {#if (!$accountPrivacy && account.email && account.email !== account.account) || plan}
                       <div class="mt-1 flex max-w-52 flex-col items-start gap-1 text-xs">
                         {#if !$accountPrivacy && account.email && account.email !== account.account}
-                          <span class="break-all text-ink-body">{account.email}</span>
+                          <span
+                            class="block max-w-full truncate text-ink-body"
+                            title={account.email}>{account.email}</span
+                          >
                         {/if}
                         {#if plan}<span class="badge-neutral">{planLabel(plan)}</span>{/if}
                       </div>
@@ -544,7 +548,9 @@
                     <div class="font-medium text-ink-body">
                       {$accountPrivacy ? $t('API key') : pool.id}
                     </div>
-                    <code class="break-all font-mono text-xs text-ink-strong"
+                    <code
+                      class="block truncate font-mono text-xs text-ink-strong"
+                      title={displayAccount($accountPrivacy, pool.id, account.id, account.name)}
                       >{displayAccount($accountPrivacy, pool.id, account.id, account.name)}</code
                     >
                     <div class="mt-1.5 flex flex-wrap items-center gap-1">

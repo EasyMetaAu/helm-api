@@ -426,7 +426,7 @@
         <span class="field-label">{$t('Show in Claude Code')}</span>
         <span class="field-help">
           {$t('Enable gateway discovery in Claude Code and restart the CLI.')}
-          <code class="break-all">CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1</code>
+          <code class="break-words">CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1</code>
         </span>
       </div>
     </div>

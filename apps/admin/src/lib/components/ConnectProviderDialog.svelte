@@ -467,7 +467,7 @@
         </span>
         <button type="button" class="btn-secondary" onclick={close}>{$t('Cancel')}</button>
       {:else}
-        <span class="flex-1 text-xs text-red-700" role="alert">
+        <span class="flex-1 text-xs text-danger-fg" role="alert">
           {deviceStatus === 'expired'
             ? $t('This device code has expired.')
             : deviceStatus === 'denied'

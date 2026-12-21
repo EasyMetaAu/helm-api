@@ -162,7 +162,7 @@ test("upstream usage renders quota and history without account mutations", async
   await expect(section.getByRole("button")).toHaveCount(2);
   await expect(section.getByRole("button", { name: "Refresh upstream usage" })).toHaveCount(1);
   await expect(section.getByRole("progressbar")).toHaveCount(2);
-  await expect(section.locator(".progress-bar.bg-red-500")).toHaveCount(1);
+  await expect(section.locator(".progress-bar.bg-danger")).toHaveCount(1);
   await expect(section.getByText("Ready", { exact: true })).toHaveClass("badge-ok");
   const details = section.getByRole("button", { name: "Details", exact: true });
   const detailsPanel = page.getByRole("dialog", { name: "Details", exact: true });

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { errorText } from '$lib/errors';
-  import { DetailTabs, PageHeader, Select, Sheet, Switch } from '@helm/ui';
+  import { DetailTabs, PageHeader, RowMenu, Select, Sheet, Switch } from '@helm/ui';
   import {
     accountAlias,
     accountPrivacy,
@@ -10,7 +10,6 @@
   import UpstreamProviderUsage from '$lib/components/UpstreamProviderUsage.svelte';
   import ManagedProviders from '$lib/components/ManagedProviders.svelte';
   import ApiKeyPools from '$lib/components/ApiKeyPools.svelte';
-  import RowMenu from '$lib/components/RowMenu.svelte';
   import AccountSettings from '$lib/providers/AccountSettings.svelte';
   import OAuthAccountDialogs from '$lib/providers/OAuthAccountDialogs.svelte';
   import OAuthAccountMenu from '$lib/providers/OAuthAccountMenu.svelte';
@@ -274,8 +273,8 @@
 
   // Color ramp mirrors claude-relay: calm under 75%, warning to 90%, danger beyond.
   function barColor(pct: number): string {
-    if (pct >= 90) return 'bg-red-500';
-    if (pct >= 75) return 'bg-amber-500';
+    if (pct >= 90) return 'bg-danger';
+    if (pct >= 75) return 'bg-warning';
     return 'bg-indigo-500';
   }
 
@@ -1440,13 +1439,13 @@
                 >
                   {#if row.href}
                     <a
-                      class="block font-medium text-ink-body [overflow-wrap:anywhere] hover:underline table-mode:truncate"
+                      class="block truncate font-medium text-ink-body hover:underline"
                       href={row.href}
                       title={row.accountTitle || row.accountLabel}>{row.accountLabel}</a
                     >
                   {:else}
                     <div
-                      class="font-medium text-ink-body [overflow-wrap:anywhere] table-mode:truncate"
+                      class="truncate font-medium text-ink-body"
                       title={row.accountTitle || row.accountLabel}
                     >
                       {row.accountLabel}
@@ -1459,7 +1458,7 @@
                           class="inline-flex items-center gap-1.5 whitespace-nowrap text-ink-muted"
                           data-testid="provider-status-cell"
                           use:tooltip={row.status.title || row.status.label}
-                          ><span class="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true"
+                          ><span class="h-1.5 w-1.5 rounded-full bg-success" aria-hidden="true"
                           ></span>{row.status.label}</span
                         >
                       {:else}
@@ -1667,7 +1666,7 @@
                           onclick={() => keyManager?.addKeys(pool.id)}>{$t('Add API keys')}</button
                         >
                       {/if}
-                      <RowMenu testid="provider-actions" class="w-64">
+                      <RowMenu label={$t('More actions')} testid="provider-actions" class="w-64">
                         {#if account}
                           <button
                             type="button"

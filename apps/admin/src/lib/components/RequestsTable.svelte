@@ -74,18 +74,19 @@
     | 'cost'
     | 'perf';
   // Tracks of the shared grid (see `.req-list` in helm.css): time, result, tokens, cost and
-  // speed are as wide as their widest cell; key / model / route share the rest, and the
-  // model gets the most because it is the longest text and the main fact of a row.
+  // speed are at least as wide as their widest cell; every track also takes a share of any
+  // spare width (model the most, it is the main fact of a row), so on a wide screen the
+  // columns spread out instead of leaving one big gap between model and routing.
   const WIDTHS: Record<ColumnId, string> = {
-    time: 'max-content',
-    result: 'max-content',
+    time: 'minmax(max-content,0.8fr)',
+    result: 'minmax(max-content,0.5fr)',
     key: 'minmax(7rem,0.8fr)',
     session: 'minmax(7rem,0.8fr)',
     model: 'minmax(15rem,2.4fr)',
     route: 'minmax(7rem,1.4fr)',
-    tokens: 'max-content',
-    cost: 'max-content',
-    perf: 'max-content',
+    tokens: 'minmax(max-content,0.6fr)',
+    cost: 'minmax(max-content,0.5fr)',
+    perf: 'minmax(max-content,0.6fr)',
   };
   const columns = $derived<ColumnId[]>([
     'time',

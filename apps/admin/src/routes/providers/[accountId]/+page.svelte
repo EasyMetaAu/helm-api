@@ -63,8 +63,8 @@
   }
 
   function barColor(pct: number): string {
-    if (pct >= 90) return 'bg-red-500';
-    if (pct >= 75) return 'bg-amber-500';
+    if (pct >= 90) return 'bg-danger';
+    if (pct >= 75) return 'bg-warning';
     return 'bg-indigo-500';
   }
 
@@ -538,7 +538,9 @@
               <dd class="text-ink-body">{provider?.name}</dd>
               {#if !$accountPrivacy && accountRow.email && accountRow.email !== accountRow.account}
                 <dt class="text-ink-muted">{$t('Email')}</dt>
-                <dd class="break-all text-ink-body">{accountRow.email}</dd>
+                <dd class="min-w-0 truncate text-ink-body" title={accountRow.email}>
+                  {accountRow.email}
+                </dd>
               {/if}
               <dt class="text-ink-muted">{$t('Priority')}</dt>
               <dd class="tabular-nums text-ink-body">{accountRow.priority}</dd>

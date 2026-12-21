@@ -158,7 +158,7 @@ describe('buildConclusion', () => {
     const c = buildConclusion(input({ stream_outcome: null }), { t, errorLabel });
     expect(c).toEqual({
       kind: 'unverified',
-      tone: 'neutral',
+      tone: 'success',
       text: 'Completed by claude-x · Lane premium',
       note: 'The request succeeded; stream completion was not recorded.',
     });

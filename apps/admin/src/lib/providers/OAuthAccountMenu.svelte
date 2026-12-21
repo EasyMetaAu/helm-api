@@ -3,7 +3,7 @@
   // on the account home page. Frequent actions (test, enable) sit outside it; everything
   // rare or destructive is here, destructive last.
   import { t } from '$lib/i18n';
-  import RowMenu from '$lib/components/RowMenu.svelte';
+  import { RowMenu } from '@helm/ui';
   import type { OAuthAccount, OAuthProviderStatus, OAuthQuotaSnapshot } from '$lib/api/oauth.js';
   import type OAuthAccountDialogs from './OAuthAccountDialogs.svelte';
   import { activeCodexQuota, canUseCodexResetCredit, usageLimitStatus } from './quota';
@@ -46,7 +46,7 @@
   }
 </script>
 
-<RowMenu testid="provider-actions" class={panelClass}>
+<RowMenu label={$t('More actions')} testid="provider-actions" class={panelClass}>
   <button type="button" class="menu-item" onclick={() => dialogs?.manage(provider, account.account)}
     >{$t('Manage')}</button
   >

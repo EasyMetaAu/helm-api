@@ -243,7 +243,7 @@
                 aria-invalid={!thresholdValid}
               />
               {#if !thresholdValid}
-                <span class="basis-full text-xs text-red-600" role="alert">
+                <span class="basis-full text-xs text-danger" role="alert">
                   {$t('Threshold must be a number between 0 and 1.')}
                 </span>
               {/if}
@@ -458,7 +458,7 @@
                 )}
               </p>
               {#if !chainValid}
-                <p class="text-sm text-red-600" role="alert">
+                <p class="text-sm text-danger" role="alert">
                   {$t(
                     'Use unique classifiers, valid model IDs, positive timeouts up to 60000 ms, and confidence values from 0 to 1.',
                   )}
@@ -484,7 +484,7 @@
             class="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1 text-sm"
           >
             <dt class="text-ink-muted">{$t('Model')}</dt>
-            <dd class="break-all font-mono text-ink-strong">
+            <dd class="break-words font-mono text-ink-strong">
               {cfg.eval.chain?.map((c) => c.model).join(' → ') ?? cfg.eval.model}
             </dd>
             <dt class="text-ink-muted">{$t('Temperature')}</dt>

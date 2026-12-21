@@ -95,9 +95,11 @@ export function buildConclusion(input: ConclusionInput, deps: ConclusionDeps): C
   }
 
   if (model) {
+    // status is ok here, so the request did succeed: the dot stays green and only the
+    // muted note carries the caveat (a grey dot read as "unknown" for every non-stream call).
     return {
       kind: 'unverified',
-      tone: 'neutral',
+      tone: 'success',
       text: `${t('Completed by {model}', { model })}${lanePart(input, t)}`,
       note: t('The request succeeded; stream completion was not recorded.'),
     };

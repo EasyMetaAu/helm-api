@@ -2339,8 +2339,11 @@ describe('providers page', () => {
       expect(cells.length).toBeGreaterThan(0);
       for (const cell of cells) expect(cell.className).toContain('col-start-2');
       for (const name of screen.getAllByTestId('provider-account-cell')) {
-        // A long name wraps on a phone instead of being cut off.
-        expect(name.firstElementChild!.className).not.toMatch(/(^|\s)truncate/);
+        // A long name or email is cut with an ellipsis (full value in the title), never broken
+        // mid-token across lines.
+        const cls = name.firstElementChild!.className;
+        expect(cls).toMatch(/(^|\s)truncate/);
+        expect(cls).not.toMatch(/break-all|overflow-wrap/);
       }
     });
 
