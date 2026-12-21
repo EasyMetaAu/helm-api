@@ -13,6 +13,7 @@
     TASK_TYPE_OPTIONS,
   } from '$lib/api/policies.js';
   import { t } from '$lib/i18n';
+  import { enumLabel } from '$lib/format/enum-labels.js';
 
   // Single ordered policy row: a pure "condition → action" editor. It owns NO
   // matching logic (first-match resolution lives in headless core, Principle 1/Principle 5);
@@ -61,23 +62,6 @@
   let reasoningEffort = $state<ReasoningEffort | ''>(initial.reasoning_effort ?? '');
 
   // Stored classifier values (`tool_use`, `xhigh` …) never show: plain-language labels.
-  const taskTypeLabels = $derived<Record<(typeof TASK_TYPE_OPTIONS)[number], string>>({
-    chat: $t('Chat'),
-    coding: $t('Coding'),
-    math: $t('Math'),
-    writing: $t('Writing'),
-    extraction: $t('Data extraction'),
-    tool_use: $t('Tool use'),
-    vision: $t('Image understanding'),
-    web: $t('Web research'),
-    data: $t('Data analysis'),
-    security: $t('Security'),
-  });
-  const complexityLabels = $derived<Record<(typeof COMPLEXITY_OPTIONS)[number], string>>({
-    simple: $t('Simple'),
-    medium: $t('Medium'),
-    complex: $t('Complex'),
-  });
 
   const isCatchAll = $derived(Object.keys(match).length === 0);
 
@@ -201,7 +185,10 @@
             value={match.task_type ?? ''}
             options={[
               { value: '', label: $t('(any)') },
-              ...TASK_TYPE_OPTIONS.map((opt) => ({ value: opt, label: taskTypeLabels[opt] })),
+              ...TASK_TYPE_OPTIONS.map((opt) => ({
+                value: opt,
+                label: $t(enumLabel('taskType', opt)),
+              })),
             ]}
             onchange={(value) => emitMatch({ task_type: value })}
           />
@@ -214,7 +201,10 @@
             value={match.complexity ?? ''}
             options={[
               { value: '', label: $t('(any)') },
-              ...COMPLEXITY_OPTIONS.map((c) => ({ value: c, label: complexityLabels[c] })),
+              ...COMPLEXITY_OPTIONS.map((c) => ({
+                value: c,
+                label: $t(enumLabel('complexity', c)),
+              })),
             ]}
             onchange={(value) => emitMatch({ complexity: value })}
           />

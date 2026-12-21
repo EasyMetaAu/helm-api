@@ -216,12 +216,12 @@
       }),
     }),
   );
-  const SLICE_COLORS = $derived(donutSlices.map((_, i) => sliceColor(i)));
+  const SLICE_COLORS = $derived(donutSlices.map((slice, i) => sliceColor(i, Boolean(slice.others))));
   // The "By model" table lists every model: colour each by its donut rank (grey when it
   // is folded into "Other").
   const modelColor = $derived(
     new Map(
-      donutSlices.map((slice, i) => [slice.model, sliceColor(i)] as const),
+      donutSlices.map((slice, i) => [slice.model, sliceColor(i, Boolean(slice.others))] as const),
     ),
   );
 

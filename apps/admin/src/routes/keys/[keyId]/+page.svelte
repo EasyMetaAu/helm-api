@@ -182,7 +182,9 @@
       }),
     }),
   );
-  const SLICE_COLORS = $derived(donutSlices.map((_, i) => sliceColor(i)));
+  const SLICE_COLORS = $derived(
+    donutSlices.map((slice, i) => sliceColor(i, Boolean(slice.others))),
+  );
 
   // Axis ticks and tooltip header follow the active app locale (re-derived on a
   // language switch so the chart re-renders): zh `11:00` / `12月21日`, never `12:00 AM`.

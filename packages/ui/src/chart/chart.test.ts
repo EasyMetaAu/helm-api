@@ -23,11 +23,12 @@ describe('chart palette', () => {
     expect(CHART_OTHER_COLOR).toBe('var(--chart-other)');
   });
 
-  it('colours the top slices by rank and everything after them grey', () => {
+  it('colours named slices by rank and the grouped "Other" bucket grey', () => {
     expect(sliceColor(0)).toBe('var(--chart-1)');
     expect(sliceColor(4)).toBe('var(--chart-5)');
-    expect(sliceColor(5)).toBe(CHART_OTHER_COLOR);
-    expect(sliceColor(9)).toBe(CHART_OTHER_COLOR);
+    expect(sliceColor(5)).toBe('var(--chart-6)'); // a lone sixth model keeps its own colour
+    expect(sliceColor(5, true)).toBe(CHART_OTHER_COLOR);
+    expect(sliceColor(9)).toBe(CHART_OTHER_COLOR); // beyond the palette
   });
 });
 
@@ -50,6 +51,12 @@ describe('groupTopSlices', () => {
     expect(grouped.at(-1)).toEqual({ name: 'Other', tokens: 30, models: 2 });
   });
 
+  it('shows a single leftover model by name instead of an "Other" bucket of one', () => {
+    const items = Array.from({ length: 6 }, (_, i) => slice(`m${i}`, i + 1));
+    const grouped = groupTopSlices(items, { value, other });
+    expect(grouped.map((g) => g.name)).toEqual(['m5', 'm4', 'm3', 'm2', 'm1', 'm0']);
+  });
+
   it('does not mutate its input and preserves the total', () => {
     const items = Array.from({ length: 8 }, (_, i) => slice(`m${i}`, i + 1));
     const copy = [...items];
@@ -59,7 +66,7 @@ describe('groupTopSlices', () => {
   });
 
   it('defaults to the top 5', () => {
-    const items = Array.from({ length: 6 }, (_, i) => slice(`m${i}`, i + 1));
+    const items = Array.from({ length: 7 }, (_, i) => slice(`m${i}`, i + 1));
     expect(groupTopSlices(items, { value, other })).toHaveLength(6);
     expect(groupTopSlices(items, { value, other }).at(-1)?.name).toBe('Other');
   });

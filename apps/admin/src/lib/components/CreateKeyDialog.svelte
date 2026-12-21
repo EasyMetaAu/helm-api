@@ -10,6 +10,7 @@
   import KeyCapsForm, { emptyKeyCaps, weeklyAnchorValue } from '$lib/components/KeyCapsForm.svelte';
   import Modal from '$lib/components/Modal.svelte';
   import { t } from '$lib/i18n';
+  import { enumLabel } from '$lib/format/enum-labels.js';
 
   // Create-key dialog: owns the caps form AND the plaintext reveal. The plaintext
   // is wiped from component state on close; if the server has at-rest encryption
@@ -238,8 +239,8 @@
           fullWidth
           aria-label={$t('role')}
           options={[
-            { value: 'user', label: $t('User') },
-            { value: 'root', label: $t('Root') },
+            { value: 'user', label: $t(enumLabel('role', 'user')) },
+            { value: 'root', label: $t(enumLabel('role', 'root')) },
           ]}
         />
         <span class="field-help"

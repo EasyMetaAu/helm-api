@@ -1,9 +1,5 @@
 {
   "— eval is disabled; rules were uncertain, so routing fell back to the balanced lane.": "——小模型复核未启用；第 1 层规则判断不确定，路由已转入默认通道 balanced。",
-  "OK": "成功",
-  "Rules": "路由规则",
-  "Evaluation": "评估",
-  "Fallback": "备用",
   "Other": "其他",
   "Other models ({count})": "其他模型（{count} 个）",
   "Custom range": "自定义范围",

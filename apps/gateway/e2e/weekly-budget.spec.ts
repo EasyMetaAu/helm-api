@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { ADMIN_PASSWORD, ADMIN_USER, basicHeader } from "./fixtures/admin.js";
-import { chooseOption } from "./fixtures/select.js";
+import { chooseDateTime, chooseOption } from "./fixtures/select.js";
 
 const adminHeaders = { Authorization: basicHeader(ADMIN_USER, ADMIN_PASSWORD) };
 const anchor = "2026-11-08T16:00:00Z";
@@ -29,7 +29,7 @@ test("weekly quota can be created, edited and read back through the real admin U
   await dialog.getByLabel("Name", { exact: true }).fill(name);
   await dialog.locator("summary").filter({ hasText: "Usage budgets" }).click();
   await chooseOption(dialog.getByLabel("Budget period", { exact: true }), "weekly");
-  await dialog.getByLabel("Cycle start (local time)").fill("2026-11-09T00:00");
+  await chooseDateTime(dialog.getByLabel("Cycle start (local time)"), "2026-11-09T00:00");
   await dialog.getByLabel("Max requests", { exact: true }).fill("2");
   await dialog.getByLabel("Max tokens", { exact: true }).fill("10000");
   await dialog.getByLabel("Max spend (USD)", { exact: true }).fill("5");

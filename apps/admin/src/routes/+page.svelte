@@ -151,7 +151,9 @@
       }),
     }),
   );
-  const SLICE_COLORS = $derived(donutSlices.map((_, i) => sliceColor(i)));
+  const SLICE_COLORS = $derived(
+    donutSlices.map((slice, i) => sliceColor(i, Boolean(slice.others))),
+  );
 
   // The dashboard window lives in the URL (?range=…) so the loader re-fetches and
   // the view is shareable / back-button friendly — 'today' is the default, written

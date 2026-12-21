@@ -130,3 +130,33 @@ export function todayKey(nowMs: number = Date.now()): string {
   const d = new Date(nowMs);
   return dayKey({ year: d.getFullYear(), month: d.getMonth() + 1, day: d.getDate() });
 }
+
+/** A local date-time value as `datetime-local` writes it: `YYYY-MM-DDTHH:mm`. */
+export function parseDateTime(value: string): { day: string; hour: number; minute: number } | null {
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})$/.exec(value);
+  if (!m || !parseDay(m[1] as string)) return null;
+  const hour = Number(m[2]);
+  const minute = Number(m[3]);
+  if (hour > 23 || minute > 59) return null;
+  return { day: m[1] as string, hour, minute };
+}
+
+/** Join a day and a time into `YYYY-MM-DDTHH:mm`, clamping the time into range. */
+export function splitDateTime(day: string, hour: number, minute: number): string {
+  const clamp = (n: number, max: number) => String(Math.min(max, Math.max(0, Math.trunc(n) || 0)));
+  return `${day}T${clamp(hour, 23).padStart(2, '0')}:${clamp(minute, 59).padStart(2, '0')}`;
+}
+
+/** Natural local date + time: "Nov 9, 7:05 AM" / "11月9日 07:05"; year only when not this year. */
+export function formatDateTime(value: string, locale: string, nowMs: number = Date.now()): string {
+  const parts = parseDateTime(value);
+  const d = parts && parseDay(parts.day);
+  if (!parts || !d) return value;
+  return new Intl.DateTimeFormat(locale, {
+    ...(d.year !== new Date(nowMs).getFullYear() ? { year: 'numeric' as const } : {}),
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date(d.year, d.month - 1, d.day, parts.hour, parts.minute));
+}

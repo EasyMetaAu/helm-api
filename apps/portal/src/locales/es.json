@@ -1,9 +1,5 @@
 {
   "— eval is disabled; rules were uncertain, so routing fell back to the balanced lane.": "— eval está deshabilitado; las reglas no fueron concluyentes, así que el routing volvió a la lane balanced.",
-  "OK": "Correcto",
-  "Rules": "Reglas",
-  "Evaluation": "Evaluación",
-  "Fallback": "Respaldo",
   "Other": "Otros",
   "Other models ({count})": "Otros modelos ({count})",
   "Custom range": "Rango personalizado",

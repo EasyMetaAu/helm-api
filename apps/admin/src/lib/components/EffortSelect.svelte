@@ -2,6 +2,7 @@
   import { Select, type SelectOption } from '@helm/ui';
   import { REASONING_EFFORTS } from '$lib/api/lanes.js';
   import { t } from '$lib/i18n';
+  import { enumLabel } from '$lib/format/enum-labels.js';
   import type { ComponentProps } from 'svelte';
 
   // Reasoning-effort picker shared by the lane editor, policy rows and key caps. The
@@ -16,18 +17,12 @@
     leading: SelectOption<string>;
   } = $props();
 
-  const labels = $derived<Record<string, string>>({
-    none: $t('None'),
-    minimal: $t('Minimal'),
-    low: $t('Low'),
-    medium: $t('Medium'),
-    high: $t('High'),
-    xhigh: $t('Extra high'),
-    max: $t('Maximum'),
-  });
   const options = $derived<SelectOption<string>[]>([
     leading,
-    ...REASONING_EFFORTS.map((effort) => ({ value: effort, label: labels[effort] ?? effort })),
+    ...REASONING_EFFORTS.map((effort) => ({
+      value: effort,
+      label: $t(enumLabel('effort', effort)),
+    })),
   ]);
 </script>
 

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { chooseValue } from '$lib/test/select';
+import { chooseDateTime, chooseValue } from '$lib/test/select';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import CreateKeyDialog from './CreateKeyDialog.svelte';
 
@@ -206,9 +206,7 @@ describe('weekly quota creation', () => {
   it('sends an explicit seven-day anchor and rejects over-budget requests', async () => {
     setup();
     await chooseValue(screen.getByLabelText('Budget period'), 'weekly');
-    await fireEvent.input(screen.getByLabelText('Cycle start (local time)'), {
-      target: { value: '2026-11-09T00:00' },
-    });
+    await chooseDateTime(screen.getByLabelText('Cycle start (local time)'), '2026-11-09T00:00');
     await fireEvent.input(screen.getByLabelText('Max requests'), { target: { value: '50' } });
     await fireEvent.click(screen.getByRole('button', { name: /create key/i }));
     await waitFor(() => expect(createKey).toHaveBeenCalledTimes(1));

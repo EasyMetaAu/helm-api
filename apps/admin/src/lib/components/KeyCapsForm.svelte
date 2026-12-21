@@ -147,6 +147,7 @@
 <script lang="ts">
   import { Checkbox, Select } from '@helm/ui';
   import { plainOptions } from '$lib/select-options';
+  import DateTimeField from '$lib/components/DateTimeField.svelte';
   import EffortSelect from '$lib/components/EffortSelect.svelte';
   import { untrack } from 'svelte';
   import { t } from '$lib/i18n';
@@ -470,10 +471,9 @@
     {#if form.budgetPeriod === 'weekly'}
       <label class="flex flex-col gap-1 text-sm">
         <span class="field-label">{$t('Cycle start (local time)')}</span>
-        <input
-          type="datetime-local"
-          class="input"
+        <DateTimeField
           required
+          fullWidth
           bind:value={form.weeklyAnchor}
           aria-label={$t('Cycle start (local time)')}
           aria-describedby="weekly-budget-help"

@@ -3,10 +3,13 @@ import {
   addDays,
   addMonths,
   compareDay,
+  formatDateTime,
   formatDay,
   monthGrid,
   parseDay,
+  parseDateTime,
   pickDay,
+  splitDateTime,
   weekdayLabels,
 } from './date.js';
 
@@ -88,5 +91,27 @@ describe('pickDay (range selection)', () => {
   it('a single day is a valid range', () => {
     const state = pickDay({ start: '2026-12-04', end: '', next: 'end' }, '2026-12-04');
     expect(state).toEqual({ start: '2026-12-04', end: '2026-12-04', next: 'start' });
+  });
+});
+
+describe('local date-time values (YYYY-MM-DDTHH:mm)', () => {
+  it('parses and rejects', () => {
+    expect(parseDateTime('2026-11-09T07:05')).toEqual({ day: '2026-11-09', hour: 7, minute: 5 });
+    expect(parseDateTime('2026-11-09T24:00')).toBeNull();
+    expect(parseDateTime('2026-11-09T10:60')).toBeNull();
+    expect(parseDateTime('2026-11-09')).toBeNull();
+    expect(parseDateTime('')).toBeNull();
+  });
+
+  it('splits into a day plus clamped, zero-padded time parts', () => {
+    expect(splitDateTime('2026-11-09', 7, 5)).toBe('2026-11-09T07:05');
+    expect(splitDateTime('2026-11-09', 30, -4)).toBe('2026-11-09T23:00');
+  });
+
+  it('formats in natural local form, with the year only when it is not this year', () => {
+    const now = Date.UTC(2026, 11, 21);
+    expect(formatDateTime('2026-11-09T07:05', 'en', now)).toBe('Nov 9, 7:05 AM');
+    expect(formatDateTime('2025-11-09T19:30', 'en', now)).toBe('Nov 9, 2025, 7:30 PM');
+    expect(formatDateTime('bad', 'en', now)).toBe('bad');
   });
 });

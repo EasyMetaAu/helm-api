@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 // The browser's own <select>, checkbox and date inputs look different on every OS, ignore the
 // design tokens and clip inside dialogs. The app uses the @helm/ui controls instead
-// (Select, Checkbox, DateRangePicker), which render popovers in the top layer.
+// (Select, Checkbox, DateRangePicker, DateTimePicker), which render popovers in the top layer.
 const srcDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 function svelteFiles(dir: string): string[] {
@@ -20,6 +20,7 @@ const NATIVE = [
   { name: '<select>', pattern: /<select\b/ },
   { name: 'type="checkbox"', pattern: /type=["']checkbox["']/ },
   { name: 'type="date"', pattern: /type=["']date["']/ },
+  { name: 'type="datetime-local"', pattern: /type=["']datetime-local["']/ },
 ];
 
 describe('native form controls', () => {

@@ -343,8 +343,8 @@
         bind:value={status}
         options={[
           { value: "", label: $t("All statuses") },
-          { value: "ok", label: $t("OK") },
-          { value: "error", label: $t("Error") },
+          { value: "ok", label: $t(enumLabel("status", "ok")) },
+          { value: "error", label: $t(enumLabel("status", "error")) },
         ]}
         onchange={() => go()}
       />
@@ -355,10 +355,10 @@
         bind:value={decidedBy}
         options={[
           { value: "", label: $t("Any decision") },
-          { value: "rules", label: $t("Rules") },
-          { value: "eval", label: $t("Evaluation") },
-          { value: "default", label: $t("Default") },
-          { value: "fallback", label: $t("Fallback") },
+          { value: "rules", label: $t(enumLabel("decidedBy", "rules")) },
+          { value: "eval", label: $t(enumLabel("decidedBy", "eval")) },
+          { value: "default", label: $t(enumLabel("decidedBy", "default")) },
+          { value: "fallback", label: $t(enumLabel("decidedBy", "fallback")) },
         ]}
         onchange={() => go()}
       />

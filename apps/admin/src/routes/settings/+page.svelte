@@ -20,6 +20,7 @@
   import Modal from '$lib/components/Modal.svelte';
   import { formatBytes, formatTimestamp } from '$lib/format.js';
   import { locale, t } from '$lib/i18n';
+  import { enumLabel } from '$lib/format/enum-labels.js';
 
   // System Settings — runtime-mutable config that applies WITHOUT a restart
   // (capture_payloads, payload_retention_days, rate_limit_enabled, log_level).
@@ -472,9 +473,9 @@
                   fullWidth
                   value={captureMode()}
                   options={[
-                    { value: 'none', label: $t('Metadata only') },
-                    { value: 'payload', label: $t('Full payload for every request') },
-                    { value: 'session', label: $t('Incremental transcript per session') },
+                    { value: 'none', label: $t(enumLabel('payloadMode', 'none')) },
+                    { value: 'payload', label: $t(enumLabel('payloadMode', 'payload')) },
+                    { value: 'session', label: $t(enumLabel('payloadMode', 'session')) },
                   ]}
                   onchange={(value) => setCaptureMode(value)}
                 />
