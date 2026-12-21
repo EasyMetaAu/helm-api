@@ -12,7 +12,13 @@
 //
 // The strings are also listed in lib/i18n/extraction-anchors.svelte (dynamic `$t(var)`
 // is invisible to the extractor) and covered by enum-label-locales.test.ts.
+import { SELECTION_LABELS } from "@helm/ui";
+
 export const ENUM_LABELS = {
+  // Why an account was chosen or ruled out (the account-selection table of a request).
+  selectionStrategy: SELECTION_LABELS.strategy,
+  selectionReason: SELECTION_LABELS.reason,
+  selectionExclusion: SELECTION_LABELS.exclusion,
   // Request outcome badge.
   status: { ok: "ok", error: "error", partial: "partial" },
   // Which classification stage routed the request.
