@@ -4,6 +4,7 @@
 // `findNeighbors` from @helm/ui.
 import {
   parseFilters,
+  REQUESTS_BATCH_SIZE,
   resolveCustomDayWindow,
   resolveWindow,
 } from "./requests-filters";
@@ -33,9 +34,11 @@ export function portalNeighborArgs(
       : null;
   const { start, end } = custom ?? resolveWindow(filters.range, nowMs);
   return {
-    startPage: filters.page,
+    // The list scrolls in batches and has no page in its URL (an old `page` / `pageSize` is
+    // ignored), so the row is looked for from the first batch down.
+    startPage: 1,
     query: {
-      pageSize: filters.pageSize,
+      pageSize: REQUESTS_BATCH_SIZE,
       status: filters.status,
       model: filters.model,
       lane: filters.lane,

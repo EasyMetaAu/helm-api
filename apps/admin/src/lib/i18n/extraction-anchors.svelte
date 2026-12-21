@@ -107,6 +107,26 @@
   {$t('7d')}{$t('30d')}
   <!-- lib/network-error.ts: dropped-connection message, passed to translate() as a variable -->
   {$t('Cannot reach the gateway. Check your network and try again.')}
+  <!-- Overview checklist (OnboardingChecklist.svelte LABEL[step.id]) and request list column
+       headers (RequestsTable.svelte HEADER[id]), rendered via $t(variable) -->
+  {$t('Connect a provider')}{$t('Add the model account Helm will send requests to.')}{$t(
+    'Check the lanes',
+  )}{$t('See which models each lane uses.')}{$t('Create a key')}{$t(
+    'A key is what your apps use to call Helm.',
+  )}{$t('Connect a client')}{$t('Copy the settings into Claude Code, Codex or your own app.')}
+  {$t('Time')}{$t('Result')}{$t('Key')}{$t('Session')}{$t('Model')}{$t('Routing')}{$t('Tokens')}{$t(
+    'Cost',
+  )}{$t('Duration')}
+  <!-- routing reasons (lib/format/policy-reason.ts, rendered via $t(reason.key)) -->
+  {$t('The client chose this lane directly.')}{$t(
+    'The client chose an exact model; Helm passed the request to it.',
+  )}{$t('This conversation must continue with the provider holding its state.')}{$t(
+    'This conversation could not be continued.',
+  )}{$t('This model is blocked for this key.')}{$t(
+    'The chosen model is not allowed for this key.',
+  )}{$t('Image generation uses the model the client chose.')}{$t(
+    'The model name "{model}" points to lane {lane}.',
+  )}
   <!-- Request detail conclusion bar (@helm/ui request-detail/conclusion.ts, passed as `t`) -->
   {$t('Lane {lane}')}{$t('Completed by {model}')}{$t('Tried 1 candidate')}{$t(
     'Tried {count} candidates',
@@ -122,4 +142,22 @@
   {$t('The provider is limiting requests for now. It recovers by itself.')}
   {$t('The provider rejected this key or login. Replace the key or sign in again.')}
   {$t('Helm could not reach the provider. It will try again.')}
+  <!-- API key list / key page (lib/key-caps.ts, lib/key-share.ts and the sort labels in
+       routes/keys/+page.svelte, all rendered through a passed `tr` or `$t(variable)`) -->
+  {$t('Oldest first')}{$t('Newest first')}{$t('Most requests today')}{$t('Highest cost today')}{$t(
+    'Most errors today',
+  )}{$t('Name A–Z')}
+  {$t('Lanes: {lanes}')}{$t('Budget: {parts}')}{$t('{n} concurrent')}{$t('effort ≤ {e}')}{$t(
+    'Over budget: reject requests',
+  )}{$t('Over budget: switch to {lane}')}{$t('Can use any model directly')}{$t(
+    'Requests can name any model directly instead of going through a lane.',
+  )}
+  {$t('Follows system default')}
+  {$t('Your Helm API key: {key}')}{$t('Sign in and see your usage here: {url}')}{$t(
+    'To connect a tool:',
+  )}{$t('1. Open the portal, choose Connect and pick your tool for ready-made steps.')}{$t(
+    '2. Claude Code: ANTHROPIC_BASE_URL={url} (no /v1)',
+  )}{$t('3. Codex and OpenAI-style tools: base URL {url}')}{$t(
+    'Use the key above as the API key. Keep it private.',
+  )}
 {/if}

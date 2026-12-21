@@ -235,7 +235,7 @@
         d="M16.023 9.348h4.992V4.356M3.86 14.652H8.85m11.297-5.304a8.25 8.25 0 0 0-15.357-2.244M3.86 14.652a8.25 8.25 0 0 0 15.357 2.244"
       />
     </svg>
-    {$t('Refresh')}
+    <span class="max-sm:sr-only">{$t('Refresh')}</span>
     {#if activeLabel}
       <span data-testid="refresh-active" class="font-medium text-indigo-600">· {activeLabel}</span>
     {/if}

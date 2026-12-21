@@ -513,6 +513,134 @@
     grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
   }
 
+  /* — Segmented control (@helm/ui <Segmented>) and filter chips — */
+  .segmented {
+    @apply inline-flex max-w-full items-center rounded border border-slate-300 bg-white p-0.5;
+  }
+  .segmented-item {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center whitespace-nowrap rounded-sm px-3 text-sm text-ink-body transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 aria-checked:bg-slate-100 aria-checked:font-semibold aria-checked:text-ink fine:min-h-7;
+  }
+  /* Preset chip (date range): one tap target, `aria-pressed` marks the active one. */
+  .chip {
+    @apply inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 text-sm text-ink-body transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 aria-pressed:border-slate-300 aria-pressed:bg-slate-100 aria-pressed:font-semibold aria-pressed:text-ink fine:min-h-8;
+  }
+  /* An applied filter shown as a removable tag. */
+  .filter-chip {
+    @apply inline-flex max-w-full items-center gap-1 rounded-full border border-slate-200 bg-slate-50 py-0.5 pl-2.5 pr-1 text-sm text-ink-strong;
+  }
+  .filter-chip-remove {
+    @apply inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-slate-200 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400;
+  }
+
+  /* — Request list ("req-list"): compact rows. —
+     Below ~70rem of the LIST's own width a row is a three-line card:
+       line 1: time, result … cost        line 2: model (full width, it is the main fact)
+       line 3: key, route, tokens, speed
+     From there up the lines dissolve and every cell lands in its column, with a header row.
+     The columns are tracks of ONE grid (`.req-grid`) that every row joins through
+     `subgrid`, so a content-sized track (`max-content`: time, result, tokens, cost, speed)
+     is as wide as its widest cell in ANY row and never overlaps its neighbour, while the
+     key / model / route tracks share what is left. Markup:
+       <div class="req-list" role="table">
+         <div class="req-grid" role="rowgroup" style="--req-cols: …">
+           <div class="req-head" role="row"><div class="req-cell" style="--col:1">…</div>…</div>
+           <div class="req-row" role="row">
+             <div class="req-l1">cells…</div><div class="req-l2">cells…</div></div></div></div>
+     Each `.req-cell` carries its table column as `--col`; the model cell is `.req-cell-model`,
+     the cost cell `.req-cell-cost`, and content-sized cells `.req-fit` (their secondary line is
+     capped so one long label cannot widen the whole column). Measured on the list, not the
+     viewport, because the sidebar and the XL preview pane both take width away. */
+  .req-list {
+    container: req-list / inline-size;
+    @apply overflow-x-auto rounded-lg border border-slate-200 bg-white;
+  }
+  .req-head {
+    @apply hidden;
+  }
+  .req-row {
+    @apply flex min-w-0 cursor-pointer flex-col gap-0.5 border-t border-slate-100 px-3 py-2.5 transition-colors first:border-t-0 hover:bg-slate-50/70;
+  }
+  .req-row[aria-selected='true'] {
+    @apply bg-brand-soft;
+  }
+  .req-l1 {
+    @apply flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5;
+  }
+  .req-l2 {
+    @apply flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-caption text-ink-muted;
+  }
+  .req-cell {
+    @apply min-w-0;
+  }
+  /* Card: the model takes a full line of its own (after time / result / cost). */
+  .req-cell-model {
+    order: 1;
+    flex: 1 1 100%;
+  }
+  .req-cell-cost {
+    margin-left: auto;
+  }
+  /* Secondary text of a cell (`.req-b`): inline after the primary text in a card, a second
+     line in a column. `.req-b-table` is the part that only fits in columns. */
+  .req-b {
+    @apply inline-block max-w-40 overflow-hidden align-bottom text-caption text-ellipsis whitespace-nowrap text-ink-muted;
+    margin-left: 0.5rem;
+  }
+  .req-b-table {
+    display: none;
+  }
+  @container req-list (width >= 70rem) {
+    .req-grid {
+      display: grid;
+      grid-template-columns: var(--req-cols);
+      column-gap: 0.75rem;
+      min-width: min-content;
+    }
+    .req-head,
+    .req-row {
+      display: grid;
+      grid-template-columns: subgrid;
+      grid-column: 1 / -1;
+      align-items: center;
+      /* The card's own tight gap would otherwise win over the list's column gap. */
+      column-gap: 0.75rem;
+      row-gap: 0;
+    }
+    .req-head {
+      @apply border-b border-slate-100 px-3 py-2 text-caption font-medium text-ink-muted;
+    }
+    .req-row {
+      @apply py-2;
+    }
+    .req-l1,
+    .req-l2 {
+      display: contents;
+    }
+    .req-cell {
+      grid-column: var(--col);
+      grid-row: 1;
+    }
+    .req-fit {
+      white-space: nowrap;
+    }
+    .req-cell-model {
+      order: 0;
+      flex: none;
+    }
+    .req-cell-cost {
+      margin-left: 0;
+    }
+    .req-b,
+    .req-b-table {
+      display: block;
+      max-width: 18rem;
+      margin-left: 0;
+    }
+    .req-fit .req-b {
+      max-width: 9rem;
+    }
+  }
+
   /* — Tabs — */
   /* Underline-style section switcher (e.g. the per-account Manage dialog). The
      selected tab gets a slate underline + strong ink; the rest stay muted. Driven

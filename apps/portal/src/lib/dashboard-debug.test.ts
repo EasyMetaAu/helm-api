@@ -6,10 +6,13 @@ const page = readFileSync(
   "utf8",
 );
 
-it("second stat row matches the first portal row and shows separate model token counts", () => {
-  // Same grid and card typography as the first stat row on this page.
-  expect(page).toContain('<div class="grid grid-cols-2 gap-3 md:grid-cols-4">');
-  expect(page).toContain('<div class="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">');
+it("shows all eight KPI cards in one container-query grid and separate model token counts", () => {
+  // One grid for all eight cards: 2 columns on a phone, 4 from 48rem, 8 from 96rem,
+  // each card using the shared .kpi recipe (the 8 cards stay; only the grid changed).
+  expect(page).toContain("grid-cols-2");
+  expect(page).toContain("@3xl:grid-cols-4");
+  expect(page).toContain("@min-[96rem]:grid-cols-8");
+  expect(page.match(/class="card kpi"/g)?.length).toBe(8);
   for (const field of [
     "error_count",
     "ok_count",

@@ -45,6 +45,10 @@
   {$t("7d")}{$t("30d")}
   <!-- lib/network-error.ts: dropped-connection message, passed to translate() as a variable -->
   {$t("Cannot reach the gateway. Check your network and try again.")}
+  <!-- request list column headers (RequestsTable.svelte HEADER[id], rendered via $t(variable)) -->
+  {$t("Time")}{$t("Result")}{$t("Model")}{$t("Routing")}{$t("Tokens")}{$t("Cost")}{$t(
+    "Duration",
+  )}
   <!-- Request detail conclusion bar (@helm/ui request-detail/conclusion.ts, passed as `t`) -->
   {$t("Lane {lane}")}{$t("Completed by {model}")}{$t("Tried 1 candidate")}{$t(
     "Tried {count} candidates",

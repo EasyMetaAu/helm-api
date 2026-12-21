@@ -118,16 +118,26 @@
   }
 </script>
 
-<Modal label={$t('Edit key')} {onclose}>
+{#snippet header()}
   <h2 class="section-header">{$t('Edit key')}</h2>
-
   {#if error}
     <p class="alert-error mt-2" role="alert">
       {error}
     </p>
   {/if}
+{/snippet}
 
-  <div class="mt-3 flex flex-col gap-3">
+{#snippet footer()}
+  <div class="flex justify-end gap-2">
+    <button type="button" class="btn-secondary" onclick={onclose}>{$t('Cancel')}</button>
+    <button type="button" class="btn-primary" disabled={saving} onclick={handleSave}
+      >{$t('Save changes')}</button
+    >
+  </div>
+{/snippet}
+
+<Modal label={$t('Edit key')} {onclose} {header} {footer}>
+  <div class="flex flex-col gap-3">
     <!-- Immutable identity: shown for reference, never editable. -->
     <div class="flex items-baseline gap-4 text-sm">
       <div class="flex flex-col gap-1">
@@ -162,12 +172,5 @@
     </label>
 
     <KeyCapsForm bind:form {lanes} expandConfigured />
-  </div>
-
-  <div class="mt-4 flex justify-end gap-2">
-    <button type="button" class="btn-secondary" onclick={onclose}>{$t('Cancel')}</button>
-    <button type="button" class="btn-primary" disabled={saving} onclick={handleSave}
-      >{$t('Save changes')}</button
-    >
   </div>
 </Modal>

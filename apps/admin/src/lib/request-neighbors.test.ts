@@ -4,19 +4,20 @@ import { neighborRequestArgs } from './request-neighbors.js';
 const NOW = Date.UTC(2026, 11, 21, 12, 0, 0);
 
 describe('neighborRequestArgs', () => {
-  it('replays the requests list filters exactly (page, page size and every filter)', () => {
+  it('replays every filter of the requests list and reads it from the first batch', () => {
     const args = neighborRequestArgs(
       {
         kind: 'requests',
         search: new URLSearchParams(
-          'status=error&decided_by=eval&lane=premium&model=gpt&key_id=k1&session_ref=s1&range=all&page=3&pageSize=25',
+          'status=error&decided_by=eval&lane=premium&model=gpt&key_id=k1&session_ref=s1&range=all',
         ),
       },
       NOW,
     );
-    expect(args.startPage).toBe(3);
+    // The list loads by scrolling: no page in its URL, the row is searched for from the top.
+    expect(args.startPage).toBe(1);
     expect(args.query).toEqual({
-      pageSize: 25,
+      pageSize: 50,
       status: 'error',
       decidedBy: 'eval',
       lane: 'premium',
@@ -26,6 +27,17 @@ describe('neighborRequestArgs', () => {
       start: undefined,
       end: undefined,
     });
+  });
+
+  it('ignores page and pageSize on an old list link', () => {
+    const args = neighborRequestArgs(
+      { kind: 'requests', search: new URLSearchParams('status=error&page=3&pageSize=25') },
+      NOW,
+    );
+    expect(args.startPage).toBe(1);
+    expect(args.query.pageSize).toBe(50);
+    expect(args.query.status).toBe('error');
+    expect(args.query).not.toHaveProperty('page');
   });
 
   it('resolves the date window the same way the list does', () => {
@@ -51,12 +63,13 @@ describe('neighborRequestArgs', () => {
     expect(defaults.query.start).toBe(midnight.getTime());
   });
 
-  it('uses the key detail list: this key only, 25 rows a page, its own window', () => {
+  it('uses the key page request list: this key only, scrolled in batches from the first, its own window', () => {
+    // An old `page=2` link still resolves: the row is looked for from the first batch.
     const args = neighborRequestArgs(
-      { kind: 'key', keyId: 'k9', search: new URLSearchParams('range=all&page=2') },
+      { kind: 'key', keyId: 'k9', search: new URLSearchParams('tab=requests&range=all&page=2') },
       NOW,
     );
-    expect(args.startPage).toBe(2);
-    expect(args.query).toMatchObject({ keyId: 'k9', pageSize: 25, start: 0, end: NOW });
+    expect(args.startPage).toBe(1);
+    expect(args.query).toMatchObject({ keyId: 'k9', pageSize: 50, start: 0, end: NOW });
   });
 });

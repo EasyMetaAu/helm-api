@@ -1,17 +1,20 @@
 <script lang="ts">
-  import { PageHeader, Select } from "@helm/ui";
+  import {
+    createPagedLoader,
+    InfiniteSentinel,
+    PageHeader,
+    Popover,
+    Segmented,
+    Select,
+    Sheet,
+    type PagedState,
+  } from "@helm/ui";
   import { base } from "$app/paths";
   import { goto } from "$app/navigation";
   import { page as pageStore } from "$app/stores";
   import { enumLabel } from "$lib/format/enum-labels";
+  import { formatNumber } from "$lib/format";
   import { locale, t } from "$lib/i18n";
-  import {
-    formatUsd,
-    formatTimestamp,
-    formatDurationMs,
-    formatTps,
-  } from "$lib/format";
-  import { paginationItems } from "$lib/pagination";
   import { ApiError } from "$lib/api/client";
   import {
     getMe,
@@ -20,16 +23,15 @@
     type DecidedBy,
     type PortalRequestRow,
   } from "$lib/api/portal";
-  import RangeFilter from "$lib/components/RangeFilter.svelte";
-  import DayRangePicker from "$lib/components/DayRangePicker.svelte";
+  import RangeBar from "$lib/components/RangeBar.svelte";
   import RefreshControl from "$lib/components/RefreshControl.svelte";
-  import TokensCell from "$lib/components/TokensCell.svelte";
-  import { toTokenUsageView } from "$lib/api/requests";
+  import RequestPreview from "$lib/components/RequestPreview.svelte";
+  import RequestsTable from "$lib/components/RequestsTable.svelte";
   import {
     DEFAULT_FILTERS,
     filtersToSearch,
-    PAGE_SIZE_OPTIONS,
     parseFilters,
+    REQUESTS_BATCH_SIZE,
     requestDetailHref,
     resolveCustomDayWindow,
     resolveWindow,
@@ -38,74 +40,82 @@
     type RequestsFilters,
   } from "$lib/requests-filters";
 
-  let page = $state(1);
+  // The key holder's request list. Filters live in the URL; rows are NOT paged: they load
+  // batch by batch as the end marker nears the screen and start over when a filter changes
+  // or on refresh. On a very wide screen a row opens in a pane beside the list (`?trace=`).
   let range = $state<RangeKey>(DEFAULT_FILTERS.range);
   let status = $state<"" | "ok" | "error">("");
   let model = $state("");
   let lane = $state("");
   let decidedBy = $state<DecidedBy | "">("");
   let session = $state("");
+  let customStart = $state("");
+  let customEnd = $state("");
   let allowedLanes = $state<string[] | null>(null);
   let trace = $state("");
   let findingTrace = $state(false);
   let traceError = $state("");
-  let pageSize = $state(DEFAULT_FILTERS.pageSize);
-  let customStart = $state("");
-  let customEnd = $state("");
-  let rows = $state<PortalRequestRow[]>([]);
-  let total = $state(0);
-  let loading = $state(true);
-  let error = $state("");
-  let latestLoad = 0;
+  let moreOpen = $state(false);
+  let infoOpen = $state(false);
   let activeFilters = $state<RequestsFilters>(DEFAULT_FILTERS);
+  let errorText = $state("");
 
   const today = todayLocalDate();
-  const customActive = $derived(
-    Boolean(activeFilters.startDate && activeFilters.endDate),
-  );
-  const totalPages = $derived(
-    Math.max(1, Math.ceil(total / Math.max(1, pageSize))),
-  );
-  const pageItems = $derived(paginationItems(page, totalPages));
+  const customActive = $derived(Boolean(activeFilters.startDate && activeFilters.endDate));
 
-  async function load(filters: RequestsFilters = activeFilters) {
-    const loadId = ++latestLoad;
-    loading = true;
-    error = "";
+  // ── Rows: batch loading ───────────────────────────────────────────────────────
+  let paged = $state<PagedState<PortalRequestRow>>({
+    items: [],
+    total: null,
+    loading: true,
+    error: false,
+    done: false,
+  });
+  // The window is fixed when a list (re)starts, so every batch of one list shares it.
+  let loadFilters: RequestsFilters = DEFAULT_FILTERS;
+  let loadWindow: { start?: number; end?: number } = {};
+
+  const loader = createPagedLoader<PortalRequestRow>({
+    pageSize: REQUESTS_BATCH_SIZE,
+    key: (r) => r.request_id,
+    onChange: (s) => (paged = s),
+    fetchPage: async (page, pageSize) => {
+      const f = loadFilters;
+      try {
+        const r = await getRequests({
+          page,
+          pageSize,
+          start: loadWindow.start,
+          end: loadWindow.end,
+          status: f.status,
+          model: f.model,
+          lane: f.lane,
+          decided_by: f.decidedBy,
+          session: f.session,
+        });
+        errorText = "";
+        return { items: r.items, total: r.total };
+      } catch (e) {
+        const code = e instanceof ApiError ? e.code : undefined;
+        errorText =
+          code === "invalid_session"
+            ? $t("Session names and IDs must be 256 characters or fewer.")
+            : code === "session_filter_too_broad"
+              ? $t("This name matches too many sessions. Enter the session ID.")
+              : $t("Could not load requests.");
+        throw e;
+      }
+    },
+  });
+
+  function restart(filters: RequestsFilters): void {
+    loadFilters = filters;
     const custom =
       filters.startDate && filters.endDate
         ? resolveCustomDayWindow(filters.startDate, filters.endDate)
         : null;
-    const { start, end } = custom ?? resolveWindow(filters.range, Date.now());
-    try {
-      const r = await getRequests({
-        page: filters.page,
-        pageSize: filters.pageSize,
-        start,
-        end,
-        status: filters.status,
-        model: filters.model,
-        lane: filters.lane,
-        decided_by: filters.decidedBy,
-        session: filters.session,
-      });
-      if (loadId !== latestLoad) return;
-      rows = r.items;
-      total = r.total;
-      page = r.page;
-      pageSize = r.page_size;
-    } catch (e) {
-      if (loadId !== latestLoad) return;
-      const code = e instanceof ApiError ? e.code : undefined;
-      error =
-        code === "invalid_session"
-          ? $t("Session names and IDs must be 256 characters or fewer.")
-          : code === "session_filter_too_broad"
-            ? $t("This name matches too many sessions. Enter the session ID.")
-            : $t("Could not load requests.");
-    } finally {
-      if (loadId === latestLoad) loading = false;
-    }
+    loadWindow = custom ?? resolveWindow(filters.range, Date.now());
+    void loader.reset();
   }
 
   $effect(() => {
@@ -123,6 +133,9 @@
     };
   });
 
+  // The URL is the truth: every control mirrors it, and a change of what is LISTED (anything
+  // but the open preview) starts a fresh list.
+  let lastScope: string | null = null;
   $effect(() => {
     const filters = parseFilters($pageStore.url.searchParams);
     activeFilters = filters;
@@ -132,14 +145,17 @@
     lane = filters.lane ?? "";
     decidedBy = filters.decidedBy ?? "";
     session = filters.session ?? "";
-    page = filters.page;
-    pageSize = filters.pageSize;
     customStart = filters.startDate ?? "";
     customEnd = filters.endDate ?? "";
-    void load(filters);
+    const scope = filtersToSearch({ ...filters, trace: undefined });
+    if (scope !== lastScope) {
+      lastScope = scope;
+      restart(filters);
+    }
   });
 
-  function currentFilters(page: number): RequestsFilters {
+  // ── Navigation ────────────────────────────────────────────────────────────────
+  function currentFilters(): RequestsFilters {
     return {
       range,
       startDate: customStart || undefined,
@@ -148,20 +164,14 @@
       model: model.trim() || undefined,
       lane: lane.trim() || undefined,
       decidedBy: decidedBy || undefined,
-      session: session || undefined,
-      pageSize,
-      page,
+      session: session.trim() || undefined,
     };
   }
 
+  // Changing any filter starts a fresh list (and closes the preview).
   function go(next: Partial<RequestsFilters> = {}): void {
-    const filters = { ...currentFilters(1), ...next };
-    const search = filtersToSearch(filters);
-    void goto(search ? `?${search}` : "?", {
-      keepFocus: true,
-      noScroll: true,
-      replaceState: true,
-    });
+    const search = filtersToSearch({ ...currentFilters(), ...next });
+    void goto(search ? `?${search}` : "?", { keepFocus: true, noScroll: true });
   }
 
   function selectRange(next: RangeKey): void {
@@ -170,48 +180,69 @@
     customEnd = "";
     go();
   }
-
   function applyCustom(): void {
     if (!customStart || !customEnd) return;
     go();
   }
-
   function clearCustom(): void {
     customStart = "";
     customEnd = "";
     go();
   }
-
-  function reset(): void {
-    range = DEFAULT_FILTERS.range;
-    status = "";
-    model = "";
-    lane = "";
-    decidedBy = "";
-    session = "";
-    customStart = "";
-    customEnd = "";
-    pageSize = DEFAULT_FILTERS.pageSize;
-    go();
+  function clearAll(): void {
+    void goto("?", { keepFocus: true, noScroll: true });
   }
 
-  function pageHref(n: number): string {
-    const search = filtersToSearch(currentFilters(n));
-    return search ? `?${search}` : "?";
-  }
+  const anyActive = $derived(
+    Boolean(
+      activeFilters.status ||
+        activeFilters.decidedBy ||
+        activeFilters.model ||
+        activeFilters.lane ||
+        activeFilters.session ||
+        customActive ||
+        activeFilters.range !== DEFAULT_FILTERS.range,
+    ),
+  );
+  const moreCount = $derived(
+    [activeFilters.decidedBy, activeFilters.session, activeFilters.lane].filter(Boolean).length,
+  );
 
+  // ── Rows → detail, or the wide-screen preview ─────────────────────────────────
+  // The detail route carries the CURRENT list URL as `from`, so Back returns here exactly
+  // as it was.
   function detailHref(requestId: string): string {
     const listPath = `${base}/requests`;
-    return requestDetailHref(
-      listPath,
-      requestId,
-      listPath + $pageStore.url.search,
-    );
+    const search = filtersToSearch({ ...activeFilters, trace: undefined });
+    return requestDetailHref(listPath, requestId, listPath + (search ? `?${search}` : ""));
   }
 
-  function onRowClick(event: MouseEvent, requestId: string): void {
-    if ((event.target as HTMLElement).closest("a, button")) return;
-    void goto(detailHref(requestId));
+  // The list is 140rem wide or more → list + pane. Measured on the list, not the viewport.
+  const XL_PX = 140 * 16;
+  let wrap = $state<HTMLElement | null>(null);
+  let wrapWidth = $state(0);
+  $effect(() => {
+    const el = wrap;
+    if (!el) return;
+    wrapWidth = el.clientWidth;
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => (wrapWidth = el.clientWidth));
+    observer.observe(el);
+    return () => observer.disconnect();
+  });
+  const xl = $derived(wrapWidth >= XL_PX);
+  const previewId = $derived(activeFilters.trace);
+  const previewRow = $derived(
+    previewId ? (paged.items.find((r) => r.request_id === previewId) ?? null) : null,
+  );
+
+  function openPreview(row: PortalRequestRow): void {
+    const search = filtersToSearch({ ...activeFilters, trace: row.request_id });
+    void goto(`?${search}`, { keepFocus: true, noScroll: true });
+  }
+  function closePreview(): void {
+    const search = filtersToSearch({ ...activeFilters, trace: undefined });
+    void goto(search ? `?${search}` : "?", { keepFocus: true, noScroll: true });
   }
 
   async function findByTrace(): Promise<void> {
@@ -222,109 +253,206 @@
       const result = await getRequestByTrace(trace);
       await goto(detailHref(result.data.request_id));
     } catch (e) {
-      const status = e instanceof ApiError ? e.status : undefined;
+      const code = e instanceof ApiError ? e.status : undefined;
       traceError =
-        status === 404
+        code === 404
           ? $t("No request found for this trace ID.")
-          : status === 409
-            ? $t(
-                "More than one request has this trace ID. Open the request from the list.",
-              )
+          : code === 409
+            ? $t("More than one request has this trace ID. Open the request from the list.")
             : $t("Could not look up this trace ID.");
     } finally {
       findingTrace = false;
     }
   }
 
-  const decidedByClass: Record<DecidedBy, string> = {
-    rules: "badge-rules",
-    eval: "badge-eval",
-    default: "badge-neutral",
-    fallback: "badge-classifier-fallback",
-  };
-
-  function outcomeLabel(outcome: PortalRequestRow["stream_outcome"]): string {
-    if (outcome === "client_aborted") return $t("client aborted");
-    if (outcome === "truncated") return $t("truncated");
-    if (outcome === "incomplete") return $t("incomplete");
-    if (outcome === "failed") return $t("failed");
-    return "";
+  async function refresh(): Promise<void> {
+    await loader.reset();
   }
 </script>
 
-<PageHeader
-  class="mb-2"
-  title={$t("Requests")}
-  description={$t("Your requests, filtered by time, status, model, or lane.")}
->
-  {#snippet secondary()}
-    <RefreshControl onRefresh={() => load()} />
-  {/snippet}
-</PageHeader>
-
-<div
-  class="mb-4 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between"
->
-  <div class:opacity-50={customActive}>
-    <RangeFilter value={range} onChange={selectRange} />
-  </div>
-  <DayRangePicker
-    bind:start={customStart}
-    bind:end={customEnd}
-    active={customActive}
-    max={today}
-    onapply={applyCustom}
-    onclear={clearCustom}
+{#snippet decidedFilter()}
+  <Select
+    data-testid="filter-decided-by"
+    aria-label={$t("Decided by")}
+    bind:value={decidedBy}
+    options={[
+      { value: "", label: $t("Any decision") },
+      { value: "rules", label: $t(enumLabel("decidedBy", "rules")) },
+      { value: "eval", label: $t(enumLabel("decidedBy", "eval")) },
+      { value: "default", label: $t(enumLabel("decidedBy", "default")) },
+      { value: "fallback", label: $t(enumLabel("decidedBy", "fallback")) },
+    ]}
+    onchange={() => go()}
   />
-</div>
+{/snippet}
 
-<!-- One compact toolbar (same shape as the admin request list): filters on the
-     left, open-by-trace on the right. Controls carry aria-labels instead of
-     stacked captions so the row stays one line on a laptop. -->
-<div class="mb-4 flex flex-col gap-2">
-  <div class="flex flex-wrap items-center gap-2">
+{#snippet laneFilter()}
+  {#if allowedLanes === null}
+    <input
+      data-testid="filter-lane"
+      class="input"
+      type="search"
+      autocomplete="off"
+      aria-label={$t("Lane")}
+      placeholder={$t("Lane")}
+      bind:value={lane}
+    />
+  {:else}
+    <Select
+      data-testid="filter-lane"
+      aria-label={$t("Lane")}
+      bind:value={lane}
+      options={[
+        { value: "", label: $t("All lanes") },
+        ...allowedLanes.map((option) => ({ value: option, label: option })),
+      ]}
+      onchange={() => go()}
+    />
+  {/if}
+{/snippet}
+
+{#snippet chip(name: string, label: string, onclear: () => void, mono = false)}
+  <span data-testid="filter-chip-{name}" class="filter-chip">
+    <span class="truncate {mono ? 'font-mono' : ''}">{label}</span>
+    <button
+      type="button"
+      data-testid="filter-chip-{name}-clear"
+      class="filter-chip-remove"
+      aria-label={$t("Remove filter: {name}", { name: label })}
+      onclick={onclear}>&times;</button
+    >
+  </span>
+{/snippet}
+
+<section class="@container flex w-full flex-col gap-4">
+  <PageHeader
+    title={$t("Requests")}
+    description={$t("Your requests, filtered by time, status, model, or lane.")}
+  >
+    {#snippet secondary()}
+      <RefreshControl onRefresh={refresh} />
+    {/snippet}
+  </PageHeader>
+
+  <!-- Toolbar: time window, then one row of filters. Selects and the result switch apply on
+       change; the text boxes apply on Enter or the search button. -->
+  <div class="flex flex-col gap-3">
+    <RangeBar
+      {range}
+      bind:start={customStart}
+      bind:end={customEnd}
+      active={customActive}
+      max={today}
+      onselect={selectRange}
+      onapply={applyCustom}
+      onclear={clearCustom}
+    />
+
     <form
-      class="flex min-w-0 flex-1 flex-wrap items-center gap-2"
+      class="flex flex-wrap items-center gap-2"
       onsubmit={(e) => {
         e.preventDefault();
         go();
       }}
     >
-      {#if allowedLanes === null}
+      <div class="max-md:hidden">{@render laneFilter()}</div>
+
+      <Segmented
+        data-testid="filter-status"
+        label={$t("Result")}
+        bind:value={status}
+        options={[
+          { value: "", label: $t("All"), testid: "filter-status-all" },
+          { value: "ok", label: $t("Succeeded"), testid: "filter-status-ok" },
+          { value: "error", label: $t("Failures"), testid: "filter-status-error" },
+        ]}
+        onchange={() => go()}
+      />
+
+      <div class="flex items-center gap-1 max-md:hidden">
+        {@render decidedFilter()}
+        <Popover bind:open={infoOpen} label={$t('What does "Decided by" mean?')} class="w-80 p-3">
+          {#snippet trigger(props)}
+            <button
+              type="button"
+              {...props}
+              data-testid="decided-by-info"
+              class="btn-icon"
+              aria-label={$t('What does "Decided by" mean?')}
+            >
+              <svg
+                class="h-4 w-4"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke-width="1.8"
+                stroke="currentColor"
+                aria-hidden="true"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="m11.25 11.25.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z"
+                />
+              </svg>
+            </button>
+          {/snippet}
+          <div data-testid="decided-by-legend" class="flex flex-col gap-2 text-xs text-ink-body">
+            <span class="flex items-start gap-2">
+              <span class="badge-rules shrink-0">{$t("rules")}</span>
+              {$t("Layer-1 deterministic rules chose the lane.")}
+            </span>
+            <span class="flex items-start gap-2">
+              <span class="badge-eval shrink-0">{$t("eval")}</span>
+              {$t("Layer-2 small-model evaluation chose the lane.")}
+            </span>
+            <span class="flex items-start gap-2">
+              <span class="badge-classifier-fallback shrink-0">{$t("fallback")}</span>
+              {$t("Classification failed safely and fell back to balanced.")}
+            </span>
+            <span class="flex items-start gap-2">
+              <span class="badge-neutral shrink-0">{$t("default")}</span>
+              {$t("Default (explicit passthrough or fail-open)")}
+            </span>
+          </div>
+        </Popover>
+      </div>
+
+      <div class="relative min-w-48 flex-1 md:max-w-sm">
         <input
-          data-testid="filter-lane"
-          class="input w-full sm:w-40"
+          data-testid="filter-model"
+          class="input pr-11"
           type="search"
           autocomplete="off"
-          aria-label={$t("Lane")}
-          placeholder={$t("Lane")}
-          bind:value={lane}
+          aria-label={$t("Model or lane")}
+          bind:value={model}
+          placeholder={$t("Model or lane")}
         />
-      {:else}
-        <Select
-          data-testid="filter-lane"
-          class="w-full sm:w-40"
-          aria-label={$t("Lane")}
-          bind:value={lane}
-          options={[
-            { value: "", label: $t("All lanes") },
-            ...allowedLanes.map((option) => ({ value: option, label: option })),
-          ]}
-          onchange={() => go()}
-        />
-      {/if}
-      <input
-        data-testid="filter-model"
-        class="input w-full sm:w-52"
-        type="search"
-        autocomplete="off"
-        aria-label={$t("Model or lane")}
-        bind:value={model}
-        placeholder={$t("Search model or lane")}
-      />
+        <button
+          type="submit"
+          data-testid="filter-search"
+          class="btn-icon absolute right-0 top-1/2 -translate-y-1/2"
+          aria-label={$t("Search")}
+        >
+          <svg
+            class="h-4 w-4"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke-width="1.8"
+            stroke="currentColor"
+            aria-hidden="true"
+          >
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z"
+            />
+          </svg>
+        </button>
+      </div>
+
       <input
         data-testid="filter-session"
-        class="input w-full sm:w-48"
+        class="input w-44 max-md:hidden"
         type="search"
         autocomplete="off"
         aria-label={$t("Session")}
@@ -332,284 +460,192 @@
         maxlength={256}
         placeholder={$t("Session name or ID")}
       />
-      <Select
-        data-testid="filter-status"
-        class="w-full sm:w-32"
-        aria-label={$t("Status")}
-        bind:value={status}
-        options={[
-          { value: "", label: $t("All statuses") },
-          { value: "ok", label: $t(enumLabel("status", "ok")) },
-          { value: "error", label: $t(enumLabel("status", "error")) },
-        ]}
-        onchange={() => go()}
-      />
-      <Select
-        data-testid="filter-decided-by"
-        class="w-full sm:w-36"
-        aria-label={$t("Decided by")}
-        bind:value={decidedBy}
-        options={[
-          { value: "", label: $t("Any decision") },
-          { value: "rules", label: $t(enumLabel("decidedBy", "rules")) },
-          { value: "eval", label: $t(enumLabel("decidedBy", "eval")) },
-          { value: "default", label: $t(enumLabel("decidedBy", "default")) },
-          { value: "fallback", label: $t(enumLabel("decidedBy", "fallback")) },
-        ]}
-        onchange={() => go()}
-      />
-      <button type="submit" class="btn-secondary">{$t("Apply")}</button>
+
       <button
         type="button"
-        data-testid="filter-reset"
-        class="btn-secondary"
-        onclick={reset}
+        data-testid="more-filters"
+        class="btn-secondary md:hidden"
+        onclick={() => (moreOpen = true)}
       >
-        {$t("Reset")}
+        {$t("More filters")}{moreCount > 0 ? ` (${moreCount})` : ""}
       </button>
+
+      <!-- Open one request by its trace ID (kept from the previous list). -->
+      <div class="flex items-center gap-2 md:ml-auto">
+        <input
+          data-testid="filter-trace"
+          class="input w-full sm:w-52"
+          type="search"
+          autocomplete="off"
+          aria-label={$t("Find by trace ID")}
+          placeholder={$t("Open by trace ID")}
+          bind:value={trace}
+          disabled={findingTrace}
+          onkeydown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              void findByTrace();
+            }
+          }}
+        />
+        <button
+          type="button"
+          data-testid="find-by-trace"
+          class="btn-secondary"
+          disabled={!trace || findingTrace}
+          onclick={() => void findByTrace()}
+        >
+          {findingTrace ? $t("Loading…") : $t("Find")}
+        </button>
+      </div>
     </form>
-    <form
-      class="flex w-full items-center gap-2 sm:w-auto"
-      onsubmit={(event) => {
-        event.preventDefault();
-        void findByTrace();
-      }}
-    >
-      <input
-        class="input w-full sm:w-56"
-        type="search"
-        autocomplete="off"
-        aria-label={$t("Find by trace ID")}
-        placeholder={$t("Open by trace ID")}
-        bind:value={trace}
-        disabled={findingTrace}
-      />
-      <button
-        type="submit"
-        data-testid="find-by-trace"
-        class="btn-secondary"
-        disabled={!trace || findingTrace}
-      >
-        {findingTrace ? $t("Loading…") : $t("Find")}
-      </button>
-    </form>
+
+    {#if traceError}
+      <p class="alert-error" role="alert">{traceError}</p>
+    {/if}
+
+    {#if anyActive}
+      <div class="flex flex-wrap items-center gap-2" data-testid="active-filters">
+        {#if activeFilters.status}
+          {@render chip("status", $t(enumLabel("status", activeFilters.status)), () =>
+            go({ status: undefined }),
+          )}
+        {/if}
+        {#if activeFilters.lane}
+          {@render chip("lane", activeFilters.lane, () => go({ lane: undefined }))}
+        {/if}
+        {#if activeFilters.decidedBy}
+          {@render chip(
+            "decided-by",
+            $t(enumLabel("decidedBy", activeFilters.decidedBy)),
+            () => go({ decidedBy: undefined }),
+          )}
+        {/if}
+        {#if activeFilters.model}
+          {@render chip("model", activeFilters.model, () => go({ model: undefined }), true)}
+        {/if}
+        {#if activeFilters.session}
+          {@render chip("session", activeFilters.session, () => go({ session: undefined }), true)}
+        {/if}
+        <button type="button" data-testid="filter-reset" class="link-inline text-sm" onclick={clearAll}
+          >{$t("Clear filters")}</button
+        >
+      </div>
+    {/if}
   </div>
-  {#if traceError}
-    <p class="alert-error" role="alert">{traceError}</p>
-  {/if}
-</div>
 
-{#if error}
-  <p class="alert-error">{error}</p>
-{:else}
-  <div class="flex flex-col gap-3">
-    {#if loading}
-      <p class="section-desc">{$t("Loading…")}</p>
-    {:else if rows.length === 0}
-      <div data-testid="requests-empty" class="empty-state">
-        <p class="font-medium text-ink-body">
-          {$t("No requests match these filters.")}
-        </p>
-        <p class="mt-1 text-ink-muted">
-          {$t("Try widening the date range or clearing filters.")}
-        </p>
-      </div>
-    {:else}
-      <div class="cards-table-frame dense">
-        <table class="cards-table">
-          <thead class="table-head">
-            <tr>
-              <th class="px-3 py-2">{$t("Time")}</th>
-              <th class="px-3 py-2">{$t("Result")}</th>
-              <th class="px-3 py-2">{$t("Model")}</th>
-              <th class="px-3 py-2">{$t("Routing")}</th>
-              <th class="px-3 py-2">{$t("Tokens")}</th>
-              <th class="px-3 py-2">{$t("Cost")}</th>
-              <th class="px-3 py-2">{$t("Performance")}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each rows as row (row.request_id)}
-              {@const sessionLabel = row.session_label ?? row.session_ref}
-              <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-              <tr
-                data-testid="request-row"
-                class="cursor-pointer"
-                onclick={(event) => onRowClick(event, row.request_id)}
-              >
-                <td data-label={$t("Time")} class="px-3 py-2 text-ink-body">
-                  <a
-                    data-testid="request-detail-link"
-                    class="link-inline block whitespace-nowrap text-ink-strong table-mode:max-w-[7.5rem] table-mode:whitespace-normal"
-                    href={detailHref(row.request_id)}
-                    title={row.request_id}
-                  >
-                    {formatTimestamp(row.created_at, $locale)}
-                  </a>
-                </td>
-                <td data-label={$t("Result")} class="px-3 py-2">
-                  <div data-testid="cell-result" class="leading-tight">
-                    {#if row.partial}
-                      <span class="badge-neutral">{$t("partial")}</span>
-                      <div class="mt-1 text-xs text-amber-700">
-                        {outcomeLabel(row.stream_outcome)}
-                      </div>
-                    {:else if row.status === "error"}
-                      <span class="badge-error">{$t("error")}</span>
-                    {:else}
-                      <span class="badge-ok">{$t("ok")}</span>
-                    {/if}
-                  </div>
-                </td>
-                <td data-label={$t("Model")} class="px-3 py-2">
-                  <div data-testid="cell-model" class="leading-tight">
-                    <div
-                      class="max-w-[16rem] truncate font-mono text-ink-strong"
-                      title={row.served_model ?? undefined}
-                    >
-                      {row.served_model ?? "—"}
-                    </div>
-                    {#if row.serving_provider || sessionLabel || row.fallback_count > 0}
-                      <div
-                        data-testid="cell-serving"
-                        class="mt-1 text-xs leading-tight"
-                      >
-                        <div class="flex flex-wrap items-center gap-1.5">
-                          {#if row.serving_provider}
-                            <span
-                              class="max-w-[12rem] truncate font-mono text-ink-body"
-                              title={row.serving_provider}
-                              >{row.serving_provider}</span
-                            >
-                          {/if}
-                          {#if sessionLabel}
-                            <span
-                              class="max-w-[12rem] truncate font-mono text-xs text-ink-muted"
-                              title={sessionLabel}>{sessionLabel}</span
-                            >
-                          {/if}
-                          {#if row.fallback_count > 0}
-                            <span
-                              class="badge-fallback"
-                              title={$t("Fallback attempts")}
-                            >
-                              {$t("Fallbacks: {count}", {
-                                count: row.fallback_count,
-                              })}
-                            </span>
-                          {/if}
-                        </div>
-                      </div>
-                    {/if}
-                  </div>
-                </td>
-                <td data-label={$t("Routing")} class="px-3 py-2">
-                  <div data-testid="cell-routing" class="leading-tight">
-                    <div class="flex flex-wrap items-center gap-1.5">
-                      <span class="badge-neutral"
-                        >{$t(enumLabel("lane", row.lane))}</span
-                      >
-                      {#if row.decided_by}
-                        <span
-                          data-testid="decided-by"
-                          class={decidedByClass[row.decided_by]}
-                          title={$t("Decided by")}
-                        >
-                          {$t(enumLabel("decidedBy", row.decided_by))}
-                        </span>
-                      {/if}
-                    </div>
-                  </div>
-                </td>
-                <td data-label={$t("Tokens")} class="px-3 py-2">
-                  <TokensCell usage={toTokenUsageView(row.usage)} />
-                </td>
-                <td
-                  data-label={$t("Cost")}
-                  class="px-3 py-2 font-mono text-ink-body"
-                >
-                  {formatUsd(row.cost_usd)}
-                </td>
-                <td data-label={$t("Performance")} class="px-3 py-2">
-                  <div
-                    data-testid="cell-performance"
-                    class="font-mono text-xs leading-tight"
-                  >
-                    <div>{formatDurationMs(row.latency_ms)}</div>
-                    <div data-testid="cell-tps" class="text-ink-muted">
-                      {formatTps(row.tps, (value) =>
-                        $t("{value} tok/s", { value }),
-                      )}
-                    </div>
-                  </div>
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-
-      <div
-        class="flex flex-col gap-3 text-sm text-ink-muted sm:flex-row sm:items-center sm:justify-between"
+  {#if moreOpen}
+    <Sheet label={$t("More filters")} closeLabel={$t("Close")} onclose={() => (moreOpen = false)}>
+      <form
+        class="flex flex-col gap-4 pb-2"
+        onsubmit={(e) => {
+          e.preventDefault();
+          moreOpen = false;
+          go();
+        }}
       >
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <label class="flex items-center gap-2">
-            {$t("Rows per page")}
-            <Select
-              class="w-auto"
-              bind:value={pageSize}
-              options={PAGE_SIZE_OPTIONS.map((n) => ({ value: n, label: String(n) }))}
-              onchange={() => go()}
-            />
-          </label>
-          <span>
-            {$t("Page {page} of {pages}", { page, pages: totalPages })} ·
-            {$t("{total} requests", { total })}
-          </span>
+        <div class="field">
+          <span class="field-label">{$t("Lane")}</span>
+          {@render laneFilter()}
         </div>
+        <div class="field">
+          <span class="field-label">{$t("Decided by")}</span>
+          {@render decidedFilter()}
+        </div>
+        <label class="field">
+          <span class="field-label">{$t("Session")}</span>
+          <input
+            data-testid="filter-session"
+            class="input"
+            type="search"
+            autocomplete="off"
+            bind:value={session}
+            maxlength={256}
+            placeholder={$t("Session name or ID")}
+          />
+        </label>
+        <button type="submit" class="btn-primary">{$t("Apply")}</button>
+      </form>
+    </Sheet>
+  {/if}
 
-        {#if totalPages > 1}
-          <nav
-            class="flex w-full items-center justify-between gap-1 sm:w-auto sm:justify-start"
-            aria-label={$t("Pagination")}
+  <div
+    bind:this={wrap}
+    class="grid gap-4"
+    style:grid-template-columns={xl ? "minmax(0, 55fr) minmax(0, 45fr)" : undefined}
+  >
+    <div class="flex min-w-0 flex-col gap-3">
+      {#if paged.total !== null}
+        <p data-testid="requests-total" class="text-sm text-ink-muted">
+          {$t("{total} requests", { total: formatNumber(paged.total, $locale) })}
+        </p>
+      {/if}
+
+      {#if paged.items.length > 0}
+        <RequestsTable
+          items={paged.items}
+          {detailHref}
+          onSelect={xl ? openPreview : undefined}
+          selectedId={xl ? (previewId ?? null) : undefined}
+        />
+      {:else if !paged.loading && !paged.error}
+        <div data-testid="requests-empty" class="empty-state">
+          <p class="font-medium text-ink-body">{$t("No requests match these filters.")}</p>
+          <p class="mt-1 text-ink-muted">
+            {$t("Try widening the date range or clearing filters.")}
+          </p>
+        </div>
+      {/if}
+
+      {#if paged.loading}
+        <div
+          data-testid="requests-loading"
+          class="flex items-center justify-center gap-2 py-4 text-sm text-ink-muted"
+          role="status"
+        >
+          <svg class="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"
+            ></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v4a4 4 0 0 0-4 4H4Z"
+            ></path>
+          </svg>
+          {$t("Loading…")}
+        </div>
+      {:else if paged.error}
+        <div class="flex flex-col items-center gap-2 py-4 text-sm text-ink-muted">
+          <p class="alert-error" data-testid="requests-error">
+            {errorText || $t("Could not load requests.")}
+          </p>
+          <button
+            type="button"
+            data-testid="requests-retry"
+            class="btn-secondary"
+            onclick={() => void loader.retry()}>{$t("Retry")}</button
           >
-            <button
-              type="button"
-              class="btn-secondary"
-              disabled={page <= 1}
-              onclick={() => go({ page: page - 1 })}>{$t("Previous")}</button
-            >
-            <!-- Numbered pages need room; phones rely on Previous/Next and the
-                 "Page x of y" text. -->
-            <div class="hidden items-center gap-1 sm:flex">
-              {#each pageItems as item, i (item === "ellipsis" ? `e${i}` : item)}
-                {#if item === "ellipsis"}
-                  <span class="px-2 text-ink-muted" aria-hidden="true">…</span>
-                {:else if item === page}
-                  <span
-                    aria-current="page"
-                    class="inline-flex h-11 min-w-11 md:h-9 md:min-w-9 items-center justify-center rounded border border-slate-800 bg-slate-800 px-2 text-sm font-medium text-white"
-                    >{item}</span
-                  >
-                {:else}
-                  <a
-                    data-sveltekit-noscroll
-                    href={pageHref(item)}
-                    class="inline-flex h-11 min-w-11 md:h-9 md:min-w-9 cursor-pointer items-center justify-center rounded border border-slate-300 px-2 text-sm text-ink-body transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
-                    >{item}</a
-                  >
-                {/if}
-              {/each}
-            </div>
-            <button
-              type="button"
-              class="btn-secondary"
-              disabled={page >= totalPages}
-              onclick={() => go({ page: page + 1 })}>{$t("Next")}</button
-            >
-          </nav>
+        </div>
+      {/if}
+
+      {#if !paged.done && !paged.error}
+        <InfiniteSentinel watch={paged.items.length} onvisible={() => void loader.loadMore()} />
+      {/if}
+    </div>
+
+    {#if xl}
+      <div class="min-w-0">
+        {#if previewRow}
+          {#key previewRow.request_id}
+            <RequestPreview
+              row={previewRow}
+              fullHref={detailHref(previewRow.request_id)}
+              onclose={closePreview}
+            />
+          {/key}
+        {:else}
+          <div class="empty-state sticky top-4" data-testid="preview-empty">
+            {$t("Select a request to preview it here.")}
+          </div>
         {/if}
       </div>
     {/if}
   </div>
-{/if}
+</section>

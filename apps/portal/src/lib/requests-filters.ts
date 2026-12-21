@@ -3,8 +3,9 @@ import type { DecidedBy } from "./api/portal";
 export const RANGE_KEYS = ["all", "today", "yesterday", "7d", "30d"] as const;
 export type RangeKey = (typeof RANGE_KEYS)[number];
 
-export const PAGE_SIZE_OPTIONS = [25, 50, 100, 200] as const;
-export const DEFAULT_PAGE_SIZE = 50;
+// Rows fetched per batch by the auto-loading request list. Fixed (no selector). Old
+// `?page=` / `?pageSize=` links are still accepted but ignored (see parseFilters).
+export const REQUESTS_BATCH_SIZE = 50;
 export const DEFAULT_RANGE: RangeKey = "today";
 
 export interface RequestsFilters {
@@ -16,14 +17,13 @@ export interface RequestsFilters {
   lane?: string;
   decidedBy?: DecidedBy;
   session?: string;
-  page: number;
-  pageSize: number;
+  // The request open in the wide-screen preview pane (`?trace=<request_id>`). UI state
+  // only: not an API filter, and changing any filter closes the preview.
+  trace?: string;
 }
 
 export const DEFAULT_FILTERS: RequestsFilters = {
   range: DEFAULT_RANGE,
-  page: 1,
-  pageSize: DEFAULT_PAGE_SIZE,
 };
 
 const DAY_MS = 86_400_000;
@@ -41,8 +41,6 @@ export function parseFilters(sp: URLSearchParams): RequestsFilters {
   const endDate = sp.get("end")?.trim();
   const status = sp.get("status");
   const model = sp.get("model")?.trim();
-  const pageRaw = Number(sp.get("page"));
-  const pageSizeRaw = Number(sp.get("pageSize"));
 
   return {
     range: isRange(rangeRaw) ? rangeRaw : DEFAULT_RANGE,
@@ -58,10 +56,7 @@ export function parseFilters(sp: URLSearchParams): RequestsFilters {
       (source) => source === sp.get("decided_by"),
     ),
     session: sp.get("session") || undefined,
-    page: Number.isInteger(pageRaw) && pageRaw > 1 ? pageRaw : 1,
-    pageSize: (PAGE_SIZE_OPTIONS as readonly number[]).includes(pageSizeRaw)
-      ? pageSizeRaw
-      : DEFAULT_PAGE_SIZE,
+    trace: sp.get("trace")?.trim() || undefined,
   };
 }
 
@@ -83,9 +78,7 @@ export function filtersToSearch(filters: RequestsFilters): string {
   if (filters.lane?.trim()) qs.set("lane", filters.lane.trim());
   if (filters.decidedBy) qs.set("decided_by", filters.decidedBy);
   if (filters.session) qs.set("session", filters.session);
-  if (filters.page > 1) qs.set("page", String(filters.page));
-  if (filters.pageSize !== DEFAULT_PAGE_SIZE)
-    qs.set("pageSize", String(filters.pageSize));
+  if (filters.trace) qs.set("trace", filters.trace);
   return qs.toString();
 }
 

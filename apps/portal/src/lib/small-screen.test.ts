@@ -40,16 +40,24 @@ describe("cards table", () => {
     );
   });
 
-  it("packs short request cells two to a line on phones", () => {
-    expect(css).toMatch(
-      /\.cards-table-frame\.dense \.cards-table tr\s*\{[^}]*minmax\(9rem/,
+  it("renders request rows as two-line cards on phones through the shared row recipe", () => {
+    expect(css).toMatch(/\.req-list\s*\{[^}]*container/);
+    expect(css).toMatch(/@container req-list/);
+    const table = readFileSync(
+      join(srcDir, "lib/components/RequestsTable.svelte"),
+      "utf8",
     );
+    expect(table).toContain('class="req-list"');
+    expect(table).toContain('class="req-grid"');
+    expect(css).toMatch(/@container req-list \(width >= 70rem\)/);
+    expect(css).toMatch(/grid-template-columns:\s*subgrid/);
+    expect(table).toContain("req-cell-model");
     for (const page of [
       "routes/+page.svelte",
       "routes/requests/+page.svelte",
     ]) {
       const source = readFileSync(join(srcDir, page), "utf8");
-      expect(source, page).toContain('class="cards-table-frame dense"');
+      expect(source, page).toContain("<RequestsTable");
     }
   });
 
@@ -65,17 +73,20 @@ describe("cards table", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("uses cards-table (not the nowrap table-wrap) for the data tables", () => {
-    for (const route of ["+page.svelte", "requests/+page.svelte"]) {
-      const source = readFileSync(join(srcDir, "routes", route), "utf8");
-      expect(source, route).not.toContain("table-wrap");
-      expect(source, route).toContain("cards-table-frame");
-      // Every cell labels itself for the stacked layout.
-      const body = source.match(/<tbody>[\s\S]*?<\/tbody>/g) ?? [];
-      for (const tbody of body) {
-        expect(tbody.match(/<td(?![^>]*data-label)/g) ?? [], route).toEqual([]);
-      }
+  it("uses cards-table (not the nowrap table-wrap) for the remaining data tables", () => {
+    const source = readFileSync(join(srcDir, "routes", "+page.svelte"), "utf8");
+    expect(source).not.toContain("table-wrap");
+    expect(source).toContain("cards-table-frame");
+    // Every cell labels itself for the stacked layout.
+    const body = source.match(/<tbody>[\s\S]*?<\/tbody>/g) ?? [];
+    for (const tbody of body) {
+      expect(tbody.match(/<td(?![^>]*data-label)/g) ?? []).toEqual([]);
     }
+    const list = readFileSync(
+      join(srcDir, "routes", "requests/+page.svelte"),
+      "utf8",
+    );
+    expect(list).not.toContain("<table");
   });
 });
 
