@@ -22,6 +22,13 @@
   }
 }
 
+/* Touch sizing follows the INPUT DEVICE, never the viewport width: an iPad in
+   landscape (1180px) is still a finger, a narrow desktop window is still a mouse.
+   Controls are 44px (`min-h-11`) unless the primary pointer is fine; text inputs are
+   16px on touch (below that iOS Safari zooms the page on focus) and 14px on fine. */
+@custom-variant touch (@media (pointer: coarse));
+@custom-variant fine (@media (pointer: fine));
+
 /* ============================================================================
    Helm admin — design tokens & component recipes (Tailwind v4, CSS-first).
    Single source of truth for the UI. Pages compose the .recipe classes below
@@ -56,6 +63,19 @@
   --color-success: var(--color-emerald-600);
   --color-danger: var(--color-red-600);
   --color-warning: var(--color-amber-500);
+  --color-info: var(--color-sky-600);
+  /* Soft status pairs (chip background + text) — badges and callouts are built on
+     these, never on raw emerald/amber/red shades. */
+  --color-success-soft: var(--color-emerald-50);
+  --color-success-fg: var(--color-emerald-700);
+  --color-warning-soft: var(--color-amber-50);
+  --color-warning-fg: var(--color-amber-800);
+  --color-danger-soft: var(--color-red-50);
+  --color-danger-fg: var(--color-red-700);
+  --color-info-soft: var(--color-sky-50);
+  --color-info-fg: var(--color-sky-700);
+  --color-neutral-soft: var(--color-slate-100);
+  --color-neutral-fg: var(--color-slate-600);
   --color-link: var(--color-sky-600); /* inline links + Layer-1 "rules" */
   --color-eval: var(--color-violet-600); /* Layer-2 "eval" */
 
@@ -70,23 +90,36 @@
   --color-surface-300: var(--color-slate-100);
   --color-surface-content: var(--color-slate-700); /* tooltip text, axis/grid strokes */
 
+  /* — Type scale: five sizes, two weights (400 / 600). Use via text-caption … text-display
+     or the recipes below; do not hand-pick text-xl / text-2xl. — */
+  --text-caption: 0.75rem; /* 12/16 labels, hints, table heads */
+  --text-caption--line-height: 1rem;
+  --text-body: 0.875rem; /* 14/20 default text, cells, controls on fine pointers */
+  --text-body--line-height: 1.25rem;
+  --text-heading: 1rem; /* 16/24 card and section titles */
+  --text-heading--line-height: 1.5rem;
+  --text-section: 1.25rem; /* 20/28 large section titles */
+  --text-section--line-height: 1.75rem;
+  --text-display: 1.75rem; /* 28/36 page titles, KPI values */
+  --text-display--line-height: 2.25rem;
+
   /* — Radius: two tiers only — */
   --radius-control: 0.25rem; /* buttons, inputs, pills (rounded) */
   --radius-container: 0.5rem; /* cards, dialogs, tables (rounded-lg) */
 }
 
-/* LayerChart's PieChart fills each slice with `hsl(var(--color-primary))` …
-   `--color-danger)` — bare HSL TRIPLETS consumed inside hsl(), NOT Tailwind
-   utilities (so they live here as plain custom props, not in @theme). Without
-   them the hsl() is invalid and every slice falls back to BLACK. Reuse our
-   brand/status hues as "H S% L%" triples so the pie matches the trend areas. */
+/* Chart palette — ONE categorical palette for every chart (trend series, donut
+   slices, legends, tooltips). Assign by rank; group the tail into "other" (grey) so a
+   chart never repeats a colour. Plain custom properties (not @theme) because they are
+   consumed from JS (`color: 'var(--chart-1)'`), which Tailwind cannot see. */
 :root {
-  --color-primary: 217 91% 60%; /* blue   — matches TREND_SERIES input */
-  --color-secondary: 160 84% 39%; /* green  — matches TREND_SERIES output */
-  --color-info: 199 89% 48%; /* sky */
-  --color-success: 142 71% 45%; /* emerald */
-  --color-warning: 38 92% 50%; /* amber  — matches TREND_SERIES cached */
-  --color-danger: 0 84% 60%; /* red */
+  --chart-1: var(--color-indigo-500);
+  --chart-2: var(--color-sky-500);
+  --chart-3: var(--color-emerald-500);
+  --chart-4: var(--color-amber-500);
+  --chart-5: var(--color-rose-500);
+  --chart-6: var(--color-violet-500);
+  --chart-other: var(--color-slate-400);
 }
 
 /* The soft drop shadow LayerChart's tooltip applies via `elevation-1`. Without
@@ -113,41 +146,41 @@
     @apply absolute inset-0 cursor-default bg-slate-900/40;
   }
   .modal-panel {
-    @apply relative z-10 max-h-[calc(100vh-2rem)] w-full max-w-lg overflow-y-auto rounded-lg border border-slate-300 bg-white p-5 shadow-lg focus:outline-none;
+    @apply relative z-10 max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-lg border border-slate-300 bg-white p-5 shadow-lg focus:outline-none;
   }
 
   /* — Buttons — */
   .btn-primary {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded bg-slate-800 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed whitespace-nowrap disabled:opacity-50 lg:min-h-0;
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded bg-slate-800 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed whitespace-nowrap disabled:opacity-50 fine:min-h-0;
   }
   .btn-primary-sm {
     @apply inline-flex cursor-pointer items-center justify-center gap-1.5 rounded bg-slate-800 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-50;
   }
   .btn-secondary {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed whitespace-nowrap disabled:opacity-50 lg:min-h-0;
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed whitespace-nowrap disabled:opacity-50 fine:min-h-0;
   }
   .btn-success {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 whitespace-nowrap disabled:opacity-50 lg:min-h-0;
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 whitespace-nowrap disabled:opacity-50 fine:min-h-0;
   }
   .btn-danger {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded bg-red-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 whitespace-nowrap disabled:opacity-50 lg:min-h-0;
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded bg-red-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 whitespace-nowrap disabled:opacity-50 fine:min-h-0;
   }
   .btn-danger-outline {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded border border-red-300 px-3 py-1.5 text-sm text-red-700 transition-colors hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 disabled:cursor-not-allowed whitespace-nowrap disabled:opacity-50 lg:min-h-0;
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded border border-red-300 px-3 py-1.5 text-sm text-red-700 transition-colors hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 disabled:cursor-not-allowed whitespace-nowrap disabled:opacity-50 fine:min-h-0;
   }
   /* Compact icon control (reorder/remove rows). Real hit area + disabled state. */
   .btn-icon {
-    @apply inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-slate-500 lg:h-7 lg:w-7;
+    @apply inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-slate-500 fine:h-7 fine:w-7;
   }
 
   /* Icon on/off button for compact per-row options (aria-pressed = on). Same hit
      area as .btn-icon; a light border so an off option still reads as a control. */
   .btn-icon-toggle {
-    @apply inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded border border-slate-200 text-slate-400 transition-colors hover:bg-slate-50 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-40 aria-pressed:border-slate-700 aria-pressed:bg-slate-700 aria-pressed:text-white aria-pressed:hover:bg-slate-600 lg:h-7 lg:w-7;
+    @apply inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded border border-slate-200 text-slate-400 transition-colors hover:bg-slate-50 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-40 aria-pressed:border-slate-700 aria-pressed:bg-slate-700 aria-pressed:text-white aria-pressed:hover:bg-slate-600 fine:h-7 fine:w-7;
   }
   /* Contextual help is intentionally visible at rest and stateful when open. */
   .btn-help {
-    @apply inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-slate-100 font-semibold text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-200 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 lg:h-7 lg:w-7;
+    @apply inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-slate-100 font-semibold text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-200 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 fine:h-7 fine:w-7;
   }
   .btn-help-open {
     @apply border-slate-300 bg-slate-200 text-slate-800;
@@ -159,7 +192,7 @@
   /* On/off switch (role="switch", see $lib/components/Switch.svelte). The track sits
      inside a full-height hit area so it stays easy to tap. */
   .switch {
-    @apply inline-flex min-h-11 cursor-pointer items-center focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 lg:min-h-0;
+    @apply inline-flex min-h-11 cursor-pointer items-center focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 fine:min-h-0;
   }
   .switch-track {
     @apply relative inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-slate-300 transition-colors;
@@ -185,7 +218,7 @@
     @apply relative;
   }
   .menu-trigger {
-    @apply inline-flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded border border-slate-300 text-lg leading-none text-slate-600 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 lg:h-9 lg:w-9 [&::-webkit-details-marker]:hidden;
+    @apply inline-flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded border border-slate-300 text-lg leading-none text-slate-600 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 fine:h-9 fine:w-9 [&::-webkit-details-marker]:hidden;
   }
   .menu-panel {
     @apply absolute right-0 z-20 mt-1 flex w-44 flex-col rounded-lg border border-slate-200 bg-white p-1 text-left shadow-lg;
@@ -199,26 +232,60 @@
 
   /* — Form controls — */
   .input {
-    @apply min-h-11 w-full rounded border border-slate-300 px-2 py-1.5 text-sm text-slate-900 transition-colors placeholder:text-slate-400 focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200 lg:min-h-0;
+    @apply min-h-11 w-full rounded border border-slate-300 px-2 py-1.5 text-base text-slate-900 transition-colors placeholder:text-slate-400 focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200 fine:min-h-0 fine:text-sm;
   }
   /* Compact variant of .input for inline/table use (per-key rate limits, the
      latency cap). Same border + focus ring as .input — ONLY the padding is
      tighter — so every text/number field shares one height + one focus state.
      Width is set by the caller (e.g. `input-sm w-24`). */
   .input-sm {
-    @apply min-h-11 rounded border border-slate-300 px-2 py-1 text-sm text-slate-900 transition-colors placeholder:text-slate-400 focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200 lg:min-h-0;
+    @apply min-h-11 rounded border border-slate-300 px-2 py-1 text-base text-slate-900 transition-colors placeholder:text-slate-400 focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200 fine:min-h-0 fine:text-sm;
   }
+  /* The trigger button of @helm/ui <Select>. It hugs its content (with a floor);
+     the component adds `w-full` for form fields (`fullWidth`). The listbox itself
+     renders in the top layer (.select-listbox). */
   .select {
-    @apply min-h-11 w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-700 transition-colors focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200 lg:min-h-0;
+    @apply inline-flex min-h-11 min-w-32 max-w-full cursor-pointer items-center justify-between gap-2 rounded border border-slate-300 bg-white px-2 py-1.5 text-left text-base text-slate-700 transition-colors focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200 disabled:cursor-not-allowed disabled:opacity-50 fine:min-h-0 fine:text-sm;
   }
-  /* Native checkbox, sized + brand-neutral accent + matching focus ring so every
-     checkbox reads the same across pages (was raw browser default before). */
+  .select[aria-expanded='true'] {
+    @apply border-slate-400 ring-2 ring-slate-200;
+  }
+  .select-listbox {
+    @apply m-0 max-h-72 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 text-sm text-slate-700 shadow-lg;
+  }
+  .select-option {
+    @apply flex min-h-11 cursor-pointer items-start gap-2 rounded px-2 py-1.5 text-left fine:min-h-0;
+  }
+  .select-option[data-active='true'] {
+    @apply bg-slate-100;
+  }
+  .select-option[aria-selected='true'] {
+    @apply font-semibold text-slate-900;
+  }
+  .select-option[aria-disabled='true'] {
+    @apply cursor-not-allowed opacity-50;
+  }
+  .select-group-label {
+    @apply px-2 pt-2 pb-1 text-xs font-semibold text-ink-muted;
+  }
+  /* The styled box of @helm/ui <Checkbox> (a visually-hidden native input drives it,
+     so forms, labels and keyboard behave natively). */
   .checkbox {
-    @apply h-4 w-4 rounded border-slate-300 accent-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400;
+    @apply inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border border-slate-300 bg-white text-white transition-colors;
   }
-  /* "[box] label" inline group. Pair with .checkbox on the input. */
+  .checkbox-input:checked + .checkbox,
+  .checkbox-input:indeterminate + .checkbox {
+    @apply border-slate-700 bg-slate-700;
+  }
+  .checkbox-input:focus-visible + .checkbox {
+    @apply ring-2 ring-slate-400;
+  }
+  .checkbox-input:disabled + .checkbox {
+    @apply opacity-50;
+  }
+  /* "[box] label" inline group. Wrapped around <Checkbox>. */
   .checkbox-field {
-    @apply flex items-center gap-2 text-sm text-slate-700;
+    @apply flex min-h-11 items-center gap-2 text-sm text-slate-700 fine:min-h-0;
   }
   /* Vertical label → control → help group. The canonical form field stack. */
   .field {
@@ -250,33 +317,60 @@
     @apply mt-1 flex items-center justify-end gap-3 border-t border-slate-100 pt-3;
   }
 
-  /* — Badges / pills (self-contained, single class) — */
+  /* — Badges / pills (self-contained, single class) —
+     Status badges sit on the soft status tokens (bg-*-soft + text-*-fg). Healthy rows
+     should show NO badge or a .status-dot; use a loud badge only for exceptions. */
   .badge {
     @apply inline-flex items-center rounded px-2 py-0.5 text-xs font-medium;
   }
   .badge-ok {
-    @apply inline-flex items-center rounded bg-emerald-100 px-2 py-0.5 text-xs font-medium text-emerald-700;
+    @apply inline-flex items-center rounded bg-success-soft px-2 py-0.5 text-xs font-medium text-success-fg;
   }
   .badge-error {
-    @apply inline-flex items-center rounded bg-red-100 px-2 py-0.5 text-xs font-medium text-red-700;
+    @apply inline-flex items-center rounded bg-danger-soft px-2 py-0.5 text-xs font-medium text-danger-fg;
   }
   .badge-warning {
-    @apply inline-flex items-center rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700;
+    @apply inline-flex items-center rounded bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning-fg;
+  }
+  .badge-info {
+    @apply inline-flex items-center rounded bg-info-soft px-2 py-0.5 text-xs font-medium text-info-fg;
   }
   .badge-neutral {
-    @apply inline-flex items-center rounded bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-600;
+    @apply inline-flex items-center rounded bg-neutral-soft px-2 py-0.5 text-xs font-medium text-neutral-fg;
   }
+  /* Routing-layer badges keep their own hues (rules / eval / classifier fallback). */
   .badge-rules {
-    @apply inline-flex items-center rounded bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-700;
+    @apply inline-flex items-center rounded bg-info-soft px-2 py-0.5 text-xs font-medium text-info-fg;
   }
   .badge-eval {
-    @apply inline-flex items-center rounded bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-700;
+    @apply inline-flex items-center rounded bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700;
   }
   .badge-classifier-fallback {
-    @apply inline-flex items-center rounded bg-rose-100 px-2 py-0.5 text-xs font-medium text-rose-700;
+    @apply inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700;
   }
   .badge-fallback {
-    @apply inline-flex items-center rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800;
+    @apply inline-flex items-center rounded bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning-fg;
+  }
+  /* "Normal" state: an 8px dot + label, quiet. Pick the dot colour with a modifier
+     (default grey = off / unknown). */
+  .status-dot {
+    @apply inline-flex items-center gap-1.5 text-sm text-ink-body;
+  }
+  .status-dot::before {
+    content: '';
+    @apply size-2 shrink-0 rounded-full bg-slate-400;
+  }
+  .status-dot-success::before {
+    @apply bg-success;
+  }
+  .status-dot-warning::before {
+    @apply bg-warning;
+  }
+  .status-dot-danger::before {
+    @apply bg-danger;
+  }
+  .status-dot-info::before {
+    @apply bg-info;
   }
 
   /* — Progress bars (quota / session windows on the providers page) — */
@@ -298,13 +392,41 @@
 
   /* — Typography roles — */
   .page-title {
-    @apply text-2xl font-semibold tracking-tight text-slate-900;
+    @apply text-display font-semibold tracking-tight text-slate-900;
   }
-  .section-header {
-    @apply text-lg font-semibold text-slate-900;
+  .section-header,
+  .card-title {
+    @apply text-heading font-semibold text-slate-900;
   }
   .section-desc {
-    @apply text-sm text-slate-500;
+    @apply text-body text-slate-500;
+  }
+
+  /* — KPI: label (small, grey) → value (large, tabular) → unit → delta. The eye lands
+     on the number. Markup:
+       <div class="kpi"><div class="kpi-label">…</div>
+         <div class="kpi-value">21.6K<span class="kpi-unit">req</span></div>
+         <div class="kpi-delta" data-trend="up">12%</div></div> — */
+  .kpi {
+    @apply flex min-w-0 flex-col gap-1;
+  }
+  .kpi-label {
+    @apply text-caption text-ink-muted;
+  }
+  .kpi-value {
+    @apply text-display font-semibold tabular-nums text-ink;
+  }
+  .kpi-unit {
+    @apply ml-1 text-body font-normal text-ink-muted;
+  }
+  .kpi-delta {
+    @apply text-caption tabular-nums text-ink-muted;
+  }
+  .kpi-delta[data-trend='up']::before {
+    content: '↑ ';
+  }
+  .kpi-delta[data-trend='down']::before {
+    content: '↓ ';
   }
 
   /* — Tables — */
