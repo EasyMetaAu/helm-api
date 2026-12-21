@@ -24,6 +24,15 @@ describe('Select', () => {
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   });
 
+  it('exposes the stored value on the trigger as data-value (for e2e and tests)', async () => {
+    render(SelectHarness, { options: OPTIONS, initial: 'balanced' });
+    expect(trigger()).toHaveAttribute('data-value', 'balanced');
+    const user = userEvent.setup();
+    await user.click(trigger());
+    await user.click(within(listbox()).getByRole('option', { name: 'Fast' }));
+    expect(trigger()).toHaveAttribute('data-value', 'fast');
+  });
+
   it('is labelled by a <label for> and keeps id / data-testid / class', () => {
     render(SelectHarness, { options: OPTIONS, initial: 'fast' });
     expect(screen.getByLabelText('Lane')).toBe(trigger());

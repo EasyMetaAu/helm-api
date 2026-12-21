@@ -22,7 +22,7 @@
   };
 
   let {
-    checked = $bindable(false),
+    checked = $bindable(),
     indeterminate = false,
     label,
     help,
@@ -45,7 +45,17 @@
   const hasText = $derived(Boolean(label || children || help));
 </script>
 
-<label class={['checkbox-field relative', disabled && 'cursor-not-allowed', className]}>
+<!-- With no text of its own it is a bare box, so it can sit inside the caller's <label>
+     (a label inside a label is invalid and toggles twice). -->
+<svelte:element
+  this={hasText ? 'label' : 'span'}
+  class={[
+    hasText ? 'checkbox-field' : 'inline-flex shrink-0 items-center',
+    'relative',
+    disabled && 'cursor-not-allowed',
+    className,
+  ]}
+>
   <input
     {...rest}
     bind:this={input}
@@ -89,4 +99,4 @@
       {#if help}<span id={helpId} class="text-xs text-ink-muted">{help}</span>{/if}
     </span>
   {/if}
-</label>
+</svelte:element>

@@ -6,7 +6,7 @@
   // change — a failed save — leaves the switch where it was). Without `onchange` it
   // flips itself and writes through `bind:checked`.
   let {
-    checked = $bindable(false),
+    checked = $bindable(),
     label,
     disabled = false,
     title,
@@ -34,7 +34,7 @@
   type="button"
   role="switch"
   class="switch"
-  aria-checked={checked}
+  aria-checked={checked ?? false}
   aria-label={label}
   {disabled}
   {title}

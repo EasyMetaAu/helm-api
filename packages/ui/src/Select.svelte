@@ -192,6 +192,7 @@
   id={triggerId}
   type="button"
   role="combobox"
+  data-value={serializeValue(value)}
   aria-haspopup="listbox"
   aria-expanded={open}
   aria-controls={open ? listId : undefined}

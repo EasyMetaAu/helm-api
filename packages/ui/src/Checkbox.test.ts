@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import CheckboxHarness from './test/CheckboxHarness.svelte';
+import CheckboxWrapped from './test/CheckboxWrapped.svelte';
 
 const box = () => screen.getByTestId('cb') as HTMLInputElement;
 
@@ -59,5 +60,14 @@ describe('Checkbox', () => {
     render(CheckboxHarness, { label: 'Locked', disabled: true });
     await user.click(screen.getByText('Locked'));
     expect(box()).not.toBeChecked();
+  });
+
+  it("without any text it is a bare box (no <label> of its own) so it can sit inside the caller's label", async () => {
+    const user = userEvent.setup();
+    render(CheckboxWrapped);
+    expect(box().closest('label')).toBe(screen.getByTestId('outer'));
+    expect(screen.getByTestId('outer').querySelectorAll('label')).toHaveLength(0);
+    await user.click(screen.getByText('Outer text'));
+    expect(box()).toBeChecked();
   });
 });
