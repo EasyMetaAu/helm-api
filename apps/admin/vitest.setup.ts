@@ -61,3 +61,14 @@ if (!hasUsableLocalStorage()) {
 if (typeof Element !== 'undefined' && typeof Element.prototype.scrollIntoView !== 'function') {
   Element.prototype.scrollIntoView = () => {};
 }
+
+// jsdom has no ResizeObserver either. The shared Toolbar measures itself (`bind:clientWidth`),
+// so every page that uses it would otherwise throw on render. A no-op keeps the width at 0,
+// which the Toolbar reads as "not collapsed".
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}
