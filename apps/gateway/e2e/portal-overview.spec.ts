@@ -61,6 +61,34 @@ test("portal overview: the window lives in the URL and sits in the page header",
   await expect(page.getByTestId("page-header-actions").getByTestId("range-7d")).toBeVisible();
 });
 
+// The trend chart measures itself with a ResizeObserver, so for a moment after the window
+// shrinks it still has its old, wide size. That moment must not widen the page: on a slow
+// machine it lasted long enough for the layout check to catch it (html 1168>390).
+test("portal overview: a chart that has not re-measured yet cannot widen the page", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const Real = window.ResizeObserver;
+    const frozen = window as unknown as { __roFrozen?: boolean };
+    window.ResizeObserver = class extends Real {
+      constructor(callback: ResizeObserverCallback) {
+        super((entries, observer) => {
+          if (!frozen.__roFrozen) callback(entries, observer);
+        });
+      }
+    };
+  });
+  await mockPortal(page);
+  await page.goto("/portal/");
+  await expect(page.getByTestId("token-trend")).toBeVisible();
+  await page.waitForTimeout(500);
+  await page.evaluate(() => {
+    (window as unknown as { __roFrozen?: boolean }).__roFrozen = true;
+  });
+  await page.setViewportSize({ width: 390, height: 900 });
+  expect(await checkLayout(page)).toEqual([]);
+});
+
 test("portal overview stays within the layout budget at every width", async ({ page }) => {
   await mockPortal(page);
   await page.goto("/portal/");
