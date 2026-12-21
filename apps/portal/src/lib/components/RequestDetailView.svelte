@@ -1,7 +1,35 @@
 <script lang="ts">
-  import { PageHeader } from '@helm/ui';
-  import { accountPseudonym, servingAccountLabel } from '$lib/format/serving-account.js';
+  import {
+    buildConclusion,
+    ConclusionBar,
+    DetailTabs,
+    EntityLinks,
+    findNeighbors,
+    mediaQuery,
+    neighborHref,
+    PageHeader,
+    parseFromTarget,
+    resolveDetailTab,
+    tabSearch,
+    tooltip,
+    visibleTabs,
+    type ContentTab,
+    type DetailTab,
+    type EntityLink,
+    type Neighbors,
+  } from '@helm/ui';
+  import { untrack } from 'svelte';
+  import {
+    accountPseudonym,
+    isCodexCreditPromoRestriction,
+    servingAccountLabel,
+  } from '$lib/format/serving-account.js';
   import { base } from '$app/paths';
+  import { replaceState } from '$app/navigation';
+  import { page } from '$app/stores';
+  import { getRequests } from '$lib/api/portal.js';
+  import { portalNeighborArgs } from '$lib/request-neighbors.js';
+  import { requestsBackTo } from '$lib/requests-filters.js';
   import {
     getRequestPayloadPart,
     rebuildSessionTranscript,
@@ -12,7 +40,14 @@
   import { deepEqual } from '$lib/deep-equal.js';
   import { attemptCodeLabel } from '$lib/format/attempt-codes.js';
   import { enumLabel } from '$lib/format/enum-labels.js';
-  import { formatBytes, formatDurationMs, formatTimestamp, formatTps } from '$lib/format.js';
+  import {
+    formatBytes,
+    formatDurationMs,
+    formatTimestamp,
+    formatTokens,
+    formatTps,
+    formatUsd,
+  } from '$lib/format.js';
   import { locale, t } from '$lib/i18n';
   import Conversation from '$lib/components/Conversation.svelte';
   import CostBreakdown from '$lib/components/CostBreakdown.svelte';
@@ -51,11 +86,6 @@
   let showReplay = $state(false);
   const canReplay = $derived(data.replayable && hasPayloadPart('request'));
   const displayAccount = $derived((id: string) => $t('Account {id}', { id }));
-
-  // The Request panel has two lenses over the SAME captured body: a chat transcript
-  // (default — read it as a user⇄agent dialog) and the raw JSON tree (source of
-  // truth). Additive: the raw view and everything below it are unchanged.
-  let reqView = $state<'chat' | 'raw'>('chat');
 
   type PartStatus = 'idle' | 'loading' | 'loaded' | 'error';
   type PayloadValues = Partial<Record<RequestPayloadPartName, unknown>>;
@@ -110,6 +140,7 @@
       }
       payloadStatus.request = 'loaded';
       transcriptLoaded = true;
+      selectTab('conversation');
     } catch {
       payloadStatus.request = 'error';
       payloadErrors.request = $t('The session transcript could not be rebuilt.');
@@ -219,91 +250,182 @@
       { label: $t('Response'), images: responseImages },
     ].filter((g) => g.images.length > 0),
   );
+
+  // ── Conclusion bar ──────────────────────────────────────────────────────────
+  // One plain sentence + the numbers that matter, built from the recorded trail only.
+  const restrictedAttempt = $derived(
+    data.detail?.provider_attempts.find((attempt) =>
+      isCodexCreditPromoRestriction(attempt.error_detail ?? null),
+    ),
+  );
+  const conclusion = $derived(
+    data.detail
+      ? buildConclusion(data.detail, {
+          t: $t,
+          errorLabel: (errorClass) => $t(attemptCodeLabel(errorClass)),
+          restrictedAccount:
+            data.detail.status === 'error' && restrictedAttempt
+              ? data.detail.serving_account
+                ? servingAccountLabel(data.detail.serving_account, displayAccount)
+                : '—'
+              : null,
+        })
+      : null,
+  );
+  const metrics = $derived.by(() => {
+    const d = data.detail;
+    if (!d) return [];
+    const total = d.cost_breakdown.total_usd;
+    const cost =
+      total === null
+        ? '—'
+        : `${d.usage.measurement === 'estimated_partial' ? '≈' : ''}${formatUsd(total)}`;
+    return [
+      {
+        label: $t('Duration'),
+        value: d.latency_ms === null ? '—' : formatDurationMs(d.latency_ms),
+        testid: 'metric-duration',
+      },
+      {
+        label: $t('First token'),
+        value: d.ttfb_ms === null ? '—' : formatDurationMs(d.ttfb_ms),
+        testid: 'metric-first-token',
+      },
+      { label: $t('Cost'), value: cost, testid: 'metric-cost' },
+      {
+        label: $t('Tokens'),
+        value:
+          d.usage.input === null && d.usage.output === null
+            ? '—'
+            : $t('{input} in · {output} out', {
+                input: formatTokens(d.usage.input),
+                output: formatTokens(d.usage.output),
+              }),
+        testid: 'metric-tokens',
+      },
+    ];
+  });
+
+  // ── Related pages: the Portal only has the session list to point at ──────────
+  const entityLinks = $derived.by((): EntityLink[] => {
+    const session = data.session;
+    if (!session) return [];
+    const filter = session.label ?? session.ref;
+    return [
+      {
+        label: $t('Session'),
+        text: session.label ?? session.ref,
+        href: `${base}/requests?session=${encodeURIComponent(filter)}&range=all`,
+        title: session.ref,
+        testid: 'link-session',
+      },
+    ];
+  });
+
+  // ── Previous / next request (only when opened from the requests list) ───────
+  // `?from=` is the list the key holder came from; the arrows walk that list in its own
+  // order. Anything that is not the Portal requests list shows no arrows.
+  const fromList = $derived.by(() => {
+    const raw = $page.url.searchParams.get('from');
+    return raw && requestsBackTo(raw, `${base}/requests`) === raw ? raw : null;
+  });
+  let neighbors = $state<Neighbors | null>(null);
+  $effect(() => {
+    const from = fromList;
+    const requestId = data.requestId;
+    neighbors = null;
+    const target = parseFromTarget(from, { base, keys: false });
+    if (!from || !target || target.kind !== 'requests') return;
+    let cancelled = false;
+    const { query, startPage } = portalNeighborArgs(target.search, Date.now());
+    void findNeighbors(requestId, {
+      startPage,
+      maxPages: 5,
+      fetchPage: async (pageNo) => {
+        const res = await getRequests({ ...query, page: pageNo });
+        return { items: res.items, total: res.total, page: res.page, pageSize: res.page_size };
+      },
+    }).then((found) => {
+      if (!cancelled) neighbors = found;
+    });
+    return () => {
+      cancelled = true;
+    };
+  });
+  function neighborLink(requestId: string): string {
+    return neighborHref({
+      base,
+      requestId,
+      from: fromList ?? '',
+      tab: $page.url.searchParams.get('tab'),
+    });
+  }
+
+  // ── Content tabs (`?tab=`) ──────────────────────────────────────────────────
+  const isPhone = mediaQuery('(max-width: 639.98px)');
+  const hasBody = $derived(data.payload?.captured === true || transcriptLoaded);
+  const tabIds = $derived(
+    visibleTabs({
+      conversation: hasBody,
+      upstream: hasUpstream,
+      images: mediaGroups.length > 0,
+      phone: $isPhone,
+    }),
+  );
+  let rawTab = $state<string | null>(untrack(() => $page.url.searchParams.get('tab')));
+  // Follow the address bar (back/forward, a neighbor link, a pasted link).
+  $effect(() => {
+    rawTab = $page.url.searchParams.get('tab');
+  });
+  const activeTab = $derived(
+    resolveDetailTab(rawTab, {
+      available: tabIds.filter((id): id is ContentTab => id !== 'overview' && id !== 'route'),
+      phone: $isPhone,
+    }),
+  );
+  function selectTab(id: string): void {
+    rawTab = id;
+    replaceState(tabSearch($page.url.search, id as DetailTab), {});
+  }
+  const tabLabels = $derived<Record<DetailTab, string>>({
+    overview: $t('Overview'),
+    route: $t('Route'),
+    conversation: $t('Conversation'),
+    request: $t('Raw request'),
+    upstream: $t('Upstream request'),
+    response: $t('Response'),
+    images: $t('Images'),
+  });
+  // The raw-body test ids only exist while a body can be shown, so a request without a
+  // saved body offers no "raw" lens (the notice and the transcript rebuild live there).
+  const tabs = $derived(
+    tabIds.map((id) => ({
+      id,
+      label: tabLabels[id],
+      testid:
+        id === 'conversation'
+          ? 'request-view-chat'
+          : id === 'request'
+            ? hasBody
+              ? 'request-view-raw'
+              : 'tab-request'
+            : `tab-${id}`,
+    })),
+  );
+  const replayReason = $derived($t('Replay unavailable — no replayable request was recorded.'));
 </script>
 
-<section class="flex w-full flex-col gap-4">
-  <a href={backTo} data-testid="back-to-requests" class="link-inline text-sm"
-    >&larr; {$t('Back to requests')}</a
-  >
-
-  {#if data.state === 'loading'}
-    <p class="empty-state">{$t('Loading')}</p>
-  {:else if data.state === 'pending' || data.state === 'refresh'}
-    <div class="alert-warn" role="status">
-      <p>{$t('This request is still being recorded')}</p>
-      {#if data.state === 'refresh'}
-        <button type="button" class="btn-secondary mt-3" onclick={onRefresh}>{$t('Refresh')}</button
-        >
-      {/if}
-    </div>
-  {:else if data.state === 'notFound'}
-    <p class="empty-state" data-testid="detail-not-found">
-      {$t(
-        'Request not found — it may have been cleaned up by the retention policy or belong to another key.',
-      )}
-    </p>
-  {:else if !data.detail}
-    <div data-testid="detail-error" role="alert" class="alert-error text-center">
-      <p class="font-medium">{$t('Could not load this request.')}</p>
-      <button
-        type="button"
-        data-testid="detail-retry"
-        class="btn-secondary mt-3"
-        onclick={onRefresh}>{$t('Retry')}</button
-      >
-    </div>
-  {:else}
-    {@const d = data.detail}
-    <PageHeader
-      title={$t('Request trail')}
-      description={$t('Follow how this request was classified, routed, and billed — step by step.')}
-    >
-      {#snippet meta()}
-        <span>{formatTimestamp(d.ts, $locale) || $t('time not recorded')}</span>
-      {/snippet}
-      {#snippet secondary()}
-        <code
-          class="basis-full rounded bg-slate-100 px-2 py-1 font-mono text-xs text-slate-700 md:basis-auto"
-          >{d.trace_id}</code
-        >
-        <button type="button" data-testid="copy-trace" class="btn-secondary" onclick={copyTrace}
-          >{copied ? $t('Copied') : $t('Copy trace ID')}</button
-        >
-        <button
-          type="button"
-          data-testid="replay-request"
-          class="btn-secondary"
-          disabled={!canReplay}
-          title={canReplay || data.payload === null
-            ? undefined
-            : $t('Replay unavailable — no replayable request was recorded.')}
-          onclick={() => (showReplay = true)}>{$t('Replay')}</button
-        >
-      {/snippet}
-    </PageHeader>
-
-    {#if showReplay}
-      <ReplayDialog requestId={data.requestId} {backTo} onclose={() => (showReplay = false)} />
-    {/if}
-
-    <RoutingSummary detail={d} />
-    {#if detachedMedia}
-      <p class="card text-sm text-ink-muted" data-testid="detached-media-notice">
-        {$t(
-          'Some archived images could not be loaded. Their references are still visible in the request or response.',
-        )}
-      </p>
-    {/if}
-
-    <!-- Request summary: identity + routing at a glance (the same fields as the list
-         row) so an operator can read/copy WHO called and WHAT was asked without
-         bouncing back to the list. Key/prefix only — never the plaintext key
-         (Principle 7); each value degrades to an em-dash, never blank/fabricated. -->
-    <section data-testid="request-summary" class="card text-sm">
-      <h2 class="section-header">{$t('Request summary')}</h2>
-      <dl class="grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-3 lg:grid-cols-4 [&>div]:min-w-0">
+<!-- Request summary: identity + routing at a glance (the same fields as the list
+     row) so an operator can read/copy WHO called and WHAT was asked without
+     bouncing back to the list. Key/prefix only — never the plaintext key
+     (Principle 7); each value degrades to an em-dash, never blank/fabricated. -->
+{#snippet summaryPanel(d: RequestDetail)}
+  <div class="flex flex-col gap-4">
+    <section data-testid="request-summary" class="card @container text-sm">
+      <h2 class="section-header mb-3">{$t('Request summary')}</h2>
+      <dl class="grid grid-cols-2 gap-x-6 gap-y-3 @min-[34rem]:grid-cols-3 [&>div]:min-w-0">
         <div>
-          <dt class="text-xs uppercase tracking-wide text-slate-400">{$t('Key')}</dt>
+          <dt class="text-caption text-ink-muted">{$t('Key')}</dt>
           <dd class="mt-0.5 text-ink-body">
             {#if d.key_name}
               <span class="text-ink-strong">{d.key_name}</span>
@@ -319,7 +441,7 @@
         </div>
         {#if data.session}
           <div>
-            <dt class="text-xs uppercase tracking-wide text-slate-400">{$t('Session')}</dt>
+            <dt class="text-caption text-ink-muted">{$t('Session')}</dt>
             <dd class="mt-0.5 text-ink-body">
               {#if data.session.label}
                 <span class="text-ink-strong">{data.session.label}</span>
@@ -329,7 +451,7 @@
           </div>
         {/if}
         <div>
-          <dt class="text-xs uppercase tracking-wide text-slate-400">{$t('Status')}</dt>
+          <dt class="text-caption text-ink-muted">{$t('Status')}</dt>
           <dd class="mt-0.5">
             {#if d.stream_outcome === 'incomplete' || d.stream_outcome === 'client_aborted' || d.stream_outcome === 'truncated'}
               <span class="badge-neutral">{$t('partial')}</span>
@@ -348,11 +470,11 @@
           </dd>
         </div>
         <div>
-          <dt class="text-xs uppercase tracking-wide text-slate-400">{$t('Provider')}</dt>
+          <dt class="text-caption text-ink-muted">{$t('Provider')}</dt>
           <dd class="mt-0.5 font-mono text-ink-body">{d.served_provider ?? '—'}</dd>
         </div>
         <div class={d.serving_account?.selection ? 'col-span-full' : ''}>
-          <dt class="text-xs uppercase tracking-wide text-slate-400">
+          <dt class="text-caption text-ink-muted">
             {$t(d.serving_account?.kind === 'api_key' ? 'Upstream API key' : 'Upstream account')}
           </dt>
           <dd class="mt-0.5 break-all font-mono text-ink-body" title={d.serving_account?.account}>
@@ -363,7 +485,10 @@
             <details class="mt-2 text-sm">
               <summary class="cursor-pointer">{$t('Why this account?')}</summary>
               <p>
-                {selection.strategy} · {selection.reason} · {formatTimestamp(selection.captured_at_ms, $locale)}
+                {selection.strategy} · {selection.reason} · {formatTimestamp(
+                  selection.captured_at_ms,
+                  $locale,
+                )}
               </p>
               <div class="cards-table-frame compact">
                 <table class="cards-table">
@@ -407,206 +532,164 @@
           {/if}
         </div>
         <div>
-          <dt class="text-xs uppercase tracking-wide text-slate-400">{$t('Served model')}</dt>
+          <dt class="text-caption text-ink-muted">{$t('Served model')}</dt>
           <dd class="mt-0.5 break-all font-mono text-ink-body">{d.final_model ?? '—'}</dd>
         </div>
         <div>
-          <dt class="text-xs uppercase tracking-wide text-slate-400">{$t('Requested model')}</dt>
-          <dd class="mt-0.5 font-mono text-ink-body">{d.requested_model ?? '—'}</dd>
+          <dt class="text-caption text-ink-muted">{$t('Requested model')}</dt>
+          <dd class="mt-0.5 break-all font-mono text-ink-body">{d.requested_model ?? '—'}</dd>
         </div>
         <div>
-          <dt class="text-xs uppercase tracking-wide text-slate-400">{$t('Reasoning effort')}</dt>
+          <dt class="text-caption text-ink-muted">{$t('Reasoning effort')}</dt>
           <dd data-testid="reasoning-effort" class="mt-0.5 font-mono text-ink-body">
             {$t(enumLabel('effort', d.reasoning_effort))}
           </dd>
         </div>
         <div>
-          <dt class="text-xs uppercase tracking-wide text-slate-400">{$t('Lane')}</dt>
+          <dt class="text-caption text-ink-muted">{$t('Lane')}</dt>
           <dd class="mt-0.5 text-ink-body">{$t(enumLabel('lane', d.lane))}</dd>
         </div>
         <div>
-          <dt class="text-xs uppercase tracking-wide text-slate-400">{$t('Latency')}</dt>
-          <dd class="mt-0.5 font-mono text-ink-body">
+          <dt class="text-caption text-ink-muted">{$t('Latency')}</dt>
+          <dd class="mt-0.5 tabular-nums text-ink-body">
             {d.latency_ms === null ? '—' : formatDurationMs(d.latency_ms)}
           </dd>
         </div>
         <div>
-          <dt class="text-xs uppercase tracking-wide text-slate-400">{$t('Request body')}</dt>
-          <dd data-testid="request-body-size" class="mt-0.5 font-mono text-ink-body">
+          <dt class="text-caption text-ink-muted">{$t('Request body')}</dt>
+          <dd data-testid="request-body-size" class="mt-0.5 tabular-nums text-ink-body">
             {formatBytes(d.request_body_bytes)}
           </dd>
         </div>
       </dl>
     </section>
 
-    <!-- Usage & performance: cost, tokens and throughput side by side right under
-         the summary — the three numbers an operator checks first — instead of three
-         full-width cards at the bottom of the page. -->
-    <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
-      <section class="card">
-        <h2 class="section-header">{$t('Cost')}</h2>
-        <p class="field-help mb-2">
-          {$t(
-            'What this single request cost, split across routing, optional eval, and completion.',
-          )}
-        </p>
-        <CostBreakdown
-          cost={d.cost_breakdown}
-          measurement={d.usage.measurement}
-          apiEquivalent={d.serving_account !== null}
-        />
-      </section>
+    <!-- Usage & performance: cost, tokens and throughput as ONE compact card with three
+         mini-sections — the three numbers an operator checks first. -->
+    <section data-testid="usage-summary" class="card @container">
+      <div class="grid grid-cols-1 gap-x-8 gap-y-5 @min-[36rem]:grid-cols-3">
+        <div>
+          <h3 class="mb-2 text-body font-semibold text-ink">{$t('Cost')}</h3>
+          <CostBreakdown
+            cost={d.cost_breakdown}
+            measurement={d.usage.measurement}
+            apiEquivalent={d.serving_account !== null}
+          />
+        </div>
+        <div>
+          <h3 class="mb-2 text-body font-semibold text-ink">{$t('Token usage')}</h3>
+          <TokenUsage usage={d.usage} />
+        </div>
+        <!-- Throughput: true TPS + its denominator (generation window) + the companion
+             time-to-first-token. All '—' for a non-streaming response (no measurable
+             generation window), distinct from a measured 0. -->
+        <div>
+          <h3 class="mb-2 text-body font-semibold text-ink">{$t('Throughput')}</h3>
+          <p class="mb-2 text-xs text-ink-muted">{$t('Measured only for streamed responses.')}</p>
+          <dl data-testid="throughput" class="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
+            <dt class="text-ink-muted">{$t('TPS')}</dt>
+            <dd data-testid="tps" class="text-right tabular-nums text-ink-strong">
+              {formatTps(d.tps, (value) => $t('{value} tok/s', { value }))}
+            </dd>
 
-      <section class="card">
-        <h2 class="section-header">{$t('Token usage')}</h2>
-        <p class="field-help mb-2">
-          {$t('How many tokens this single request used — input, output, and how much was cached.')}
-        </p>
-        <TokenUsage usage={d.usage} />
-      </section>
+            <dt class="text-ink-muted">{$t('Time to first token')}</dt>
+            <dd data-testid="ttfb" class="text-right tabular-nums text-ink-strong">
+              {d.ttfb_ms === null ? '—' : formatDurationMs(d.ttfb_ms)}
+            </dd>
 
-      <!-- Throughput: true TPS + its denominator (generation window) + the companion
-           time-to-first-token. All '—' for a non-streaming response (no measurable
-           generation window), distinct from a measured 0. -->
-      <section class="card">
-        <h2 class="section-header">{$t('Throughput')}</h2>
-        <p class="field-help mb-2">
-          {$t('Measured only for streamed responses.')}
-        </p>
-        <dl data-testid="throughput" class="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
-          <dt class="text-ink-muted">{$t('TPS')}</dt>
-          <dd data-testid="tps" class="text-right font-mono text-ink-strong">{formatTps(d.tps, (value) => $t('{value} tok/s', { value }))}</dd>
+            <dt class="text-ink-muted">{$t('Generation time')}</dt>
+            <dd data-testid="generation-ms" class="text-right tabular-nums text-ink-strong">
+              {d.generation_ms === null ? '—' : formatDurationMs(d.generation_ms)}
+            </dd>
+          </dl>
+        </div>
+      </div>
+    </section>
+  </div>
+{/snippet}
 
-          <dt class="text-ink-muted">{$t('Time to first token')}</dt>
-          <dd data-testid="ttfb" class="text-right font-mono text-ink-strong">
-            {d.ttfb_ms === null ? '—' : formatDurationMs(d.ttfb_ms)}
-          </dd>
-
-          <dt class="text-ink-muted">{$t('Generation time')}</dt>
-          <dd data-testid="generation-ms" class="text-right font-mono text-ink-strong">
-            {d.generation_ms === null ? '—' : formatDurationMs(d.generation_ms)}
-          </dd>
-        </dl>
-      </section>
-    </div>
-
+{#snippet routePanel(d: RequestDetail)}
+  <section class="card flex flex-col gap-3" data-testid="route-panel">
+    <h2 class="section-header">{$t('How it was routed')}</h2>
+    <RoutingSummary detail={d} headline={false} />
     <!-- Decision chain (classification -> eval -> policy -> lanes -> attempts) -->
     <DecisionChain detail={d} />
+  </section>
+{/snippet}
 
-    <!-- Media overview: one scan-at-a-glance gallery of every image in this call —
-         sent (request) and generated (response) — so the operator never has to expand
-         a JSON tree to find a picture. Rendered only when at least one image exists. -->
-    {#if mediaGroups.length > 0}
-      <section data-testid="media-overview" class="card text-sm">
-        <h2 class="section-header">{$t('Images')}</h2>
-        <p class="field-help mb-3">
-          {$t(
-            'All images sent in the request and returned in the response — click any to view full size.',
-          )}
-        </p>
-        <div class="flex flex-col gap-4">
-          {#each mediaGroups as group (group.label)}
-            <div data-testid="media-group">
-              <p class="mb-2 text-xs font-medium uppercase tracking-wide text-ink-muted">
-                {group.label}
-              </p>
-              <div class="flex flex-wrap gap-3">
-                {#each group.images as img (img.url)}
-                  <ImagePreview
-                    src={img.url}
-                    label={`${group.label} · ${img.path}`}
-                    variant="thumb"
-                  />
-                {/each}
-              </div>
-            </div>
-          {/each}
-        </div>
-      </section>
+<!-- The recovered-from-session notice and the one-line description that go with the
+     request body, shown above whichever lens (conversation / raw) is open. -->
+{#snippet requestIntro()}
+  {#if data.payload?.source === 'session' || transcriptLoaded}
+    <p
+      data-testid="session-recovery-warning"
+      class="mb-3 rounded border border-amber-200 bg-amber-50 p-3 text-amber-800"
+    >
+      {$t(
+        'This content was recovered from the session transcript. It is not the original HTTP request and cannot be retried exactly.',
+      )}
+    </p>
+  {/if}
+  <p class="field-help mb-3">
+    {#if transcriptLoaded}
+      {$t(
+        'Rebuilt from the session transcript in your browser — semantically equal to the original request, not the exact HTTP body.',
+      )}
+    {:else if upstreamDiffers}
+      {$t(
+        'The request body as received from the client — before memory injection and translation.',
+      )}
+    {:else if hasUpstream}
+      {$t(
+        'Payload capture is available for this call. Large bodies are loaded only when you open a section.',
+      )}
+    {:else}
+      {$t('Payload capture is available for this call. Large bodies are loaded on demand.')}
     {/if}
+  </p>
+{/snippet}
 
+{#snippet contentPanel(d: RequestDetail, tab: DetailTab)}
+  {#if tab === 'conversation'}
+    <div class="text-sm">
+      {@render requestIntro()}
+      {#if !requestLoaded || (hasPayloadPart('response') && !responseLoaded)}
+        <div class="rounded border border-dashed border-border bg-canvas p-3">
+          <p class="field-help mb-2">
+            {$t('Load the captured request and response only when you need the transcript.')}
+          </p>
+          <button
+            type="button"
+            data-testid="load-conversation"
+            class="btn-secondary"
+            disabled={payloadStatus.request === 'loading' || payloadStatus.response === 'loading'}
+            onclick={loadConversation}
+            >{payloadStatus.request === 'loading' || payloadStatus.response === 'loading'
+              ? $t('Loading')
+              : $t('Load conversation')}</button
+          >
+          {#if payloadErrors.request || payloadErrors.response}
+            <p class="mt-2 text-sm text-red-600">
+              {payloadErrors.request ?? payloadErrors.response}
+            </p>
+          {/if}
+        </div>
+      {:else}
+        <Conversation
+          request={payloadValues.request}
+          response={payloadValues.response}
+          testid="conversation"
+        />
+      {/if}
+    </div>
+  {:else if tab === 'request'}
     <!-- Request: full captured body when capture_payloads is on, else metadata. -->
-    <section class="card text-sm">
-      <h2 class="section-header">
-        {upstreamDiffers ? $t('Request (from client)') : $t('Request')}
-      </h2>
+    <div class="text-sm">
       {#if data.payload === null}
         <p class="field-help">{$t('Loading')}</p>
       {:else if data.payload.captured || transcriptLoaded}
-        {#if data.payload?.source === 'session' || transcriptLoaded}
-          <p
-            data-testid="session-recovery-warning"
-            class="mb-3 rounded border border-amber-200 bg-amber-50 p-3 text-amber-800"
-          >
-            {$t(
-              'This content was recovered from the session transcript. It is not the original HTTP request and cannot be retried exactly.',
-            )}
-          </p>
-        {/if}
-        <p class="field-help mb-2">
-          {#if transcriptLoaded}
-            {$t(
-              'Rebuilt from the session transcript in your browser — semantically equal to the original request, not the exact HTTP body.',
-            )}
-          {:else if upstreamDiffers}
-            {$t(
-              'The request body as received from the client — before memory injection and translation.',
-            )}
-          {:else if hasUpstream}
-            {$t(
-              'Payload capture is available for this call. Large bodies are loaded only when you open a section.',
-            )}
-          {:else}
-            {$t('Payload capture is available for this call. Large bodies are loaded on demand.')}
-          {/if}
-        </p>
-        <!-- Two lenses over the same captured body: Chat (a readable user⇄agent
-             transcript, default) and Raw (the JSON tree — source of truth). -->
-        <div class="mb-3 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            data-testid="request-view-chat"
-            class={`rounded border px-3 py-1 text-sm ${reqView === 'chat' ? 'border-action bg-action text-white' : 'border-border bg-surface text-ink-muted hover:bg-canvas'}`}
-            onclick={() => (reqView = 'chat')}>{$t('Conversation')}</button
-          >
-          <button
-            type="button"
-            data-testid="request-view-raw"
-            class={`rounded border px-3 py-1 text-sm ${reqView === 'raw' ? 'border-action bg-action text-white' : 'border-border bg-surface text-ink-muted hover:bg-canvas'}`}
-            onclick={() => (reqView = 'raw')}>{$t('Raw')}</button
-          >
-        </div>
-        {#if reqView === 'chat'}
-          {#if !requestLoaded || (hasPayloadPart('response') && !responseLoaded)}
-            <div class="rounded border border-dashed border-border bg-canvas p-3">
-              <p class="field-help mb-2">
-                {$t('Load the captured request and response only when you need the transcript.')}
-              </p>
-              <button
-                type="button"
-                data-testid="load-conversation"
-                class="btn-secondary"
-                disabled={payloadStatus.request === 'loading' ||
-                  payloadStatus.response === 'loading'}
-                onclick={loadConversation}
-                >{payloadStatus.request === 'loading' || payloadStatus.response === 'loading'
-                  ? $t('Loading')
-                  : $t('Load conversation')}</button
-              >
-              {#if payloadErrors.request || payloadErrors.response}
-                <p class="mt-2 text-sm text-red-600">
-                  {payloadErrors.request ?? payloadErrors.response}
-                </p>
-              {/if}
-            </div>
-          {:else}
-            <Conversation
-              request={payloadValues.request}
-              response={payloadValues.response}
-              testid="conversation"
-            />
-          {/if}
-        {:else if !requestLoaded}
+        {@render requestIntro()}
+        {#if !requestLoaded}
           <div class="rounded border border-dashed border-border bg-canvas p-3">
             <p class="field-help mb-2">
               {$t('Load the raw request body only when you need to inspect it.')}
@@ -669,52 +752,47 @@
           </div>
         {/if}
       {/if}
-    </section>
-
+    </div>
+  {:else if tab === 'upstream'}
     <!-- Show the portal projection of the forwarded body. The duplicate panel
          collapses when the projected body matches the inbound body. -->
-    {#if hasUpstream}
-      <section class="card text-sm">
-        <h2 class="section-header">{$t('Forwarded to upstream LLM')}</h2>
-        <p class="field-help mb-2">
-          {$t(
-            'The request sent to the provider after routing and any memory updates. Private account and installation details are removed.',
-          )}
-        </p>
-        {#if !upstreamLoaded || !requestLoaded}
-          <div class="rounded border border-dashed border-border bg-canvas p-3">
-            <p class="field-help mb-2">
-              {$t(
-                'Load this only when you need to compare the client body with the provider body.',
-              )}
-            </p>
-            <button
-              type="button"
-              data-testid="load-upstream-request"
-              class="btn-secondary"
-              disabled={payloadStatus.upstream_request === 'loading' ||
-                payloadStatus.request === 'loading'}
-              onclick={loadUpstreamRequest}
-              >{payloadStatus.upstream_request === 'loading' || payloadStatus.request === 'loading'
-                ? $t('Loading')
-                : $t('Load upstream request')}</button
-            >
-            {#if payloadErrors.upstream_request || payloadErrors.request}
-              <p class="mt-2 text-sm text-red-600">
-                {payloadErrors.upstream_request ?? payloadErrors.request}
-              </p>
-            {/if}
-          </div>
-        {:else if upstreamDiffers}
-          <JsonViewer value={payloadValues.upstream_request} testid="upstream-request-body" />
-        {:else}
-          <p class="field-help italic">
-            {$t('The forwarded upstream body matched the client request body.')}
+    <div class="text-sm">
+      <p class="field-help mb-2">
+        {$t(
+          'The request sent to the provider after routing and any memory updates. Private account and installation details are removed.',
+        )}
+      </p>
+      {#if !upstreamLoaded || !requestLoaded}
+        <div class="rounded border border-dashed border-border bg-canvas p-3">
+          <p class="field-help mb-2">
+            {$t('Load this only when you need to compare the client body with the provider body.')}
           </p>
-        {/if}
-      </section>
-    {/if}
-
+          <button
+            type="button"
+            data-testid="load-upstream-request"
+            class="btn-secondary"
+            disabled={payloadStatus.upstream_request === 'loading' ||
+              payloadStatus.request === 'loading'}
+            onclick={loadUpstreamRequest}
+            >{payloadStatus.upstream_request === 'loading' || payloadStatus.request === 'loading'
+              ? $t('Loading')
+              : $t('Load upstream request')}</button
+          >
+          {#if payloadErrors.upstream_request || payloadErrors.request}
+            <p class="mt-2 text-sm text-red-600">
+              {payloadErrors.upstream_request ?? payloadErrors.request}
+            </p>
+          {/if}
+        </div>
+      {:else if upstreamDiffers}
+        <JsonViewer value={payloadValues.upstream_request} testid="upstream-request-body" />
+      {:else}
+        <p class="field-help italic">
+          {$t('The forwarded upstream body matched the client request body.')}
+        </p>
+      {/if}
+    </div>
+  {:else if tab === 'response'}
     <!-- Final response meta or structured error -->
     {#if d.error}
       <section data-testid="request-error" role="alert" class="alert-error text-sm">
@@ -738,8 +816,7 @@
         </div>
       </section>
     {:else if (data.payload?.captured && hasPayloadPart('response')) || (transcriptLoaded && responseLoaded)}
-      <section class="card text-sm">
-        <h2 class="section-header">{$t('Response')}</h2>
+      <div class="text-sm">
         {#if !responseLoaded}
           <div class="rounded border border-dashed border-border bg-canvas p-3">
             <p class="field-help mb-2">
@@ -770,15 +847,218 @@
           <p class="field-help mb-2">{$t('Full response body recorded for this call.')}</p>
           <JsonViewer value={payloadValues.response} testid="response-body" />
         {/if}
-      </section>
+      </div>
     {:else if d.response_meta}
-      <section class="card text-sm">
-        <h2 class="section-header">{$t('Response')}</h2>
+      <div class="text-sm">
         <p class="field-help mb-2">
           {$t('Response metadata recorded for this call (redacted — no message content).')}
         </p>
         <JsonViewer value={d.response_meta} />
-      </section>
+      </div>
     {/if}
+  {:else if tab === 'images'}
+    <!-- Media overview: one scan-at-a-glance gallery of every image in this call —
+         sent (request) and generated (response) — so the operator never has to expand
+         a JSON tree to find a picture. -->
+    <div data-testid="media-overview" class="text-sm">
+      <p class="field-help mb-3">
+        {$t(
+          'All images sent in the request and returned in the response — click any to view full size.',
+        )}
+      </p>
+      <div class="flex flex-col gap-4">
+        {#each mediaGroups as group (group.label)}
+          <div data-testid="media-group">
+            <p class="mb-2 text-xs font-medium uppercase tracking-wide text-ink-muted">
+              {group.label}
+            </p>
+            <div class="flex flex-wrap gap-3">
+              {#each group.images as img (img.url)}
+                <ImagePreview
+                  src={img.url}
+                  label={`${group.label} · ${img.path}`}
+                  variant="thumb"
+                />
+              {/each}
+            </div>
+          </div>
+        {/each}
+      </div>
+    </div>
+  {/if}
+{/snippet}
+
+<section class="flex w-full flex-col gap-4">
+  <a href={backTo} data-testid="back-to-requests" class="link-inline text-sm"
+    >&larr; {$t('Back to requests')}</a
+  >
+
+  {#if data.state === 'loading'}
+    <p class="empty-state">{$t('Loading')}</p>
+  {:else if data.state === 'pending' || data.state === 'refresh'}
+    <div class="alert-warn" role="status">
+      <p>{$t('This request is still being recorded')}</p>
+      {#if data.state === 'refresh'}
+        <button type="button" class="btn-secondary mt-3" onclick={onRefresh}>{$t('Refresh')}</button
+        >
+      {/if}
+    </div>
+  {:else if data.state === 'notFound'}
+    <p class="empty-state" data-testid="detail-not-found">
+      {$t(
+        'Request not found — it may have been cleaned up by the retention policy or belong to another key.',
+      )}
+    </p>
+  {:else if !data.detail}
+    <div data-testid="detail-error" role="alert" class="alert-error text-center">
+      <p class="font-medium">{$t('Could not load this request.')}</p>
+      <button
+        type="button"
+        data-testid="detail-retry"
+        class="btn-secondary mt-3"
+        onclick={onRefresh}>{$t('Retry')}</button
+      >
+    </div>
+  {:else}
+    {@const d = data.detail}
+    <PageHeader
+      title={$t('Request trail')}
+      description={$t('Follow how this request was classified, routed, and billed — step by step.')}
+    >
+      {#snippet meta()}
+        <span>{formatTimestamp(d.ts, $locale) || $t('time not recorded')}</span>
+        <code class="rounded bg-neutral-soft px-2 py-0.5 font-mono text-xs text-neutral-fg"
+          >{d.trace_id}</code
+        >
+      {/snippet}
+    </PageHeader>
+
+    {#if showReplay}
+      <ReplayDialog requestId={data.requestId} {backTo} onclose={() => (showReplay = false)} />
+    {/if}
+
+    {#if detachedMedia}
+      <p class="card text-sm text-ink-muted" data-testid="detached-media-notice">
+        {$t(
+          'Some archived images could not be loaded. Their references are still visible in the request or response.',
+        )}
+      </p>
+    {/if}
+
+    <div class="@container flex flex-col gap-4" data-testid="request-detail">
+      {#if conclusion}
+        <ConclusionBar tone={conclusion.tone} text={conclusion.text} {metrics}>
+          {#snippet nav()}
+            {#if neighbors}
+              <div class="flex items-center gap-1" data-testid="request-neighbors">
+                {#if neighbors.prev}
+                  <a
+                    data-testid="prev-request"
+                    class="btn-secondary"
+                    href={neighborLink(neighbors.prev)}>‹ {$t('Previous request')}</a
+                  >
+                {:else}
+                  <span class="btn-secondary pointer-events-none opacity-50" aria-disabled="true"
+                    >‹ {$t('Previous request')}</span
+                  >
+                {/if}
+                {#if neighbors.next}
+                  <a
+                    data-testid="next-request"
+                    class="btn-secondary"
+                    href={neighborLink(neighbors.next)}>{$t('Next request')} ›</a
+                  >
+                {:else}
+                  <span class="btn-secondary pointer-events-none opacity-50" aria-disabled="true"
+                    >{$t('Next request')} ›</span
+                  >
+                {/if}
+              </div>
+            {/if}
+          {/snippet}
+          {#snippet actions()}
+            <button type="button" data-testid="copy-trace" class="btn-secondary" onclick={copyTrace}
+              >{copied ? $t('Copied') : $t('Copy trace ID')}</button
+            >
+            {#if canReplay || data.payload === null}
+              <button
+                type="button"
+                data-testid="replay-request"
+                class="btn-primary"
+                disabled={!canReplay}
+                onclick={() => (showReplay = true)}>{$t('Replay')}</button
+              >
+            {:else}
+              <!-- A disabled button gets no pointer events, so the reason sits on the
+                   wrapper and is also reachable by keyboard. -->
+              <span
+                class="inline-flex"
+                role="group"
+                tabindex="0"
+                aria-label={replayReason}
+                use:tooltip={{ text: replayReason, placement: 'bottom' }}
+              >
+                <button
+                  type="button"
+                  data-testid="replay-request"
+                  class="btn-primary"
+                  disabled
+                  tabindex="-1">{$t('Replay')}</button
+                >
+              </span>
+            {/if}
+          {/snippet}
+        </ConclusionBar>
+      {/if}
+
+      <EntityLinks items={entityLinks} label={$t('Related pages')} />
+
+      {#if $isPhone}
+        <DetailTabs
+          {tabs}
+          active={activeTab}
+          onselect={selectTab}
+          label={$t('Request detail sections')}
+          idPrefix="request-detail"
+        />
+        <div
+          role="tabpanel"
+          id="request-detail-panel"
+          aria-labelledby="request-detail-tab-{activeTab}"
+        >
+          {#if activeTab === 'overview'}
+            {@render summaryPanel(d)}
+          {:else if activeTab === 'route'}
+            {@render routePanel(d)}
+          {:else}
+            <section class="card">{@render contentPanel(d, activeTab)}</section>
+          {/if}
+        </div>
+      {:else}
+        <div
+          class="grid grid-cols-1 gap-4 @min-[80rem]:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)] @min-[140rem]:grid-cols-[minmax(22rem,28rem)_minmax(26rem,36rem)_minmax(0,1fr)]"
+        >
+          <div class="min-w-0">{@render summaryPanel(d)}</div>
+          <div class="min-w-0">{@render routePanel(d)}</div>
+          <section class="card min-w-0 @min-[80rem]:col-span-2 @min-[140rem]:col-span-1">
+            <DetailTabs
+              {tabs}
+              active={activeTab}
+              onselect={selectTab}
+              label={$t('Request content')}
+              idPrefix="request-detail"
+            />
+            <div
+              role="tabpanel"
+              id="request-detail-panel"
+              aria-labelledby="request-detail-tab-{activeTab}"
+              class="pt-4"
+            >
+              {@render contentPanel(d, activeTab)}
+            </div>
+          </section>
+        </div>
+      {/if}
+    </div>
   {/if}
 </section>

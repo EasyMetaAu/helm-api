@@ -45,4 +45,14 @@
   {$t("7d")}{$t("30d")}
   <!-- lib/network-error.ts: dropped-connection message, passed to translate() as a variable -->
   {$t("Cannot reach the gateway. Check your network and try again.")}
+  <!-- Request detail conclusion bar (@helm/ui request-detail/conclusion.ts, passed as `t`) -->
+  {$t("Lane {lane}")}{$t("Completed by {model}")}{$t("Tried 1 candidate")}{$t(
+    "Tried {count} candidates",
+  )}
+  {$t("Only part of the response was delivered by {model}")}
+  {$t("The response did not complete.")}
+  {$t("The client disconnected before the response completed.")}
+  {$t("OpenAI blocked Codex usage for {account}.")}
+  {$t("The request succeeded; stream completion was not recorded.")}
+  {$t("No completion evidence was recorded.")}
 {/if}

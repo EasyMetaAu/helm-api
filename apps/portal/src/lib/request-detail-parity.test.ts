@@ -39,4 +39,29 @@ describe("Portal full request-detail parity", () => {
     expect(api).not.toContain("/admin/api");
     expect(api).not.toContain("rehydratePayloadBlobs");
   });
+  it("uses the same conclusion bar, content tabs and ?tab= state as the admin page", () => {
+    for (const piece of [
+      "<ConclusionBar",
+      "<DetailTabs",
+      "<EntityLinks",
+      "buildConclusion",
+      "resolveDetailTab",
+      "tabSearch",
+      "findNeighbors",
+      "@min-[80rem]:",
+      "@min-[140rem]:",
+    ]) {
+      expect(admin).toContain(piece);
+      expect(view).toContain(piece);
+    }
+    for (const testid of ["request-view-chat", "request-view-raw", "tab-request", "`tab-${id}`"]) {
+      expect(admin).toContain(testid);
+      expect(view).toContain(testid);
+    }
+  });
+  it("points only at Portal pages (session list), never at admin-only pages", () => {
+    expect(view).toContain("/requests?session=");
+    for (const adminOnly of ["/keys/", "/providers", "/lanes", "/policies"])
+      expect(view).not.toContain(adminOnly);
+  });
 });
