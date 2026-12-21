@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { Checkbox, Select } from '@helm/ui';
+  import { plainOptions } from '$lib/select-options';
   import { onMount, untrack } from 'svelte';
   import {
     archiveDownloadUrl,
@@ -18,6 +20,7 @@
   import Modal from '$lib/components/Modal.svelte';
   import { formatBytes, formatTimestamp } from '$lib/format.js';
   import { locale, t } from '$lib/i18n';
+  import { enumLabel } from '$lib/format/enum-labels.js';
 
   // System Settings — runtime-mutable config that applies WITHOUT a restart
   // (capture_payloads, payload_retention_days, rate_limit_enabled, log_level).
@@ -80,6 +83,20 @@
   // Lane options for the default-lane dropdown: only configured lanes plus the
   // current value (so a stale manually-edited value remains visible and can be
   // corrected). No lane name is special-cased here.
+  // Stored values (`warn`, `enabled` …) never show: plain-language labels.
+  const logLevelLabels = $derived<Record<(typeof LOG_LEVEL_OPTIONS)[number], string>>({
+    debug: $t('Debug'),
+    info: $t('Info'),
+    warn: $t('Warning'),
+    error: $t('Error'),
+  });
+  const visualCompressionLabels = $derived<
+    Record<(typeof VISUAL_CONTEXT_COMPRESSION_OPTIONS)[number], string>
+  >({
+    off: $t('Off'),
+    observe: $t('Observe only'),
+    enabled: $t('On'),
+  });
   const laneOptions = $derived(Array.from(new Set([...(data.lanes ?? []), form.default_lane])));
 
   async function handleSave(): Promise<void> {
@@ -195,11 +212,12 @@
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
           <label class="flex flex-col gap-1">
             <span class="font-medium">{$t('Default fallback lane')}</span>
-            <select data-testid="default-lane" class="select w-40" bind:value={form.default_lane}>
-              {#each laneOptions as name (name)}
-                <option value={name}>{name}</option>
-              {/each}
-            </select>
+            <Select
+              data-testid="default-lane"
+              class="w-40"
+              bind:value={form.default_lane}
+              options={plainOptions(laneOptions)}
+            />
             <span class="field-help"
               >{$t(
                 'Where a request lands when the classifier cannot decide or nothing else matches. Complexity tiers (simple/medium/complex) are unaffected. Defaults to balanced.',
@@ -209,15 +227,15 @@
 
           <label class="flex flex-col gap-1">
             <span class="font-medium">{$t('Visual context compression')}</span>
-            <select
+            <Select
               data-testid="visual-context-compression"
-              class="select w-44"
+              class="w-44"
               bind:value={form.visual_context_compression}
-            >
-              {#each VISUAL_CONTEXT_COMPRESSION_OPTIONS as mode (mode)}
-                <option value={mode}>{mode}</option>
-              {/each}
-            </select>
+              options={VISUAL_CONTEXT_COMPRESSION_OPTIONS.map((mode) => ({
+                value: mode,
+                label: visualCompressionLabels[mode],
+              }))}
+            />
             <span class="field-help"
               >{$t(
                 'Off by default. Observe records would-apply telemetry without changing requests.',
@@ -230,11 +248,10 @@
       <section class="card flex flex-col gap-3 text-sm">
         <h3 class="text-base font-semibold text-slate-900">{$t('Rate limiting')}</h3>
 
-        <label class="flex min-h-11 items-start gap-3 lg:min-h-0">
-          <input
-            type="checkbox"
+        <label class="flex min-h-11 items-start gap-3 fine:min-h-0">
+          <Checkbox
             data-testid="rate-limit-enabled"
-            class="checkbox mt-0.5"
+            class="mt-0.5"
             bind:checked={form.rate_limit_enabled}
           />
           <span>
@@ -281,11 +298,10 @@
 
         <div class="grid grid-cols-1 gap-5 xl:grid-cols-2">
           <div class="flex flex-col gap-3">
-            <label class="flex min-h-11 items-start gap-3 lg:min-h-0">
-              <input
-                type="checkbox"
+            <label class="flex min-h-11 items-start gap-3 fine:min-h-0">
+              <Checkbox
                 data-testid="concurrency-queue-enabled"
-                class="checkbox mt-0.5"
+                class="mt-0.5"
                 bind:checked={form.concurrency_queue_enabled}
               />
               <span>
@@ -368,11 +384,10 @@
           </div>
 
           <div class="flex flex-col gap-3">
-            <label class="flex min-h-11 items-start gap-3 lg:min-h-0">
-              <input
-                type="checkbox"
+            <label class="flex min-h-11 items-start gap-3 fine:min-h-0">
+              <Checkbox
                 data-testid="user-message-queue-enabled"
-                class="checkbox mt-0.5"
+                class="mt-0.5"
                 bind:checked={form.user_message_queue_enabled}
               />
               <span>
@@ -436,11 +451,15 @@
         <div class="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)]">
           <label class="flex flex-col gap-1">
             <span class="font-medium">{$t('Log level')}</span>
-            <select data-testid="log-level" class="select w-40" bind:value={form.log_level}>
-              {#each LOG_LEVEL_OPTIONS as level (level)}
-                <option value={level}>{level}</option>
-              {/each}
-            </select>
+            <Select
+              data-testid="log-level"
+              class="w-40"
+              bind:value={form.log_level}
+              options={LOG_LEVEL_OPTIONS.map((level) => ({
+                value: level,
+                label: logLevelLabels[level],
+              }))}
+            />
             <span class="field-help">{$t('How much detail the gateway writes to its logs.')}</span>
           </label>
 
@@ -448,16 +467,18 @@
             <label class="flex flex-col gap-1">
               <span>
                 <span class="font-medium">{$t('Request content storage')}</span>
-                <select
+                <Select
                   data-testid="capture-mode"
-                  class="select mt-1 w-full"
+                  class="mt-1"
+                  fullWidth
                   value={captureMode()}
-                  onchange={(event) => setCaptureMode(event.currentTarget.value)}
-                >
-                  <option value="none">{$t('Metadata only')}</option>
-                  <option value="payload">{$t('Full payload for every request')}</option>
-                  <option value="session">{$t('Incremental transcript per session')}</option>
-                </select>
+                  options={[
+                    { value: 'none', label: $t(enumLabel('payloadMode', 'none')) },
+                    { value: 'payload', label: $t(enumLabel('payloadMode', 'payload')) },
+                    { value: 'session', label: $t(enumLabel('payloadMode', 'session')) },
+                  ]}
+                  onchange={(value) => setCaptureMode(value)}
+                />
                 <span class="field-help block"
                   >{$t(
                     'Session mode stores repeated conversation history once, reconstructs each request semantically, and keeps available response snapshots.',
@@ -505,11 +526,10 @@
       <section class="card flex flex-col gap-3 text-sm">
         <h3 class="text-base font-semibold text-slate-900">{$t('Cleanup schedule')}</h3>
 
-        <label class="flex min-h-11 items-start gap-3 lg:min-h-0">
-          <input
-            type="checkbox"
+        <label class="flex min-h-11 items-start gap-3 fine:min-h-0">
+          <Checkbox
             data-testid="cleanup-enabled"
-            class="checkbox mt-0.5"
+            class="mt-0.5"
             bind:checked={form.cleanup_enabled}
           />
           <span>
@@ -537,11 +557,10 @@
             <span class="field-help">{$t('Interval changes take effect on the next restart.')}</span
             >
           </label>
-          <label class="flex min-h-11 items-start gap-3 lg:min-h-0 self-start">
-            <input
-              type="checkbox"
+          <label class="flex min-h-11 items-start gap-3 fine:min-h-0 self-start">
+            <Checkbox
               data-testid="cleanup-archive-enabled"
-              class="checkbox mt-0.5"
+              class="mt-0.5"
               bind:checked={form.cleanup_archive_enabled}
             />
             <span class="font-medium">{$t('Archive before deleting')}</span>
@@ -551,11 +570,10 @@
         <div
           class="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-4 border-l-2 border-slate-100 pl-3"
         >
-          <label class="flex min-h-11 items-start gap-3 lg:min-h-0">
-            <input
-              type="checkbox"
+          <label class="flex min-h-11 items-start gap-3 fine:min-h-0">
+            <Checkbox
               data-testid="vacuum-enabled"
-              class="checkbox mt-0.5"
+              class="mt-0.5"
               bind:checked={form.vacuum_enabled}
             />
             <span>
@@ -591,11 +609,7 @@
             class="flex flex-wrap items-center gap-x-4 gap-y-2 border-l-2 border-slate-100 pl-3"
           >
             <span class="flex min-w-0 flex-1 basis-56 items-center gap-2">
-              <input
-                type="checkbox"
-                class="checkbox"
-                bind:checked={form.telemetry_cleanup_enabled}
-              />
+              <Checkbox bind:checked={form.telemetry_cleanup_enabled} />
               <span class="font-medium">{$t('Decision records (routing/cost telemetry)')}</span>
             </span>
             <span class="flex items-center gap-2">
@@ -614,11 +628,7 @@
             class="flex flex-wrap items-center gap-x-4 gap-y-2 border-l-2 border-slate-100 pl-3"
           >
             <span class="flex min-w-0 flex-1 basis-56 items-center gap-2">
-              <input
-                type="checkbox"
-                class="checkbox"
-                bind:checked={form.payloads_cleanup_enabled}
-              />
+              <Checkbox bind:checked={form.payloads_cleanup_enabled} />
               <span class="font-medium">{$t('Request payloads and session transcripts')}</span>
             </span>
             <span class="flex items-center gap-2">
@@ -634,11 +644,7 @@
             class="flex flex-wrap items-center gap-x-4 gap-y-2 border-l-2 border-slate-100 pl-3"
           >
             <span class="flex min-w-0 flex-1 basis-56 items-center gap-2">
-              <input
-                type="checkbox"
-                class="checkbox"
-                bind:checked={form.memory_messages_cleanup_enabled}
-              />
+              <Checkbox bind:checked={form.memory_messages_cleanup_enabled} />
               <span class="font-medium">{$t('Raw conversation messages')}</span>
             </span>
             <span class="flex items-center gap-2">
@@ -659,11 +665,7 @@
             class="flex flex-wrap items-center gap-x-4 gap-y-2 border-l-2 border-slate-100 pl-3"
           >
             <span class="flex min-w-0 flex-1 basis-56 items-center gap-2">
-              <input
-                type="checkbox"
-                class="checkbox"
-                bind:checked={form.oauth_usage_cleanup_enabled}
-              />
+              <Checkbox bind:checked={form.oauth_usage_cleanup_enabled} />
               <span class="font-medium">{$t('OAuth usage counters')}</span>
             </span>
             <span class="flex items-center gap-2">
@@ -682,11 +684,7 @@
             class="flex flex-wrap items-center gap-x-4 gap-y-2 border-l-2 border-slate-100 pl-3"
           >
             <span class="flex min-w-0 flex-1 basis-56 items-center gap-2">
-              <input
-                type="checkbox"
-                class="checkbox"
-                bind:checked={form.memory_jobs_cleanup_enabled}
-              />
+              <Checkbox bind:checked={form.memory_jobs_cleanup_enabled} />
               <span class="font-medium">{$t('Finished memory jobs')}</span>
             </span>
             <span class="flex items-center gap-2">
@@ -705,11 +703,7 @@
             class="flex flex-wrap items-center gap-x-4 gap-y-2 border-l-2 border-slate-100 pl-3"
           >
             <span class="flex min-w-0 flex-1 basis-56 items-center gap-2">
-              <input
-                type="checkbox"
-                class="checkbox"
-                bind:checked={form.memory_derived_cleanup_enabled}
-              />
+              <Checkbox bind:checked={form.memory_derived_cleanup_enabled} />
               <span class="font-medium">{$t('Derived memory (observations & facts)')}</span>
             </span>
             <span class="flex items-center gap-2">

@@ -6,6 +6,7 @@ import { ApiKeyAccounts, createSqliteDb, SqliteConfigStore, UpstreamError } from
 import { serve } from "@hono/node-server";
 import { expect, test } from "@playwright/test";
 import { buildServer } from "../src/server.js";
+import { chooseOption } from "./fixtures/select.js";
 
 // A private gateway/store keeps credential CRUD from changing the shared e2e server.
 test("API key provider import, pause, edit and delete through the real admin UI", async ({
@@ -150,11 +151,12 @@ test("API key provider import, pause, edit and delete through the real admin UI"
     await row.getByRole("button", { name: "Resume", exact: true }).click();
     await expect(row.getByText("Normal", { exact: true })).toBeVisible();
     await row.getByRole("button", { name: "Manage", exact: true }).click();
-    await page
-      .getByRole("dialog")
-      .getByLabel("API key rotation strategy")
-      .selectOption("manual_priority");
-    await expect(page.getByRole("dialog").getByLabel("API key rotation strategy")).toHaveValue(
+    await chooseOption(
+      page.getByRole("dialog").getByLabel("API key rotation strategy"),
+      "manual_priority",
+    );
+    await expect(page.getByRole("dialog").getByLabel("API key rotation strategy")).toHaveAttribute(
+      "data-value",
       "manual_priority",
     );
     await page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click();
@@ -175,7 +177,7 @@ test("API key provider import, pause, edit and delete through the real admin UI"
       .getByRole("button", { name: "Add API keys", exact: true })
       .first()
       .click();
-    await page.getByLabel("Provider type", { exact: true }).selectOption("anthropic-api");
+    await chooseOption(page.getByLabel("Provider type", { exact: true }), "anthropic-api");
     await page.getByLabel("API keys (one per line)").fill("sk-ant-api03-ui-test");
     await page.getByRole("button", { name: "Save API keys", exact: true }).click();
     const claudeRow = section.getByRole("row").filter({ hasText: "API 1" });

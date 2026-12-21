@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Checkbox, Select } from '@helm/ui';
   import { untrack } from 'svelte';
   import { EvalCandidateSchema, type EvalCandidate } from '@helm/shared';
   import { saveClassifier, type ClassifierConfig } from '$lib/api/classifier.js';
@@ -147,8 +148,8 @@
       </p>
     </div>
 
-    <label class="flex min-h-11 items-center gap-3 py-1.5 lg:min-h-0 lg:py-0">
-      <input type="checkbox" class="checkbox" name="eval_enabled" bind:checked={evalEnabled} />
+    <label class="flex min-h-11 items-center gap-3 py-1.5 fine:min-h-0 fine:py-0">
+      <Checkbox name="eval_enabled" bind:checked={evalEnabled} />
       <span class="field-label">{$t('Enable Layer-2 eval')}</span>
       <span class="badge-eval">{$t('Layer-2')}</span>
     </label>
@@ -244,15 +245,16 @@
           <div class="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <label class="flex min-w-0 flex-col gap-1">
               <span class="field-label">{$t('Classifier type')}</span>
-              <select
-                class="input w-full"
+              <Select
+                fullWidth
                 aria-label={$t('Classifier type {index}', { index: index + 1 })}
                 value={candidate.type}
-                onchange={(e) => setType(index, e.currentTarget.value as EvalCandidate['type'])}
-              >
-                <option value="jev">Jev · OpenRouter</option>
-                <option value="chat">{$t('Chat model / lane')}</option>
-              </select>
+                options={[
+                  { value: 'jev', label: 'Jev · OpenRouter' },
+                  { value: 'chat', label: $t('Chat model / lane') },
+                ]}
+                onchange={(value) => setType(index, value)}
+              />
             </label>
             <label class="flex min-w-0 flex-col gap-1">
               <span class="field-label">{$t('Model / lane')}</span>

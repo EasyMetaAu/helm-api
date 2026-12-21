@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Select } from '@helm/ui';
   import { onMount, untrack } from 'svelte';
   import { listKeys, type ApiKeyView } from '$lib/api/keys.js';
   import {
@@ -673,24 +674,24 @@
   {:else}
     <div class="card flex flex-col gap-2">
       <label class="field-label" for="memory-key-select">{$t('Key')}</label>
-      <select
+      <Select
         id="memory-key-select"
-        class="select"
+        fullWidth
         aria-label={$t('Key')}
         value={selectedKeyId}
+        options={[
+          { value: '', label: $t('Select a key…') },
+          ...(selectedKeyId !== '' && !keys.some((key) => key.key_id === selectedKeyId)
+            ? [{ value: selectedKeyId, label: selectionLabel || selectedKeyId }]
+            : []),
+          ...keys.map((key) => ({
+            value: key.key_id,
+            label: key.name && key.name.length > 0 ? key.name : key.prefix,
+          })),
+        ]}
         onfocus={() => void openKeyTab()}
-        onchange={(e) => pickKey((e.currentTarget as HTMLSelectElement).value)}
-      >
-        <option value="">{$t('Select a key…')}</option>
-        {#if selectedKeyId !== '' && !keys.some((key) => key.key_id === selectedKeyId)}
-          <option value={selectedKeyId}>{selectionLabel || selectedKeyId}</option>
-        {/if}
-        {#each keys as key (key.key_id)}
-          <option value={key.key_id}
-            >{key.name && key.name.length > 0 ? key.name : key.prefix}</option
-          >
-        {/each}
-      </select>
+        onchange={(value) => pickKey(value)}
+      />
       <p class="field-help">
         {$t(
           "Showing memory for this key's account + default project (memory is shared across keys on the same account/project).",
@@ -785,21 +786,22 @@
             </form>
             <label class="flex items-center gap-2 text-sm">
               <span class="field-label">{$t('Status')}</span>
-              <select
-                class="select w-40"
+              <Select
+                class="w-40"
                 aria-label={$t('Fact status filter')}
                 value={factStatus}
-                onchange={(e) => {
-                  factStatus = (e.currentTarget as HTMLSelectElement).value as FactStatusFilter;
+                options={[
+                  { value: 'active', label: $t('Active') },
+                  { value: 'superseded', label: $t('Superseded') },
+                  { value: 'archived', label: $t('Archived') },
+                  { value: 'pruned', label: $t('Pruned') },
+                  { value: 'all', label: $t('All') },
+                ]}
+                onchange={(value) => {
+                  factStatus = value as FactStatusFilter;
                   reloadFactsFromFirstPage();
                 }}
-              >
-                <option value="active">{$t('Active')}</option>
-                <option value="superseded">{$t('Superseded')}</option>
-                <option value="archived">{$t('Archived')}</option>
-                <option value="pruned">{$t('Pruned')}</option>
-                <option value="all">{$t('All')}</option>
-              </select>
+              />
             </label>
             <button
               type="button"

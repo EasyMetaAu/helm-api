@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { CHART_COLORS, groupTopSlices, sliceColor } from '@helm/ui';
   import { untrack } from 'svelte';
   import { AreaChart, PieChart, Tooltip } from 'layerchart';
   import { goto } from '$app/navigation';
@@ -7,6 +8,7 @@
   import type { RequestsPage } from '$lib/api/requests.js';
   import type { DashboardStats } from '$lib/api/stats.js';
   import RangeFilter from '$lib/components/RangeFilter.svelte';
+  import DayRangePicker from '$lib/components/DayRangePicker.svelte';
   import RequestsTable from '$lib/components/RequestsTable.svelte';
   import { formatTrendTick, trendAxisTicks, type TrendBucket } from '$lib/dashboard-chart.js';
   import {
@@ -122,7 +124,8 @@
     cached: number;
     cost: number | null;
   };
-  type ModelSlice = { model: string; tokens: number; cost: number | null };
+  // `others` is set on the grouped "Other" bucket: how many models it folds together.
+  type ModelSlice = { model: string; tokens: number; cost: number | null; others?: number };
 
   const trend = $derived<TrendPoint[]>(
     data.agg.series.map((b) => ({
@@ -139,19 +142,19 @@
       key: 'input',
       label: $t('Input tokens'),
       value: (d: TrendPoint) => d.input,
-      color: 'hsl(217 91% 60%)',
+      color: CHART_COLORS[0],
     },
     {
       key: 'output',
       label: $t('Output tokens'),
       value: (d: TrendPoint) => d.output,
-      color: 'hsl(160 84% 39%)',
+      color: CHART_COLORS[2],
     },
     {
       key: 'cached',
       label: $t('Cached tokens'),
       value: (d: TrendPoint) => d.cached,
-      color: 'hsl(38 92% 50%)',
+      color: CHART_COLORS[3],
     },
   ]);
   const byModel = $derived<ModelSlice[]>(
@@ -163,14 +166,25 @@
         cost: m.costUsd,
       })),
   );
-  const SLICE_COLORS = [
-    'hsl(var(--color-primary))',
-    'hsl(var(--color-secondary))',
-    'hsl(var(--color-info))',
-    'hsl(var(--color-success))',
-    'hsl(var(--color-warning))',
-    'hsl(var(--color-danger))',
-  ];
+  // Donut: the top 5 models by tokens keep a colour each, everything smaller folds into one
+  // grey "Other" slice (presentation only — the numbers are unchanged). The legend and
+  // the slice colours are driven by the same list, so item i is always slice i.
+  const donutSlices = $derived<ModelSlice[]>(
+    groupTopSlices(byModel, {
+      value: (m) => m.tokens,
+      other: (rest) => ({
+        model: $t('Other'),
+        tokens: rest.reduce((sum, m) => sum + m.tokens, 0),
+        cost: rest.some((m) => m.cost !== null)
+          ? rest.reduce((sum, m) => sum + (m.cost ?? 0), 0)
+          : null,
+        others: rest.length,
+      }),
+    }),
+  );
+  const SLICE_COLORS = $derived(
+    donutSlices.map((slice, i) => sliceColor(i, Boolean(slice.others))),
+  );
 
   // Axis ticks and tooltip header follow the active app locale (re-derived on a
   // language switch so the chart re-renders): zh `11:00` / `12月21日`, never `12:00 AM`.
@@ -379,36 +393,14 @@
       <div class:opacity-50={customActive}>
         <RangeFilter value={data.filters.range} onChange={selectRange} />
       </div>
-      <div class="flex flex-wrap items-end gap-2">
-        <label class="flex flex-col text-xs text-slate-500">
-          {$t('From')}
-          <input
-            type="date"
-            class="input mt-0.5"
-            bind:value={customStart}
-            max={customEnd && customEnd < today ? customEnd : today}
-          />
-        </label>
-        <label class="flex flex-col text-xs text-slate-500">
-          {$t('To')}
-          <input
-            type="date"
-            class="input mt-0.5"
-            bind:value={customEnd}
-            min={customStart || undefined}
-            max={today}
-          />
-        </label>
-        <button
-          type="button"
-          class="btn-secondary"
-          disabled={!customStart || !customEnd}
-          onclick={applyCustom}>{$t('Apply')}</button
-        >
-        {#if customActive}
-          <button type="button" class="btn-secondary" onclick={clearCustom}>{$t('Clear')}</button>
-        {/if}
-      </div>
+      <DayRangePicker
+        bind:start={customStart}
+        bind:end={customEnd}
+        active={customActive}
+        max={today}
+        onapply={applyCustom}
+        onclear={clearCustom}
+      />
     </div>
   </section>
 
@@ -559,7 +551,7 @@
           <!-- Slice-hover tooltip shows the model's token total plus its spend —
                same as the dashboard donut (the default tooltip is tokens-only). -->
           <PieChart
-            data={byModel}
+            data={donutSlices}
             key={(d: ModelSlice) => d.model}
             value={(d: ModelSlice) => d.tokens}
             innerRadius={-40}
@@ -569,7 +561,9 @@
               <Tooltip.Root let:data>
                 <Tooltip.List>
                   <Tooltip.Item
-                    label={data.model}
+                    label={data.others
+                      ? $t('Other models ({count})', { count: data.others })
+                      : data.model}
                     value={data.tokens}
                     color={cScale?.(c(data))}
                     format={formatTokens}
@@ -584,11 +578,11 @@
           </PieChart>
         </div>
         <ul class="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1.5">
-          {#each byModel as slice, i (slice.model)}
+          {#each donutSlices as slice, i (slice.model)}
             <li class="flex items-start gap-1.5 text-xs text-slate-600">
               <span
                 class="mt-0.5 size-2.5 shrink-0 rounded-full"
-                style:background-color={SLICE_COLORS[i % SLICE_COLORS.length]}
+                style:background-color={SLICE_COLORS[i]}
               ></span>
               <span class="max-w-[10rem] break-words leading-tight">{slice.model}</span>
             </li>

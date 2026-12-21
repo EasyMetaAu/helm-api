@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Select } from "@helm/ui";
   import { base } from "$app/paths";
   import { goto } from "$app/navigation";
   import { page as pageStore } from "$app/stores";
@@ -20,6 +21,7 @@
     type PortalRequestRow,
   } from "$lib/api/portal";
   import RangeFilter from "$lib/components/RangeFilter.svelte";
+  import DayRangePicker from "$lib/components/DayRangePicker.svelte";
   import RefreshControl from "$lib/components/RefreshControl.svelte";
   import TokensCell from "$lib/components/TokensCell.svelte";
   import { toTokenUsageView } from "$lib/api/requests";
@@ -270,38 +272,14 @@
   <div class:opacity-50={customActive}>
     <RangeFilter value={range} onChange={selectRange} />
   </div>
-  <div class="flex flex-wrap items-end gap-2">
-    <label class="flex flex-col text-xs text-ink-muted">
-      {$t("From")}
-      <input
-        type="date"
-        class="input mt-0.5"
-        bind:value={customStart}
-        max={customEnd && customEnd < today ? customEnd : today}
-      />
-    </label>
-    <label class="flex flex-col text-xs text-ink-muted">
-      {$t("To")}
-      <input
-        type="date"
-        class="input mt-0.5"
-        bind:value={customEnd}
-        min={customStart || undefined}
-        max={today}
-      />
-    </label>
-    <button
-      type="button"
-      class="btn-secondary"
-      disabled={!customStart || !customEnd}
-      onclick={applyCustom}>{$t("Apply")}</button
-    >
-    {#if customActive}
-      <button type="button" class="btn-secondary" onclick={clearCustom}
-        >{$t("Clear")}</button
-      >
-    {/if}
-  </div>
+  <DayRangePicker
+    bind:start={customStart}
+    bind:end={customEnd}
+    active={customActive}
+    max={today}
+    onapply={applyCustom}
+    onclear={clearCustom}
+  />
 </div>
 
 <!-- One compact toolbar (same shape as the admin request list): filters on the
@@ -327,18 +305,17 @@
           bind:value={lane}
         />
       {:else}
-        <select
+        <Select
           data-testid="filter-lane"
-          class="select w-full sm:w-40"
+          class="w-full sm:w-40"
           aria-label={$t("Lane")}
           bind:value={lane}
+          options={[
+            { value: "", label: $t("All lanes") },
+            ...allowedLanes.map((option) => ({ value: option, label: option })),
+          ]}
           onchange={() => go()}
-        >
-          <option value="">{$t("All lanes")}</option>
-          {#each allowedLanes as option (option)}
-            <option value={option}>{option}</option>
-          {/each}
-        </select>
+        />
       {/if}
       <input
         data-testid="filter-model"
@@ -359,30 +336,32 @@
         maxlength={256}
         placeholder={$t("Session name or ID")}
       />
-      <select
+      <Select
         data-testid="filter-status"
-        class="select w-full sm:w-32"
+        class="w-full sm:w-32"
         aria-label={$t("Status")}
         bind:value={status}
+        options={[
+          { value: "", label: $t("All statuses") },
+          { value: "ok", label: $t(enumLabel("status", "ok")) },
+          { value: "error", label: $t(enumLabel("status", "error")) },
+        ]}
         onchange={() => go()}
-      >
-        <option value="">{$t("All statuses")}</option>
-        <option value="ok">{$t("ok")}</option>
-        <option value="error">{$t("error")}</option>
-      </select>
-      <select
+      />
+      <Select
         data-testid="filter-decided-by"
-        class="select w-full sm:w-36"
+        class="w-full sm:w-36"
         aria-label={$t("Decided by")}
         bind:value={decidedBy}
+        options={[
+          { value: "", label: $t("Any decision") },
+          { value: "rules", label: $t(enumLabel("decidedBy", "rules")) },
+          { value: "eval", label: $t(enumLabel("decidedBy", "eval")) },
+          { value: "default", label: $t(enumLabel("decidedBy", "default")) },
+          { value: "fallback", label: $t(enumLabel("decidedBy", "fallback")) },
+        ]}
         onchange={() => go()}
-      >
-        <option value="">{$t("Any decision")}</option>
-        <option value="rules">{$t("rules")}</option>
-        <option value="eval">{$t("eval")}</option>
-        <option value="default">{$t("default")}</option>
-        <option value="fallback">{$t("fallback")}</option>
-      </select>
+      />
       <button type="submit" class="btn-secondary">{$t("Apply")}</button>
       <button
         type="button"
@@ -580,15 +559,12 @@
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
           <label class="flex items-center gap-2">
             {$t("Rows per page")}
-            <select
-              class="select w-auto cursor-pointer"
+            <Select
+              class="w-auto"
               bind:value={pageSize}
+              options={PAGE_SIZE_OPTIONS.map((n) => ({ value: n, label: String(n) }))}
               onchange={() => go()}
-            >
-              {#each PAGE_SIZE_OPTIONS as n (n)}
-                <option value={n}>{n}</option>
-              {/each}
-            </select>
+            />
           </label>
           <span>
             {$t("Page {page} of {pages}", { page, pages: totalPages })} ·

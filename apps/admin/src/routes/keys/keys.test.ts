@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { chooseValue } from '$lib/test/select';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiKeyView, KeyUsage } from '$lib/api/keys.js';
 import KeysPage from './+page.svelte';
@@ -514,9 +515,7 @@ describe('keys page', () => {
       within(screen.getByTestId('key-row')).getByRole('button', { name: /^edit$/i }),
     );
     const dialog = screen.getByRole('dialog', { name: /edit key/i });
-    await fireEvent.change(within(dialog).getByLabelText('Request content storage'), {
-      target: { value: 'inherit' },
-    });
+    await chooseValue(within(dialog).getByLabelText('Request content storage'), 'inherit');
     await fireEvent.click(within(dialog).getByRole('button', { name: /save changes/i }));
 
     await waitFor(() =>

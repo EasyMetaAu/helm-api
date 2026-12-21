@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { ADMIN_PASSWORD, ADMIN_USER, basicHeader } from "./fixtures/admin.js";
+import { chooseDateTime, chooseOption } from "./fixtures/select.js";
 
 const adminHeaders = { Authorization: basicHeader(ADMIN_USER, ADMIN_PASSWORD) };
 const anchor = "2026-11-08T16:00:00Z";
@@ -27,8 +28,8 @@ test("weekly quota can be created, edited and read back through the real admin U
   const name = `weekly-ui-${Date.now()}`;
   await dialog.getByLabel("Name", { exact: true }).fill(name);
   await dialog.locator("summary").filter({ hasText: "Usage budgets" }).click();
-  await dialog.getByLabel("Budget period", { exact: true }).selectOption("weekly");
-  await dialog.getByLabel("Cycle start (local time)").fill("2026-11-09T00:00");
+  await chooseOption(dialog.getByLabel("Budget period", { exact: true }), "weekly");
+  await chooseDateTime(dialog.getByLabel("Cycle start (local time)"), "2026-11-09T00:00");
   await dialog.getByLabel("Max requests", { exact: true }).fill("2");
   await dialog.getByLabel("Max tokens", { exact: true }).fill("10000");
   await dialog.getByLabel("Max spend (USD)", { exact: true }).fill("5");
@@ -62,7 +63,7 @@ test("weekly quota can be created, edited and read back through the real admin U
   const row = page.getByTestId("key-row").filter({ hasText: name });
   await row.getByRole("button", { name: /^edit$/i }).click();
   const edit = page.getByRole("dialog", { name: "Edit key" });
-  await expect(edit.getByLabel("Budget period")).toHaveValue("weekly");
+  await expect(edit.getByLabel("Budget period")).toHaveAttribute("data-value", "weekly");
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(edit).not.toBeVisible();
   const unchanged = await (
@@ -78,7 +79,7 @@ test("weekly quota can be created, edited and read back through the real admin U
     .getByRole("button", { name: "编辑", exact: true })
     .click();
   const chineseDialog = page.getByRole("dialog");
-  await expect(chineseDialog.getByLabel("配额周期")).toHaveValue("weekly");
+  await expect(chineseDialog.getByLabel("配额周期")).toHaveAttribute("data-value", "weekly");
   await page.setViewportSize({ width: 1280, height: 900 });
   await chineseDialog
     .getByLabel("配额周期")

@@ -28,6 +28,8 @@ export default defineConfig({
           exclude: [
             "**/node_modules/**",
             "**/dist/**",
+            // @helm/ui ships Svelte source; it runs in its own jsdom project below.
+            "packages/ui/**",
             ...(excludeStoreTests ? ["**/src/store/**"] : []),
             "packages/core/src/store/postgres/concurrency-leases.real-postgres.test.ts",
           ],
@@ -50,6 +52,7 @@ export default defineConfig({
         },
       },
       "./apps/admin/vitest.config.ts",
+      "./packages/ui/vitest.config.ts",
     ],
     coverage: {
       provider: "v8",
@@ -59,6 +62,7 @@ export default defineConfig({
         "packages/*/src/**/*.ts",
         "apps/gateway/src/**/*.ts",
         "apps/admin/src/**/*.{ts,svelte}",
+        "packages/ui/src/**/*.{ts,svelte}",
       ],
       exclude: [
         "**/*.test.ts",

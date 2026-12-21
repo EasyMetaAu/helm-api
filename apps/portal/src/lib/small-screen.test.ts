@@ -8,7 +8,11 @@ import { describe, expect, it } from "vitest";
 // markup is a real @theme token (an undefined `text-ink-2` generates nothing, so
 // inactive nav items rendered the same as active ones).
 const srcDir = join(dirname(fileURLToPath(import.meta.url)), "..");
-const css = readFileSync(join(srcDir, "app.css"), "utf8");
+// Tokens, variants and recipes live in the shared @helm/ui stylesheet.
+const css = readFileSync(
+  join(srcDir, "../../../packages/ui/src/styles/helm.css"),
+  "utf8",
+);
 
 function files(dir: string, ext: RegExp): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -76,7 +80,10 @@ describe("cards table", () => {
 });
 
 describe("touch targets", () => {
-  it("gives form controls the same touch height as buttons, until the nav goes desktop", () => {
+  // Touch sizing follows the input device, never the viewport width (an iPad in
+  // landscape is still a finger): 44px unless the primary pointer is fine.
+  it("gives form controls the same touch height as buttons, compact only on a fine pointer", () => {
+    expect(css).toMatch(/@custom-variant fine \(@media \(pointer: fine\)\)/);
     for (const name of [
       "input",
       "input-sm",
@@ -84,8 +91,23 @@ describe("touch targets", () => {
       "btn-primary",
       "btn-secondary",
     ]) {
-      expect(recipe(name), name).toMatch(/\bmin-h-11\b[\s\S]*\bmd:min-h-0\b/);
+      expect(recipe(name), name).toMatch(/\bmin-h-11\b[\s\S]*\bfine:min-h-0\b/);
     }
+  });
+
+  it("never shrinks a control by viewport width", () => {
+    const offenders = svelte.filter((file) =>
+      /\b(?:sm|md|lg|xl):(?:min-h-0|h-7 \w+:w-7)\b/.test(
+        readFileSync(file, "utf8"),
+      ),
+    );
+    expect(offenders.map((file) => file.slice(srcDir.length))).toEqual([]);
+  });
+
+  it("sizes the shell with dvh", () => {
+    const layout = readFileSync(join(srcDir, "routes/+layout.svelte"), "utf8");
+    expect(layout).toContain("min-h-dvh");
+    expect(layout).not.toContain("min-h-screen");
   });
 
   it("never wraps button labels", () => {

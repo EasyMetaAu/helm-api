@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Checkbox, Select, Switch } from '@helm/ui';
   import {
     accountAlias,
     accountPrivacy,
@@ -60,7 +61,6 @@
   import ConnectProviderDialog from '$lib/components/ConnectProviderDialog.svelte';
   import ManageAccountDialog from '$lib/components/ManageAccountDialog.svelte';
   import Modal from '$lib/components/Modal.svelte';
-  import Switch from '$lib/components/Switch.svelte';
   import RefreshControl from '$lib/components/RefreshControl.svelte';
   import TestAccountDialog from '$lib/components/TestAccountDialog.svelte';
   import {
@@ -1470,29 +1470,30 @@
           else setFilters({ q: e.currentTarget.value });
         }}
       />
-      <select
-        class="select w-full sm:w-36"
+      <Select
+        class="w-full sm:w-36"
         aria-label={$t('Account type')}
         value={filters.type}
-        onchange={(e) => setFilters({ type: e.currentTarget.value as ProviderListFilters['type'] })}
-      >
-        <option value="all">{$t('All types')}</option>
-        <option value="subscription">{$t('Subscription')}</option>
-        <option value="key">API Key</option>
-        <option value="keyless">{$t('No key required')}</option>
-      </select>
-      <select
-        class="select w-full sm:w-36"
+        options={[
+          { value: 'all', label: $t('All types') },
+          { value: 'subscription', label: $t('Subscription') },
+          { value: 'key', label: $t('API Key') },
+          { value: 'keyless', label: $t('No key required') },
+        ]}
+        onchange={(value) => setFilters({ type: value as ProviderListFilters['type'] })}
+      />
+      <Select
+        class="w-full sm:w-36"
         aria-label={$t('Status')}
         value={filters.status}
-        onchange={(e) =>
-          setFilters({ status: e.currentTarget.value as ProviderListFilters['status'] })}
-      >
-        <option value="all">{$t('All statuses')}</option>
-        <option value="ok">{$t('Normal')}</option>
-        <option value="attention">{$t('Needs attention')}</option>
-        <option value="paused">{$t('Paused')}</option>
-      </select>
+        options={[
+          { value: 'all', label: $t('All statuses') },
+          { value: 'ok', label: $t('Normal') },
+          { value: 'attention', label: $t('Needs attention') },
+          { value: 'paused', label: $t('Paused') },
+        ]}
+        onchange={(value) => setFilters({ status: value as ProviderListFilters['status'] })}
+      />
       <div class="ml-auto flex flex-wrap items-center gap-2">
         {#if rows.length > 0}
           {@const selectedStrategy =
@@ -1503,18 +1504,17 @@
             title={$t(selectedStrategy.description)}
           >
             <span class="shrink-0">{$t('Subscription account usage')}</span>
-            <select
-              class="select w-40 disabled:opacity-50"
+            <Select
+              class="w-40"
               aria-label={$t('Account usage strategy')}
               value={overview.selectionStrategy}
+              options={strategyOptions.map((option) => ({
+                value: option.value,
+                label: $t(option.label),
+              }))}
               disabled={savingStrategy}
-              onchange={(e) =>
-                saveSelectionStrategy(e.currentTarget.value as OAuthSelectionStrategy)}
-            >
-              {#each strategyOptions as option (option.value)}
-                <option value={option.value}>{$t(option.label)}</option>
-              {/each}
-            </select>
+              onchange={(value) => saveSelectionStrategy(value as OAuthSelectionStrategy)}
+            />
           </label>
         {/if}
         <RefreshControl
@@ -2217,7 +2217,7 @@
         <p class="mt-2 text-sm font-medium text-ink-body">{confirmingReset.creditTitle}</p>
       {/if}
       <label class="checkbox-field mt-4" data-testid="reset-auto-reset-toggle">
-        <input type="checkbox" class="checkbox" bind:checked={confirmingReset.autoReset} />
+        <Checkbox bind:checked={confirmingReset.autoReset} />
         <span class="text-sm text-ink-body"
           >{$t('Also auto-reset this account in the future (at most once per hour)')}</span
         >

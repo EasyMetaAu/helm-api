@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { chooseValue, readOptions, shownLabel } from '$lib/test/select';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import type { ApiKeyView } from '$lib/api/keys.js';
@@ -338,14 +339,15 @@ describe('requests list page', () => {
       }),
     });
     const select = screen.getByTestId('filter-key');
-    expect(
-      within(select).getByRole('option', { name: 'Prod / helm_live_prod' }),
-    ).toBeInTheDocument();
-    expect(
-      within(select).getByRole('option', { name: /helm_live_old.*revoked/i }),
-    ).toBeInTheDocument();
+    const options = await readOptions(select);
+    expect(options.map((o) => o.label)).toEqual(
+      expect.arrayContaining([
+        'Prod / helm_live_prod',
+        expect.stringMatching(/helm_live_old.*revoked/i),
+      ]),
+    );
 
-    await fireEvent.change(select, { target: { value: 'k_42' } });
+    await chooseValue(select, 'k_42');
     expect(goto).toHaveBeenCalledWith('?key_id=k_42', expect.anything());
   });
 
@@ -357,9 +359,9 @@ describe('requests list page', () => {
         keys: [apiKey('k_42', { name: 'Prod', prefix: 'helm_live_prod' })],
       }),
     });
-    const select = screen.getByTestId('filter-key') as HTMLSelectElement;
-    expect(select.value).toBe('k_42');
-    await fireEvent.change(select, { target: { value: '' } });
+    const select = screen.getByTestId('filter-key');
+    expect(shownLabel(select)).toContain('Prod');
+    await chooseValue(select, '');
     expect(goto).toHaveBeenCalledWith('?', expect.anything());
   });
 
@@ -469,14 +471,14 @@ describe('requests list page', () => {
   it('changing rows-per-page navigates with pageSize (and resets to page 1)', async () => {
     vi.mocked(goto).mockClear();
     render(ListPage, { data: listData([item('tr_a')], { total: 1000, page: 5, pageSize: 50 }) });
-    await fireEvent.change(screen.getByTestId('pager-page-size'), { target: { value: '100' } });
+    await chooseValue(screen.getByTestId('pager-page-size'), '100');
     expect(goto).toHaveBeenCalledWith('?pageSize=100', expect.anything());
   });
 
   it('changing a filter navigates with the filter in the querystring (resets to page 1)', async () => {
     vi.mocked(goto).mockClear();
     render(ListPage, { data: listData([item('tr_a')], { total: 120, page: 2, pageSize: 50 }) });
-    await fireEvent.change(screen.getByTestId('filter-status'), { target: { value: 'error' } });
+    await chooseValue(screen.getByTestId('filter-status'), 'error');
     expect(goto).toHaveBeenCalledWith('?status=error', expect.anything());
   });
 

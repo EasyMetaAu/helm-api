@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { Checkbox, Select } from '@helm/ui';
+  import { plainOptions, PROXY_TYPE_OPTIONS } from '$lib/select-options';
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
   import { tooltip } from '$lib/tooltip';
   import { onMount, onDestroy } from 'svelte';
@@ -28,6 +30,10 @@
     providers?: ManagedProviderView[];
     onconfigure?: (provider: ManagedProviderView) => void;
   } = $props();
+  const strategyOptions = $derived([
+    { value: 'round_robin', label: $t('Round robin') },
+    { value: 'manual_priority', label: $t('Manual priority') },
+  ]);
   let pools = $state<ApiKeyPoolView[]>([]);
   let busy = $state(false);
   let error = $state('');
@@ -426,23 +432,20 @@
                   );
                 }}>{$t('Batch test and recover')}</button
               >
-              <select
+              <Select
                 aria-label={$t('API key rotation strategy')}
-                class="select h-11 min-w-0 flex-1 sm:h-9 sm:w-40 sm:flex-none"
+                class="min-w-0 flex-1 sm:w-40 sm:flex-none"
                 value={pool.strategy}
+                options={strategyOptions}
                 disabled={busy || !pool.configured}
-                onchange={(e) =>
+                onchange={(strategy) =>
                   run(async () => {
                     await write(`${base}/${encodeURIComponent(pool.id)}/strategy`, 'PUT', {
-                      strategy: e.currentTarget.value,
+                      strategy,
                     });
                     await load();
                   })}
-              >
-                <option value="round_robin">{$t('Round robin')}</option><option
-                  value="manual_priority">{$t('Manual priority')}</option
-                >
-              </select>
+              />
             </div>
           </div>
           {#if !pool.configured}<p class="alert-warn">
@@ -621,16 +624,18 @@
       {#if error}<p role="alert" class="alert-error">{error}</p>{/if}
       <label class="block"
         >{$t('Provider type')}
-        <select
-          class="select mt-2 w-full"
+        <Select
+          class="mt-2"
+          fullWidth
           aria-label={$t('Provider type')}
           bind:value={adding}
+          options={pools.map((pool) => ({
+            value: pool.id,
+            label: poolName(pool),
+            disabled: !pool.configured,
+          }))}
           disabled={busy}
-        >
-          {#each pools as pool (pool.id)}
-            <option value={pool.id} disabled={!pool.configured}>{poolName(pool)}</option>
-          {/each}
-        </select>
+        />
       </label>
       <label class="block"
         >{$t('API keys (one per line)')}<textarea
@@ -714,18 +719,17 @@
       <fieldset class="form-section space-y-3 p-3">
         <legend class="px-1 text-sm font-semibold">{$t('Account proxy')}</legend>
         <label class="checkbox-field"
-          ><input class="checkbox" type="checkbox" bind:checked={useProxy} />{$t(
-            'Use a proxy for this account',
-          )}</label
+          ><Checkbox bind:checked={useProxy} />{$t('Use a proxy for this account')}</label
         >
         {#if useProxy}
           <div class="grid grid-cols-2 gap-3">
             <label class="text-sm"
-              >{$t('Proxy protocol')}<select class="select mt-1 w-full" bind:value={proxyType}
-                ><option value="http">HTTP</option><option value="https">HTTPS</option><option
-                  value="socks5">SOCKS5</option
-                ></select
-              ></label
+              >{$t('Proxy protocol')}<Select
+                class="mt-1"
+                fullWidth
+                bind:value={proxyType}
+                options={PROXY_TYPE_OPTIONS}
+              /></label
             ><label class="text-sm"
               >{$t('Proxy port')}<input
                 class="input mt-1 w-full"
@@ -794,22 +798,20 @@
         {#if currentPool}
           <label class="block text-sm"
             >{$t('API key rotation strategy')}
-            <select
-              class="select mt-1 w-full"
+            <Select
+              class="mt-1"
+              fullWidth
               value={currentPool.strategy}
+              options={strategyOptions}
               disabled={busy}
-              onchange={(e) =>
+              onchange={(strategy) =>
                 run(async () => {
                   await write(`${base}/${encodeURIComponent(currentPool.id)}/strategy`, 'PUT', {
-                    strategy: e.currentTarget.value,
+                    strategy,
                   });
                   await load();
                 })}
-            >
-              <option value="round_robin">{$t('Round robin')}</option><option
-                value="manual_priority">{$t('Manual priority')}</option
-              >
-            </select>
+            />
           </label>
           <details class="form-section p-3">
             <summary class="cursor-pointer text-sm font-semibold"
@@ -915,19 +917,16 @@
       </p>
       <label class="block"
         ><span class="field-label">{$t('Model')}</span>
-        <select
-          class="select w-full"
+        <Select
+          fullWidth
           bind:value={testModel}
+          options={plainOptions(testModels(testTarget.pool, testTarget.account))}
           disabled={testBusy}
           onchange={() => {
             testResult = null;
             testError = '';
           }}
-        >
-          {#each testModels(testTarget.pool, testTarget.account) as model}
-            <option value={model}>{model}</option>
-          {/each}
-        </select>
+        />
       </label>
       {#if testError}<p class="alert-error" role="alert">
           {$accountPrivacy ? $t('Failed') : testError}
@@ -976,16 +975,20 @@
     >
       <label class="block"
         >{$t('Model')}
-        <select
-          class="select mt-2 w-full"
+        <Select
+          class="mt-2"
+          fullWidth
           aria-label={$t('Model')}
           bind:value={batchModel}
+          options={plainOptions(
+            batchPool.models.filter((model) =>
+              batchPool!.accounts.some(
+                (a) => recoverable(a) && testModels(batchPool!, a).includes(model),
+              ),
+            ),
+          )}
           disabled={batchBusy}
-        >
-          {#each batchPool.models.filter( (model) => batchPool!.accounts.some((a) => recoverable(a) && testModels(batchPool!, a).includes(model)), ) as model}
-            <option value={model}>{model}</option>
-          {/each}
-        </select>
+        />
       </label>
       <ul class="space-y-2" aria-live="polite">
         {#each batchResults as item}

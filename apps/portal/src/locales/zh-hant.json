@@ -1,5 +1,11 @@
 {
   "— eval is disabled; rules were uncertain, so routing fell back to the balanced lane.": "——小模型複核未啟用；第 1 層規則無法確定，路由已轉入預設通道 balanced。",
+  "Other": "其他",
+  "Other models ({count})": "其他模型（{count} 個）",
+  "Custom range": "自訂範圍",
+  "Previous month": "上個月",
+  "Next month": "下個月",
+  "Choose dates": "選擇日期",
   "— none": "— 無",
   "; edit that file and restart the gateway to retune.": "；編輯該檔案並重新啟動閘道即可重新調參。",
   "? Helm will forget its stored tokens.": "? Helm 將忘記其儲存的權杖。",

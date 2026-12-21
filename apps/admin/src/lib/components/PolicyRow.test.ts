@@ -6,6 +6,7 @@ import {
   REASONING_EFFORTS,
   TASK_TYPE_OPTIONS,
 } from '$lib/api/policies.js';
+import { chooseValue, readOptions, shownLabel } from '$lib/test/select';
 import PolicyRow from './PolicyRow.svelte';
 
 function makePolicy(overrides: Partial<Policy> = {}): Policy {
@@ -63,19 +64,15 @@ describe('PolicyRow', () => {
       onmove: vi.fn(),
     });
 
-    await fireEvent.change(screen.getByLabelText(/task type/i), {
-      target: { value: 'coding' },
-    });
-    await fireEvent.change(screen.getByLabelText(/complexity/i), {
-      target: { value: 'complex' },
-    });
+    await chooseValue(screen.getByLabelText(/task type/i), 'coding');
+    await chooseValue(screen.getByLabelText(/complexity/i), 'complex');
 
     const last = onchange.mock.calls.at(-1)?.[0] as Policy;
     expect(last.match.task_type).toBe('coding');
     expect(last.match.complexity).toBe('complex');
   });
 
-  it('task_type / complexity dropdowns offer exactly the docs/03 + server enum sets (no free text)', () => {
+  it('task_type / complexity dropdowns offer exactly the docs/03 + server enum sets (no free text)', async () => {
     render(PolicyRow, {
       policy: makePolicy(),
       index: 0,
@@ -86,21 +83,19 @@ describe('PolicyRow', () => {
       onmove: vi.fn(),
     });
 
-    const taskSelect = screen.getByLabelText(/task type/i) as HTMLSelectElement;
-    const taskValues = Array.from(taskSelect.options)
-      .map((o) => o.value)
-      .filter((v) => v !== ''); // "" = unset/any
-    expect(taskValues).toEqual([...TASK_TYPE_OPTIONS]);
+    const taskSelect = screen.getByLabelText(/task type/i);
+    const taskOptions = (await readOptions(taskSelect)).filter((o) => o.value !== ''); // "" = unset/any
+    expect(taskOptions.map((o) => o.value)).toEqual([...TASK_TYPE_OPTIONS]);
+    // Stored values never show: every option has a plain-language label.
+    for (const option of taskOptions) expect(option.label).not.toBe(option.value);
 
-    const complexitySelect = screen.getByLabelText(/complexity/i) as HTMLSelectElement;
-    const complexityValues = Array.from(complexitySelect.options)
-      .map((o) => o.value)
-      .filter((v) => v !== '');
-    expect(complexityValues).toEqual([...COMPLEXITY_OPTIONS]);
+    const complexitySelect = screen.getByLabelText(/complexity/i);
+    const complexityOptions = (await readOptions(complexitySelect)).filter((o) => o.value !== '');
+    expect(complexityOptions.map((o) => o.value)).toEqual([...COMPLEXITY_OPTIONS]);
 
-    // it must be a <select>, not a free-text input
-    expect(taskSelect.tagName).toBe('SELECT');
-    expect(complexitySelect.tagName).toBe('SELECT');
+    // it must be a closed-list control (combobox), not a free-text input
+    expect(taskSelect).toHaveAttribute('role', 'combobox');
+    expect(complexitySelect).toHaveAttribute('role', 'combobox');
   });
 
   it('force-lane select updates use_lane (no max_lane cap)', async () => {
@@ -118,9 +113,7 @@ describe('PolicyRow', () => {
     // the retired max_lane "cap" select is gone.
     expect(screen.queryByLabelText(/max lane/i)).toBeNull();
 
-    await fireEvent.change(screen.getByLabelText(/use lane/i), {
-      target: { value: 'premium' },
-    });
+    await chooseValue(screen.getByLabelText(/use lane/i), 'premium');
     const last = onchange.mock.calls.at(-1)?.[0] as Policy;
     expect(last.use_lane).toBe('premium');
   });
@@ -137,14 +130,14 @@ describe('PolicyRow', () => {
       onmove: vi.fn(),
     });
 
-    const select = screen.getByLabelText(/policy reasoning effort/i) as HTMLSelectElement;
-    const values = Array.from(select.options)
-      .map((o) => o.value)
-      .filter((v) => v !== '');
-    expect(values).toEqual([...REASONING_EFFORTS]);
-    expect(select.value).toBe('medium');
+    const select = screen.getByLabelText(/policy reasoning effort/i);
+    const options = (await readOptions(select)).filter((o) => o.value !== '');
+    expect(options.map((o) => o.value)).toEqual([...REASONING_EFFORTS]);
+    // Stored values (xhigh, minimal …) never show: plain-language labels.
+    expect(options.map((o) => o.label)).toContain('Extra high');
+    expect(shownLabel(select)).toBe('Medium');
 
-    await fireEvent.change(select, { target: { value: 'xhigh' } });
+    await chooseValue(select, 'xhigh');
     const last = onchange.mock.calls.at(-1)?.[0] as Policy;
     expect(last.reasoning_effort).toBe('xhigh');
   });

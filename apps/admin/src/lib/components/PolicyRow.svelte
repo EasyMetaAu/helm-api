@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { Checkbox, Select } from '@helm/ui';
+  import { plainOptions } from '$lib/select-options';
+  import EffortSelect from '$lib/components/EffortSelect.svelte';
   import { tooltip } from '$lib/tooltip';
   import { untrack } from 'svelte';
   import {
@@ -10,6 +13,7 @@
     TASK_TYPE_OPTIONS,
   } from '$lib/api/policies.js';
   import { t } from '$lib/i18n';
+  import { enumLabel } from '$lib/format/enum-labels.js';
 
   // Single ordered policy row: a pure "condition → action" editor. It owns NO
   // matching logic (first-match resolution lives in headless core, Principle 1/Principle 5);
@@ -56,6 +60,8 @@
   let match = $state<PolicyMatch>({ ...initial.match });
   let useLane = $state<string>(initial.use_lane ?? '');
   let reasoningEffort = $state<ReasoningEffort | ''>(initial.reasoning_effort ?? '');
+
+  // Stored classifier values (`tool_use`, `xhigh` …) never show: plain-language labels.
 
   const isCatchAll = $derived(Object.keys(match).length === 0);
 
@@ -174,39 +180,42 @@
       <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <label class="field">
           <span class="field-label">{$t('Task type')}</span>
-          <select
-            class="select"
+          <Select
+            fullWidth
             value={match.task_type ?? ''}
-            onchange={(e) => emitMatch({ task_type: e.currentTarget.value })}
-          >
-            <option value="">{$t('(any)')}</option>
-            {#each TASK_TYPE_OPTIONS as opt (opt)}
-              <option value={opt}>{opt}</option>
-            {/each}
-          </select>
+            options={[
+              { value: '', label: $t('(any)') },
+              ...TASK_TYPE_OPTIONS.map((opt) => ({
+                value: opt,
+                label: $t(enumLabel('taskType', opt)),
+              })),
+            ]}
+            onchange={(value) => emitMatch({ task_type: value })}
+          />
         </label>
 
         <label class="field">
           <span class="field-label">{$t('Complexity')}</span>
-          <select
-            class="select"
+          <Select
+            fullWidth
             value={match.complexity ?? ''}
-            onchange={(e) => emitMatch({ complexity: e.currentTarget.value })}
-          >
-            <option value="">{$t('(any)')}</option>
-            {#each COMPLEXITY_OPTIONS as c (c)}
-              <option value={c}>{c}</option>
-            {/each}
-          </select>
+            options={[
+              { value: '', label: $t('(any)') },
+              ...COMPLEXITY_OPTIONS.map((c) => ({
+                value: c,
+                label: $t(enumLabel('complexity', c)),
+              })),
+            ]}
+            onchange={(value) => emitMatch({ complexity: value })}
+          />
         </label>
       </div>
 
       <label class="checkbox-field items-start">
-        <input
-          type="checkbox"
-          class="checkbox mt-0.5"
+        <Checkbox
+          class="mt-0.5"
           checked={match.needs_json === true}
-          onchange={(e) => emitMatch({ needs_json: e.currentTarget.checked ? true : undefined })}
+          onchange={(checked) => emitMatch({ needs_json: checked ? true : undefined })}
         />
         <span class="flex flex-col">
           <span class="field-label">{$t('Requires JSON output')}</span>
@@ -223,32 +232,24 @@
       <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <label class="field">
           <span class="field-label">{$t('Force lane')}</span>
-          <select
+          <Select
             aria-label={$t('use lane')}
-            class="select"
+            fullWidth
             value={useLane}
-            onchange={(e) => setLane(e.currentTarget.value)}
-          >
-            <option value="">{$t('(select lane)')}</option>
-            {#each lanes as l (l)}
-              <option value={l}>{l}</option>
-            {/each}
-          </select>
+            options={[{ value: '', label: $t('(select lane)') }, ...plainOptions(lanes)]}
+            onchange={(value) => setLane(value)}
+          />
         </label>
 
         <label class="field">
           <span class="field-label">{$t('Forced reasoning effort')}</span>
-          <select
+          <EffortSelect
             aria-label={$t('policy reasoning effort')}
-            class="select"
+            fullWidth
             value={reasoningEffort}
-            onchange={(e) => setReasoningEffort(e.currentTarget.value)}
-          >
-            <option value="">{$t('Unset (lane/client decides)')}</option>
-            {#each REASONING_EFFORTS as eff (eff)}
-              <option value={eff}>{eff}</option>
-            {/each}
-          </select>
+            leading={{ value: '', label: $t('Unset (lane/client decides)') }}
+            onchange={(value) => setReasoningEffort(value)}
+          />
         </label>
       </div>
     </fieldset>

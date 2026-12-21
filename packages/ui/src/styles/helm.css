@@ -1,0 +1,540 @@
+/* Helm design tokens, variants and component recipes — the ONE source shared by the
+   admin and portal apps. Each app's app.css does:
+     @import 'tailwindcss';
+     @import '@helm/ui/helm.css';
+     @source '<path to packages/ui/src>';   (so classes used by @helm/ui components exist)
+     @source '<path to layerchart/dist>';   (LayerChart ships class strings in node_modules)
+   Keep app-specific rules in the app's own app.css, not here. */
+
+/* A `.cards-table` is a real table only once its frame is wide enough to hold
+   every column; below that it stays a stack of cards. Measured on the frame, not
+   the viewport, because the sidebar takes 224px of a laptop screen. Short tables
+   opt into the earlier switch with `.cards-table-frame.compact`. */
+@custom-variant table-mode {
+  @container cards-table (width >= 64rem) {
+    @slot;
+  }
+  @container cards-table-compact (width >= 40rem) {
+    @slot;
+  }
+  @container cards-table-mid (width >= 60rem) {
+    @slot;
+  }
+}
+
+/* Touch sizing follows the INPUT DEVICE, never the viewport width: an iPad in
+   landscape (1180px) is still a finger, a narrow desktop window is still a mouse.
+   Controls are 44px (`min-h-11`) unless the primary pointer is fine; text inputs are
+   16px on touch (below that iOS Safari zooms the page on focus) and 14px on fine. */
+@custom-variant touch (@media (pointer: coarse));
+@custom-variant fine (@media (pointer: fine));
+
+/* ============================================================================
+   Helm admin — design tokens & component recipes (Tailwind v4, CSS-first).
+   Single source of truth for the UI. Pages compose the .recipe classes below
+   instead of hand-picking shades, so the visual language stays consistent.
+
+   Color ROLES (semantic, not literal): use bg-brand / text-ink-muted / etc.
+   for one-off needs; use the component recipes for buttons/cards/inputs/etc.
+   ========================================================================== */
+
+@theme {
+  /* — Surfaces & borders — */
+  --color-surface: var(--color-white); /* cards, dialogs, sidebar, header */
+  --color-canvas: var(--color-slate-50); /* app shell, table head, empty states */
+  --color-border: var(--color-slate-200); /* container outline */
+  --color-border-hair: var(--color-slate-100); /* in-table row divider */
+  --color-border-control: var(--color-slate-300); /* inputs, secondary buttons */
+
+  /* — Text (ink) — */
+  --color-ink: var(--color-slate-900); /* titles / headings */
+  --color-ink-strong: var(--color-slate-700); /* labels, strong body */
+  --color-ink-body: var(--color-slate-600); /* default cell / body text */
+  --color-ink-muted: var(--color-slate-500); /* descriptions, captions */
+  --color-ink-faint: var(--color-slate-400); /* muted glyphs only */
+
+  /* — Brand vs action (kept distinct on purpose) — */
+  --color-brand: var(--color-indigo-600); /* logo + active nav ONLY */
+  --color-brand-soft: var(--color-indigo-50); /* active nav background */
+  --color-action: var(--color-slate-800); /* primary button fill */
+  --color-action-hover: var(--color-slate-700);
+
+  /* — Status — */
+  --color-success: var(--color-emerald-600);
+  --color-danger: var(--color-red-600);
+  --color-warning: var(--color-amber-500);
+  --color-info: var(--color-sky-600);
+  /* Soft status pairs (chip background + text) — badges and callouts are built on
+     these, never on raw emerald/amber/red shades. */
+  --color-success-soft: var(--color-emerald-50);
+  --color-success-fg: var(--color-emerald-700);
+  --color-warning-soft: var(--color-amber-50);
+  --color-warning-fg: var(--color-amber-800);
+  --color-danger-soft: var(--color-red-50);
+  --color-danger-fg: var(--color-red-700);
+  --color-info-soft: var(--color-sky-50);
+  --color-info-fg: var(--color-sky-700);
+  --color-neutral-soft: var(--color-slate-100);
+  --color-neutral-fg: var(--color-slate-600);
+  --color-link: var(--color-sky-600); /* inline links + Layer-1 "rules" */
+  --color-eval: var(--color-violet-600); /* Layer-2 "eval" */
+
+  /* — Chart surfaces (LayerChart / LayerStack tokens) —
+     LayerChart's Tooltip/Axis/Grid style themselves with `bg-surface-100`,
+     `text-surface-content`, `stroke-surface-content/…` utilities. They are NOT
+     defined by Tailwind, so without these the tooltip renders with no background
+     (text blends into the chart) and the axes/grid strokes never appear. Mapped
+     onto our slate ramp so charts read on-brand. */
+  --color-surface-100: var(--color-white); /* tooltip background */
+  --color-surface-200: var(--color-slate-50);
+  --color-surface-300: var(--color-slate-100);
+  --color-surface-content: var(--color-slate-700); /* tooltip text, axis/grid strokes */
+
+  /* — Type scale: five sizes, two weights (400 / 600). Use via text-caption … text-display
+     or the recipes below; do not hand-pick text-xl / text-2xl. — */
+  --text-caption: 0.75rem; /* 12/16 labels, hints, table heads */
+  --text-caption--line-height: 1rem;
+  --text-body: 0.875rem; /* 14/20 default text, cells, controls on fine pointers */
+  --text-body--line-height: 1.25rem;
+  --text-heading: 1rem; /* 16/24 card and section titles */
+  --text-heading--line-height: 1.5rem;
+  --text-section: 1.25rem; /* 20/28 large section titles */
+  --text-section--line-height: 1.75rem;
+  --text-display: 1.75rem; /* 28/36 page titles, KPI values */
+  --text-display--line-height: 2.25rem;
+
+  /* — Radius: two tiers only — */
+  --radius-control: 0.25rem; /* buttons, inputs, pills (rounded) */
+  --radius-container: 0.5rem; /* cards, dialogs, tables (rounded-lg) */
+}
+
+/* Chart palette — ONE categorical palette for every chart (trend series, donut
+   slices, legends, tooltips). Assign by rank; group the tail into "other" (grey) so a
+   chart never repeats a colour. Plain custom properties (not @theme) because they are
+   consumed from JS (`color: 'var(--chart-1)'`), which Tailwind cannot see. */
+:root {
+  --chart-1: var(--color-indigo-500);
+  --chart-2: var(--color-sky-500);
+  --chart-3: var(--color-emerald-500);
+  --chart-4: var(--color-amber-500);
+  --chart-5: var(--color-rose-500);
+  --chart-6: var(--color-violet-500);
+  --chart-other: var(--color-slate-400);
+}
+
+/* The soft drop shadow LayerChart's tooltip applies via `elevation-1`. Without
+   it the floating tooltip has no lift off the chart. */
+@utility elevation-1 {
+  box-shadow:
+    0 1px 3px rgb(0 0 0 / 0.12),
+    0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+@layer components {
+  /* — Containers — */
+  .card {
+    @apply rounded-lg border border-slate-200 bg-white p-4;
+  }
+  .dialog {
+    @apply rounded-lg border border-slate-300 bg-white p-5 shadow-sm;
+  }
+  /* — Modal: centered overlay built from a fixed backdrop + scrim + panel — */
+  .modal-backdrop {
+    @apply fixed inset-0 z-50 flex items-center justify-center p-4;
+  }
+  .modal-scrim {
+    @apply absolute inset-0 cursor-default bg-slate-900/40;
+  }
+  .modal-panel {
+    @apply relative z-10 max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-lg border border-slate-300 bg-white p-5 shadow-lg focus:outline-none;
+  }
+
+  /* — Buttons — */
+  .btn-primary {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded bg-slate-800 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed whitespace-nowrap disabled:opacity-50 fine:min-h-0;
+  }
+  .btn-primary-sm {
+    @apply inline-flex cursor-pointer items-center justify-center gap-1.5 rounded bg-slate-800 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-secondary {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded border border-slate-300 px-3 py-1.5 text-sm text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed whitespace-nowrap disabled:opacity-50 fine:min-h-0;
+  }
+  .btn-success {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-emerald-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 whitespace-nowrap disabled:opacity-50 fine:min-h-0;
+  }
+  .btn-danger {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded bg-red-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 whitespace-nowrap disabled:opacity-50 fine:min-h-0;
+  }
+  .btn-danger-outline {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded border border-red-300 px-3 py-1.5 text-sm text-red-700 transition-colors hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 disabled:cursor-not-allowed whitespace-nowrap disabled:opacity-50 fine:min-h-0;
+  }
+  /* Compact icon control (reorder/remove rows). Real hit area + disabled state. */
+  .btn-icon {
+    @apply inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-slate-500 fine:h-7 fine:w-7;
+  }
+
+  /* Icon on/off button for compact per-row options (aria-pressed = on). Same hit
+     area as .btn-icon; a light border so an off option still reads as a control. */
+  .btn-icon-toggle {
+    @apply inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded border border-slate-200 text-slate-400 transition-colors hover:bg-slate-50 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-40 aria-pressed:border-slate-700 aria-pressed:bg-slate-700 aria-pressed:text-white aria-pressed:hover:bg-slate-600 fine:h-7 fine:w-7;
+  }
+  /* Contextual help is intentionally visible at rest and stateful when open. */
+  .btn-help {
+    @apply inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-slate-100 font-semibold text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-200 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 fine:h-7 fine:w-7;
+  }
+  .btn-help-open {
+    @apply border-slate-300 bg-slate-200 text-slate-800;
+  }
+  /* Instant tooltip ($lib/tooltip.ts): top-layer, fixed, never clipped. */
+  .tooltip {
+    @apply pointer-events-none fixed z-[60] max-w-xs rounded bg-slate-800 px-2 py-1 text-xs leading-snug whitespace-pre-line text-white shadow-md;
+  }
+  /* On/off switch (role="switch", see $lib/components/Switch.svelte). The track sits
+     inside a full-height hit area so it stays easy to tap. */
+  .switch {
+    @apply inline-flex min-h-11 cursor-pointer items-center focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 fine:min-h-0;
+  }
+  .switch-track {
+    @apply relative inline-flex h-5 w-9 shrink-0 items-center rounded-full bg-slate-300 transition-colors;
+  }
+  .switch-thumb {
+    @apply inline-block h-4 w-4 translate-x-0.5 rounded-full bg-white shadow-sm transition-transform;
+  }
+  .switch[aria-checked='true'] .switch-track {
+    @apply bg-slate-700;
+  }
+  .switch[aria-checked='true'] .switch-thumb {
+    @apply translate-x-4.5;
+  }
+  .switch:focus-visible .switch-track {
+    @apply ring-2 ring-slate-400;
+  }
+
+  /* — Row action menu ("⋯") — a native <details> that keeps its items in the DOM
+     (tests, a11y); $lib/menu closes it on click-away / Escape / item choice.
+     Primary actions stay as buttons in the row;
+     secondary/destructive ones live here, destructive last. — */
+  .menu {
+    @apply relative;
+  }
+  .menu-trigger {
+    @apply inline-flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded border border-slate-300 text-lg leading-none text-slate-600 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 fine:h-9 fine:w-9 [&::-webkit-details-marker]:hidden;
+  }
+  .menu-panel {
+    @apply absolute right-0 z-20 mt-1 flex w-44 flex-col rounded-lg border border-slate-200 bg-white p-1 text-left shadow-lg;
+  }
+  .menu-item {
+    @apply cursor-pointer rounded px-3 py-1.5 text-left text-sm text-ink-body hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .menu-item-danger {
+    @apply cursor-pointer rounded px-3 py-1.5 text-left text-sm text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  /* — Form controls — */
+  .input {
+    @apply min-h-11 w-full rounded border border-slate-300 px-2 py-1.5 text-base text-slate-900 transition-colors placeholder:text-slate-400 focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200 fine:min-h-0 fine:text-sm;
+  }
+  /* Compact variant of .input for inline/table use (per-key rate limits, the
+     latency cap). Same border + focus ring as .input — ONLY the padding is
+     tighter — so every text/number field shares one height + one focus state.
+     Width is set by the caller (e.g. `input-sm w-24`). */
+  .input-sm {
+    @apply min-h-11 rounded border border-slate-300 px-2 py-1 text-base text-slate-900 transition-colors placeholder:text-slate-400 focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200 fine:min-h-0 fine:text-sm;
+  }
+  /* The trigger button of @helm/ui <Select>. It hugs its content (with a floor);
+     the component adds `w-full` for form fields (`fullWidth`). The listbox itself
+     renders in the top layer (.select-listbox). */
+  .select {
+    @apply inline-flex min-h-11 min-w-32 max-w-full cursor-pointer items-center justify-between gap-2 rounded border border-slate-300 bg-white px-2 py-1.5 text-left text-base text-slate-700 transition-colors focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200 disabled:cursor-not-allowed disabled:opacity-50 fine:min-h-0 fine:text-sm;
+  }
+  .select[aria-expanded='true'] {
+    @apply border-slate-400 ring-2 ring-slate-200;
+  }
+  .select-listbox {
+    @apply m-0 max-h-72 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 text-sm text-slate-700 shadow-lg;
+  }
+  .select-option {
+    @apply flex min-h-11 cursor-pointer items-start gap-2 rounded px-2 py-1.5 text-left fine:min-h-0;
+  }
+  .select-option[data-active='true'] {
+    @apply bg-slate-100;
+  }
+  .select-option[aria-selected='true'] {
+    @apply font-semibold text-slate-900;
+  }
+  .select-option[aria-disabled='true'] {
+    @apply cursor-not-allowed opacity-50;
+  }
+  .select-group-label {
+    @apply px-2 pt-2 pb-1 text-xs font-semibold text-ink-muted;
+  }
+  /* The styled box of @helm/ui <Checkbox> (a visually-hidden native input drives it,
+     so forms, labels and keyboard behave natively). */
+  .checkbox {
+    @apply inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border border-slate-300 bg-white text-white transition-colors;
+  }
+  .checkbox-input:checked + .checkbox,
+  .checkbox-input:indeterminate + .checkbox {
+    @apply border-slate-700 bg-slate-700;
+  }
+  .checkbox-input:focus-visible + .checkbox {
+    @apply ring-2 ring-slate-400;
+  }
+  .checkbox-input:disabled + .checkbox {
+    @apply opacity-50;
+  }
+  /* "[box] label" inline group. Wrapped around <Checkbox>. */
+  .checkbox-field {
+    @apply flex min-h-11 items-center gap-2 text-sm text-slate-700 fine:min-h-0;
+  }
+  /* Vertical label → control → help group. The canonical form field stack. */
+  .field {
+    @apply flex flex-col gap-1;
+  }
+  .field-label {
+    @apply text-sm font-medium text-slate-700;
+  }
+  .field-help {
+    @apply text-xs text-slate-500;
+  }
+  /* — Collapsible form section (optional cap groups in the key dialogs) —
+     A native <details> styled as a bordered fold: clickable header row (title +
+     "Optional" badge + one-line state summary) and an indented field body.
+     Native disclosure keeps the content in the DOM (a11y, find-in-page, tests). */
+  .form-section {
+    @apply rounded-lg border border-slate-200;
+  }
+  .form-section-summary {
+    @apply flex cursor-pointer select-none list-none items-center gap-2 rounded-lg px-3 py-2.5 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 [&::-webkit-details-marker]:hidden;
+  }
+  .form-section-body {
+    @apply flex flex-col gap-3 border-t border-slate-100 p-3;
+  }
+  /* Standard card footer: a right-aligned action row (Save / Cancel) divided from
+     the fields above. Used at the bottom of every editable card so the primary
+     action sits in one consistent place app-wide. */
+  .card-actions {
+    @apply mt-1 flex items-center justify-end gap-3 border-t border-slate-100 pt-3;
+  }
+
+  /* — Badges / pills (self-contained, single class) —
+     Status badges sit on the soft status tokens (bg-*-soft + text-*-fg). Healthy rows
+     should show NO badge or a .status-dot; use a loud badge only for exceptions. */
+  .badge {
+    @apply inline-flex items-center rounded px-2 py-0.5 text-xs font-medium;
+  }
+  .badge-ok {
+    @apply inline-flex items-center rounded bg-success-soft px-2 py-0.5 text-xs font-medium text-success-fg;
+  }
+  .badge-error {
+    @apply inline-flex items-center rounded bg-danger-soft px-2 py-0.5 text-xs font-medium text-danger-fg;
+  }
+  .badge-warning {
+    @apply inline-flex items-center rounded bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning-fg;
+  }
+  .badge-info {
+    @apply inline-flex items-center rounded bg-info-soft px-2 py-0.5 text-xs font-medium text-info-fg;
+  }
+  .badge-neutral {
+    @apply inline-flex items-center rounded bg-neutral-soft px-2 py-0.5 text-xs font-medium text-neutral-fg;
+  }
+  /* Routing-layer badges keep their own hues (rules / eval / classifier fallback). */
+  .badge-rules {
+    @apply inline-flex items-center rounded bg-info-soft px-2 py-0.5 text-xs font-medium text-info-fg;
+  }
+  .badge-eval {
+    @apply inline-flex items-center rounded bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700;
+  }
+  .badge-classifier-fallback {
+    @apply inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-xs font-medium text-rose-700;
+  }
+  .badge-fallback {
+    @apply inline-flex items-center rounded bg-warning-soft px-2 py-0.5 text-xs font-medium text-warning-fg;
+  }
+  /* "Normal" state: an 8px dot + label, quiet. Pick the dot colour with a modifier
+     (default grey = off / unknown). */
+  .status-dot {
+    @apply inline-flex items-center gap-1.5 text-sm text-ink-body;
+  }
+  .status-dot::before {
+    content: '';
+    @apply size-2 shrink-0 rounded-full bg-slate-400;
+  }
+  .status-dot-success::before {
+    @apply bg-success;
+  }
+  .status-dot-warning::before {
+    @apply bg-warning;
+  }
+  .status-dot-danger::before {
+    @apply bg-danger;
+  }
+  .status-dot-info::before {
+    @apply bg-info;
+  }
+
+  /* — Progress bars (quota / session windows on the providers page) — */
+  /* A thin rounded track; the inner .progress-bar's width = used%, and its color
+     ramps with utilization (set inline by the consumer: normal/warn/danger). */
+  .progress-track {
+    @apply h-1.5 w-full overflow-hidden rounded-full bg-slate-200;
+  }
+  .progress-bar {
+    @apply h-full rounded-full transition-all;
+  }
+
+  /* — Page shell — every page fills the window (no max width): wide monitors show
+     more, and full screen reads as full screen. Tables stay readable at 1440px
+     through column grouping, not by capping the container. */
+  .page {
+    @apply flex w-full flex-col gap-4 px-4 py-6 md:px-8;
+  }
+
+  /* — Typography roles — */
+  .page-title {
+    @apply text-display font-semibold tracking-tight text-slate-900;
+  }
+  .section-header,
+  .card-title {
+    @apply text-heading font-semibold text-slate-900;
+  }
+  .section-desc {
+    @apply text-body text-slate-500;
+  }
+
+  /* — KPI: label (small, grey) → value (large, tabular) → unit → delta. The eye lands
+     on the number. Markup:
+       <div class="kpi"><div class="kpi-label">…</div>
+         <div class="kpi-value">21.6K<span class="kpi-unit">req</span></div>
+         <div class="kpi-delta" data-trend="up">12%</div></div> — */
+  .kpi {
+    @apply flex min-w-0 flex-col gap-1;
+  }
+  .kpi-label {
+    @apply text-caption text-ink-muted;
+  }
+  .kpi-value {
+    @apply text-display font-semibold tabular-nums text-ink;
+  }
+  .kpi-unit {
+    @apply ml-1 text-body font-normal text-ink-muted;
+  }
+  .kpi-delta {
+    @apply text-caption tabular-nums text-ink-muted;
+  }
+  .kpi-delta[data-trend='up']::before {
+    content: '↑ ';
+  }
+  .kpi-delta[data-trend='down']::before {
+    content: '↓ ';
+  }
+
+  /* — Tables — */
+  /* `relative` makes this the containing block for any absolutely-positioned
+     descendant (e.g. an `sr-only` <th> label). Without it such a child escapes to
+     <html> and, sitting at the far edge of a wide table, forces a phantom
+     page-wide horizontal scroll on small screens. */
+  .table-wrap {
+    @apply relative overflow-x-auto rounded-lg border border-slate-200;
+  }
+  /* whitespace-nowrap keeps every cell on one line so the table holds its natural
+     width and .table-wrap (overflow-x-auto) scrolls cleanly on small screens,
+     instead of cramming columns and soft-wrapping into a mess. Explicit block
+     lines inside a cell (e.g. the keys "Caps" stack) are unaffected. */
+  .table-base {
+    @apply w-full whitespace-nowrap text-left text-sm;
+  }
+  .table-head {
+    @apply bg-slate-50 text-xs font-medium uppercase tracking-wide text-slate-500;
+  }
+  .table-row {
+    @apply border-t border-slate-100 hover:bg-slate-50;
+  }
+
+  /* — Responsive "cards table" (Providers / API Keys) — these wide management
+     tables would otherwise hide columns (and their row actions) off a horizontal
+     scroll on phones. While the frame is narrow each row reflows into a divided
+     block whose cells flow into as many "label / value" columns as fit (the label
+     is injected from the cell's data-label; a cell without one, the row actions,
+     gets no caption). Once the frame fits every column
+     (`table-mode:`, see the variant at the top) it is an ordinary table.
+     Crucially there is still ONE <tr> per record (no duplicated markup), so unit
+     tests and screen readers see a single row. Pair with `data-label="…"` on every
+     <td>, drop `.table-row` from the <tr>, and wrap the <table> in a
+     `.cards-table-frame`. Cell classes that only make sense in the table layout
+     use `table-mode:` too, never a viewport breakpoint. */
+  .cards-table {
+    @apply w-full text-left text-sm;
+  }
+  .cards-table thead {
+    @apply hidden table-mode:table-header-group;
+  }
+  .cards-table tbody {
+    @apply block table-mode:table-row-group;
+  }
+  .cards-table tr {
+    @apply grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-x-4 border-t border-slate-100 py-2 first:border-t-0 table-mode:table-row table-mode:py-0 table-mode:hover:bg-slate-50;
+  }
+  .cards-table td {
+    @apply block min-w-0 px-3 py-1.5 table-mode:table-cell table-mode:whitespace-nowrap table-mode:py-2;
+  }
+  /* Round the header's outer corners so a frame left `overflow-visible` (for row
+     menus) still clips cleanly. */
+  .cards-table thead th {
+    @apply first:rounded-tl-lg last:rounded-tr-lg;
+  }
+  .cards-table td::before {
+    content: attr(data-label);
+    @apply mb-0.5 block text-xs font-medium uppercase tracking-wide text-ink-muted table-mode:hidden;
+  }
+  /* Row actions need no "Actions" caption; they sit at the bottom of their grid
+     slot so the buttons line up with the last line of the neighbouring cell. */
+  .cards-table td:not([data-label]) {
+    @apply self-end;
+  }
+  .cards-table td:not([data-label])::before {
+    @apply hidden;
+  }
+  /* One outlined frame in both layouts; rows are divided inside it. A container
+     query cannot style its own container, so the frame itself never switches. */
+  .cards-table-frame {
+    container: cards-table / inline-size;
+    @apply overflow-x-auto rounded-lg border border-slate-200 bg-white;
+  }
+  .cards-table-frame.compact {
+    container-name: cards-table-compact;
+  }
+  /* Tables that fit a 1280px laptop with the sidebar open (≈990px frame). */
+  .cards-table-frame.mid {
+    container-name: cards-table-mid;
+  }
+  /* Rows of short values (request lists) pack two cells per line on a phone. */
+  .cards-table-frame.dense .cards-table tr {
+    grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  }
+
+  /* — Tabs — */
+  /* Underline-style section switcher (e.g. the per-account Manage dialog). The
+     selected tab gets a slate underline + strong ink; the rest stay muted. Driven
+     by `aria-selected` so the markup carries the a11y state and the style follows. */
+  .tab-btn {
+    @apply -mb-px border-b-2 border-transparent px-1 pb-2 text-sm font-medium text-slate-500 transition-colors hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 aria-selected:border-slate-800 aria-selected:text-slate-900;
+  }
+
+  /* — Feedback & states — */
+  .alert-error {
+    @apply rounded border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700;
+  }
+  .alert-warn {
+    @apply rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800;
+  }
+  .alert-success {
+    @apply rounded border border-emerald-300 bg-emerald-50 px-3 py-2 text-sm text-emerald-700;
+  }
+  .empty-state {
+    @apply rounded-lg border border-dashed border-slate-300 bg-slate-50 p-10 text-center text-sm text-slate-500;
+  }
+  .link-inline {
+    @apply text-sky-600 transition-colors hover:text-sky-700 hover:underline;
+  }
+}

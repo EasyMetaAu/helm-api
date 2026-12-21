@@ -1,5 +1,11 @@
 {
   "— eval is disabled; rules were uncertain, so routing fell back to the balanced lane.": "— 평가가 비활성화되어 있습니다. 규칙이 불확실하여 라우팅이 balanced 레인으로 폴백되었습니다.",
+  "Other": "기타",
+  "Other models ({count})": "기타 모델 ({count}개)",
+  "Custom range": "직접 지정",
+  "Previous month": "이전 달",
+  "Next month": "다음 달",
+  "Choose dates": "날짜 선택",
   "— none": "— 없음",
   "; edit that file and restart the gateway to retune.": "; 해당 파일을 편집하고 게이트웨이를 다시 시작하여 다시 조정하세요.",
   "? Helm will forget its stored tokens.": "? Helm이 저장된 토큰을 잊어버립니다.",

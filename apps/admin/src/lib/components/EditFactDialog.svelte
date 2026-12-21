@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Select } from '@helm/ui';
   import { untrack } from 'svelte';
   import { type Fact, type FactPatch, type MemoryStatus, updateFact } from '$lib/api/memory.js';
   import Modal from '$lib/components/Modal.svelte';
@@ -89,11 +90,16 @@
 
     <label class="flex flex-col gap-1 text-sm">
       <span class="field-label">{$t('Status')}</span>
-      <select class="select w-40" aria-label={$t('Status')} bind:value={status}>
-        <option value="active">{$t('Active')}</option>
-        <option value="archived">{$t('Archived')}</option>
-        <option value="pruned">{$t('Pruned')}</option>
-      </select>
+      <Select
+        class="w-40"
+        aria-label={$t('Status')}
+        bind:value={status}
+        options={[
+          { value: 'active', label: $t('Active') },
+          { value: 'archived', label: $t('Archived') },
+          { value: 'pruned', label: $t('Pruned') },
+        ]}
+      />
     </label>
   </div>
 

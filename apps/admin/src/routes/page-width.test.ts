@@ -29,7 +29,10 @@ describe('admin page width', () => {
   });
 
   it('defines the shared page shell without a max width', () => {
-    const css = readFileSync(join(routesDir, '../app.css'), 'utf8');
+    const css = readFileSync(
+      join(routesDir, '../../../../packages/ui/src/styles/helm.css'),
+      'utf8',
+    );
     const shell = /\.page\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(shell).toContain('w-full');
     expect(shell).not.toMatch(/max-w-/);

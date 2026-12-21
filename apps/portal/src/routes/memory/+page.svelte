@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Select } from "@helm/ui";
   import { locale, t } from "$lib/i18n";
   import {
     formatCount,
@@ -430,24 +431,25 @@
           class="flex w-full flex-col gap-1 text-xs font-medium text-ink-muted sm:w-auto"
         >
           {$t("Status")}
-          <select
-            class="select w-full sm:w-40"
+          <Select
+            class="w-full sm:w-40"
             aria-label={$t("Fact status filter")}
             bind:value={factStatus}
+            options={[
+              { value: "active", label: $t("Active") },
+              { value: "superseded", label: $t("Superseded") },
+              { value: "archived", label: $t("Archived") },
+              { value: "pruned", label: $t("Pruned") },
+              { value: "all", label: $t("All") },
+            ]}
             onchange={() => {
               factPage = 1;
             }}
-          >
-            <option value="active">{$t("Active")}</option>
-            <option value="superseded">{$t("Superseded")}</option>
-            <option value="archived">{$t("Archived")}</option>
-            <option value="pruned">{$t("Pruned")}</option>
-            <option value="all">{$t("All")}</option>
-          </select>
+          />
         </label>
         <button
           type="button"
-          class="btn-primary-sm min-h-11 whitespace-nowrap md:min-h-0"
+          class="btn-primary-sm min-h-11 whitespace-nowrap fine:min-h-0"
           onclick={() => (showAddFact = true)}
         >
           {$t("Add fact")}

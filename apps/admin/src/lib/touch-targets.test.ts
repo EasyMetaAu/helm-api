@@ -3,11 +3,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-// Below `lg` the sidebar is a drawer and the layout is a touch layout, so every
-// control keeps a 44px hit area until then. Shrinking at `md` left 768px tablets
-// with 32px inputs next to 44px buttons.
+// Touch sizing follows the INPUT DEVICE, never the viewport width. An iPad in
+// landscape (1180px) is still a finger and a narrow desktop window is still a mouse, so
+// controls are 44px (`min-h-11`) and shrink only on a fine pointer (`fine:`). Inputs are
+// 16px on touch (below that iOS Safari zooms the page on focus) and 14px on a fine pointer.
 const srcDir = join(dirname(fileURLToPath(import.meta.url)), '..');
-const css = readFileSync(join(srcDir, 'app.css'), 'utf8');
+const css = readFileSync(join(srcDir, '../../../packages/ui/src/styles/helm.css'), 'utf8');
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -22,17 +23,36 @@ function recipe(name: string): string {
 }
 
 describe('touch targets', () => {
-  it('gives form controls the same touch height as buttons', () => {
-    for (const name of ['input', 'input-sm', 'select', 'btn-primary', 'btn-secondary']) {
-      expect(recipe(name), name).toMatch(/\bmin-h-11\b[\s\S]*\blg:min-h-0\b/);
-    }
-    expect(recipe('menu-trigger')).toMatch(/\bh-11 w-11\b[\s\S]*\blg:h-9 lg:w-9\b/);
+  it('defines the pointer variants', () => {
+    expect(css).toMatch(/@custom-variant touch \(@media \(pointer: coarse\)\)/);
+    expect(css).toMatch(/@custom-variant fine \(@media \(pointer: fine\)\)/);
   });
 
-  it('never shrinks a touch target before the sidebar breakpoint', () => {
-    const offenders = sources(srcDir).filter((file) =>
-      /\bmd:(min-h-0|h-4 md:w-4|h-7 md:w-7)\b/.test(readFileSync(file, 'utf8')),
+  it('gives form controls the same touch height as buttons, compact only on a fine pointer', () => {
+    for (const name of ['input', 'input-sm', 'select', 'btn-primary', 'btn-secondary']) {
+      expect(recipe(name), name).toMatch(/\bmin-h-11\b[\s\S]*\bfine:min-h-0\b/);
+    }
+    expect(recipe('menu-trigger')).toMatch(/\bh-11 w-11\b[\s\S]*\bfine:h-9 fine:w-9\b/);
+    expect(recipe('btn-icon')).toMatch(/\bh-11 w-11\b[\s\S]*\bfine:h-7 fine:w-7\b/);
+  });
+
+  it('keeps text inputs at 16px on touch and 14px on a fine pointer', () => {
+    for (const name of ['input', 'input-sm', 'select']) {
+      expect(recipe(name), name).toMatch(/\btext-base\b[\s\S]*\bfine:text-sm\b/);
+    }
+  });
+
+  it('never shrinks a control by viewport width', () => {
+    const files = [...sources(srcDir), join(srcDir, '../../../packages/ui/src/styles/helm.css')];
+    const offenders = files.filter((file) =>
+      /\b(?:sm|md|lg|xl):(?:min-h-0|h-4 \w+:w-4|h-7 \w+:w-7)\b/.test(readFileSync(file, 'utf8')),
     );
     expect(offenders.map((file) => file.slice(srcDir.length))).toEqual([]);
+  });
+
+  it('sizes the app shell with dvh so mobile browser chrome cannot hide the bottom edge', () => {
+    const layout = readFileSync(join(srcDir, 'routes/+layout.svelte'), 'utf8');
+    expect(layout).toContain('h-dvh');
+    expect(layout).not.toContain('h-screen');
   });
 });

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { chooseValue, readOptions } from '$lib/test/select';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiKeyView } from '$lib/api/keys.js';
 import type { Fact, MemoryScope, MemoryStats, Reflection } from '$lib/api/memory.js';
@@ -239,10 +240,12 @@ describe('memory page', () => {
 
     const select = screen.getByLabelText(/^key$/i);
     expect(select).toBeInTheDocument();
-    await waitFor(() => expect(within(select).getByText('Prod backend')).toBeInTheDocument());
+    await waitFor(async () =>
+      expect((await readOptions(select)).map((o) => o.label)).toContain('Prod backend'),
+    );
     expect(listKeys).toHaveBeenCalledTimes(1);
 
-    await fireEvent.change(select, { target: { value: 'k1' } });
+    await chooseValue(select, 'k1');
     await waitFor(() => expect(resolveKey).toHaveBeenCalledWith('k1'));
     // Resolving the key loads that account/project scope's facts.
     await waitFor(() => expect(listFacts).toHaveBeenCalled());
@@ -341,9 +344,11 @@ describe('memory page', () => {
     await fireEvent.click(screen.getAllByTestId('scope-row')[0]);
     await waitFor(() => expect(screen.getAllByTestId('fact-row').length).toBe(2));
     const statusSelect = screen.getByLabelText(/fact status filter/i);
-    expect(within(statusSelect).getByRole('option', { name: /superseded/i })).toBeInTheDocument();
+    expect((await readOptions(statusSelect)).map((o) => o.label.toLowerCase())).toContain(
+      'superseded',
+    );
     listFacts.mockClear();
-    await fireEvent.change(statusSelect, { target: { value: 'superseded' } });
+    await chooseValue(statusSelect, 'superseded');
     await waitFor(() =>
       expect(listFacts).toHaveBeenCalledWith(expect.objectContaining({ status: 'superseded' })),
     );

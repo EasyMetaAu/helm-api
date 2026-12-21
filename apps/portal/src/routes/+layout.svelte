@@ -47,7 +47,7 @@
 {#if onLoginRoute || !$apiKey}
   {@render children()}
 {:else}
-  <div class="min-h-screen bg-canvas text-ink">
+  <div class="min-h-dvh bg-canvas text-ink">
     <!-- The mobile nav drawer lives inside the header; a click below it closes it. -->
     <header
       class="border-b border-border bg-surface"
@@ -114,7 +114,7 @@
                user clicks the blank area (only wired while it's open). -->
           <div class="relative" use:clickOutside={() => (menuOpen = false)}>
             <button
-              class="inline-flex min-h-11 items-center rounded-full border border-border bg-canvas px-3 py-1.5 text-xs font-mono text-ink-body hover:text-ink md:min-h-0"
+              class="inline-flex min-h-11 items-center rounded-full border border-border bg-canvas px-3 py-1.5 text-xs font-mono text-ink-body hover:text-ink fine:min-h-0"
               onclick={() => (menuOpen = !menuOpen)}
             >
               {keyFingerprint($apiKey)}
@@ -141,7 +141,7 @@
                   <LocaleSwitcher id="locale-switcher-menu" />
                 </div>
                 <button
-                  class="flex min-h-11 w-full items-center rounded px-2 py-1.5 text-left text-sm text-danger hover:bg-canvas md:min-h-0"
+                  class="flex min-h-11 w-full items-center rounded px-2 py-1.5 text-left text-sm text-danger hover:bg-canvas fine:min-h-0"
                   onclick={clearKey}
                 >
                   {$t("Sign out")}

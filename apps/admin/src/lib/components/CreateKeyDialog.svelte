@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Select } from '@helm/ui';
   import {
     type ApiKeyView,
     type CreateKeyInput,
@@ -9,6 +10,7 @@
   import KeyCapsForm, { emptyKeyCaps, weeklyAnchorValue } from '$lib/components/KeyCapsForm.svelte';
   import Modal from '$lib/components/Modal.svelte';
   import { t } from '$lib/i18n';
+  import { enumLabel } from '$lib/format/enum-labels.js';
 
   // Create-key dialog: owns the caps form AND the plaintext reveal. The plaintext
   // is wiped from component state on close; if the server has at-rest encryption
@@ -232,10 +234,15 @@
 
       <label class="flex flex-col gap-1 text-sm">
         <span class="field-label">{$t('Role')}</span>
-        <select bind:value={role} aria-label={$t('role')} class="select">
-          <option value="user">user</option>
-          <option value="root">root</option>
-        </select>
+        <Select
+          bind:value={role}
+          fullWidth
+          aria-label={$t('role')}
+          options={[
+            { value: 'user', label: $t(enumLabel('role', 'user')) },
+            { value: 'root', label: $t(enumLabel('role', 'root')) },
+          ]}
+        />
         <span class="field-help"
           >{$t(
             'user keys authenticate normal client traffic. root keys are for the management plane only.',
