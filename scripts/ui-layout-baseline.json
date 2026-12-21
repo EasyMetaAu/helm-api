@@ -4,18 +4,13 @@
     "apps/admin/src/lib/components/RequestPreview.svelte": 1,
     "apps/admin/src/routes/classifier/+page.svelte": 5,
     "apps/admin/src/routes/lanes/+page.svelte": 1,
-    "apps/portal/src/lib/components/RequestPreview.svelte": 1,
-    "apps/portal/src/routes/connect/+page.svelte": 4,
-    "apps/portal/src/routes/login/+page.svelte": 1
+    "apps/portal/src/lib/components/RequestPreview.svelte": 1
   },
   "G3": {
     "apps/admin/src/lib/components/LaneEditor.svelte": 1,
-    "apps/admin/src/routes/providers/+page.svelte": 3,
-    "apps/portal/src/routes/connect/+page.svelte": 1
+    "apps/admin/src/routes/providers/+page.svelte": 3
   },
-  "G4": {
-    "apps/portal/src/routes/connect/+page.svelte": 1
-  },
+  "G4": {},
   "G5": {
     "apps/admin/src/lib/components/ApiKeyPools.svelte": 4,
     "apps/admin/src/lib/components/ConversationTurn.svelte": 4,
@@ -103,8 +98,6 @@
     "apps/portal/src/lib/components/TextPreview.svelte": 2,
     "apps/portal/src/lib/components/TokensCell.svelte": 2,
     "apps/portal/src/routes/+layout.svelte": 1,
-    "apps/portal/src/routes/connect/+page.svelte": 19,
-    "apps/portal/src/routes/login/+page.svelte": 1,
     "apps/portal/src/routes/memory/+page.svelte": 3,
     "apps/portal/src/routes/requests/+page.svelte": 5
   },
@@ -129,8 +122,7 @@
     "apps/admin/src/routes/providers/+page.svelte": 6,
     "apps/portal/src/lib/components/ConversationTurn.svelte": 2,
     "apps/portal/src/lib/components/LocaleSwitcher.svelte": 1,
-    "apps/portal/src/lib/components/RefreshControl.svelte": 7,
-    "apps/portal/src/routes/connect/+page.svelte": 2
+    "apps/portal/src/lib/components/RefreshControl.svelte": 7
   },
   "G13": {
     "apps/admin/src/routes/classifier/+page.svelte": 1

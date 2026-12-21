@@ -620,7 +620,7 @@
   "parked": "已停用",
   "Password (optional)": "密码（可选）",
   "Paste the authorization code": "粘贴授权码",
-  "Paste your API key to view your usage and connect your clients.": "粘贴你的 API 密钥，查看用量并连接客户端。",
+  "Show key": "显示密钥",
   "Payload capture is available for this call. Large bodies are loaded on demand.": "此调用可使用请求内容记录。大型正文会按需加载。",
   "Payload capture is available for this call. Large bodies are loaded only when you open a section.": "此调用可使用请求内容记录。大型正文仅在你打开某个部分时加载。",
   "Payload was not available.": "请求内容不可用。",

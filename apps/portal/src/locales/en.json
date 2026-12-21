@@ -620,7 +620,7 @@
   "parked": "parked",
   "Password (optional)": "Password (optional)",
   "Paste the authorization code": "Paste the authorization code",
-  "Paste your API key to view your usage and connect your clients.": "Paste your API key to view your usage and connect your clients.",
+  "Show key": "Show key",
   "Payload capture is available for this call. Large bodies are loaded on demand.": "Payload capture is available for this call. Large bodies are loaded on demand.",
   "Payload capture is available for this call. Large bodies are loaded only when you open a section.": "Payload capture is available for this call. Large bodies are loaded only when you open a section.",
   "Payload was not available.": "Payload was not available.",
