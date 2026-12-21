@@ -1526,5 +1526,7 @@
   "Tried 1 candidate": "Tried 1 candidate",
   "Tried {count} candidates": "Tried {count} candidates",
   "Only part of the response was delivered by {model}": "Only part of the response was delivered by {model}",
-  "The response did not complete.": "The response did not complete."
+  "The response did not complete.": "The response did not complete.",
+  "Choose a scope or a key to see what the gateway remembers.": "Choose a scope or a key to see what the gateway remembers.",
+  "Last activity": "Last activity"
 }

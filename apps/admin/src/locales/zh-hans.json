@@ -1526,5 +1526,7 @@
   "Tried 1 candidate": "已尝试 1 个候选",
   "Tried {count} candidates": "已尝试 {count} 个候选",
   "Only part of the response was delivered by {model}": "{model} 只返回了部分内容",
-  "The response did not complete.": "响应未完成。"
+  "The response did not complete.": "响应未完成。",
+  "Choose a scope or a key to see what the gateway remembers.": "选择一个范围或密钥，查看网关记住了什么。",
+  "Last activity": "最近活动"
 }

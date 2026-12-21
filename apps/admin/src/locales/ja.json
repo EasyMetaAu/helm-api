@@ -1526,5 +1526,7 @@
   "Tried 1 candidate": "1 件の候補を試行",
   "Tried {count} candidates": "{count} 件の候補を試行",
   "Only part of the response was delivered by {model}": "{model} からは応答の一部のみ届きました",
-  "The response did not complete.": "レスポンスが完了しませんでした。"
+  "The response did not complete.": "レスポンスが完了しませんでした。",
+  "Choose a scope or a key to see what the gateway remembers.": "スコープまたはキーを選ぶと、ゲートウェイが記憶している内容を表示します。",
+  "Last activity": "最終アクティビティ"
 }

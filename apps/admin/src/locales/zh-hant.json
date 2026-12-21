@@ -1526,5 +1526,7 @@
   "Tried 1 candidate": "已嘗試 1 個候選",
   "Tried {count} candidates": "已嘗試 {count} 個候選",
   "Only part of the response was delivered by {model}": "{model} 只回傳了部分內容",
-  "The response did not complete.": "回應未完成。"
+  "The response did not complete.": "回應未完成。",
+  "Choose a scope or a key to see what the gateway remembers.": "選擇一個範圍或金鑰，查看閘道記住了什麼。",
+  "Last activity": "最近活動"
 }

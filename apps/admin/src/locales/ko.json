@@ -1526,5 +1526,7 @@
   "Tried 1 candidate": "후보 1개 시도함",
   "Tried {count} candidates": "후보 {count}개 시도함",
   "Only part of the response was delivered by {model}": "{model}에서 응답의 일부만 전달되었습니다",
-  "The response did not complete.": "응답이 완료되지 않았습니다."
+  "The response did not complete.": "응답이 완료되지 않았습니다.",
+  "Choose a scope or a key to see what the gateway remembers.": "범위나 키를 선택하면 게이트웨이가 기억하는 내용을 볼 수 있습니다.",
+  "Last activity": "최근 활동"
 }

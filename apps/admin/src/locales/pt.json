@@ -1526,5 +1526,7 @@
   "Tried 1 candidate": "1 candidato tentado",
   "Tried {count} candidates": "{count} candidatos tentados",
   "Only part of the response was delivered by {model}": "{model} entregou apenas parte da resposta",
-  "The response did not complete.": "A resposta não foi concluída."
+  "The response did not complete.": "A resposta não foi concluída.",
+  "Choose a scope or a key to see what the gateway remembers.": "Escolha um escopo ou uma chave para ver o que o gateway lembra.",
+  "Last activity": "Última atividade"
 }
