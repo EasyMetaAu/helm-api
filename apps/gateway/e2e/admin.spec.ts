@@ -150,6 +150,117 @@ test.describe("admin policy editing", () => {
   });
 });
 
+// ── The flat config pages (lanes, routing rules, classification) ───────────────
+// A click must STICK and live in the address. These run in a real browser because the bug
+// class they guard (a shallow replaceState / pushState leaves `page.url` on the old address,
+// so an effect that re-reads it undoes the click) cannot be seen with mocked stores.
+test.describe("admin config pages", () => {
+  test("classifier: a section click stays on that section and lives in the URL", async ({
+    page,
+  }) => {
+    await page.goto(`${BASE}/admin/classifier`);
+    const rules = page.getByTestId("tab-rules");
+    const review = page.getByTestId("tab-review");
+    await expect(rules).toHaveAttribute("aria-current", "location");
+
+    await review.click();
+    await expect(page).toHaveURL(/[?&]section=review\b/);
+    // The revert, if there were one, happened a tick after the click.
+    await page.waitForTimeout(300);
+    await expect(review).toHaveAttribute("aria-current", "location");
+    await expect(page).toHaveURL(/[?&]section=review\b/);
+    // Both sections are on the one page: the review settings are really in view.
+    await expect(page.getByRole("switch", { name: /eval/i })).toBeVisible();
+
+    // Back returns to the rules section.
+    await page.goBack();
+    await expect(page).not.toHaveURL(/[?&]section=review\b/);
+    await expect(rules).toHaveAttribute("aria-current", "location");
+  });
+
+  test("classifier: an old ?tab=review link opens the review section and is rewritten", async ({
+    page,
+  }) => {
+    await page.goto(`${BASE}/admin/classifier?tab=review`);
+    await expect(page).toHaveURL(/[?&]section=review\b/);
+    await expect(page).not.toHaveURL(/[?&]tab=/);
+    await expect(page.getByTestId("tab-review")).toHaveAttribute("aria-current", "location");
+    // A copied link restores the same section.
+    await page.goto(`${BASE}/admin/classifier?section=review`);
+    await expect(page.getByTestId("tab-review")).toHaveAttribute("aria-current", "location");
+  });
+
+  test("classifier: the rule dimensions show their first rows and a button for the rest", async ({
+    page,
+  }) => {
+    await page.goto(`${BASE}/admin/classifier`);
+    const rows = page.getByTestId("dimension-row");
+    await expect(rows.first()).toBeVisible();
+    const toggle = page.getByTestId("dimensions-toggle");
+    // The shipped classifier has more than 12 dimensions.
+    await expect(rows).toHaveCount(12);
+    await toggle.click();
+    expect(await rows.count()).toBeGreaterThan(12);
+    await page.waitForTimeout(300);
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  });
+
+  test("lanes: a lane row opens its editor from anywhere on the row, and +N expands the chain only", async ({
+    page,
+  }) => {
+    await page.goto(`${BASE}/admin/lanes`);
+    const card = page
+      .getByTestId("lane-card")
+      .filter({ has: page.getByRole("heading", { name: "economy", exact: true }) });
+    const summary = card.getByTestId("lane-summary");
+    await expect(summary).toHaveAttribute("aria-expanded", "false");
+    // Click the model chain (not the name): the whole row is the target.
+    await card.getByTestId("lane-chain").click({ position: { x: 2, y: 2 } });
+    await expect(summary).toHaveAttribute("aria-expanded", "true");
+    await card.getByTestId("lane-chain").click({ position: { x: 2, y: 2 } });
+    await expect(summary).toHaveAttribute("aria-expanded", "false");
+
+    const more = card.getByTestId("lane-chain-more");
+    if ((await more.count()) > 0) {
+      await more.click();
+      await expect(more).toHaveAttribute("aria-expanded", "true");
+      await expect(summary).toHaveAttribute("aria-expanded", "false");
+    }
+  });
+
+  test("lanes: a long group starts closed behind a Show all button", async ({ page }) => {
+    await page.goto(`${BASE}/admin/lanes`);
+    const toggles = page.getByTestId("lane-group-toggle");
+    // Every group that has a toggle has more than 12 lanes, and starts closed.
+    const count = await toggles.count();
+    for (let i = 0; i < count; i++) {
+      await expect(toggles.nth(i)).toHaveAttribute("aria-expanded", "false");
+    }
+    if (count > 0) {
+      const group = page.getByTestId("lane-group").filter({ has: toggles.first() });
+      await expect(group.getByTestId("lane-card")).toHaveCount(0);
+      await toggles.first().click();
+      await expect(toggles.first()).toHaveAttribute("aria-expanded", "true");
+      expect(await group.getByTestId("lane-card").count()).toBeGreaterThan(12);
+    }
+  });
+
+  test("policies: a rule row opens its editor and the Add policy button sits in the Rules section", async ({
+    page,
+  }) => {
+    await page.goto(`${BASE}/admin/policies`);
+    const section = page
+      .getByRole("heading", { name: "Rules", level: 2 })
+      .locator("xpath=ancestor::section[1]");
+    await expect(section.getByRole("button", { name: /^add policy$/i })).toBeVisible();
+    const first = page.getByTestId("policy-row").first();
+    const toggle = first.getByTestId("policy-toggle");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await first.getByTestId("policy-header").click({ position: { x: 2, y: 2 } });
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  });
+});
+
 test.describe("admin row action menu", () => {
   test("the ⋯ menu closes on a click outside it and on Escape", async ({ page }) => {
     await page.goto(`${BASE}/admin/keys`);

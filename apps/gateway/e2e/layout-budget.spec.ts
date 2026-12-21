@@ -251,9 +251,9 @@ const PAGES: Array<{
   { name: "keys", path: "/admin/keys", phase: "E", migrated: false },
   { name: "requests", path: "/admin/requests", phase: "E", migrated: false },
   { name: "providers", path: "/admin/providers", phase: "E", migrated: false },
-  { name: "classifier", path: "/admin/classifier", phase: "F", migrated: false },
-  { name: "policies", path: "/admin/policies", phase: "F", migrated: false },
-  { name: "lanes", path: "/admin/lanes", phase: "F", migrated: false },
+  { name: "classifier", path: "/admin/classifier", phase: "F", migrated: true },
+  { name: "policies", path: "/admin/policies", phase: "F", migrated: true },
+  { name: "lanes", path: "/admin/lanes", phase: "F", migrated: true },
 ];
 
 test.describe("layout budget pages", () => {
