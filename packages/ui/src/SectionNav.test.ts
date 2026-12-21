@@ -44,6 +44,11 @@ describe('SectionNav', () => {
     expect(links[1]).toHaveAttribute('href', '/settings?x=1&section=privacy');
   });
 
+  it('puts the testid of an item on its link', () => {
+    render(SectionNavHarness);
+    expect(screen.getByTestId('tab-privacy')).toHaveAttribute('href', '/settings?x=1&section=privacy');
+  });
+
   it('marks the current section with aria-current (the first one by default)', () => {
     render(SectionNavHarness);
     expect(screen.getByRole('link', { name: 'Traffic' })).toHaveAttribute(

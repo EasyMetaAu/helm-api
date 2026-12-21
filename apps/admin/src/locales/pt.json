@@ -1704,5 +1704,13 @@
   "Content": "Conteúdo",
   "Cost and usage": "Custo e uso",
   "Key prefix": "Prefixo da chave",
-  "This request was rebuilt from the session, so it can't be retried exactly.": "Esta solicitação foi reconstruída a partir da sessão, por isso não pode ser repetida com exatidão."
+  "This request was rebuilt from the session, so it can't be retried exactly.": "Esta solicitação foi reconstruída a partir da sessão, por isso não pode ser repetida com exatidão.",
+  "Account settings": "Configurações da conta",
+  "All limits follow the system default (unlimited).": "Todos os limites seguem o padrão do sistema (sem limite).",
+  "The other limits follow the system default (unlimited).": "Os demais limites seguem o padrão do sistema (sem limite).",
+  "Requests per minute": "Solicitações por minuto",
+  "Tokens per minute": "Tokens por minuto",
+  "The period chosen under Usage applies here too.": "O período escolhido em Uso também se aplica aqui.",
+  "Updated {time}": "Atualizado às {time}",
+  "of": "de"
 }

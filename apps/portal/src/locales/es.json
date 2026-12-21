@@ -1322,5 +1322,9 @@
   "Key prefix": "Prefijo de la clave",
   "This request was rebuilt from the session, so it can't be retried exactly.": "Esta solicitud se reconstruyó a partir de la sesión, así que no se puede reintentar con exactitud.",
   "Filters": "Filtros",
-  "More actions": "Más acciones"
+  "More actions": "Más acciones",
+  "At the default: {list}": "Con el valor predeterminado: {list}",
+  "Permissions and limits": "Permisos y límites",
+  "The other budgets are unlimited.": "Los demás presupuestos son ilimitados.",
+  "Your key has no spend, token or request limit.": "Esta clave no tiene límite de gasto, tokens ni solicitudes."
 }

@@ -7,44 +7,49 @@ const page = readFileSync(
 );
 
 describe("Portal account page", () => {
-  it("shows the key's effective limits and content retention in the details list", () => {
+  it("is one flat page: sections stacked on the shared Page, no boxes and no columns", () => {
+    expect(page).toContain("<Page");
+    expect(page).toContain("<Section");
+    // A box class, not the `*-card` test ids that name the sections.
+    expect(page).not.toMatch(/class="[^"]*(?<![-\w])(?:card|kpi)(?![-\w])/);
+    for (const banned of ["col-span", "grid-cols", "<dl", "@container", "max-w-"]) {
+      expect(page, banned).not.toContain(banned);
+    }
+  });
+
+  it("groups the key, budget, permissions, recording and memory into their own sections", () => {
+    for (const section of [
+      "Key",
+      "Your budget",
+      "Permissions and limits",
+      "Content recording",
+      "Memory",
+    ]) {
+      expect(page).toContain(`<Section title={$t("${section}")}`);
+    }
+    // The facts are rows of the shared FactGrid, not hand-built label/value pairs.
+    expect(page).toContain("<FactGrid");
+  });
+
+  it("collapses the settings left at the default into one sentence", () => {
+    expect(page).toContain("accountFacts");
+    expect(page).toContain("facts.sentence");
+  });
+
+  it("shows the key's effective limits and content retention", () => {
     for (const field of [
-      "concurrency_limit",
-      "allow_custom_model",
-      "allow_fast_mode",
       "request_content",
       "retention_days",
+      "memory.mode",
+      "memory.project_name",
     ]) {
       expect(page).toContain(field);
     }
-    expect(page).toContain('$t("No limit")');
     expect(page).toContain('$t("Kept {days} days"');
     expect(page).toContain('$t("Not set")');
   });
 
-  it("fills the window: key and access on the left, budget and memory on the right", () => {
-    expect(page).not.toContain("max-w-3xl");
-    expect(page).toContain("<dl");
-    // Plan 4.9: about 7/12 for the key, 5/12 for the budget and memory, chosen by the
-    // page's own width (container query), so no half of a wide screen sits empty.
-    expect(page).toContain("@container");
-    expect(page).toContain("@min-[64rem]:grid-cols-12");
-    expect(page).toContain("@min-[64rem]:col-span-7");
-    expect(page).toContain("@min-[64rem]:col-span-5");
-    // The label sits right next to its value, not a screen-width away from it.
-    expect(page).toContain("grid-cols-[minmax(7rem,12rem)_minmax(0,1fr)]");
-    // The long list is grouped into readable sections.
-    for (const section of ["Access", "Limits", "Content recording"]) {
-      expect(page).toContain(`$t("${section}")`);
-    }
-  });
-
-  it("sets only the non-default values apart", () => {
-    expect(page).toContain("accountHighlights");
-    expect(page).toContain("font-medium text-ink-strong");
-  });
-
-  it("links each card to where the person can act on it", () => {
+  it("links each section to where the person can act on it", () => {
     expect(page).toContain("/connect`");
     expect(page).toContain("/memory?settings=1`");
   });
@@ -55,5 +60,10 @@ describe("Portal account page", () => {
     expect(page).toContain("progress-bar");
     expect(page).toContain("me.budget.spend_usd");
     expect(page).toContain("me.budget.tokens");
+  });
+
+  it("says in one sentence when nothing in the budget is limited", () => {
+    expect(page).toContain("budget-unlimited");
+    expect(page).toContain("Your key has no spend, token or request limit.");
   });
 });

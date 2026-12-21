@@ -1704,5 +1704,13 @@
   "Content": "Content",
   "Cost and usage": "Cost and usage",
   "Key prefix": "Key prefix",
-  "This request was rebuilt from the session, so it can't be retried exactly.": "This request was rebuilt from the session, so it can't be retried exactly."
+  "This request was rebuilt from the session, so it can't be retried exactly.": "This request was rebuilt from the session, so it can't be retried exactly.",
+  "Account settings": "Account settings",
+  "All limits follow the system default (unlimited).": "All limits follow the system default (unlimited).",
+  "The other limits follow the system default (unlimited).": "The other limits follow the system default (unlimited).",
+  "Requests per minute": "Requests per minute",
+  "Tokens per minute": "Tokens per minute",
+  "The period chosen under Usage applies here too.": "The period chosen under Usage applies here too.",
+  "Updated {time}": "Updated {time}",
+  "of": "of"
 }

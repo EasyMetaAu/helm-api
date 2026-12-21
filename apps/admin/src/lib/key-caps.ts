@@ -31,27 +31,80 @@ export function limitLabel(v: number | null, tr: Tr): string {
   return v === 0 ? tr('Unlimited') : formatCount(v);
 }
 
-/**
- * One per-minute limit for the key page. A key value reads as itself (0 = unlimited);
- * no value follows the system default, shown with its real value when the settings are known.
- */
-function perMinute(v: number | null, system: number | null, tr: Tr): string {
-  if (v !== null) return limitLabel(v, tr);
-  const base = tr('Follows system default');
-  return system === null ? base : `${base} (${limitLabel(system, tr)})`;
+/** What a key without its own per-minute value is held to: null = unknown, 0 = unlimited. */
+function systemLimit(defaults: RateDefaults | null, value: number | undefined): number | null {
+  // Switched off means nothing is enforced, whatever the stored default number says.
+  if (defaults === null || value === undefined) return null;
+  return defaults.enabled ? value : 0;
 }
 
-/** "RPM: … · TPM: …" with the system default spelled out. */
-export function rateLimitText(
-  rpm: number | null,
-  tpm: number | null,
-  defaults: RateDefaults | null,
-  tr: Tr,
-): string {
-  // Switched off means nothing is enforced, whatever the stored default number says.
-  const system = (value: number | undefined): number | null =>
-    defaults === null || value === undefined ? null : defaults.enabled ? value : 0;
-  return `${tr('RPM')}: ${perMinute(rpm, system(defaults?.rpm), tr)} · ${tr('TPM')}: ${perMinute(tpm, system(defaults?.tpm), tr)}`;
+export type LimitId = 'rpm' | 'tpm' | 'concurrency' | 'effort' | 'budget';
+export interface LimitRow {
+  id: LimitId;
+  label: string;
+  value: string;
+}
+export interface LimitSummary {
+  /** The limits that actually shape this key; the rest are in `sentence`. */
+  rows: LimitRow[];
+  /** One sentence for the limits that are left at their default; null when every one shows. */
+  sentence: string | null;
+}
+
+/**
+ * The key page's limits. A limit shows as a row only when it changes something: the key
+ * sets it, or it follows a system default that is a real number. Limits that follow an
+ * unlimited (or unknown) system default collapse into one sentence, so an open key does
+ * not read as five rows of "unlimited" and a restricted key looks different at a glance.
+ */
+export function limitSummary(key: ApiKeyView, defaults: RateDefaults | null, tr: Tr): LimitSummary {
+  const rows: LimitRow[] = [];
+  const perMinute = (
+    id: 'rpm' | 'tpm',
+    label: string,
+    own: number | null,
+    system: number | undefined,
+  ): void => {
+    if (own !== null) {
+      rows.push({ id, label, value: limitLabel(own, tr) });
+      return;
+    }
+    const inherited = systemLimit(defaults, system);
+    if (inherited !== null && inherited !== 0) {
+      rows.push({
+        id,
+        label,
+        value: `${tr('Follows system default')} (${limitLabel(inherited, tr)})`,
+      });
+    }
+  };
+  perMinute('rpm', tr('Requests per minute'), key.rate_limit_rpm, defaults?.rpm);
+  perMinute('tpm', tr('Tokens per minute'), key.rate_limit_tpm, defaults?.tpm);
+  if (key.concurrency_limit !== null) {
+    rows.push({
+      id: 'concurrency',
+      label: tr('Concurrency'),
+      value: String(key.concurrency_limit),
+    });
+  }
+  if (key.max_reasoning_effort) {
+    rows.push({
+      id: 'effort',
+      label: tr('Max reasoning effort'),
+      value: tr(enumLabel('effort', key.max_reasoning_effort)),
+    });
+  }
+  const budget = budgetParts(key, tr);
+  if (budget.length > 0)
+    rows.push({ id: 'budget', label: tr('Budget'), value: budget.join(' · ') });
+
+  const sentence =
+    rows.length === 0
+      ? tr('All limits follow the system default (unlimited).')
+      : rows.length < 5
+        ? tr('The other limits follow the system default (unlimited).')
+        : null;
+  return { rows, sentence };
 }
 
 /** A budget window coarsened to its largest sensible unit ("1h", "30d"), never raw seconds. */

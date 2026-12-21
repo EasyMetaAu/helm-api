@@ -1704,5 +1704,13 @@
   "Content": "내용",
   "Cost and usage": "비용 및 사용량",
   "Key prefix": "키 접두사",
-  "This request was rebuilt from the session, so it can't be retried exactly.": "이 요청은 세션에서 복원한 것이라 정확히 다시 실행할 수 없습니다."
+  "This request was rebuilt from the session, so it can't be retried exactly.": "이 요청은 세션에서 복원한 것이라 정확히 다시 실행할 수 없습니다.",
+  "Account settings": "계정 설정",
+  "All limits follow the system default (unlimited).": "모든 제한은 시스템 기본값(무제한)을 따릅니다.",
+  "The other limits follow the system default (unlimited).": "나머지 제한은 시스템 기본값(무제한)을 따릅니다.",
+  "Requests per minute": "분당 요청 수",
+  "Tokens per minute": "분당 토큰 수",
+  "The period chosen under Usage applies here too.": "여기에도 ‘사용량’에서 선택한 기간이 적용됩니다.",
+  "Updated {time}": "{time} 업데이트",
+  "of": "/"
 }

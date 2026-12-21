@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { goto } from '$app/navigation';
+import { goto, pushState, replaceState } from '$app/navigation';
+import { resetMockPage, setMockPage } from '$lib/test/app-stores.mock';
 import type { ApiKeyView, KeyUsage } from '$lib/api/keys.js';
 import type { RequestListItem } from '$lib/api/requests.js';
 import type { DashboardStats } from '$lib/api/stats.js';
@@ -159,8 +160,8 @@ describe('key detail loader', () => {
       end: now,
     });
     expect((result.filters as KeyDetailFilters).range).toBe('today');
-    expect((result.filters as KeyDetailFilters).tab).toBe('overview');
-    // The request list belongs to its own tab now: the loader no longer fetches it.
+    expect((result.filters as KeyDetailFilters).section).toBe('overview');
+    // The request list loads from the page as it scrolls near: the loader does not fetch it.
     expect(mocks.listRequests).not.toHaveBeenCalled();
   });
 
@@ -176,14 +177,18 @@ describe('key detail loader', () => {
     };
     mocks.getKeysUsage.mockResolvedValue([{ ...mine, key_id: 'other' }, mine]);
 
-    const result = await loadKey('?range=30d&tab=usage');
+    const result = await loadKey('?range=30d&section=usage');
 
     const midnight = new Date(now);
     midnight.setHours(0, 0, 0, 0);
     expect(mocks.getKeysUsage).toHaveBeenCalledWith({ start: midnight.getTime() });
     expect(result.todayUsage).toEqual(mine);
     expect(result.lanes).toEqual(['economy', 'balanced']);
-    expect((result.filters as KeyDetailFilters).tab).toBe('usage');
+    expect((result.filters as KeyDetailFilters).section).toBe('usage');
+  });
+
+  it('reads an old ?tab= link as the section of the same name', async () => {
+    expect(((await loadKey('?tab=requests')).filters as KeyDetailFilters).section).toBe('requests');
   });
 
   it('starts stats, today usage and lanes concurrently after the key resolves', async () => {
@@ -351,6 +356,19 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+// The requests list loads when its section comes near the screen: a fake observer that
+// reports "visible" as soon as something is observed stands in for the scroll.
+function stubIntersection(): void {
+  class AlwaysVisible {
+    constructor(private readonly callback: (entries: Array<{ isIntersecting: boolean }>) => void) {}
+    observe(): void {
+      this.callback([{ isIntersecting: true }]);
+    }
+    disconnect(): void {}
+  }
+  vi.stubGlobal('IntersectionObserver', AlwaysVisible);
+}
+
 describe('key page: header and action bar', () => {
   it('shows the name, prefix, status and role', () => {
     render(KeyDetailPage, { data: pageData() });
@@ -361,6 +379,15 @@ describe('key page: header and action bar', () => {
     expect(within(header).getByText('Standard key')).toBeInTheDocument();
   });
 
+  it('keeps the admin-key warning as a muted line under the title', () => {
+    render(KeyDetailPage, { data: pageData({ key: keyView({ role: 'root' }) }) });
+    expect(
+      within(screen.getByTestId('page-header')).getByText(
+        'Management plane only — do not feed production traffic.',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('leaves "Share with a teammate" out of the ⋯ menu of an admin key', async () => {
     render(KeyDetailPage, { data: pageData({ key: keyView({ role: 'root' }) }) });
     await fireEvent.click(within(screen.getByTestId('key-action-bar')).getByTestId('key-menu'));
@@ -369,19 +396,28 @@ describe('key page: header and action bar', () => {
     expect(menu.queryByRole('button', { name: /share with a teammate/i })).toBeNull();
   });
 
-  it('puts Edit, Disable, Rotate and Revoke on the page, and the rest in the ⋯ menu', async () => {
+  it('puts Edit, Disable and Rotate on the page, and the rest in the ⋯ menu with Revoke last', async () => {
     render(KeyDetailPage, { data: pageData() });
     const bar = screen.getByTestId('key-action-bar');
-    for (const name of [/^edit$/i, /^disable$/i, /^rotate$/i, /^revoke$/i]) {
+    for (const name of [/^edit$/i, /^disable$/i, /^rotate$/i]) {
       expect(within(bar).getByRole('button', { name })).toBeInTheDocument();
     }
+    // Revoke is not one click away from Edit.
+    expect(within(bar).queryByRole('button', { name: /^revoke$/i })).toBeNull();
     await fireEvent.click(within(bar).getByTestId('key-menu'));
-    const menu = within(screen.getByRole('dialog', { name: 'More actions' }));
+    const panel = screen.getByRole('dialog', { name: 'More actions' });
+    const menu = within(panel);
     expect(menu.getByRole('button', { name: /view full key/i })).toBeInTheDocument();
     expect(menu.getByRole('button', { name: /share with a teammate/i })).toBeInTheDocument();
     expect(menu.getByRole('button', { name: /connect a client/i })).toBeInTheDocument();
     // Not repeated: the bar already has them.
-    expect(menu.queryByRole('button', { name: /^(edit|rotate|revoke)$/i })).toBeNull();
+    expect(menu.queryByRole('button', { name: /^(edit|rotate)$/i })).toBeNull();
+    // Revoke: last item, red, under a divider.
+    const items = menu.getAllByRole('button');
+    const revoke = menu.getByRole('button', { name: /^revoke$/i });
+    expect(items[items.length - 1]).toBe(revoke);
+    expect(revoke.className).toContain('menu-item-danger');
+    expect(revoke.previousElementSibling?.tagName).toBe('HR');
   });
 
   it('opens the same Edit dialog as the list and saves through updateKey', async () => {
@@ -414,7 +450,12 @@ describe('key page: header and action bar', () => {
 
   it('asks before revoking, then shows the key as revoked and drops the other actions', async () => {
     render(KeyDetailPage, { data: pageData() });
-    await fireEvent.click(screen.getByRole('button', { name: /^revoke$/i }));
+    await fireEvent.click(screen.getByTestId('key-menu'));
+    await fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'More actions' })).getByRole('button', {
+        name: /^revoke$/i,
+      }),
+    );
     const dialog = screen.getByRole('dialog', { name: /confirm revoke/i });
     expect(mocks.revokeKey).not.toHaveBeenCalled();
     await fireEvent.click(within(dialog).getByRole('button', { name: /confirm/i }));
@@ -449,25 +490,78 @@ describe('key page: header and action bar', () => {
   });
 });
 
-describe('key page: tabs', () => {
-  it('shows Overview, Usage, Requests and Memory, with the active one from the URL', () => {
-    render(KeyDetailPage, { data: pageData({ filters: { tab: 'usage' } }) });
-    const tabs = screen.getAllByRole('tab').map((el) => el.textContent?.trim());
-    expect(tabs).toEqual(['Overview', 'Usage', 'Requests', 'Memory']);
-    expect(screen.getByTestId('key-tab-usage')).toHaveAttribute('aria-selected', 'true');
+describe('key page: one flat page', () => {
+  beforeEach(() => {
+    vi.mocked(pushState).mockReset();
+    vi.mocked(replaceState).mockReset();
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+    setMockPage({ path: '/keys/k1' });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    resetMockPage();
   });
 
-  it('writes the chosen tab to the URL and keeps the window', async () => {
-    render(KeyDetailPage, { data: pageData({ filters: { range: '7d', tab: 'overview' } }) });
+  it('shows today, configuration, usage, memory and requests together, with no tabs', () => {
+    render(KeyDetailPage, { data: pageData() });
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
+    expect(
+      screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent?.trim()),
+    ).toEqual(expect.arrayContaining(['Today', 'Configuration', 'Usage', 'Memory', 'Requests']));
+    for (const id of [
+      'key-today',
+      'key-settings',
+      'key-usage',
+      'key-memory-section',
+      'key-requests',
+    ]) {
+      expect(screen.getByTestId(id)).toBeInTheDocument();
+    }
+  });
+
+  it('lists the sections in the bar in page order, the top one current', () => {
+    render(KeyDetailPage, { data: pageData() });
+    const bar = within(screen.getByTestId('key-sections'));
+    expect(bar.getAllByRole('link').map((el) => el.textContent?.trim())).toEqual([
+      'Overview',
+      'Usage',
+      'Memory',
+      'Requests',
+    ]);
+    expect(screen.getByTestId('key-tab-overview')).toHaveAttribute('aria-current', 'location');
+    expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it('opens on the section named in the address and scrolls to it', () => {
+    render(KeyDetailPage, { data: pageData({ filters: { section: 'usage' } }) });
+    expect(screen.getByTestId('key-tab-usage')).toHaveAttribute('aria-current', 'location');
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  });
+
+  it('rewrites an old ?tab= address to ?section= once, keeping the window', () => {
+    setMockPage({ path: '/keys/k1?tab=requests&range=7d' });
+    render(KeyDetailPage, { data: pageData({ filters: { section: 'requests', range: '7d' } }) });
+    expect(vi.mocked(replaceState)).toHaveBeenCalledWith('?section=requests&range=7d', {});
+  });
+
+  it('choosing a section pushes ?section= and keeps the window', async () => {
+    render(KeyDetailPage, { data: pageData({ filters: { range: '7d' } }) });
     await fireEvent.click(screen.getByTestId('key-tab-requests'));
-    expect(goto).toHaveBeenLastCalledWith('?tab=requests&range=7d', expect.anything());
+    expect(vi.mocked(pushState)).toHaveBeenLastCalledWith('?section=requests&range=7d', {});
     await fireEvent.click(screen.getByTestId('key-tab-overview'));
-    expect(goto).toHaveBeenLastCalledWith('?range=7d', expect.anything());
+    expect(vi.mocked(pushState)).toHaveBeenLastCalledWith('?range=7d', {});
+  });
+
+  it('"See usage" jumps to the usage section', async () => {
+    render(KeyDetailPage, { data: pageData() });
+    await fireEvent.click(screen.getByRole('link', { name: /see usage/i }));
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+    expect(vi.mocked(pushState)).toHaveBeenLastCalledWith('?section=usage', {});
   });
 });
 
-describe('key page: overview', () => {
-  it('reads the configuration as grouped settings', () => {
+describe('key page: today and configuration', () => {
+  it('reads the configuration as three groups of facts', () => {
     render(KeyDetailPage, {
       data: pageData({
         key: keyView({
@@ -480,27 +574,52 @@ describe('key page: overview', () => {
     });
     const settings = within(screen.getByTestId('key-settings'));
     expect(settings.getByRole('heading', { name: /configuration/i })).toBeInTheDocument();
+    expect(
+      settings.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent?.trim()),
+    ).toEqual(['Access', 'Limits', 'Content and memory']);
     expect(settings.getByText('balanced')).toBeInTheDocument();
     expect(settings.getByText('Only through lanes')).toBeInTheDocument();
     expect(settings.getByText(/^yes$/i)).toBeInTheDocument();
-    expect(settings.getByText(/RPM: 60/)).toBeInTheDocument();
+    // The per-minute limit is split in two facts; only the one that is set shows.
+    expect(settings.getByText('Requests per minute')).toBeInTheDocument();
+    expect(settings.getByText('60')).toBeInTheDocument();
+    expect(settings.queryByText('Tokens per minute')).toBeNull();
     expect(settings.getByText('High')).toBeInTheDocument();
   });
 
-  it('says a key without its own limit follows the system default, with its value', () => {
+  it('collapses limits left at their default into one sentence, not five "unlimited" rows', () => {
+    render(KeyDetailPage, { data: pageData() });
+    const settings = within(screen.getByTestId('key-settings'));
+    expect(screen.getByTestId('key-limits-default')).toHaveTextContent(
+      'All limits follow the system default (unlimited).',
+    );
+    for (const label of [
+      'Requests per minute',
+      'Tokens per minute',
+      'Concurrency',
+      'Max reasoning effort',
+      'Budget',
+    ]) {
+      expect(settings.queryByText(label)).toBeNull();
+    }
+  });
+
+  it('keeps the rest of the limits in the sentence when some are set', () => {
+    render(KeyDetailPage, { data: pageData({ key: keyView({ concurrency_limit: 4 }) }) });
+    expect(screen.getByTestId('key-limits-default')).toHaveTextContent(
+      'The other limits follow the system default (unlimited).',
+    );
+    expect(within(screen.getByTestId('key-settings')).getByText('Concurrency')).toBeInTheDocument();
+  });
+
+  it('shows a limit that follows a REAL system default, with its value', () => {
     render(KeyDetailPage, {
-      data: pageData({
-        key: keyView({ rate_limit_rpm: null, rate_limit_tpm: null }),
-        rateDefaults: { enabled: true, rpm: 120, tpm: 0 },
-      }),
+      data: pageData({ rateDefaults: { enabled: true, rpm: 120, tpm: 0 } }),
     });
     const settings = within(screen.getByTestId('key-settings'));
-    expect(
-      settings.getByText(
-        'RPM: Follows system default (120) · TPM: Follows system default (Unlimited)',
-      ),
-    ).toBeInTheDocument();
-    expect(settings.queryByText(/: Default/)).not.toBeInTheDocument();
+    expect(settings.getByText('Requests per minute')).toBeInTheDocument();
+    expect(settings.getByText('Follows system default (120)')).toBeInTheDocument();
+    expect(settings.queryByText('Tokens per minute')).toBeNull();
   });
 
   it('says "All lanes" and plain words for an unrestricted key', () => {
@@ -519,11 +638,15 @@ describe('key page: overview', () => {
     expect(today.getByTestId('today-errors')).toHaveTextContent('2');
     expect(today.getByTestId('today-spend')).toHaveTextContent('$0.25');
     expect(today.getByTestId('today-tokens')).toHaveTextContent('3.4K');
+    expect(today.getByTestId('today-errors').getAttribute('data-tone')).toBe('danger');
   });
 
-  it('says so plainly when the key has had no traffic today', () => {
+  it('says so plainly, in one muted line, when the key has had no traffic today', () => {
     render(KeyDetailPage, { data: pageData({ todayUsage: null }) });
-    expect(screen.getByTestId('today-empty')).toHaveTextContent('No requests from this key today.');
+    const empty = screen.getByTestId('today-empty');
+    expect(empty).toHaveTextContent('No requests from this key today.');
+    expect(empty.className).not.toContain('empty-state');
+    expect(screen.queryByTestId('today-requests')).toBeNull();
   });
 
   it('always links the Memory setting to the scoped memory view — even when memory is off', () => {
@@ -554,34 +677,42 @@ describe('key page: overview', () => {
     expect(screen.getByText('Inherit system setting')).toBeInTheDocument();
   });
 
-  it('keeps the weekly budget status: next reset and used / remaining', () => {
-    render(KeyDetailPage, {
-      data: pageData({
-        key: keyView({
-          budget_requests: 2,
-          budget_weekly_anchor: '2026-11-09T00:00:00.000Z',
-          over_budget_behavior: 'reject',
-          weekly_budget: {
-            anchor: '2026-11-09T00:00:00.000Z',
-            cycle_start: '2026-11-09T00:00:00.000Z',
-            resets_at: '2026-11-16T00:00:00.000Z',
-            requests: { limit: 2, used: 1, remaining: 1 },
-            tokens: null,
-            spend_usd: null,
-          } as never,
-        }),
-      }),
+  const weeklyKey = () =>
+    keyView({
+      budget_requests: 2,
+      budget_weekly_anchor: '2026-11-09T00:00:00.000Z',
+      over_budget_behavior: 'reject',
+      weekly_budget: {
+        anchor: '2026-11-09T00:00:00.000Z',
+        cycle_start: '2026-11-09T00:00:00.000Z',
+        resets_at: '2026-11-16T00:00:00.000Z',
+        requests: { limit: 2, used: 1, remaining: 1 },
+        tokens: null,
+        spend_usd: null,
+      } as never,
     });
+
+  it('keeps the weekly budget status: next reset and used / remaining', () => {
+    render(KeyDetailPage, { data: pageData({ key: weeklyKey() }) });
     const budget = within(screen.getByTestId('key-budget'));
     expect(budget.getByText(/Next reset/)).toBeInTheDocument();
     expect(budget.getByText(/1 used, 1 remaining of 2/)).toBeInTheDocument();
     expect(budget.getByText('Over budget: reject requests')).toBeInTheDocument();
   });
+
+  it('draws a budget bar under today when the key has a weekly budget, and none otherwise', () => {
+    const { unmount } = render(KeyDetailPage, { data: pageData({ key: weeklyKey() }) });
+    const bar = within(screen.getByTestId('today-budget'));
+    expect(bar.getByRole('progressbar', { name: 'Budget' })).toHaveAttribute('aria-valuenow', '50');
+    unmount();
+    render(KeyDetailPage, { data: pageData() });
+    expect(screen.queryByTestId('today-budget')).toBeNull();
+  });
 });
 
 describe('key page: usage', () => {
-  it('shows the headline cards and chart cards when the window has requests', () => {
-    render(KeyDetailPage, { data: pageData({ filters: { tab: 'usage' } }) });
+  it('shows the headline numbers and the charts when the window has requests', () => {
+    render(KeyDetailPage, { data: pageData() });
     expect(screen.getByTestId('stat-requests')).toHaveTextContent('42');
     expect(screen.getByTestId('stat-latency')).toHaveTextContent('1.5min');
     expect(screen.getByTestId('trend-card')).toBeInTheDocument();
@@ -589,7 +720,7 @@ describe('key page: usage', () => {
   });
 
   it('shows ONE friendly empty state, not a wall of zeros, when the window has no requests', () => {
-    render(KeyDetailPage, { data: pageData({ filters: { tab: 'usage' }, total: 0 }) });
+    render(KeyDetailPage, { data: pageData({ total: 0 }) });
     expect(screen.getByTestId('key-usage-empty')).toBeInTheDocument();
     expect(screen.queryByTestId('stat-requests')).toBeNull();
     expect(screen.queryByTestId('trend-card')).toBeNull();
@@ -597,16 +728,18 @@ describe('key page: usage', () => {
     expect(screen.getByTestId('range-30d')).toBeInTheDocument();
   });
 
-  it('changing the period keeps the usage tab', async () => {
-    render(KeyDetailPage, { data: pageData({ filters: { tab: 'usage' } }) });
+  it('changing the period keeps the section the reader is on', async () => {
+    render(KeyDetailPage, { data: pageData({ filters: { section: 'usage' } }) });
     await fireEvent.click(screen.getByTestId('range-7d'));
-    expect(goto).toHaveBeenLastCalledWith('?tab=usage&range=7d', expect.anything());
+    expect(goto).toHaveBeenLastCalledWith('?section=usage&range=7d', expect.anything());
   });
 });
 
 describe('key page: requests', () => {
+  beforeEach(() => stubIntersection());
+
   it("lists this key's requests, scoped to the key and the window", async () => {
-    render(KeyDetailPage, { data: pageData({ filters: { tab: 'requests' } }) });
+    render(KeyDetailPage, { data: pageData() });
     await screen.findByTestId('request-detail-link');
     const call = mocks.listRequests.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(call).toMatchObject({ keyId: 'k1', page: 1, pageSize: 50 });
@@ -614,16 +747,16 @@ describe('key page: requests', () => {
     expect(screen.getByTestId('key-requests-total')).toHaveTextContent('60');
   });
 
-  it('opens a request carrying THIS tab as `from`, so Back and prev/next stay on this key', async () => {
-    render(KeyDetailPage, { data: pageData({ filters: { tab: 'requests', range: '7d' } }) });
+  it('opens a request carrying THIS section as `from`, so Back and prev/next stay on this key', async () => {
+    render(KeyDetailPage, { data: pageData({ filters: { range: '7d' } }) });
     const link = await screen.findByTestId('request-detail-link');
     expect(link.getAttribute('href')).toBe(
-      `/requests/tr_1?from=${encodeURIComponent('/keys/k1?tab=requests&range=7d')}`,
+      `/requests/tr_1?from=${encodeURIComponent('/keys/k1?section=requests&range=7d')}`,
     );
   });
 
-  it('links to the global list for this key on the same window', async () => {
-    render(KeyDetailPage, { data: pageData({ filters: { tab: 'requests', range: '7d' } }) });
+  it('links to the global list for this key on the same window', () => {
+    render(KeyDetailPage, { data: pageData({ filters: { range: '7d' } }) });
     expect(screen.getByTestId('view-all-requests')).toHaveAttribute(
       'href',
       '/requests?range=7d&key_id=k1',
@@ -632,9 +765,7 @@ describe('key page: requests', () => {
 
   it('carries a custom date range into the global list', () => {
     render(KeyDetailPage, {
-      data: pageData({
-        filters: { tab: 'requests', startDate: '2026-06-01', endDate: '2026-06-03' },
-      }),
+      data: pageData({ filters: { startDate: '2026-06-01', endDate: '2026-06-03' } }),
     });
     expect(screen.getByTestId('view-all-requests')).toHaveAttribute(
       'href',
@@ -642,23 +773,25 @@ describe('key page: requests', () => {
     );
   });
 
-  it('says so when the window has none, and never fetches on the other tabs', async () => {
+  it('says so when the window has none', async () => {
     mocks.listRequests.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 50 });
-    const { unmount } = render(KeyDetailPage, {
-      data: pageData({ filters: { tab: 'requests' } }),
-    });
+    render(KeyDetailPage, { data: pageData() });
     expect(await screen.findByTestId('key-requests-empty')).toBeInTheDocument();
-    unmount();
+  });
+
+  it('fetches nothing until the section comes near the screen', async () => {
+    vi.unstubAllGlobals();
     mocks.listRequests.mockClear();
-    render(KeyDetailPage, { data: pageData({ filters: { tab: 'overview' } }) });
+    render(KeyDetailPage, { data: pageData() });
     await new Promise((r) => setTimeout(r, 0));
     expect(mocks.listRequests).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('key-requests-empty')).toBeNull();
   });
 });
 
 describe('key page: memory', () => {
   it("summarises this key's memory and links to the memory page filtered to the key", async () => {
-    render(KeyDetailPage, { data: pageData({ filters: { tab: 'memory' } }) });
+    render(KeyDetailPage, { data: pageData() });
     await waitFor(() => expect(screen.getByTestId('memory-facts')).toHaveTextContent('8'));
     expect(screen.getByTestId('memory-reflections')).toHaveTextContent('2');
     expect(mocks.resolveKey).toHaveBeenCalledWith('k1');
@@ -668,7 +801,7 @@ describe('key page: memory', () => {
 
   it('keeps the link when the summary cannot be read', async () => {
     mocks.resolveKey.mockRejectedValue(new Error('boom'));
-    render(KeyDetailPage, { data: pageData({ filters: { tab: 'memory' } }) });
+    render(KeyDetailPage, { data: pageData() });
     expect(await screen.findByTestId('key-memory-error')).toBeInTheDocument();
     expect(screen.getByTestId('open-memory')).toBeInTheDocument();
   });

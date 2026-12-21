@@ -16,7 +16,7 @@
   label="Settings sections"
   items={[
     { id: 'traffic', label: 'Traffic' },
-    { id: 'privacy', label: 'Privacy' },
+    { id: 'privacy', label: 'Privacy', testid: 'tab-privacy' },
     { id: 'logging', label: 'Logging' },
   ]}
   {active}

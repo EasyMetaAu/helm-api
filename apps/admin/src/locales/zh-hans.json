@@ -1704,5 +1704,13 @@
   "Content": "内容",
   "Cost and usage": "费用与用量",
   "Key prefix": "密钥前缀",
-  "This request was rebuilt from the session, so it can't be retried exactly.": "这条请求是根据会话重建的，无法精确重试。"
+  "This request was rebuilt from the session, so it can't be retried exactly.": "这条请求是根据会话重建的，无法精确重试。",
+  "Account settings": "账户设置",
+  "All limits follow the system default (unlimited).": "所有限制均跟随系统默认（不限）。",
+  "The other limits follow the system default (unlimited).": "其余限制均跟随系统默认（不限）。",
+  "Requests per minute": "每分钟请求数",
+  "Tokens per minute": "每分钟 Token 数",
+  "The period chosen under Usage applies here too.": "这里同样使用“用量”中选择的时间段。",
+  "Updated {time}": "更新于 {time}",
+  "of": "/"
 }

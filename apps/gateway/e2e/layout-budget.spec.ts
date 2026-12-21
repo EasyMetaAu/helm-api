@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { ADMIN_PASSWORD, ADMIN_USER, basicHeader } from "./fixtures/admin.js";
 import { checkLayout, LAYOUT_WIDTHS } from "./fixtures/layout-budget.js";
 
@@ -86,6 +86,128 @@ test.describe("layout budget helpers", () => {
   });
 });
 
+// A page that needs data of its own builds it in `prepare` (a created key, a mocked account)
+// and hands back the path to open; `cleanup` undoes it.
+interface Prepared {
+  path: string;
+  cleanup?: () => Promise<void>;
+}
+
+const DAY = 86_400_000;
+
+// A Claude subscription account with two quota windows, a current period and history, as the
+// admin API returns them, so the provider page is measured with all its sections filled.
+async function prepareProviderDetail(page: Page): Promise<Prepared> {
+  const now = Date.now();
+  const account = "layout@example.com";
+  const period = (start: number, end: number, tokens: number, partial = false) => ({
+    windowKey: "7d",
+    periodStartMs: start,
+    periodEndMs: end,
+    requests: Math.round(tokens / 40_000),
+    tokens,
+    costUsd: tokens / 1_000_000,
+    usedPercent: 40,
+    approximate: false,
+    partial,
+  });
+  await page.route("**/admin/api/oauth/overview*", (route) =>
+    route.fulfill({
+      json: {
+        configured: true,
+        selectionStrategy: "balanced",
+        providers: [
+          {
+            id: "anthropic",
+            name: "Anthropic",
+            flow: "manual_paste",
+            accounts: [
+              {
+                account,
+                email: account,
+                anthropicPlanType: "max",
+                expiresAt: null,
+                updatedAt: now,
+                healthy: true,
+                priority: 10,
+                schedulable: true,
+                fastMode: false,
+                proxy: null,
+                models: Array.from({ length: 14 }, (_, i) => `claude-layout-model-${i + 1}`),
+              },
+            ],
+          },
+        ],
+        usage: [],
+        quota: [],
+        refresh: {
+          state: "idle",
+          jobId: null,
+          requestedAt: null,
+          startedAt: null,
+          finishedAt: null,
+          lastSuccessAt: null,
+          nextAllowedAt: null,
+          error: null,
+        },
+      },
+    }),
+  );
+  await page.route("**/admin/api/oauth/quota", (route) =>
+    route.fulfill({
+      json: {
+        quota: [
+          {
+            providerId: "anthropic",
+            account,
+            windows: [
+              { key: "5h", usedPercent: 82, resetsAtMs: now + 3 * 3_600_000, windowMinutes: 300 },
+              { key: "7d", usedPercent: 40, resetsAtMs: now + 3 * DAY, windowMinutes: 10_080 },
+              {
+                key: "7d-fable",
+                usedPercent: 5,
+                resetsAtMs: now + 3 * DAY,
+                windowMinutes: 10_080,
+              },
+            ],
+            capturedAt: now,
+            source: "anthropic",
+            usageLimitedUntilMs: null,
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/admin/api/oauth/usage/periods*", (route) =>
+    route.fulfill({
+      json: {
+        current: [period(now - 2 * DAY, now + 5 * DAY, 383_000_000, true)],
+        periods: Array.from({ length: 6 }, (_, i) =>
+          period(now - (9 + 7 * i) * DAY, now - (2 + 7 * i) * DAY, (6 - i) * 90_000_000),
+        ),
+        daily: [],
+        weekly: [],
+      },
+    }),
+  );
+  return { path: `/admin/providers/${encodeURIComponent(`anthropic:${account}`)}` };
+}
+
+async function prepareKeyDetail(request: APIRequestContext): Promise<Prepared> {
+  const created = await request.post("/admin/api/keys", {
+    data: { role: "user", name: `layout budget key ${Date.now()}`, allowed_lanes: ["economy"] },
+  });
+  expect(created.status()).toBe(201);
+  const key = (await created.json()) as { key_id: string };
+  return {
+    path: `/admin/keys/${key.key_id}`,
+    cleanup: async () => {
+      await request.delete(`/admin/api/keys/${key.key_id}`);
+      await request.delete(`/admin/api/keys/${key.key_id}?purge=true`);
+    },
+  };
+}
+
 // A page is listed here once a phase migrates it to Page / Section. `boxBudget` is 4 unless
 // the plan allows more (request detail: 5).
 const PAGES: Array<{
@@ -94,6 +216,7 @@ const PAGES: Array<{
   phase: string;
   migrated: boolean;
   boxBudget?: number;
+  prepare?: (context: { page: Page; request: APIRequestContext }) => Promise<Prepared>;
 }> = [
   {
     name: "request detail",
@@ -112,10 +235,17 @@ const PAGES: Array<{
   {
     name: "provider detail",
     path: "/admin/providers",
-    phase: "C (needs an account id)",
-    migrated: false,
+    phase: "C",
+    migrated: true,
+    prepare: ({ page }) => prepareProviderDetail(page),
   },
-  { name: "key detail", path: "/admin/keys", phase: "C (needs a key id)", migrated: false },
+  {
+    name: "key detail",
+    path: "/admin/keys",
+    phase: "C",
+    migrated: true,
+    prepare: ({ request }) => prepareKeyDetail(request),
+  },
   { name: "settings", path: "/admin/settings", phase: "D", migrated: false },
   { name: "overview", path: "/admin/", phase: "D", migrated: false },
   { name: "keys", path: "/admin/keys", phase: "E", migrated: false },
@@ -138,11 +268,16 @@ test.describe("layout budget pages", () => {
         test.skip(`${title} (TODO phase ${entry.phase}: migrate to Page/Section first)`, () => {});
         continue;
       }
-      test(title, async ({ page }) => {
-        await page.setViewportSize({ width, height: 900 });
-        await page.goto(entry.path);
-        await expect(page.locator("[data-ui=page]")).toBeVisible();
-        expect(await checkLayout(page, { boxBudget: entry.boxBudget })).toEqual([]);
+      test(title, async ({ page, request }) => {
+        const prepared = (await entry.prepare?.({ page, request })) ?? { path: entry.path };
+        try {
+          await page.setViewportSize({ width, height: 900 });
+          await page.goto(prepared.path);
+          await expect(page.locator("[data-ui=page]")).toBeVisible();
+          expect(await checkLayout(page, { boxBudget: entry.boxBudget })).toEqual([]);
+        } finally {
+          await prepared.cleanup?.();
+        }
       });
     }
   }

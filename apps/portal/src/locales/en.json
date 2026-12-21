@@ -1322,5 +1322,9 @@
   "Key prefix": "Key prefix",
   "This request was rebuilt from the session, so it can't be retried exactly.": "This request was rebuilt from the session, so it can't be retried exactly.",
   "Filters": "Filters",
-  "More actions": "More actions"
+  "More actions": "More actions",
+  "At the default: {list}": "At the default: {list}",
+  "Permissions and limits": "Permissions and limits",
+  "The other budgets are unlimited.": "The other budgets are unlimited.",
+  "Your key has no spend, token or request limit.": "Your key has no spend, token or request limit."
 }

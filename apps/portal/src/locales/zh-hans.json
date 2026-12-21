@@ -1322,5 +1322,9 @@
   "Key prefix": "密钥前缀",
   "This request was rebuilt from the session, so it can't be retried exactly.": "这条请求是根据会话重建的，无法精确重试。",
   "Filters": "筛选",
-  "More actions": "更多操作"
+  "More actions": "更多操作",
+  "At the default: {list}": "保持默认：{list}",
+  "Permissions and limits": "权限与限制",
+  "The other budgets are unlimited.": "其余额度不限。",
+  "Your key has no spend, token or request limit.": "这把密钥没有花费、Token 或请求数限制。"
 }

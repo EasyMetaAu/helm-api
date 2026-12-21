@@ -21,7 +21,7 @@
     onreplace,
     testid,
   }: {
-    items: Array<{ id: string; label: string }>;
+    items: Array<{ id: string; label: string; testid?: string }>;
     active?: string;
     /** Accessible name of the nav. */
     label: string;
@@ -119,6 +119,7 @@
   {#each items as item (item.id)}
     <a
       href={hrefs[item.id]}
+      data-testid={item.testid}
       aria-current={item.id === current ? 'location' : undefined}
       class="-mb-px inline-flex min-h-11 shrink-0 items-center whitespace-nowrap border-b-2 border-transparent px-1 text-body font-medium text-ink-muted transition-colors hover:text-ink-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 aria-[current=location]:border-action aria-[current=location]:text-ink fine:min-h-9"
       onclick={(event) => onclick(event, item.id)}
