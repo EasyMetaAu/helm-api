@@ -1712,5 +1712,7 @@
   "Tokens per minute": "1分あたりのトークン数",
   "The period chosen under Usage applies here too.": "ここでも「使用量」で選んだ期間が適用されます。",
   "Updated {time}": "{time} に更新",
-  "of": "/"
+  "of": "/",
+  "Show {count} more models": "さらに {count} 件のモデルを表示",
+  "Show fewer models": "モデルを折りたたむ"
 }

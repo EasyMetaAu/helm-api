@@ -247,7 +247,7 @@ const PAGES: Array<{
     prepare: ({ request }) => prepareKeyDetail(request),
   },
   { name: "settings", path: "/admin/settings", phase: "D", migrated: false },
-  { name: "overview", path: "/admin/", phase: "D", migrated: false },
+  { name: "overview", path: "/admin/", phase: "D", migrated: true },
   { name: "keys", path: "/admin/keys", phase: "E", migrated: false },
   { name: "requests", path: "/admin/requests", phase: "E", migrated: false },
   { name: "providers", path: "/admin/providers", phase: "E", migrated: false },

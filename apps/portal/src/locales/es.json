@@ -1326,5 +1326,7 @@
   "At the default: {list}": "Con el valor predeterminado: {list}",
   "Permissions and limits": "Permisos y límites",
   "The other budgets are unlimited.": "Los demás presupuestos son ilimitados.",
-  "Your key has no spend, token or request limit.": "Esta clave no tiene límite de gasto, tokens ni solicitudes."
+  "Your key has no spend, token or request limit.": "Esta clave no tiene límite de gasto, tokens ni solicitudes.",
+  "Show {count} more models": "Mostrar {count} modelos más",
+  "Show fewer models": "Mostrar menos modelos"
 }

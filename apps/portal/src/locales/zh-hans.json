@@ -1326,5 +1326,7 @@
   "At the default: {list}": "保持默认：{list}",
   "Permissions and limits": "权限与限制",
   "The other budgets are unlimited.": "其余额度不限。",
-  "Your key has no spend, token or request limit.": "这把密钥没有花费、Token 或请求数限制。"
+  "Your key has no spend, token or request limit.": "这把密钥没有花费、Token 或请求数限制。",
+  "Show {count} more models": "再显示 {count} 个模型",
+  "Show fewer models": "收起模型"
 }

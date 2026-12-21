@@ -1,22 +1,17 @@
 {
   "G2": {
     "apps/admin/src/lib/components/ManagedProviders.svelte": 2,
-    "apps/admin/src/lib/components/OnboardingChecklist.svelte": 1,
     "apps/admin/src/lib/components/RequestPreview.svelte": 1,
-    "apps/admin/src/routes/+page.svelte": 8,
     "apps/admin/src/routes/classifier/+page.svelte": 5,
     "apps/admin/src/routes/lanes/+page.svelte": 1,
     "apps/admin/src/routes/settings/+page.svelte": 9,
     "apps/portal/src/lib/components/RequestPreview.svelte": 1,
-    "apps/portal/src/routes/+page.svelte": 13,
     "apps/portal/src/routes/connect/+page.svelte": 4,
     "apps/portal/src/routes/login/+page.svelte": 1
   },
   "G3": {
     "apps/admin/src/lib/components/LaneEditor.svelte": 1,
-    "apps/admin/src/routes/+page.svelte": 4,
     "apps/admin/src/routes/providers/+page.svelte": 3,
-    "apps/portal/src/routes/+page.svelte": 2,
     "apps/portal/src/routes/connect/+page.svelte": 1
   },
   "G4": {
@@ -46,13 +41,9 @@
     "apps/admin/src/lib/providers/QuotaDetails.svelte": 18,
     "apps/admin/src/routes/classifier/+page.svelte": 12,
     "apps/admin/src/routes/providers/+page.svelte": 2,
-    "apps/portal/src/lib/components/RequestPreview.svelte": 10,
-    "apps/portal/src/routes/+page.svelte": 6
+    "apps/portal/src/lib/components/RequestPreview.svelte": 10
   },
-  "G7": {
-    "apps/admin/src/routes/+page.svelte": 6,
-    "apps/portal/src/routes/+page.svelte": 8
-  },
+  "G7": {},
   "G8": {
     "apps/admin/src/lib/components/AddFactDialog.svelte": 3,
     "apps/admin/src/lib/components/ApiKeyPools.svelte": 17,
@@ -74,8 +65,6 @@
     "apps/admin/src/lib/components/ManageAccountDialog.svelte": 19,
     "apps/admin/src/lib/components/ManagedProviders.svelte": 20,
     "apps/admin/src/lib/components/ModelShareCard.svelte": 1,
-    "apps/admin/src/lib/components/OnboardingChecklist.svelte": 3,
-    "apps/admin/src/lib/components/OverviewAttention.svelte": 2,
     "apps/admin/src/lib/components/PolicyRow.svelte": 3,
     "apps/admin/src/lib/components/RefreshControl.svelte": 3,
     "apps/admin/src/lib/components/RequestPreview.svelte": 3,
@@ -92,7 +81,6 @@
     "apps/admin/src/lib/providers/OAuthAccountMenu.svelte": 1,
     "apps/admin/src/lib/providers/ProviderSummaryBar.svelte": 2,
     "apps/admin/src/lib/providers/QuotaDetails.svelte": 2,
-    "apps/admin/src/routes/+page.svelte": 1,
     "apps/admin/src/routes/classifier/+page.svelte": 5,
     "apps/admin/src/routes/keys/+page.svelte": 3,
     "apps/admin/src/routes/lanes/+page.svelte": 2,
@@ -118,7 +106,6 @@
     "apps/portal/src/lib/components/TextPreview.svelte": 2,
     "apps/portal/src/lib/components/TokensCell.svelte": 2,
     "apps/portal/src/routes/+layout.svelte": 1,
-    "apps/portal/src/routes/+page.svelte": 3,
     "apps/portal/src/routes/connect/+page.svelte": 19,
     "apps/portal/src/routes/login/+page.svelte": 1,
     "apps/portal/src/routes/memory/+page.svelte": 3,
@@ -150,7 +137,6 @@
     "apps/portal/src/routes/connect/+page.svelte": 2
   },
   "G13": {
-    "apps/admin/src/routes/classifier/+page.svelte": 1,
-    "apps/portal/src/routes/+page.svelte": 1
+    "apps/admin/src/routes/classifier/+page.svelte": 1
   }
 }

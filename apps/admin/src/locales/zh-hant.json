@@ -1712,5 +1712,7 @@
   "Tokens per minute": "每分鐘 Token 數",
   "The period chosen under Usage applies here too.": "這裡同樣使用「用量」中選擇的時間範圍。",
   "Updated {time}": "更新於 {time}",
-  "of": "/"
+  "of": "/",
+  "Show {count} more models": "再顯示 {count} 個模型",
+  "Show fewer models": "收合模型"
 }

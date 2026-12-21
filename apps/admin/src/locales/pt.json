@@ -1712,5 +1712,7 @@
   "Tokens per minute": "Tokens por minuto",
   "The period chosen under Usage applies here too.": "O período escolhido em Uso também se aplica aqui.",
   "Updated {time}": "Atualizado às {time}",
-  "of": "de"
+  "of": "de",
+  "Show {count} more models": "Mostrar mais {count} modelos",
+  "Show fewer models": "Mostrar menos modelos"
 }

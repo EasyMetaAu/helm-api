@@ -1326,5 +1326,7 @@
   "At the default: {list}": "At the default: {list}",
   "Permissions and limits": "Permissions and limits",
   "The other budgets are unlimited.": "The other budgets are unlimited.",
-  "Your key has no spend, token or request limit.": "Your key has no spend, token or request limit."
+  "Your key has no spend, token or request limit.": "Your key has no spend, token or request limit.",
+  "Show {count} more models": "Show {count} more models",
+  "Show fewer models": "Show fewer models"
 }
