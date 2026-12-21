@@ -465,6 +465,7 @@ test.describe("admin request payload view", () => {
     await expect(page.getByTestId("conversation")).toContainText("rebuilt-in-browser");
     await page.getByTestId("request-view-raw").click();
     await expect(page.getByTestId("request-body")).toContainText("rebuilt-in-browser");
+    await page.getByTestId("tab-response").click();
     await expect(page.getByTestId("response-body")).toContainText("rebuilt-response");
     await expect(page.getByTestId("session-timeline")).toHaveCount(0);
   });
