@@ -33,16 +33,25 @@
       value: completionUsd(cost.completion_usd),
       valueTestid: 'cost-completion',
     },
-    { label: $t('Total'), value: completionUsd(cost.total_usd), valueTestid: 'cost-total' },
+    {
+      label: $t('Total'),
+      value: completionUsd(cost.total_usd),
+      valueTestid: 'cost-total',
+      emphasis: true,
+    },
   ]);
 </script>
 
-{#if measurement === 'estimated_partial'}
-  <p data-testid="cost-measurement" class="mb-1 text-caption text-ink-muted">
-    {apiEquivalent
-      ? $t('API-equivalent estimate; subscription has no per-request charge')
-      : $t('Estimated from a partial stream.')}
-  </p>
-{/if}
-
-<FactGrid {items} min="13rem" testid="cost-breakdown" />
+<div class="flex flex-col gap-1">
+  <div class="flex flex-wrap items-baseline gap-x-3">
+    <h3 class="text-heading font-semibold text-ink">{$t('Cost')}</h3>
+    {#if measurement === 'estimated_partial'}
+      <span data-testid="cost-measurement" class="text-caption text-ink-muted">
+        {apiEquivalent
+          ? $t('API-equivalent estimate; subscription has no per-request charge')
+          : $t('Estimated from a partial stream.')}
+      </span>
+    {/if}
+  </div>
+  <FactGrid {items} min="13rem" testid="cost-breakdown" />
+</div>

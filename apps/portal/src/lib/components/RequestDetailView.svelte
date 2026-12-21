@@ -448,6 +448,8 @@
         href: link.href,
         title: link.title,
         valueTestid: link.testid,
+        // A session id is shown head…tail with the whole id in the tooltip and on copy.
+        ...(link.testid === 'link-session' ? { shorten: true, mono: true, copy: true } : {}),
       })),
       {
         label: $t(account?.kind === 'api_key' ? 'Upstream API key' : 'Upstream account'),
@@ -456,8 +458,8 @@
         mono: true,
       },
       { label: $t('Provider'), value: d.served_provider, mono: true },
-      { label: $t('Requested model'), value: d.requested_model, mono: true },
-      { label: $t('Served model'), value: d.final_model, mono: true },
+      { label: $t('Requested model'), value: d.requested_model, mono: true, whole: true },
+      { label: $t('Served model'), value: d.final_model, mono: true, whole: true },
       {
         label: $t('Request body'),
         value: formatBytes(d.request_body_bytes),
@@ -911,20 +913,21 @@
     </Section>
 
     <Section title={$t('Details')} testid="request-summary">
-      <FactGrid items={detailFacts} copyLabel={$t('Copy')} />
+      <FactGrid items={detailFacts} min="21rem" copyLabel={$t('Copy')} />
     </Section>
 
     <Section title={$t('Cost and usage')} testid="usage-summary">
-      <div class="flex flex-col">
+      <div class="flex flex-col gap-6">
         <CostBreakdown
           cost={d.cost_breakdown}
           measurement={d.usage.measurement}
           apiEquivalent={d.serving_account !== null}
         />
-        <TokenUsage usage={d.usage} skip={['input', 'output']} />
-        <!-- Throughput: true TPS and its denominator (the generation window). Both '—' for a
-             non-streaming response, which is distinct from a measured 0. -->
-        <FactGrid items={throughput} min="13rem" testid="throughput" />
+        <TokenUsage usage={d.usage} skip={['input', 'output']}>
+          <!-- Throughput: true TPS and its denominator (the generation window). Both '—' for a
+               non-streaming response, which is distinct from a measured 0. -->
+          <FactGrid items={throughput} min="13rem" testid="throughput" />
+        </TokenUsage>
       </div>
     </Section>
 

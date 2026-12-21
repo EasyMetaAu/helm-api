@@ -506,7 +506,11 @@ describe('DecisionChain account selection', () => {
   it('answers "why this account?" under the serving attempt, in words, without a toggle', () => {
     render(DecisionChain, {
       detail: detail({
-        serving_account: { provider_id: 'anthropic', account: 'claude-team-a', selection },
+        serving_account: {
+          provider_id: 'anthropic',
+          account: 'claude-team-a',
+          selection: { ...selection, candidates: [...selection.candidates] },
+        },
       }),
     });
     const rows = screen.getAllByTestId('attempt-row');

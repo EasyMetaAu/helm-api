@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { FactGrid } from '@helm/ui';
   import type { TokenUsageView } from '$lib/api/requests.js';
   import { formatTokens } from '$lib/format.js';
@@ -8,7 +9,12 @@
   // counts the backend recorded — null leaves render as '—' (not measured), distinct from
   // a measured 0. The detail page leads with input and output tokens in its hero band, so
   // it passes `skip` to keep each number in one place.
-  let { usage, skip = [] }: { usage: TokenUsageView; skip?: Array<'input' | 'output'> } = $props();
+  // `children` (throughput facts) continue the same group under the token grid.
+  let {
+    usage,
+    skip = [],
+    children,
+  }: { usage: TokenUsageView; skip?: Array<'input' | 'output'>; children?: Snippet } = $props();
 
   const fmt = formatTokens;
 
@@ -54,12 +60,17 @@
   );
 </script>
 
-{#if usage.measurement !== 'unknown'}
-  <p data-testid="usage-measurement" class="mb-1 text-caption text-ink-muted">
-    {usage.measurement === 'estimated_partial'
-      ? `≈ ${$t('Estimated from a partial stream.')}`
-      : $t('Provider-reported usage')}
-  </p>
-{/if}
-
-<FactGrid {items} min="13rem" testid="token-usage" />
+<div class="flex flex-col gap-1">
+  <div class="flex flex-wrap items-baseline gap-x-3">
+    <h3 class="text-heading font-semibold text-ink">{$t('Usage')}</h3>
+    {#if usage.measurement !== 'unknown'}
+      <span data-testid="usage-measurement" class="text-caption text-ink-muted">
+        {usage.measurement === 'estimated_partial'
+          ? `≈ ${$t('Estimated from a partial stream.')}`
+          : $t('Provider-reported usage')}
+      </span>
+    {/if}
+  </div>
+  <FactGrid {items} min="13rem" testid="token-usage" />
+  {@render children?.()}
+</div>

@@ -383,6 +383,49 @@ describe('one column', () => {
     expect(within(usage).getByTestId('tokens-cached')).toHaveTextContent('800');
   });
 
+  it('splits cost and usage into two titled groups, with the total emphasised', () => {
+    open(detail());
+    const usage = screen.getByTestId('usage-summary');
+    const headings = within(usage)
+      .getAllByRole('heading', { level: 3 })
+      .map((h) => h.textContent?.trim());
+    expect(headings).toEqual(['Cost', 'Usage']);
+    // The provider-reported caption is part of the Usage heading line, not a stray row.
+    const usageHeading = within(usage).getByRole('heading', { level: 3, name: 'Usage' });
+    expect(usageHeading.parentElement).toContainElement(
+      within(usage).getByTestId('usage-measurement'),
+    );
+    expect(within(usage).getByTestId('cost-total').closest('[data-emphasis]')).toHaveAttribute(
+      'data-emphasis',
+      'true',
+    );
+    // Throughput belongs to the Usage group: it follows the token grid directly.
+    const grids = [...usage.querySelectorAll('[data-ui=fact-grid]')].map((g) =>
+      g.getAttribute('data-testid'),
+    );
+    expect(grids).toEqual(['cost-breakdown', 'token-usage', 'throughput']);
+  });
+
+  it('shows the session shortened with the whole id in its tooltip, and a model whole', () => {
+    open(
+      detail({
+        session: {
+          ref: 'ca41bc18-cf05-4e9b-bc9c-0123456789ab',
+          label: 'ca41bc18-cf05-4e9b-bc9c-0123456789ab',
+          source: 'header',
+        },
+        final_model: 'anthropic/claude-opus-5-5-20261101',
+      }),
+    );
+    const link = screen.getByTestId('link-session');
+    expect(link.textContent).toBe('ca41bc18-cf0…89ab');
+    expect(link).toHaveAttribute('title', 'ca41bc18-cf05-4e9b-bc9c-0123456789ab');
+    const facts = screen.getByTestId('request-summary');
+    expect(within(facts).getByText(/claude-opus-5-5-20261101/).textContent).toBe(
+      'anthropic/claude-opus-5-5-20261101',
+    );
+  });
+
   it('shows the route as the steps of one trail, with the outcome sentence only in the hero', () => {
     open(detail());
     const route = screen.getByTestId('route-panel');
