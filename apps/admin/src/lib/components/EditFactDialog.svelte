@@ -69,13 +69,13 @@
       >
     </div>
 
-    <label class="flex flex-col gap-1 text-sm">
+    <label class="flex flex-col gap-1 text-body">
       <span class="field-label">{$t('Fact text')}</span>
       <textarea class="input" rows="4" aria-label={$t('Fact text')} bind:value={factText}
       ></textarea>
     </label>
 
-    <label class="flex flex-col gap-1 text-sm">
+    <label class="flex flex-col gap-1 text-body">
       <span class="field-label">{$t('Importance')}</span>
       <input
         type="number"
@@ -89,7 +89,7 @@
       <span class="field-help">{$t('0 to 1 — higher means the gateway favors recalling it.')}</span>
     </label>
 
-    <label class="flex flex-col gap-1 text-sm">
+    <label class="flex flex-col gap-1 text-body">
       <span class="field-label">{$t('Status')}</span>
       <Select
         class="w-40"

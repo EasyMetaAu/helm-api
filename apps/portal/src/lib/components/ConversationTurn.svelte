@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Disclosure } from "@helm/ui";
   import { untrack } from "svelte";
   import { t } from "$lib/i18n";
   import {
@@ -103,8 +104,8 @@
   type RoleStyle = { dot: string; spine: string; name: string };
   const ROLE: Record<ConversationTurn["role"], RoleStyle> = {
     user: {
-      dot: "bg-slate-500",
-      spine: "border-slate-200",
+      dot: "bg-ink-muted",
+      spine: "border-border",
       name: "text-ink-strong",
     },
     assistant: {
@@ -243,13 +244,13 @@
         <!-- role dot + name (name only on the first row of a same-role run) -->
         <span class={`h-2 w-2 shrink-0 rounded-full ${style.dot}`}></span>
         {#if !grouped}
-          <span class={`shrink-0 text-xs font-semibold ${style.name}`}
+          <span class={`shrink-0 text-caption font-semibold ${style.name}`}
             >{roleLabel(turn.role)}</span
           >
         {/if}
         <!-- one-line preview (hidden once expanded — the full content shows below) -->
         {#if !open}
-          <span class="min-w-0 flex-1 truncate text-xs text-ink-muted"
+          <span class="min-w-0 flex-1 truncate text-caption text-ink-muted"
             >{preview}</span
           >
         {:else}
@@ -276,7 +277,7 @@
       <button
         type="button"
         data-testid="conversation-source-toggle"
-        class="shrink-0 rounded px-1 font-mono text-xs text-ink-faint opacity-0 transition-opacity hover:text-link focus:opacity-100 group-hover:opacity-100"
+        class="shrink-0 rounded px-1 font-mono text-caption text-ink-faint opacity-0 transition-opacity hover:text-link focus:opacity-100 group-hover:opacity-100"
         title={$t("View source")}
         onclick={() => (sourceOpen = !sourceOpen)}
       >
@@ -287,27 +288,32 @@
 
   <!-- Expanded body — flat, terminal-style transcript (no boxes; dot+indent spine). -->
   {#if open}
-    <div class="pb-2 pl-4 text-sm text-ink-body">
+    <div class="pb-2 pl-4 text-body text-ink-body">
       {#each turn.parts as part, i (partKey(i))}
         {#if part.kind === "text"}
           <p class="my-1 whitespace-pre-wrap break-words leading-relaxed">
             {part.text}
           </p>
         {:else if part.kind === "reasoning"}
-          <details
-            data-testid="conversation-reasoning"
-            class="my-1"
-            open={showReasoning}
-          >
-            <summary class="cursor-pointer text-xs font-medium text-violet-600"
-              >🧠 {$t("Reasoning")}</summary
+          <div class="my-1">
+            <Disclosure
+              kind="long"
+              density="inline"
+              testid="conversation-reasoning"
+              open={showReasoning}
             >
-            <p
-              class="mt-1 whitespace-pre-wrap break-words border-l-2 border-violet-200 pl-3 text-xs text-ink-muted"
-            >
-              {part.text}
-            </p>
-          </details>
+              {#snippet header()}
+                <span class="font-medium text-violet-600"
+                  >🧠 {$t("Reasoning")}</span
+                >
+              {/snippet}
+              <p
+                class="mt-1 whitespace-pre-wrap break-words border-l-2 border-violet-200 pl-3 text-caption text-ink-muted"
+              >
+                {part.text}
+              </p>
+            </Disclosure>
+          </div>
         {:else if part.kind === "image"}
           <div class="my-1">
             <ImagePreview src={part.url} label={$t("Image")} variant="thumb" />
@@ -330,7 +336,7 @@
               <button
                 type="button"
                 data-testid="conversation-tool-toggle"
-                class="flex min-w-0 flex-1 items-baseline gap-2 text-left font-mono text-xs"
+                class="flex min-w-0 flex-1 items-baseline gap-2 text-left font-mono text-caption"
                 onclick={() => toggleTool(i)}
                 aria-expanded={full}
               >
@@ -348,7 +354,7 @@
                 <button
                   type="button"
                   data-testid="conversation-source-toggle"
-                  class="shrink-0 rounded px-1 font-mono text-xs text-ink-faint opacity-0 transition-opacity hover:text-link focus:opacity-100 group-hover:opacity-100"
+                  class="shrink-0 rounded px-1 font-mono text-caption text-ink-faint opacity-0 transition-opacity hover:text-link focus:opacity-100 group-hover:opacity-100"
                   title={$t("View source")}
                   onclick={() => (sourceOpen = !sourceOpen)}
                 >
@@ -411,7 +417,7 @@
           <!-- orphan result (no matching call) — kept, never silently lost -->
           {@const peek = toolOutputPeek(part.output, PEEK_LINES)}
           {@const full = toolOpen.has(i)}
-          <div data-testid="conversation-tool" class="my-1.5 font-mono text-xs">
+          <div data-testid="conversation-tool" class="my-1.5 font-mono text-caption">
             <button
               type="button"
               data-testid="conversation-tool-toggle"
@@ -446,7 +452,7 @@
         {:else if part.kind === "tool_call"}
           <!-- defensive: a bare call the pairing pass didn't convert -->
           {@const full = toolOpen.has(i)}
-          <div data-testid="conversation-tool" class="my-1.5 font-mono text-xs">
+          <div data-testid="conversation-tool" class="my-1.5 font-mono text-caption">
             <button
               type="button"
               data-testid="conversation-tool-toggle"
@@ -472,14 +478,22 @@
               </div>{/if}
           </div>
         {:else}
-          <details data-testid="conversation-tool" class="my-1">
-            <summary class="cursor-pointer font-mono text-xs text-ink-muted"
-              >● {$t("Other content")}</summary
+          <div class="my-1">
+            <Disclosure
+              kind="raw"
+              density="inline"
+              testid="conversation-tool"
             >
-            <div class="mt-1 border-l-2 border-border pl-3">
-              <JsonViewer value={part.value} />
-            </div>
-          </details>
+              {#snippet header()}
+                <span class="font-mono text-ink-muted"
+                  >● {$t("Other content")}</span
+                >
+              {/snippet}
+              <div class="mt-1 border-l-2 border-border pl-3">
+                <JsonViewer value={part.value} />
+              </div>
+            </Disclosure>
+          </div>
         {/if}
       {/each}
     </div>

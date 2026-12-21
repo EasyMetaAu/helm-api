@@ -51,7 +51,7 @@
     {/if}
   </div>
 {:else if measured}
-  <div data-testid="tokens-cell" class="font-mono text-xs leading-tight" title={tip}>
+  <div data-testid="tokens-cell" class="font-mono text-caption leading-tight" title={tip}>
     <div class="text-ink-body">
       <span data-testid="tokens-input">↑ {formatTokens(usage.input)}</span>
       <span class="ml-2" data-testid="tokens-output">↓ {formatTokens(usage.output)}</span>

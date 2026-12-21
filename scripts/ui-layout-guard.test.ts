@@ -1,150 +1,149 @@
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 // Layout guard for the v2 redesign ("flat, calm, no tofu blocks").
 //
-// The old admin/portal pages are a mosaic of bordered `.card` boxes in left/right splits.
+// The old admin/portal pages were a mosaic of bordered `.card` boxes in left/right splits.
 // The v2 primitives in @helm/ui (Page, Section, Panel, StatStrip, FactGrid, ...) make that
-// impossible to write, but the old pages still exist. This scan counts every mosaic
-// pattern per file and RATCHETS: a count may only go down.
-//
-//  - A file may not exceed its baseline in scripts/ui-layout-baseline.json (a file that is
-//    not listed has a baseline of 0, so new files start clean).
-//  - A file BELOW its baseline fails too, with the reminder to lower the baseline, so a
-//    migration locks its gain in. Run once with UPDATE_UI_LAYOUT_BASELINE=1 to rewrite the
-//    file from the current counts (it refuses to raise any count).
-//  - The migration is done when every baseline is {}.
+// impossible to write. This scan is a HARD ZERO: every hit in admin, portal or the shared
+// ui package fails the test and names the rule, the file and the line. There is no
+// baseline and no ratchet; fix the hit with a primitive or a design token.
 //
 // Run from the repo root, like scripts/i18n-workflow.test.ts:
 //   CI=true pnpm exec vitest run scripts/ui-layout-guard.test.ts
 
 const root = process.cwd();
-const BASELINE_PATH = "scripts/ui-layout-baseline.json";
 
 type RuleId = "G2" | "G3" | "G4" | "G5" | "G6" | "G7" | "G8" | "G9" | "G13";
+
+interface Hit {
+  index: number;
+  text: string;
+}
 
 interface Rule {
   id: RuleId;
   name: string;
+  /** Every violation in one file's source, with its offset. */
+  find: (source: string, file: string) => Hit[];
   /** Number of violations in one file's source. */
   count: (source: string, file: string) => number;
-  /** Which files the rule scans. Defaults to every admin and portal `.svelte`. */
+  /** Which files the rule scans. Defaults to every scanned `.svelte` file. */
   applies?: (file: string) => boolean;
 }
 
-const matches = (source: string, pattern: RegExp): number =>
-  [...source.matchAll(pattern)].length;
+interface RuleDef extends Omit<Rule, "count"> {}
+
+const matches = (source: string, pattern: RegExp): Hit[] =>
+  [...source.matchAll(pattern)].map((m) => ({ index: m.index ?? 0, text: m[0] }));
 
 /** An arbitrary grid template with a flexible and a fixed track: a left/right "rail". */
-function railGridCount(source: string): number {
-  return [...source.matchAll(/grid-cols-\[[^\]]*\]/g)].filter(([token]) => {
-    if (/auto-fill|auto-fit/.test(token)) return false; // uniform tiles are fine
-    return /\d(?:\.\d+)?fr(?![a-z])/.test(token) && /\d(?:rem|px)(?![a-z])/.test(token);
-  }).length;
+function railGridHits(source: string): Hit[] {
+  return matches(source, /grid-cols-\[[^\]]*\]/g).filter(({ text }) => {
+    if (/auto-fill|auto-fit/.test(text)) return false; // uniform tiles are fine
+    return /\d(?:\.\d+)?fr(?![a-z])/.test(text) && /\d(?:rem|px)(?![a-z])/.test(text);
+  });
 }
+const railGridCount = (source: string): number => railGridHits(source).length;
 
-const RULES: Rule[] = [
+// FactGrid and StatStrip ARE the primitives behind rule G6: their own <dt>/<dd> markup is
+// the one place a definition list is allowed.
+const OWNS_DEFINITION_LISTS = /^packages\/ui\/src\/(?:FactGrid|StatStrip)\.svelte$/;
+
+const RULE_DEFS: RuleDef[] = [
   {
     id: "G2",
     name: "no `.card` boxes (use Panel, or stay flat)",
-    count: (s) => matches(s, /class="[^"]*(?<![-\w])card(?![-\w])/g),
+    find: (s) => matches(s, /class="[^"]*(?<![-\w])card(?![-\w])/g),
   },
   {
     id: "G3",
     name: "no col-span / row-span (sections never share a row)",
-    count: (s) => matches(s, /(?<![-\w])(?:col|row)-span-/g),
+    find: (s) => matches(s, /(?<![-\w])(?:col|row)-span-/g),
   },
   {
     id: "G4",
     name: "no fixed+flexible rail grids (no left/right splits)",
-    count: (s) => railGridCount(s),
+    find: (s) => railGridHits(s),
   },
   {
     id: "G5",
     name: "no raw <details>/<summary> (use Disclosure)",
-    count: (s) => matches(s, /<(?:details|summary)\b/g),
+    find: (s) => matches(s, /<(?:details|summary)\b/g),
   },
   {
     id: "G6",
     name: "no hand-built <dt>/<dd> (use FactGrid)",
-    count: (s) => matches(s, /<(?:dt|dd)\b/g),
+    find: (s) => matches(s, /<(?:dt|dd)\b/g),
+    applies: (file) => !OWNS_DEFINITION_LISTS.test(file),
   },
   {
     id: "G7",
     name: "no `kpi` tiles (use StatStrip)",
-    count: (s) => matches(s, /class="[^"]*(?<![-\w])kpi(?![-\w])/g),
+    find: (s) => matches(s, /class="[^"]*(?<![-\w])kpi(?![-\w])/g),
   },
   {
     id: "G8",
     name: "no raw text sizes (use text-caption/body/heading/section/display)",
-    count: (s) => matches(s, /(?<![-\w])text-(?:xs|sm|base|lg|xl|2xl|3xl)(?![-\w])/g),
+    find: (s) => matches(s, /(?<![-\w])text-(?:xs|sm|base|lg|xl|2xl|3xl)(?![-\w])/g),
   },
   {
     id: "G9",
     name: "no raw slate palette (use the ink/border/surface tokens)",
-    count: (s) => matches(s, /(?<![-\w])(?:bg|text|border)-slate-\d+/g),
+    find: (s) => matches(s, /(?<![-\w])(?:bg|text|border)-slate-\d+/g),
   },
   {
     id: "G13",
     name: "no viewport grid breakpoints in routes (use container queries)",
-    count: (s) => matches(s, /(?<![-\w])(?:sm|md|lg|xl|2xl):grid-cols/g),
+    find: (s) => matches(s, /(?<![-\w@])(?:sm|md|lg|xl|2xl):grid-cols/g),
     applies: (file) => /^apps\/(?:admin|portal)\/src\/routes\//.test(file),
   },
 ];
 
-const SCAN_ROOTS = ["apps/admin/src", "apps/portal/src"];
+const RULES: Rule[] = RULE_DEFS.map((def) => ({
+  ...def,
+  count: (source, file) => def.find(source, file).length,
+}));
+
+interface Violation {
+  rule: RuleId;
+  file: string;
+  line: number;
+  text: string;
+}
+
+/** Every guard hit in one file, in source order, each with its 1-based line. */
+function findViolations(source: string, file: string): Violation[] {
+  const out: Violation[] = [];
+  for (const rule of RULES) {
+    if (rule.applies && !rule.applies(file)) continue;
+    for (const { index, text } of rule.find(source, file)) {
+      const line = source.slice(0, index).split("\n").length;
+      out.push({ rule: rule.id, file, line, text: text.replace(/^class="[^"]*?(\S+)$/, "$1") });
+    }
+  }
+  return out.sort((a, b) => a.line - b.line || a.rule.localeCompare(b.rule, "en", { numeric: true }));
+}
+
+const SCAN_ROOTS = ["apps/admin/src", "apps/portal/src", "packages/ui/src"];
 
 function walk(dir: string): string[] {
   if (!existsSync(join(root, dir))) return [];
   return readdirSync(join(root, dir)).flatMap((name) => {
-    if (name === "node_modules" || name === ".svelte-kit") return [];
+    // `test/` holds svelte harnesses for the unit tests, not product UI.
+    if (name === "node_modules" || name === ".svelte-kit" || name === "test") return [];
     const path = join(dir, name);
     if (statSync(join(root, path)).isDirectory()) return walk(path);
-    return /\.svelte$/.test(name) ? [path.split("\\").join("/")] : [];
+    // Component markup, plus the helper modules that return class strings.
+    const source = /\.svelte$/.test(name) || (/\.ts$/.test(name) && !/\.(?:test|d)\.ts$/.test(name));
+    return source ? [path.split("\\").join("/")] : [];
   });
 }
 
 function scannedFiles(): string[] {
   return SCAN_ROOTS.flatMap(walk).sort();
 }
-
-type Counts = Record<string, Record<string, number>>;
-
-function currentCounts(files: string[]): Counts {
-  const out: Counts = {};
-  for (const rule of RULES) out[rule.id] = {};
-  for (const file of files) {
-    const source = readFileSync(join(root, file), "utf8");
-    for (const rule of RULES) {
-      if (rule.applies && !rule.applies(file)) continue;
-      const n = rule.count(source, file);
-      if (n > 0) (out[rule.id] as Record<string, number>)[file] = n;
-    }
-  }
-  return out;
-}
-
-function readBaseline(): Counts {
-  if (!existsSync(join(root, BASELINE_PATH))) return {};
-  return JSON.parse(readFileSync(join(root, BASELINE_PATH), "utf8")) as Counts;
-}
-
-function sorted(counts: Counts): Counts {
-  const out: Counts = {};
-  for (const rule of RULES) {
-    const files = counts[rule.id] ?? {};
-    out[rule.id] = Object.fromEntries(
-      Object.keys(files)
-        .sort()
-        .map((file) => [file, files[file] as number]),
-    );
-  }
-  return out;
-}
-
-const total = (files: Record<string, number> | undefined): number =>
-  Object.values(files ?? {}).reduce((sum, n) => sum + n, 0);
 
 describe("ui layout guard: pattern counters", () => {
   it("counts only a `.card`, not card-title or card-actions", () => {
@@ -200,75 +199,52 @@ describe("ui layout guard: pattern counters", () => {
   it("counts viewport grid breakpoints, only inside routes", () => {
     const g13 = RULES.find((r) => r.id === "G13")!;
     expect(g13.count('class="md:grid-cols-2 xl:grid-cols-[1fr_2fr] @3xl:grid-cols-2"', "x")).toBe(2);
+    // Container queries are the approved tool: only a viewport prefix counts.
+    expect(g13.count('class="@xl:grid-cols-2 @2xl:grid-cols-3 @sm:grid-cols-1"', "x")).toBe(0);
+    expect(g13.count('class="grid @xl:grid-cols-2 lg:grid-cols-3"', "x")).toBe(1);
     expect(g13.applies?.("apps/admin/src/routes/keys/+page.svelte")).toBe(true);
     expect(g13.applies?.("apps/admin/src/lib/components/Foo.svelte")).toBe(false);
   });
 });
 
-describe("ui layout guard: ratchet", () => {
-  const files = scannedFiles();
-  const current = sorted(currentCounts(files));
-  const baseline = readBaseline();
-
-  if (process.env.UPDATE_UI_LAYOUT_BASELINE === "1") {
-    it("rewrites the baseline from the current counts (never raising one)", () => {
-      const raised: string[] = [];
-      // An empty baseline ({}) is the bootstrap: the first run records today's counts.
-      const bootstrap = Object.values(baseline).every((rule) => Object.keys(rule).length === 0);
-      for (const rule of RULES) {
-        for (const [file, n] of Object.entries(current[rule.id] ?? {})) {
-          const before = baseline[rule.id]?.[file] ?? 0;
-          if (!bootstrap && n > before) {
-            raised.push(`${rule.id} ${file}: ${before} -> ${n}`);
-          }
-        }
-      }
-      expect(raised, "a baseline may only go down").toEqual([]);
-      writeFileSync(join(root, BASELINE_PATH), `${JSON.stringify(current, null, 2)}\n`);
-    });
-    return;
-  }
-
-  it("has a baseline file", () => {
-    expect(existsSync(join(root, BASELINE_PATH))).toBe(true);
-  });
-
-  it.each(RULES.map((rule) => [rule.id, rule] as const))(
-    "%s never rises above its baseline, and the baseline never lags behind",
-    (id, rule) => {
-      const now = current[id] ?? {};
-      const was = baseline[id] ?? {};
-      const raised: string[] = [];
-      const stale: string[] = [];
-      for (const file of new Set([...Object.keys(now), ...Object.keys(was)])) {
-        const n = now[file] ?? 0;
-        const b = was[file] ?? 0;
-        if (n > b) raised.push(`${file}: ${n} > baseline ${b}`);
-        if (n < b) stale.push(`${file}: ${n} < baseline ${b}`);
-      }
-      expect(
-        raised,
-        `${id} ${rule.name}: new violations. Use the @helm/ui primitives instead.`,
-      ).toEqual([]);
-      expect(
-        stale,
-        `${id}: improved. Lower scripts/ui-layout-baseline.json ` +
-          `(UPDATE_UI_LAYOUT_BASELINE=1 CI=true pnpm exec vitest run scripts/ui-layout-guard.test.ts).`,
-      ).toEqual([]);
-    },
-  );
-
-  it("reports the per-rule totals (the migration burn-down)", () => {
-    const totals = Object.fromEntries(RULES.map((rule) => [rule.id, total(current[rule.id])]));
-    // Informational: the baseline must agree with what the scan found today.
-    expect(totals).toEqual(
-      Object.fromEntries(RULES.map((rule) => [rule.id, total(baseline[rule.id])])),
+describe("ui layout guard: hard zero", () => {
+  it("fails on a single new `text-sm`, naming the rule, the file and the line", () => {
+    const hits = findViolations(
+      '<div class="flex">\n  <p class="text-sm text-ink">x</p>\n</div>\n',
+      "apps/admin/src/routes/a/+page.svelte",
     );
+    expect(hits).toEqual([
+      { rule: "G8", file: "apps/admin/src/routes/a/+page.svelte", line: 2, text: "text-sm" },
+    ]);
   });
 
-  it("scans both apps", () => {
+  it("reports every rule hit on its own line", () => {
+    const hits = findViolations(
+      '<dl>\n<dt class="text-slate-500">a</dt>\n</dl>\n<div class="card">',
+      "apps/portal/src/lib/B.svelte",
+    );
+    expect(hits.map((h) => `${h.rule}:${h.line}`)).toEqual(["G6:2", "G9:2", "G2:4"]);
+  });
+
+  it("has no baseline and no update switch any more", () => {
+    expect(existsSync(join(root, "scripts/ui-layout-baseline.json"))).toBe(false);
+  });
+
+  it("finds zero violations across admin, portal and packages/ui", () => {
+    const hits = scannedFiles().flatMap((file) =>
+      findViolations(readFileSync(join(root, file), "utf8"), file),
+    );
+    expect(
+      hits.map((h) => `${h.rule} ${h.file}:${h.line}  ${h.text}`),
+      "Use the @helm/ui primitives and design tokens instead.",
+    ).toEqual([]);
+  });
+
+  it("scans admin, portal and the shared ui package, never a test file", () => {
+    const files = scannedFiles();
     expect(files.some((f) => f.startsWith("apps/admin/src/"))).toBe(true);
     expect(files.some((f) => f.startsWith("apps/portal/src/"))).toBe(true);
+    expect(files.some((f) => f.startsWith("packages/ui/src/"))).toBe(true);
     expect(files.every((f) => !f.includes(".test."))).toBe(true);
   });
 });

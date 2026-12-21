@@ -1,5 +1,5 @@
 // Broadcast channel between JsonViewer (the toolbar) and the recursive JsonTree
-// nodes for "Expand all" / "Collapse all". Each node owns its own <details> open
+// nodes for "Expand all" / "Collapse all". Each node owns its own open
 // state, so there is no central tree to toggle — instead the viewer bumps `nonce`
 // and sets `allOpen`, and every node reacts in an $effect. `nonce` starts at 0 as
 // a sentinel meaning "no command issued yet", so the initial render keeps each

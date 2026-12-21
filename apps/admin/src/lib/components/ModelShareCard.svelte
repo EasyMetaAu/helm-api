@@ -47,7 +47,7 @@
       data-testid="model-share-list"
     >
       {#each rows as row (row.name)}
-        <li class="flex items-start gap-2 text-sm" data-testid="model-share-row">
+        <li class="flex items-start gap-2 text-body" data-testid="model-share-row">
           <span class="mt-1.5 size-2.5 shrink-0 rounded-full" style:background-color={row.color}
           ></span>
           <!-- The full name, wrapping to a second line when the card is narrow. -->

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import StreamViewer from './StreamViewer.svelte';
 
@@ -54,11 +54,25 @@ describe('StreamViewer', () => {
     expect(screen.getByTestId('stream-final-content')).toHaveTextContent('Hi!');
   });
 
-  it('shows reasoning in a collapsed details block', () => {
+  it('folds reasoning into a closed Disclosure and opens it on click', async () => {
     render(StreamViewer, { raw: STREAM });
     const reasoning = screen.getByTestId('stream-reasoning');
-    expect(reasoning).not.toHaveAttribute('open');
+    expect(reasoning).toHaveAttribute('data-ui', 'disclosure');
+    expect(reasoning).toHaveAttribute('data-open', 'false');
+    expect(reasoning).not.toHaveTextContent('We should greet.');
+    await fireEvent.click(within(reasoning).getByRole('button'));
+    expect(reasoning).toHaveAttribute('data-open', 'true');
     expect(reasoning).toHaveTextContent('We should greet.');
+  });
+
+  it('expands a chunk row to its full JSON on click, and uses no raw <details>', async () => {
+    const { container } = render(StreamViewer, { raw: STREAM });
+    await fireEvent.click(screen.getByRole('button', { name: /Chunks/i }));
+    expect(container.querySelector('details')).toBeNull();
+    const row = screen.getAllByTestId('stream-chunk-row')[1] as HTMLElement;
+    expect(row).not.toHaveTextContent('chat.completion.chunk');
+    await fireEvent.click(within(row).getByRole('button'));
+    expect(row).toHaveTextContent('chat.completion.chunk');
   });
 
   it('summarizes finish reason, model and chunk count', () => {

@@ -103,9 +103,9 @@
   // Height/resize comes from the shared helper (capped+resizable, or flex-fill when
   // fullscreen); the rest of the recipe is unchanged.
   const basePanelCls = $derived(
-    `${viewerSizing(fullscreen)} overflow-y-auto overflow-x-hidden rounded bg-canvas p-2 font-mono text-xs break-words [overflow-wrap:anywhere] text-ink-body`,
+    `${viewerSizing(fullscreen)} overflow-y-auto overflow-x-hidden rounded bg-canvas p-2 font-mono text-caption break-words [overflow-wrap:anywhere] text-ink-body`,
   );
-  // Tree markup contains recursive <details> with template newlines between nodes.
+  // Tree markup contains recursive Disclosure nodes with template newlines between them.
   // Keep whitespace normal here so those source newlines do not render as blank rows.
   const treePanelCls = $derived(`${basePanelCls} whitespace-normal`);
   const textPanelCls = $derived(`${basePanelCls} whitespace-pre-wrap`);
@@ -116,7 +116,7 @@
     {#each TABS as id (id)}
       <button
         type="button"
-        class={`min-h-11 rounded border px-3 py-1 text-sm fine:min-h-0 ${tab === id ? tabActive : tabInactive}`}
+        class={`min-h-11 rounded border px-3 py-1 text-body fine:min-h-0 ${tab === id ? tabActive : tabInactive}`}
         onclick={() => (tab = id)}>{tabLabel(id)}</button
       >
     {/each}
@@ -124,13 +124,13 @@
       {#if tab === "tree" && hasTree}
         <button
           type="button"
-          class={`min-h-11 rounded border px-3 py-1 text-sm fine:min-h-0 ${tabInactive}`}
+          class={`min-h-11 rounded border px-3 py-1 text-body fine:min-h-0 ${tabInactive}`}
           data-testid="jsontree-expand-all"
           onclick={expandAll}>{$t("Expand all")}</button
         >
         <button
           type="button"
-          class={`min-h-11 rounded border px-3 py-1 text-sm fine:min-h-0 ${tabInactive}`}
+          class={`min-h-11 rounded border px-3 py-1 text-body fine:min-h-0 ${tabInactive}`}
           data-testid="jsontree-collapse-all"
           onclick={collapseAll}>{$t("Collapse all")}</button
         >

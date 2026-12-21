@@ -67,7 +67,7 @@
   {/if}
 
   <div class="mt-3 flex flex-col gap-3">
-    <label class="flex flex-col gap-1 text-sm">
+    <label class="flex flex-col gap-1 text-body">
       <span class="field-label">{$t('Subject')}</span>
       <input
         type="text"
@@ -81,7 +81,7 @@
       >
     </label>
 
-    <label class="flex flex-col gap-1 text-sm">
+    <label class="flex flex-col gap-1 text-body">
       <span class="field-label">{$t('Fact text')}</span>
       <textarea
         class="input"
@@ -92,7 +92,7 @@
       ></textarea>
     </label>
 
-    <label class="flex flex-col gap-1 text-sm">
+    <label class="flex flex-col gap-1 text-body">
       <span class="field-label">{$t('Importance')}</span>
       <input
         type="number"

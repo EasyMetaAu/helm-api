@@ -48,7 +48,12 @@
   class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2"
   bind:clientWidth={width}
 >
-  <div class="flex min-w-0 flex-1 flex-wrap items-center gap-3">
+  <!-- Collapsed (a phone): the one Filters button keeps its own width (`flex-auto shrink-0`),
+       so a wide right-hand part wraps to the next line instead of squeezing the button
+       under it. In the row, the filters take the free width and wrap inside themselves. -->
+  <div
+    class="flex flex-wrap items-center gap-3 {collapsed ? 'flex-auto shrink-0' : 'min-w-0 flex-1'}"
+  >
     {#if collapsed}
       <button type="button" class="btn-secondary" onclick={() => (sheetOpen = true)}>
         {filtersLabel}
@@ -61,7 +66,11 @@
     {/if}
   </div>
   {#if end}
-    <div class="flex shrink-0 items-center gap-3 text-body text-ink-muted">{@render end()}</div>
+    <div
+      class="flex min-w-0 max-w-full shrink-0 flex-wrap items-center gap-x-3 gap-y-2 text-body text-ink-muted"
+    >
+      {@render end()}
+    </div>
   {/if}
 </div>
 

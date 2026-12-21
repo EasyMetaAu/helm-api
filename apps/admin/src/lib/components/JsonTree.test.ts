@@ -17,6 +17,16 @@ describe('JsonTree', () => {
     expect(screen.getByText('"hello"')).toBeInTheDocument();
   });
 
+  it('keeps a space after "key:" so the value does not touch the colon', () => {
+    // Svelte trims trailing whitespace inside an element, so the label must carry it in
+    // an expression. Checked on a scalar and on an object/array header.
+    const { unmount } = render(JsonTree, { value: 'hi', name: 'model' });
+    expect(screen.getByText(/model/).textContent).toBe('model: ');
+    unmount();
+    render(JsonTree, { value: { a: 1 }, name: 'config' });
+    expect(screen.getByText(/config/).textContent).toBe('config: ');
+  });
+
   it('shows Object(n) / Array(n) entry counts in the summary', () => {
     render(JsonTree, { value: { a: 1, b: 2, c: 3 } });
     expect(screen.getByText(/Object\(3\)/)).toBeInTheDocument();

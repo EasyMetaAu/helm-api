@@ -13,7 +13,6 @@
   import StatusCluster from '$lib/components/StatusCluster.svelte';
   import UserMenu from '$lib/components/UserMenu.svelte';
   import { initI18n, t } from '$lib/i18n';
-  import { installMenuDismiss } from '$lib/menu';
   import {
     buildCrumbs,
     readSidebarPreference,
@@ -26,7 +25,6 @@
   // Resolve the saved/browser language once on the client (SPA — no SSR).
   onMount(() => {
     void initI18n();
-    return installMenuDismiss(document);
   });
 
   // Sidebar: expanded from 1280px, the icon rail below it; what the user chose last (kept

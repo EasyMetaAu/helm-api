@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Disclosure } from '@helm/ui';
   import { t } from '$lib/i18n';
   import { parseSseStream, type SseEventKind } from '$lib/sse';
   import FullscreenToggle from './FullscreenToggle.svelte';
@@ -57,7 +58,7 @@
   // Shared height/resize chrome (capped+resizable, or flex-fill when fullscreen),
   // applied to every tab so Assembled / Chunks / Raw behave identically.
   const panelCls = $derived(
-    `${viewerSizing(fullscreen)} overflow-auto rounded bg-canvas p-2 font-mono text-xs text-ink-body`,
+    `${viewerSizing(fullscreen)} overflow-auto rounded bg-canvas p-2 font-mono text-caption text-ink-body`,
   );
 </script>
 
@@ -66,7 +67,7 @@
     {#each TABS as id (id)}
       <button
         type="button"
-        class={`rounded border px-3 py-1 text-sm ${tab === id ? tabActive : tabInactive}`}
+        class={`rounded border px-3 py-1 text-body ${tab === id ? tabActive : tabInactive}`}
         onclick={() => (tab = id)}>{tabLabel(id)}</button
       >
     {/each}
@@ -81,7 +82,7 @@
     hidden={tab !== 'assembled'}
     class={`${viewerSizing(fullscreen)} overflow-auto`}
   >
-    <div class="mb-2 flex flex-wrap items-center gap-2 text-xs">
+    <div class="mb-2 flex flex-wrap items-center gap-2 text-caption">
       {#if assembled.model}
         <span class="badge-neutral font-mono">{assembled.model}</span>
       {/if}
@@ -92,23 +93,29 @@
     </div>
 
     {#if assembled.reasoning}
-      <details data-testid="stream-reasoning" class="mb-2 rounded bg-canvas p-2">
-        <summary class="cursor-pointer text-xs font-medium text-ink-muted">
-          {$t('Reasoning')} · {$t('{count} chars', { count: assembled.reasoning.length })}
-        </summary>
-        <p class="mt-2 whitespace-pre-wrap text-xs text-ink-muted">{assembled.reasoning}</p>
-      </details>
+      <div class="mb-2">
+        <Disclosure
+          kind="long"
+          testid="stream-reasoning"
+          label={$t('Reasoning')}
+          summary={$t('{count} chars', { count: assembled.reasoning.length })}
+        >
+          <p class="whitespace-pre-wrap break-words text-caption text-ink-muted [overflow-wrap:anywhere]">
+            {assembled.reasoning}
+          </p>
+        </Disclosure>
+      </div>
     {/if}
 
     {#if assembled.content}
       <div
         data-testid="stream-final-content"
-        class="rounded bg-canvas p-3 text-sm leading-relaxed whitespace-pre-wrap text-ink-body"
+        class="rounded bg-canvas p-3 text-body leading-relaxed whitespace-pre-wrap break-words text-ink-body [overflow-wrap:anywhere]"
       >
         {assembled.content}
       </div>
     {:else if assembled.toolCalls.length === 0}
-      <p class="italic text-ink-muted text-sm">
+      <p class="italic text-ink-muted text-body">
         {$t('No visible output (stream carried no text content).')}
       </p>
     {/if}
@@ -117,12 +124,12 @@
       <div data-testid="stream-tool-calls" class="mt-2 flex flex-col gap-2">
         {#each assembled.toolCalls as call, i (i)}
           <div class="rounded bg-canvas p-2">
-            <div class="text-xs">
+            <div class="text-caption">
               <span class="badge-rules">{$t('tool call')}</span>
               <span class="ml-1 font-mono font-medium">{call.name}</span>
               {#if call.id}<span class="ml-1 font-mono text-ink-muted">{call.id}</span>{/if}
             </div>
-            <pre class="mt-1 overflow-auto font-mono text-xs text-ink-body">{prettyArgs(
+            <pre class="mt-1 overflow-auto font-mono text-caption text-ink-body">{prettyArgs(
                 call.arguments,
               )}</pre>
           </div>
@@ -131,14 +138,15 @@
     {/if}
 
     {#if assembled.usage}
-      <details class="mt-2 rounded bg-canvas p-2">
-        <summary class="cursor-pointer text-xs font-medium text-ink-muted">{$t('Usage')}</summary>
-        <pre class="mt-1 overflow-auto font-mono text-xs text-ink-body">{JSON.stringify(
-            assembled.usage,
-            null,
-            2,
-          )}</pre>
-      </details>
+      <div class="mt-2">
+        <Disclosure kind="raw" testid="stream-usage" label={$t('Usage')}>
+          <pre class="overflow-auto font-mono text-caption text-ink-body">{JSON.stringify(
+              assembled.usage,
+              null,
+              2,
+            )}</pre>
+        </Disclosure>
+      </div>
     {/if}
   </div>
 
@@ -150,25 +158,25 @@
   >
     <ul class="divide-y divide-border/60">
       {#each parsed.events as ev (ev.index)}
-        <li data-testid="stream-chunk-row">
-          <details>
-            <summary
-              class="flex cursor-pointer items-baseline gap-2 px-2 py-1 text-xs hover:bg-surface"
-            >
-              <span class="w-8 shrink-0 text-right font-mono text-ink-muted">{ev.index}</span>
-              <span class={`${KIND_BADGE[ev.kind]} shrink-0`}>{ev.kind}</span>
-              <span class="min-w-0 flex-1 truncate font-mono text-ink-body"
-                >{ev.text || (ev.event ?? '')}</span
-              >
-            </summary>
-            <div class="bg-surface px-2 py-1 pl-12 font-mono text-xs">
+        <li data-testid="stream-chunk-row" class="px-1 hover:bg-surface">
+          <Disclosure kind="raw" density="inline">
+            {#snippet header()}
+              <span class="flex items-baseline gap-2 py-0.5 text-caption">
+                <span class="w-8 shrink-0 text-right font-mono text-ink-muted">{ev.index}</span>
+                <span class={`${KIND_BADGE[ev.kind]} shrink-0`}>{ev.kind}</span>
+                <span class="min-w-0 flex-1 truncate font-mono text-ink-body"
+                  >{ev.text || (ev.event ?? '')}</span
+                >
+              </span>
+            {/snippet}
+            <div class="bg-surface px-2 py-1 pl-10 font-mono text-caption">
               {#if ev.data !== null}
                 <JsonTree value={ev.data} />
               {:else}
-                <span class="text-ink-muted">{ev.raw}</span>
+                <span class="break-words text-ink-muted [overflow-wrap:anywhere]">{ev.raw}</span>
               {/if}
             </div>
-          </details>
+          </Disclosure>
         </li>
       {/each}
     </ul>

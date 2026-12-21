@@ -36,6 +36,25 @@ describe('Toolbar', () => {
     expect(screen.getByTestId('search')).toBeInTheDocument();
   });
 
+  it('on a phone the Filters button keeps its own width, so a wide right-hand part wraps below it', () => {
+    render(ToolbarHarness, { collapse: 'always' });
+    const bar = screen.getByTestId('toolbar-under-test');
+    const left = screen.getByRole('button', { name: /Filters/ }).parentElement as HTMLElement;
+    expect(left).toHaveClass('flex-auto', 'shrink-0');
+    expect(left).not.toHaveClass('flex-1');
+    // the right-hand part can wrap inside itself and never be wider than the row
+    const right = screen.getByTestId('total').parentElement as HTMLElement;
+    expect(bar).toContainElement(right);
+    expect(right).toHaveClass('min-w-0', 'max-w-full', 'flex-wrap');
+  });
+
+  it('with the filters in the row, the left part still takes the free width and may shrink', () => {
+    render(ToolbarHarness);
+    const left = screen.getByTestId('search').closest('[data-ui=toolbar] > div') as HTMLElement;
+    expect(left).toHaveClass('min-w-0', 'flex-1');
+    expect(left).not.toHaveClass('shrink-0');
+  });
+
   it('tells the filters snippet whether it is drawn in the row or in the sheet', async () => {
     const user = userEvent.setup();
     const inline = render(ToolbarHarness);

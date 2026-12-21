@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Popover } from '@helm/ui';
   import { onDestroy, onMount, untrack } from 'svelte';
   import { t } from '$lib/i18n';
 
@@ -49,7 +50,7 @@
   let refreshing = $state(false);
   // Active cadence in seconds; 0 = auto-refresh off.
   let intervalSeconds = $state(0);
-  let root = $state<HTMLElement>();
+  let toggleEl = $state<HTMLButtonElement | null>(null);
 
   // setInterval handle for the active cadence; null when off.
   let timer: ReturnType<typeof setInterval> | null = null;
@@ -143,6 +144,7 @@
   function selectInterval(seconds: number): void {
     applyInterval(seconds);
     open = false;
+    toggleEl?.focus();
     persist(seconds);
     broadcast(seconds);
   }
@@ -188,13 +190,6 @@
     if (seconds !== null) applyExternalInterval(seconds);
   }
 
-  // Close the menu on any pointer-down outside the control (click-outside).
-  function onWindowPointerDown(event: PointerEvent): void {
-    if (!open) return;
-    const target = event.target as Node | null;
-    if (root && target && !root.contains(target)) open = false;
-  }
-
   onMount(() => {
     window.addEventListener(REFRESH_INTERVAL_EVENT, onSharedInterval);
     window.addEventListener('storage', onStorageInterval);
@@ -207,17 +202,12 @@
   onDestroy(stopTimer);
 </script>
 
-<svelte:window
-  onpointerdown={onWindowPointerDown}
-  onkeydown={(e) => e.key === 'Escape' && (open = false)}
-/>
-
-<div bind:this={root} data-testid="refresh-control" class="relative inline-flex">
+<div data-testid="refresh-control" class="inline-flex">
   <!-- Refresh now. The arrow-path icon spins while a refresh is in flight. -->
   <button
     type="button"
     data-testid="refresh-now"
-    class="btn-secondary rounded-r-none"
+    class="btn-secondary -mr-px rounded-r-none"
     aria-label={$t('Refresh')}
     onclick={() => void runRefresh()}
   >
@@ -241,51 +231,50 @@
     {/if}
   </button>
 
-  <!-- Caret: opens the cadence menu. Shares its left border with the button. -->
-  <button
-    type="button"
-    data-testid="refresh-toggle"
-    class="btn-secondary -ml-px min-w-11 rounded-l-none px-1.5 lg:min-w-0"
-    aria-haspopup="menu"
-    aria-expanded={open}
-    aria-label={$t('Auto refresh')}
-    onclick={() => (open = !open)}
-  >
-    <svg
-      class="h-4 w-4 transition-transform {open ? 'rotate-180' : ''}"
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke-width="2"
-      stroke="currentColor"
-      aria-hidden="true"
-    >
-      <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
-    </svg>
-  </button>
-
-  {#if open}
-    <div
-      data-testid="refresh-menu"
-      role="menu"
-      class="absolute right-0 top-full z-20 mt-1 w-32 overflow-hidden rounded-md border border-slate-200 bg-white py-1 shadow-lg"
-    >
+  <!-- Caret: opens the cadence menu. Shares its left border with the button. The menu is the
+       shared top-layer Popover, so no toolbar or scroll area can clip it and it flips near
+       the screen edge. -->
+  <Popover bind:open label={$t('Auto refresh')} class="w-36">
+    {#snippet trigger(props)}
+      <button
+        type="button"
+        data-testid="refresh-toggle"
+        class="btn-secondary min-w-11 rounded-l-none px-1.5 lg:min-w-0"
+        bind:this={toggleEl}
+        {...props}
+        aria-haspopup="menu"
+        aria-label={$t('Auto refresh')}
+      >
+        <svg
+          class="h-4 w-4 transition-transform {open ? 'rotate-180' : ''}"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke-width="2"
+          stroke="currentColor"
+          aria-hidden="true"
+        >
+          <path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" />
+        </svg>
+      </button>
+    {/snippet}
+    <div data-testid="refresh-menu" role="menu" class="py-1">
       <button
         type="button"
         data-testid="refresh-interval-off"
         role="menuitemradio"
         aria-checked={intervalSeconds === 0}
-        class="flex w-full items-center justify-between px-3 py-1.5 text-sm transition-colors hover:bg-slate-50 {intervalSeconds ===
+        class="flex w-full items-center justify-between px-3 py-1.5 text-body transition-colors hover:bg-canvas {intervalSeconds ===
         0
           ? 'font-medium text-indigo-600'
-          : 'text-slate-700'}"
+          : 'text-ink-strong'}"
         onclick={() => selectInterval(0)}
       >
         {$t('Off')}
         {#if intervalSeconds === 0}<span aria-hidden="true">✓</span>{/if}
       </button>
 
-      <div class="my-1 border-t border-slate-100"></div>
-      <p class="px-3 pb-1 text-xs font-medium uppercase tracking-wide text-slate-400">
+      <div class="my-1 border-t border-border-hair"></div>
+      <p class="px-3 pb-1 text-caption font-medium uppercase tracking-wide text-ink-faint">
         {$t('Auto refresh')}
       </p>
 
@@ -295,10 +284,10 @@
           data-testid="refresh-interval-{opt.seconds}"
           role="menuitemradio"
           aria-checked={intervalSeconds === opt.seconds}
-          class="flex w-full items-center justify-between px-3 py-1.5 text-sm transition-colors hover:bg-slate-50 {intervalSeconds ===
+          class="flex w-full items-center justify-between px-3 py-1.5 text-body transition-colors hover:bg-canvas {intervalSeconds ===
           opt.seconds
             ? 'font-medium text-indigo-600'
-            : 'text-slate-700'}"
+            : 'text-ink-strong'}"
           onclick={() => selectInterval(opt.seconds)}
         >
           {opt.label}
@@ -306,5 +295,5 @@
         </button>
       {/each}
     </div>
-  {/if}
+  </Popover>
 </div>

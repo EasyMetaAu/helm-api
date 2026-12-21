@@ -104,7 +104,7 @@
     {#snippet handle()}
       <button
         type="button"
-        class="btn-icon shrink-0 cursor-grab touch-none text-slate-400 hover:text-slate-700 active:cursor-grabbing"
+        class="btn-icon shrink-0 cursor-grab touch-none text-ink-faint hover:text-ink-strong active:cursor-grabbing"
         aria-label={handleLabel(index)}
         data-reorder-handle
         data-testid="reorder-handle"

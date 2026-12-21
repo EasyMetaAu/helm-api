@@ -15,7 +15,7 @@
   <label class="sr-only" for={id}>{$t("Language")}</label>
   <!-- Globe icon -->
   <svg
-    class="pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 {compact
+    class="pointer-events-none absolute top-1/2 h-4 w-4 -translate-y-1/2 text-ink-faint {compact
       ? 'left-2'
       : 'left-2.5'}"
     fill="none"

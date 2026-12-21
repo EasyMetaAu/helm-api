@@ -282,7 +282,7 @@
     tabindex="-1"
     aria-label={labels.dialog}
     popover="manual"
-    class="rounded-lg border border-slate-200 bg-white p-3 text-sm text-slate-700 shadow-lg"
+    class="rounded-lg border border-border bg-surface p-3 text-body text-ink-strong shadow-lg"
     use:floating={{ anchor: trigger, placement: 'bottom-start' }}
     onkeydown={onPanelKeydown}
     onfocusout={onPanelFocusout}
@@ -307,7 +307,7 @@
           aria-hidden="true"><path d="m12.5 5-5 5 5 5" /></svg
         >
       </button>
-      <div class="font-semibold text-slate-900" aria-live="polite">
+      <div class="font-semibold text-ink" aria-live="polite">
         {monthLabel(locale, view.year, view.month)}
       </div>
       <button
@@ -344,7 +344,7 @@
         {#each weekdays as weekday (weekday)}
           <div
             role="columnheader"
-            class="flex size-9 items-center justify-center text-xs font-normal text-ink-muted touch:size-11"
+            class="flex size-9 items-center justify-center text-caption font-normal text-ink-muted touch:size-11"
           >
             {weekday}
           </div>
@@ -368,12 +368,12 @@
                 tabindex={key === focusDay ? 0 : -1}
                 disabled={outOfBounds(key)}
                 class={[
-                  'flex size-9 items-center justify-center rounded text-sm tabular-nums transition-colors touch:size-11',
-                  'focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:outline-none',
+                  'flex size-9 items-center justify-center rounded text-body tabular-nums transition-colors touch:size-11',
+                  'focus-visible:ring-2 focus-visible:ring-ink-faint focus-visible:outline-none',
                   'disabled:cursor-not-allowed disabled:opacity-40',
                   key === draftDay
-                    ? 'bg-slate-800 font-semibold text-white'
-                    : 'text-slate-700 hover:bg-slate-100 disabled:hover:bg-transparent',
+                    ? 'bg-action font-semibold text-white'
+                    : 'text-ink-strong hover:bg-neutral-soft disabled:hover:bg-transparent',
                 ]}
                 onfocus={() => (focusDay = key)}
                 onclick={() => (draftDay = key)}
@@ -388,7 +388,7 @@
       {/each}
     </div>
 
-    <div class="mt-3 flex items-center gap-1 border-t border-slate-100 pt-3">
+    <div class="mt-3 flex items-center gap-1 border-t border-border-hair pt-3">
       <input
         type="text"
         inputmode="numeric"

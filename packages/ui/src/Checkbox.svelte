@@ -96,7 +96,7 @@
   {#if hasText}
     <span class={['flex min-w-0 flex-col', disabled && 'opacity-60']}>
       {#if children}{@render children()}{:else if label}<span>{label}</span>{/if}
-      {#if help}<span id={helpId} class="text-xs text-ink-muted">{help}</span>{/if}
+      {#if help}<span id={helpId} class="text-caption text-ink-muted">{help}</span>{/if}
     </span>
   {/if}
 </svelte:element>

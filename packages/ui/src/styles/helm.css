@@ -149,9 +149,6 @@
 
 @layer components {
   /* — Containers — */
-  .card {
-    @apply rounded-lg border border-slate-200 bg-white p-4;
-  }
   .dialog {
     @apply rounded-lg border border-slate-300 bg-white p-5 shadow-sm;
   }
@@ -528,39 +525,37 @@
   .page-title {
     @apply text-display font-semibold tracking-tight text-slate-900;
   }
-  .section-header,
-  .card-title {
+  .section-header {
     @apply text-heading font-semibold text-slate-900;
   }
   .section-desc {
     @apply text-body text-slate-500;
   }
 
-  /* — KPI: label (small, grey) → value (large, tabular) → unit → delta. The eye lands
-     on the number. Markup:
-       <div class="kpi"><div class="kpi-label">…</div>
-         <div class="kpi-value">21.6K<span class="kpi-unit">req</span></div>
-         <div class="kpi-delta" data-trend="up">12%</div></div> — */
-  .kpi {
-    @apply flex min-w-0 flex-col gap-1;
-  }
-  .kpi-label {
-    @apply text-caption text-ink-muted;
-  }
-  .kpi-value {
-    @apply text-display font-semibold whitespace-nowrap tabular-nums text-ink;
-  }
-  .kpi-unit {
+  /* — Stat strip extras: the unit sits beside the value at the small size, and a delta
+     line goes under it. StatStrip draws both. — */
+  .stat-unit {
     @apply ml-1 text-body font-normal whitespace-nowrap text-ink-muted;
   }
-  .kpi-delta {
+  .stat-delta {
     @apply text-caption tabular-nums text-ink-muted;
   }
-  .kpi-delta[data-trend='up']::before {
+  .stat-delta[data-trend='up']::before {
     content: '↑ ';
   }
-  .kpi-delta[data-trend='down']::before {
+  .stat-delta[data-trend='down']::before {
     content: '↓ ';
+  }
+
+  /* One step of the request trail: the step name, then what happened. From 36rem of
+     container width the name gets its own column so the summaries line up down the list. */
+  .trail-body {
+    @apply grid min-w-0 flex-1 gap-x-4 gap-y-0.5;
+  }
+  @container (width >= 36rem) {
+    .trail-body {
+      grid-template-columns: 8.5rem minmax(0, 1fr);
+    }
   }
 
   /* — Tables — */

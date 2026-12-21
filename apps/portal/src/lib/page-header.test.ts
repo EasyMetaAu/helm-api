@@ -8,29 +8,22 @@ const read = (path: string) =>
   readFileSync(new URL(path, import.meta.url), "utf8");
 const markup = (path: string) => read(path).split("</script>").pop() ?? "";
 
-const pages = [
-  "../routes/memory/+page.svelte",
-];
-
-// Pages on the v2 `Page` primitive get the same title block through it.
+// Every page is on the v2 `Page` primitive, which renders the shared PageHeader.
 const v2Pages = [
   "./components/RequestDetailView.svelte",
   "../routes/+page.svelte",
   "../routes/account/+page.svelte",
   "../routes/connect/+page.svelte",
+  "../routes/memory/+page.svelte",
   "../routes/requests/+page.svelte",
 ];
 
 describe("portal page header", () => {
-  it.each(pages)("%s uses PageHeader and no hand-built title", (path) => {
-    expect(markup(path)).toContain("<PageHeader");
-    expect(markup(path)).not.toMatch(/<h1\b[^>]*class="[^"]*\bpage-title\b/);
-  });
-
   it.each(v2Pages)(
     "%s uses Page (the shared PageHeader) and no hand-built title",
     (path) => {
       expect(markup(path)).toContain("<Page");
+      expect(markup(path)).not.toContain("<PageHeader");
       expect(markup(path)).not.toMatch(/<h1\b[^>]*class="[^"]*\bpage-title\b/);
     },
   );

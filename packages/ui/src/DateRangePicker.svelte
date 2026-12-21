@@ -228,7 +228,7 @@
   bind:this={trigger}
   {id}
   type="button"
-  class={['select', active && 'border-slate-700', className]}
+  class={['select', active && 'border-ink-strong', className]}
   aria-haspopup="dialog"
   aria-expanded={open}
   aria-controls={open ? panelId : undefined}
@@ -261,7 +261,7 @@
     tabindex="-1"
     aria-label={labels.dialog}
     popover="manual"
-    class="rounded-lg border border-slate-200 bg-white p-3 text-sm text-slate-700 shadow-lg"
+    class="rounded-lg border border-border bg-surface p-3 text-body text-ink-strong shadow-lg"
     use:floating={{ anchor: trigger, placement: 'bottom-start' }}
     onkeydown={onPanelKeydown}
     onfocusout={onPanelFocusout}
@@ -270,11 +270,11 @@
       {#each [{ key: 'start', label: labels.from, value: draft.start }, { key: 'end', label: labels.to, value: draft.end }] as field (field.key)}
         <button
           type="button"
-          class="flex min-h-11 flex-col items-start rounded border border-slate-300 px-2 py-1 text-left transition-colors hover:bg-slate-50 focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:outline-none aria-pressed:border-slate-700 aria-pressed:ring-1 aria-pressed:ring-slate-700 fine:min-h-0"
+          class="flex min-h-11 flex-col items-start rounded border border-border-control px-2 py-1 text-left transition-colors hover:bg-canvas focus-visible:ring-2 focus-visible:ring-ink-faint focus-visible:outline-none aria-pressed:border-ink-strong aria-pressed:ring-1 aria-pressed:ring-ink-strong fine:min-h-0"
           aria-pressed={draft.next === field.key}
           onclick={() => (draft = { ...draft, next: field.key as 'start' | 'end' })}
         >
-          <span class="text-xs text-ink-muted">{field.label}</span>
+          <span class="text-caption text-ink-muted">{field.label}</span>
           <span class="tabular-nums">{field.value ? fmt(field.value) : '—'}</span>
         </button>
       {/each}
@@ -299,7 +299,7 @@
           aria-hidden="true"><path d="m12.5 5-5 5 5 5" /></svg
         >
       </button>
-      <div class="font-semibold text-slate-900" aria-live="polite">
+      <div class="font-semibold text-ink" aria-live="polite">
         {monthLabel(locale, view.year, view.month)}
       </div>
       <button
@@ -334,7 +334,7 @@
         {#each weekdays as name (name)}
           <div
             role="columnheader"
-            class="flex size-9 items-center justify-center text-xs font-normal text-ink-muted touch:size-11"
+            class="flex size-9 items-center justify-center text-caption font-normal text-ink-muted touch:size-11"
           >
             {name}
           </div>
@@ -363,14 +363,14 @@
                 tabindex={key === focusDay ? 0 : -1}
                 disabled={outOfBounds(key)}
                 class={[
-                  'flex size-9 items-center justify-center rounded text-sm tabular-nums transition-colors touch:size-11',
-                  'focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:outline-none',
+                  'flex size-9 items-center justify-center rounded text-body tabular-nums transition-colors touch:size-11',
+                  'focus-visible:ring-2 focus-visible:ring-ink-faint focus-visible:outline-none',
                   'disabled:cursor-not-allowed disabled:opacity-40',
                   edge
-                    ? 'bg-slate-800 font-semibold text-white'
+                    ? 'bg-action font-semibold text-white'
                     : within
-                      ? 'bg-slate-100 text-slate-900'
-                      : 'text-slate-700 hover:bg-slate-100 disabled:hover:bg-transparent',
+                      ? 'bg-neutral-soft text-ink'
+                      : 'text-ink-strong hover:bg-neutral-soft disabled:hover:bg-transparent',
                 ]}
                 onfocus={() => (focusDay = key)}
                 onclick={() => (draft = pickDay(draft, key))}
@@ -385,7 +385,7 @@
       {/each}
     </div>
 
-    <div class="mt-3 flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
+    <div class="mt-3 flex items-center justify-end gap-2 border-t border-border-hair pt-3">
       <button
         type="button"
         class="btn-secondary"

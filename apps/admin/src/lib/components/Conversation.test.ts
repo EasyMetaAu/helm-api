@@ -34,7 +34,7 @@ describe('Conversation', () => {
     const rows = screen.getAllByTestId('conversation-turn');
     expect(rows.map((r) => r.getAttribute('data-turn-role'))).toEqual(['user', 'assistant', 'user']);
     // role-colored left spine (design-token class)
-    expect(rows[0].className).toContain('border-slate-200'); // user
+    expect(rows[0].className).toContain('border-border'); // user
     expect(rows[1].className).toContain('border-indigo-200'); // assistant
   });
 
@@ -71,10 +71,21 @@ describe('Conversation', () => {
     const rows = screen.getAllByTestId('conversation-turn');
     await fireEvent.click(within(rows[1]).getByTestId('conversation-row-toggle'));
     const reasoning = screen.getByTestId('conversation-reasoning');
-    expect(reasoning).toHaveTextContent('ponder');
-    expect(reasoning).not.toHaveAttribute('open');
+    // a Disclosure: closed means the body is not mounted
+    expect(reasoning).toHaveAttribute('data-open', 'false');
+    expect(reasoning).not.toHaveTextContent('ponder');
     await fireEvent.click(screen.getByTestId('conversation-toggle-reasoning'));
-    expect(screen.getByTestId('conversation-reasoning')).toHaveAttribute('open');
+    expect(screen.getByTestId('conversation-reasoning')).toHaveAttribute('data-open', 'true');
+    expect(screen.getByTestId('conversation-reasoning')).toHaveTextContent('ponder');
+  });
+
+  it('a reasoning block can be opened by hand and survives no raw <details>', async () => {
+    const { container } = render(Conversation, { request: MULTITURN, response: null });
+    const rows = screen.getAllByTestId('conversation-turn');
+    await fireEvent.click(within(rows[1]).getByTestId('conversation-row-toggle'));
+    await fireEvent.click(within(screen.getByTestId('conversation-reasoning')).getByRole('button'));
+    expect(screen.getByTestId('conversation-reasoning')).toHaveTextContent('ponder');
+    expect(container.querySelector('details')).toBeNull();
   });
 
   it('"Expand all" opens every row at once', async () => {

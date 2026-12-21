@@ -75,12 +75,12 @@
 
 <div data-testid={testid} bind:this={container} class="flex flex-col gap-2">
   {#if allTurns.length === 0}
-    <p data-testid="conversation-empty" class="text-sm italic text-ink-muted">
+    <p data-testid="conversation-empty" class="text-body italic text-ink-muted">
       {$t('No conversation could be reconstructed from the captured body.')}
     </p>
   {:else}
     <!-- Toolbar: the only global controls. Kept to one quiet row. -->
-    <div class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border pb-2 text-xs">
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border pb-2 text-caption">
       <!-- role filter chips -->
       <div class="flex items-center gap-1" data-testid="conversation-filter">
         <button
@@ -129,7 +129,7 @@
       <button
         type="button"
         data-testid="conversation-show-system"
-        class="self-start rounded-md border border-amber-200 bg-amber-50/50 px-2 py-1 text-xs text-amber-700 hover:bg-amber-50"
+        class="self-start rounded-md border border-amber-200 bg-amber-50/50 px-2 py-1 text-caption text-amber-700 hover:bg-amber-50"
         onclick={() => (showSystem = true)}
       >
         {$t('{count} system prompt hidden — show', { count: systemCount })}
