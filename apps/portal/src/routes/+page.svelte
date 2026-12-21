@@ -120,7 +120,7 @@
       recent = r.items;
     } catch (e) {
       if (loadId !== latestLoad) return;
-      error = errorText(e, "load failed");
+      error = errorText(e, $t("Could not load your usage."));
     } finally {
       if (loadId === latestLoad) loading = false;
     }

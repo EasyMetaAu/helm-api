@@ -55,3 +55,26 @@ describe("errorText", () => {
     );
   });
 });
+
+describe("errorText for the gateway's own status messages", () => {
+  // The portal client builds these from the HTTP status; they are for developers, not for
+  // the person reading the page, so the caller's plain sentence is shown instead.
+  it.each([
+    "portal api 500",
+    "portal api 503",
+    "mcp 502",
+    "unauthorized",
+    "no api key",
+    "memory not enabled",
+  ])("shows the caller text instead of %s", (message) => {
+    expect(errorText(new Error(message), "Failed to save", translate)).toBe(
+      "Failed to save",
+    );
+  });
+
+  it("still shows a sentence the server wrote for the person", () => {
+    expect(
+      errorText(new Error("Project name is too long."), "Failed", translate),
+    ).toBe("Project name is too long.");
+  });
+});

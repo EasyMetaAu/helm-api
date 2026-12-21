@@ -31,3 +31,11 @@ export function toMemorySettingsRequest(form: MemorySettingsForm): {
     memory_thread_source: form.threadSource,
   };
 }
+
+/** The request behind the on/off switch: the dialog's save with only `enabled` changed. */
+export function toMemorySwitchRequest(
+  memory: Pick<Me["memory"], "mode" | "project_name" | "thread_source">,
+  enabled: boolean,
+): ReturnType<typeof toMemorySettingsRequest> {
+  return toMemorySettingsRequest({ ...toMemorySettingsForm(memory), enabled });
+}

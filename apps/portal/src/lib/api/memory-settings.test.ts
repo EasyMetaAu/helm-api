@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   toMemorySettingsForm,
   toMemorySettingsRequest,
+  toMemorySwitchRequest,
 } from "./memory-settings";
 
 describe("Memory settings dialog mapping", () => {
@@ -60,5 +61,42 @@ describe("Memory settings dialog mapping", () => {
       memory_project_id: null,
       memory_thread_source: "header",
     });
+  });
+});
+
+describe("Memory on/off switch mapping", () => {
+  it("turns memory on in inject mode and keeps the project and thread source", () => {
+    expect(
+      toMemorySwitchRequest(
+        { mode: "off", project_name: "ww", thread_source: "header" },
+        true,
+      ),
+    ).toEqual({
+      memory_mode: "inject",
+      memory_project_id: "ww",
+      memory_thread_source: "header",
+    });
+  });
+
+  it("turns memory off without touching the project", () => {
+    expect(
+      toMemorySwitchRequest(
+        { mode: "inject", project_name: "ww", thread_source: "auto" },
+        false,
+      ),
+    ).toEqual({
+      memory_mode: "off",
+      memory_project_id: "ww",
+      memory_thread_source: "auto",
+    });
+  });
+
+  it("keeps observe mode when it is already the active mode", () => {
+    expect(
+      toMemorySwitchRequest(
+        { mode: "observe", project_name: null, thread_source: "auto" },
+        true,
+      ).memory_mode,
+    ).toBe("observe");
   });
 });
