@@ -1615,6 +1615,7 @@
   "Favors the account that has streamed fastest recently.": "優先使用最近回應最快的帳號。",
   "{shown} of {total} keys": "共 {total} 把密鑰，顯示 {shown} 把",
   "{n} keys": "共 {n} 把密鑰",
+  "{n} need attention": "{n} 個需處理",
   "Sort ascending": "升序排列",
   "Sort descending": "降序排列",
   "1. Open the portal, choose Connect and pick your tool for ready-made steps.": "1. 開啟入口網站，進入「接入」，選擇你使用的工具，依現成步驟操作。",

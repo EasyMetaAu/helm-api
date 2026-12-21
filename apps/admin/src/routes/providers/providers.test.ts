@@ -2241,6 +2241,24 @@ describe('providers page', () => {
       expect(names()).toHaveLength(3);
     });
 
+    it('offers a quiet link to the accounts that need action, and hides it once that filter is on', async () => {
+      const { replaceState } = await import('$app/navigation');
+      fleet();
+      const link = screen.getByTestId('provider-attention-link');
+      expect(link).toHaveTextContent('1 need attention');
+      await fireEvent.click(link);
+      expect(vi.mocked(replaceState)).toHaveBeenLastCalledWith('?status=attention', {});
+      expect(names()).toEqual(['acct-limited']);
+      expect(screen.queryByTestId('provider-attention-link')).toBeNull();
+      await chooseValue(screen.getByLabelText('Status'), 'all');
+      expect(screen.getByTestId('provider-attention-link')).toBeInTheDocument();
+    });
+
+    it('shows no attention link when nothing needs action', () => {
+      renderPage();
+      expect(screen.queryByTestId('provider-attention-link')).toBeNull();
+    });
+
     it('puts the subscription strategy in one muted line with a plain sentence', () => {
       fleet();
       const line = screen.getByTestId('strategy-block');

@@ -1134,7 +1134,7 @@
         · {row.usagePeriod === 'day' ? $t('Last 24 hours') : $t('Today')}
       </div>
     {:else}
-      <span class="text-ink-muted" data-testid="provider-calls-cell">—</span>
+      <span class="text-ink-muted" data-testid="provider-calls-cell" data-empty>—</span>
     {/if}
   </div>
 {/snippet}
@@ -1143,7 +1143,7 @@
   {@const bars = shownWindows(row)}
   <div data-testid="provider-quota-cell" class="flex min-w-0 flex-col gap-1.5 whitespace-normal">
     {#if row.windows.length === 0 && row.balances.length === 0}
-      <span class="text-ink-muted">—</span>
+      <span class="text-ink-muted" data-empty>—</span>
     {:else}
       {#if row.windows.length > 0}
         <div
@@ -1490,6 +1490,17 @@
             else setFilters({ q: e.currentTarget.value });
           }}
         />
+        {#if counts.attention > 0 && filters.status !== 'attention'}
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 text-caption text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+            data-testid="provider-attention-link"
+            onclick={() => setFilters({ status: 'attention' })}
+          >
+            <span class="h-1.5 w-1.5 rounded-full bg-warning" aria-hidden="true"></span>
+            {$t('{n} need attention', { n: counts.attention })}
+          </button>
+        {/if}
         <span class="hidden tabular-nums sm:inline" data-testid="provider-count"
           >{$t('{n} accounts', { n: visibleRows.length })}</span
         >

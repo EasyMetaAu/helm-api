@@ -691,7 +691,8 @@
     .ui-data-table.phone-lines .cards-table td:first-child {
       @apply basis-full;
     }
-    .ui-data-table.phone-lines .cards-table td:empty {
+    .ui-data-table.phone-lines .cards-table td:empty,
+    .ui-data-table.phone-lines .cards-table td:has([data-empty]):not(:has(button)) {
       @apply hidden;
     }
     .ui-data-table.phone-lines .cards-table td:not([data-label]) {
