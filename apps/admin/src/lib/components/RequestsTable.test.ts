@@ -247,7 +247,7 @@ describe('RequestsTable rows', () => {
     expect(screen.getByTestId('cell-model')).not.toHaveTextContent('requested: auto');
   });
 
-  it('shows the lane and who decided it, with the reasoning effort muted beneath', () => {
+  it('shows the lane and who decided it, without repeating the reasoning effort', () => {
     render(RequestsTable, {
       items: [item({ requested_reasoning_effort: 'low', reasoning_effort: 'xhigh' })],
       detailHref,
@@ -256,15 +256,19 @@ describe('RequestsTable rows', () => {
     const cell = screen.getByTestId('cell-routing');
     expect(cell).toHaveTextContent('premium');
     expect(within(cell).getByTestId('decided-by')).toHaveTextContent('rules');
-    expect(within(cell).getByTestId('reasoning-effort')).toHaveTextContent('Extra high');
+    // The effort lives in the model line ("requested: … low") and the tooltip; a third
+    // copy under the chips only made an orphan line.
+    expect(screen.queryByTestId('reasoning-effort')).toBeNull();
+    expect(cell).not.toHaveTextContent('Extra high');
   });
 
-  it('keeps legacy rows compact when reasoning effort was not recorded', () => {
+  it('keeps the reasoning effort in the routing tooltip', async () => {
     render(RequestsTable, {
-      items: [item({ requested_reasoning_effort: null, reasoning_effort: null })],
+      items: [item({ requested_reasoning_effort: 'low', reasoning_effort: 'xhigh' })],
       detailHref,
     });
-    expect(screen.queryByTestId('reasoning-effort')).toBeNull();
+    const text = await hoverTip(screen.getByTestId('cell-routing'));
+    expect(text).toContain('Extra high');
   });
 
   it('puts the task and complexity of the classification in the routing tooltip', async () => {

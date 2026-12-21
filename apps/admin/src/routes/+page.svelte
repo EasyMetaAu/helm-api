@@ -203,7 +203,7 @@
 
 <!-- The page root is the size container: every breakpoint below is about the room the
      content actually has (sidebar included), not the window. 6 KPI columns from 96rem,
-     the recent-requests rail beside the charts from 140rem. -->
+     charts 8 + 4 columns from 64rem. -->
 <div class="@container w-full px-4 py-6 md:px-8 md:py-8" data-testid="overview">
   <PageHeader
     class="mb-4"
@@ -250,11 +250,10 @@
     {/if}
   {/snippet}
 
-  <!-- One DOM, two layouts: stacked below 140rem; from there the left column holds
-       attention / checklist / KPIs / charts and the recent requests ride in a right rail. -->
-  <div
-    class="grid gap-4 @min-[140rem]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] @min-[140rem]:items-start"
-  >
+  <!-- One column, top to bottom: attention, checklist, KPIs, charts, then the recent requests
+       at the page's full width (the same healthy table layout as the Requests page; a narrow
+       side rail made the columns collide and left the lower half of a wide screen empty). -->
+  <div class="flex min-w-0 flex-col gap-4">
     <div class="flex min-w-0 flex-col gap-4">
       {#await data.sources then sources}
         <OverviewAttention summary={attentionFor(sources)} />
@@ -346,7 +345,7 @@
       </div>
     </div>
 
-    <!-- Recent requests: under the charts, or the right rail on an ultrawide screen. -->
+    <!-- Recent requests: under the charts, full width. -->
     <section class="min-w-0" data-testid="recent-requests">
       <div class="mb-1 flex items-center justify-between">
         <h2 class="section-header">{$t('Recent requests')}</h2>

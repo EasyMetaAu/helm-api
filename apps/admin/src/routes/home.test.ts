@@ -471,6 +471,19 @@ describe('overview dashboard layout', () => {
     expect(rows[5]).toHaveTextContent('Other');
   });
 
+  it('puts the recent requests full width below the charts, never in a side rail', () => {
+    const { container } = render(HomePage, { data: busy() });
+
+    const recent = screen.getByTestId('recent-requests');
+    const trend = screen.getByTestId('trend-card');
+    expect(trend.compareDocumentPosition(recent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Same column as the charts: no wrapper that splits the page into two columns.
+    const root = container.firstElementChild as HTMLElement;
+    expect(recent.parentElement?.contains(trend)).toBe(true);
+    expect(recent.parentElement?.className).not.toMatch(/grid-cols/);
+    expect(root.innerHTML).not.toMatch(/min-\[140rem\]/);
+  });
+
   it('keeps the page root free of a width cap and offers an icon-only refresh on phones', () => {
     const { container } = render(HomePage, { data: busy() });
 

@@ -532,19 +532,27 @@
     @apply inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-slate-200 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400;
   }
 
-  /* — Request list ("req-list"): compact rows of at most two lines. —
-     Below ~58rem of the LIST's own width a row is a two-line card (line 1: time, result,
-     model, cost; line 2: key, route, tokens, speed). From there up the two lines dissolve
-     (`display: contents`) and every cell lands in its column, with a header row. Markup:
-       <div class="req-list" role="table" style="--req-cols: …">
-         <div class="req-head" role="row"><div class="req-cell" style="--col:1">…</div>…</div>
-         <div class="req-row" role="row">
-           <div class="req-l1">cells…</div><div class="req-l2">cells…</div></div></div>
-     Each `.req-cell` carries its table column as `--col`. Measured on the list, not the
+  /* — Request list ("req-list"): compact rows. —
+     Below ~70rem of the LIST's own width a row is a three-line card:
+       line 1: time, result … cost        line 2: model (full width, it is the main fact)
+       line 3: key, route, tokens, speed
+     From there up the lines dissolve and every cell lands in its column, with a header row.
+     The columns are tracks of ONE grid (`.req-grid`) that every row joins through
+     `subgrid`, so a content-sized track (`max-content`: time, result, tokens, cost, speed)
+     is as wide as its widest cell in ANY row and never overlaps its neighbour, while the
+     key / model / route tracks share what is left. Markup:
+       <div class="req-list" role="table">
+         <div class="req-grid" role="rowgroup" style="--req-cols: …">
+           <div class="req-head" role="row"><div class="req-cell" style="--col:1">…</div>…</div>
+           <div class="req-row" role="row">
+             <div class="req-l1">cells…</div><div class="req-l2">cells…</div></div></div></div>
+     Each `.req-cell` carries its table column as `--col`; the model cell is `.req-cell-model`,
+     the cost cell `.req-cell-cost`, and content-sized cells `.req-fit` (their secondary line is
+     capped so one long label cannot widen the whole column). Measured on the list, not the
      viewport, because the sidebar and the XL preview pane both take width away. */
   .req-list {
     container: req-list / inline-size;
-    @apply rounded-lg border border-slate-200 bg-white;
+    @apply overflow-x-auto rounded-lg border border-slate-200 bg-white;
   }
   .req-head {
     @apply hidden;
@@ -556,13 +564,21 @@
     @apply bg-brand-soft;
   }
   .req-l1 {
-    @apply flex min-w-0 items-center gap-3;
+    @apply flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5;
   }
   .req-l2 {
     @apply flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-caption text-ink-muted;
   }
   .req-cell {
     @apply min-w-0;
+  }
+  /* Card: the model takes a full line of its own (after time / result / cost). */
+  .req-cell-model {
+    order: 1;
+    flex: 1 1 100%;
+  }
+  .req-cell-cost {
+    margin-left: auto;
   }
   /* Secondary text of a cell (`.req-b`): inline after the primary text in a card, a second
      line in a column. `.req-b-table` is the part that only fits in columns. */
@@ -573,13 +589,22 @@
   .req-b-table {
     display: none;
   }
-  @container req-list (width >= 58rem) {
-    .req-head,
-    .req-row {
+  @container req-list (width >= 70rem) {
+    .req-grid {
       display: grid;
       grid-template-columns: var(--req-cols);
       column-gap: 0.75rem;
+      min-width: min-content;
+    }
+    .req-head,
+    .req-row {
+      display: grid;
+      grid-template-columns: subgrid;
+      grid-column: 1 / -1;
       align-items: center;
+      /* The card's own tight gap would otherwise win over the list's column gap. */
+      column-gap: 0.75rem;
+      row-gap: 0;
     }
     .req-head {
       @apply border-b border-slate-100 px-3 py-2 text-caption font-medium text-ink-muted;
@@ -595,11 +620,24 @@
       grid-column: var(--col);
       grid-row: 1;
     }
+    .req-fit {
+      white-space: nowrap;
+    }
+    .req-cell-model {
+      order: 0;
+      flex: none;
+    }
+    .req-cell-cost {
+      margin-left: 0;
+    }
     .req-b,
     .req-b-table {
       display: block;
-      max-width: 100%;
+      max-width: 18rem;
       margin-left: 0;
+    }
+    .req-fit .req-b {
+      max-width: 9rem;
     }
   }
 

@@ -13,7 +13,8 @@
   import { goto } from "$app/navigation";
   import { page as pageStore } from "$app/stores";
   import { enumLabel } from "$lib/format/enum-labels";
-  import { t } from "$lib/i18n";
+  import { formatNumber } from "$lib/format";
+  import { locale, t } from "$lib/i18n";
   import { ApiError } from "$lib/api/client";
   import {
     getMe,
@@ -576,7 +577,7 @@
     <div class="flex min-w-0 flex-col gap-3">
       {#if paged.total !== null}
         <p data-testid="requests-total" class="text-sm text-ink-muted">
-          {$t("{total} requests", { total: paged.total })}
+          {$t("{total} requests", { total: formatNumber(paged.total, $locale) })}
         </p>
       {/if}
 

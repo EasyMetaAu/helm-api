@@ -48,6 +48,10 @@ describe("cards table", () => {
       "utf8",
     );
     expect(table).toContain('class="req-list"');
+    expect(table).toContain('class="req-grid"');
+    expect(css).toMatch(/@container req-list \(width >= 70rem\)/);
+    expect(css).toMatch(/grid-template-columns:\s*subgrid/);
+    expect(table).toContain("req-cell-model");
     for (const page of [
       "routes/+page.svelte",
       "routes/requests/+page.svelte",

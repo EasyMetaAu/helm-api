@@ -1498,5 +1498,11 @@
   "See which models each lane uses.": "See which models each lane uses.",
   "Create a key": "Create a key",
   "A key is what your apps use to call Helm.": "A key is what your apps use to call Helm.",
-  "Copy the settings into Claude Code, Codex or your own app.": "Copy the settings into Claude Code, Codex or your own app."
+  "Copy the settings into Claude Code, Codex or your own app.": "Copy the settings into Claude Code, Codex or your own app.",
+  "The client chose this lane directly.": "The client chose this lane directly.",
+  "This conversation could not be continued.": "This conversation could not be continued.",
+  "This model is blocked for this key.": "This model is blocked for this key.",
+  "The chosen model is not allowed for this key.": "The chosen model is not allowed for this key.",
+  "Image generation uses the model the client chose.": "Image generation uses the model the client chose.",
+  "The model name \"{model}\" points to lane {lane}.": "The model name \"{model}\" points to lane {lane}."
 }

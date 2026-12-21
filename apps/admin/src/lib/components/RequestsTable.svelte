@@ -73,16 +73,19 @@
     | 'tokens'
     | 'cost'
     | 'perf';
+  // Tracks of the shared grid (see `.req-list` in helm.css): time, result, tokens, cost and
+  // speed are as wide as their widest cell; key / model / route share the rest, and the
+  // model gets the most because it is the longest text and the main fact of a row.
   const WIDTHS: Record<ColumnId, string> = {
-    time: '6.75rem',
-    result: '5.5rem',
-    key: 'minmax(5.5rem,1fr)',
-    session: 'minmax(5.5rem,1fr)',
-    model: 'minmax(9rem,2fr)',
-    route: 'minmax(8rem,1.2fr)',
-    tokens: '7rem',
-    cost: '4.5rem',
-    perf: '5rem',
+    time: 'max-content',
+    result: 'max-content',
+    key: 'minmax(7rem,0.8fr)',
+    session: 'minmax(7rem,0.8fr)',
+    model: 'minmax(15rem,2.4fr)',
+    route: 'minmax(7rem,1.4fr)',
+    tokens: 'max-content',
+    cost: 'max-content',
+    perf: 'max-content',
   };
   const columns = $derived<ColumnId[]>([
     'time',
@@ -195,7 +198,8 @@
     const task = $t(enumLabel('taskType', r.task_type));
     const complexity =
       r.complexity && r.complexity !== r.task_type ? $t(enumLabel('complexity', r.complexity)) : '';
-    return [task, complexity].filter(Boolean).join(' · ');
+    const effort = r.reasoning_effort ? $t(enumLabel('effort', r.reasoning_effort)) : '';
+    return [task, complexity, effort].filter(Boolean).join(' · ');
   }
 
   function perfTip(r: RequestListItem): string {
@@ -218,233 +222,234 @@
   {/if}
 {/snippet}
 
-<div
-  class="req-list"
-  role="table"
-  aria-label={$t('Requests')}
-  style:--req-cols={template}
-  data-testid="requests-table"
->
-  <div class="req-head" role="row">
-    {#each columns as id (id)}
-      <div class="req-cell" role="columnheader" style:--col={colOf(id)}>{$t(HEADER[id])}</div>
-    {/each}
-  </div>
+<div class="req-list" role="table" aria-label={$t('Requests')} data-testid="requests-table">
+  <div class="req-grid" role="rowgroup" style:--req-cols={template}>
+    <div class="req-head" role="row">
+      {#each columns as id (id)}
+        <div
+          class="req-cell {id === 'cost' ? 'text-right' : ''}"
+          role="columnheader"
+          style:--col={colOf(id)}
+        >
+          {$t(HEADER[id])}
+        </div>
+      {/each}
+    </div>
 
-  {#each items as r (r.request_id)}
-    <!-- The whole row opens the request; the time cell keeps a real <a> so keyboard,
+    {#each items as r (r.request_id)}
+      <!-- The whole row opens the request; the time cell keeps a real <a> so keyboard,
          middle-click and open-in-new-tab still work. -->
-    <!-- svelte-ignore a11y_click_events_have_key_events -->
-    <div
-      role="row"
-      tabindex="-1"
-      data-testid="request-row"
-      class="req-row"
-      aria-selected={selectedId != null ? selectedId === r.request_id : undefined}
-      onclick={(e) => onRowClick(e, r)}
-    >
-      <div class="req-l1">
-        <div class="req-cell shrink-0 text-ink-body" role="cell" style:--col={colOf('time')}>
-          <a
-            data-testid="request-detail-link"
-            class="link-inline req-a whitespace-nowrap text-ink-strong"
-            href={detailHref(r.request_id)}
-            use:tooltip={{ text: timeTip(r), placement: 'top' }}
-          >
-            {formatTs(r.ts)}
-          </a>
-          {#if sessionUnderTime && r.session}
-            <div data-testid="cell-session" class="req-b req-b-table">
-              {#if onSessionFilter}
-                <button
-                  type="button"
-                  data-testid="session-filter"
-                  class="max-w-full truncate text-left hover:underline"
-                  onclick={() => onSessionFilter(r.session!.ref)}>{r.session.label}</button
-                >
-              {:else if sessionHref}
-                <a
-                  data-testid="session-filter"
-                  class="max-w-full truncate hover:underline"
-                  href={sessionHref(r.session.ref)}>{r.session.label}</a
-                >
-              {:else}
-                {r.session.label}
-              {/if}
-            </div>
-          {/if}
-        </div>
-
-        <div class="req-cell shrink-0" role="cell" style:--col={colOf('result')}>
-          <div data-testid="cell-result" class="leading-tight">
-            {#if isPartial(r)}
-              <span data-testid="result-dot" class="status-dot status-dot-warning req-a"
-                >{$t('partial')}</span
-              >
-              <span class="req-b req-b-table text-warning-fg">{outcomeLabel(r)}</span>
-            {:else if r.status === 'error'}
-              <span data-testid="result-dot" class="status-dot status-dot-danger req-a"
-                >{$t('error')}</span
-              >
-              {#if r.error_class}
-                <span class="req-b text-danger-fg" title={r.error_class}
-                  >{$t(attemptCodeLabel(r.error_class))}</span
-                >
-              {/if}
-            {:else}
-              <span data-testid="result-dot" class="status-dot status-dot-success req-a"
-                >{$t('ok')}</span
-              >
-            {/if}
-          </div>
-        </div>
-
-        <div class="req-cell min-w-0 flex-1" role="cell" style:--col={colOf('model')}>
+      <!-- svelte-ignore a11y_click_events_have_key_events -->
+      <div
+        role="row"
+        tabindex="-1"
+        data-testid="request-row"
+        class="req-row"
+        aria-selected={selectedId != null ? selectedId === r.request_id : undefined}
+        onclick={(e) => onRowClick(e, r)}
+      >
+        <div class="req-l1">
           <div
-            data-testid="cell-model"
-            class="leading-tight"
-            use:tooltip={{ text: modelTip(r), placement: 'top' }}
+            class="req-cell req-fit shrink-0 text-ink-body"
+            role="cell"
+            style:--col={colOf('time')}
           >
-            <div class="req-a flex min-w-0 items-center gap-1.5">
-              <span
-                class="min-w-0 truncate font-mono text-ink-strong"
-                title={r.final_model ?? undefined}>{servedModel(r)}</span
-              >
-              {#if r.fallback_count > 0}
-                <span class="badge-fallback shrink-0" title={$t('Execution fallback count')}
-                  >{$t('exec +{n}', { n: r.fallback_count })}</span
-                >
-              {/if}
-            </div>
-            {#if requestedModel(r)}
-              <div class="req-b req-b-table font-mono" title={r.requested_model ?? undefined}>
-                {$t('requested:')}
-                {r.requested_model}
-                {#if r.requested_reasoning_effort}
-                  {$t(enumLabel('effort', r.requested_reasoning_effort))}
+            <a
+              data-testid="request-detail-link"
+              class="link-inline req-a whitespace-nowrap text-ink-strong"
+              href={detailHref(r.request_id)}
+              use:tooltip={{ text: timeTip(r), placement: 'top' }}
+            >
+              {formatTs(r.ts)}
+            </a>
+            {#if sessionUnderTime && r.session}
+              <div data-testid="cell-session" class="req-b req-b-table">
+                {#if onSessionFilter}
+                  <button
+                    type="button"
+                    data-testid="session-filter"
+                    class="max-w-full truncate text-left hover:underline"
+                    onclick={() => onSessionFilter(r.session!.ref)}>{r.session.label}</button
+                  >
+                {:else if sessionHref}
+                  <a
+                    data-testid="session-filter"
+                    class="max-w-full truncate hover:underline"
+                    href={sessionHref(r.session.ref)}>{r.session.label}</a
+                  >
+                {:else}
+                  {r.session.label}
                 {/if}
               </div>
             {/if}
           </div>
-        </div>
 
-        <div class="req-cell shrink-0 text-right" role="cell" style:--col={colOf('cost')}>
-          <div
-            data-testid="cell-cost"
-            class="font-mono tabular-nums text-ink-body"
-            use:tooltip={{ text: costTip(r), placement: 'top' }}
-          >
-            <span class="req-a">{requestCost(r)}</span>
-            {#if r.usage.measurement === 'estimated_partial' && r.serving_account}
-              <span class="req-b req-b-table">{$t('API-equivalent')}</span>
-            {/if}
-          </div>
-        </div>
-      </div>
-
-      <div class="req-l2">
-        {#if visibleKey}
-          <div class="req-cell" role="cell" style:--col={colOf('key')}>
-            <div data-testid="cell-key" class="leading-tight">
-              {#if r.key_id && onKeyFilter}
-                <button
-                  type="button"
-                  data-testid="key-filter"
-                  class="block max-w-full text-left hover:underline"
-                  title={$t('Filter by this key')}
-                  onclick={() => onKeyFilter(r.key_id!)}
+          <div class="req-cell req-fit shrink-0" role="cell" style:--col={colOf('result')}>
+            <div data-testid="cell-result" class="leading-tight">
+              {#if isPartial(r)}
+                <span data-testid="result-dot" class="status-dot status-dot-warning req-a"
+                  >{$t('partial')}</span
                 >
-                  {@render keyLabel(r)}
-                </button>
-              {:else if r.key_id && keyHref}
-                <a
-                  data-testid="key-filter"
-                  class="block max-w-full text-left hover:underline"
-                  title={$t('Filter by this key')}
-                  href={keyHref(r.key_id)}
+                <span class="req-b req-b-table text-warning-fg">{outcomeLabel(r)}</span>
+              {:else if r.status === 'error'}
+                <span data-testid="result-dot" class="status-dot status-dot-danger req-a"
+                  >{$t('error')}</span
                 >
-                  {@render keyLabel(r)}
-                </a>
-              {:else}
-                {@render keyLabel(r)}
-              {/if}
-            </div>
-          </div>
-        {:else if sessionColumn}
-          <div class="req-cell" role="cell" style:--col={colOf('session')}>
-            <div data-testid="cell-session" class="leading-tight">
-              {#if r.session}
-                {@const label = r.session.label}
-                {#if sessionHref}
-                  <a
-                    data-testid="session-filter"
-                    class="block max-w-full text-left hover:underline"
-                    title={r.session.ref}
-                    href={sessionHref(r.session.ref)}
+                {#if r.error_class}
+                  <span class="req-b text-danger-fg" title={r.error_class}
+                    >{$t(attemptCodeLabel(r.error_class))}</span
                   >
-                    <span class="req-a block truncate text-ink-strong">{label}</span>
-                    <code class="req-b req-b-table font-mono">{r.session.ref}</code>
-                  </a>
-                {:else}
-                  <span class="req-a block truncate text-ink-strong" title={r.session.ref}
-                    >{label}</span
-                  >
-                  <code class="req-b req-b-table font-mono">{r.session.ref}</code>
                 {/if}
               {:else}
-                <span class="text-ink-muted">—</span>
+                <span data-testid="result-dot" class="status-dot status-dot-success req-a"
+                  >{$t('ok')}</span
+                >
               {/if}
             </div>
           </div>
-        {/if}
 
-        <div class="req-cell" role="cell" style:--col={colOf('route')}>
-          <div
-            data-testid="cell-routing"
-            class="leading-tight"
-            use:tooltip={{ text: routeTip(r), placement: 'top' }}
-          >
-            <div class="req-a flex min-w-0 flex-wrap items-center gap-1.5">
-              <span class="badge-neutral max-w-[9rem] truncate"
-                >{$t(enumLabel('lane', r.lane))}</span
-              >
-              <span
-                data-testid="decided-by"
-                class={decidedByClass(r.decided_by)}
-                title={$t('Classification-stage decision source')}
-              >
-                {$t(enumLabel('decidedBy', r.decided_by))}
-              </span>
+          <div class="req-cell req-cell-model" role="cell" style:--col={colOf('model')}>
+            <div
+              data-testid="cell-model"
+              class="leading-tight"
+              use:tooltip={{ text: modelTip(r), placement: 'top' }}
+            >
+              <div class="req-a flex min-w-0 items-center gap-1.5">
+                <span
+                  class="min-w-0 truncate font-mono text-sm text-ink-strong"
+                  title={r.final_model ?? undefined}>{servedModel(r)}</span
+                >
+                {#if r.fallback_count > 0}
+                  <span class="badge-fallback shrink-0" title={$t('Execution fallback count')}
+                    >{$t('exec +{n}', { n: r.fallback_count })}</span
+                  >
+                {/if}
+              </div>
+              {#if requestedModel(r)}
+                <div class="req-b req-b-table font-mono" title={r.requested_model ?? undefined}>
+                  {$t('requested:')}
+                  {r.requested_model}
+                  {#if r.requested_reasoning_effort}
+                    {$t(enumLabel('effort', r.requested_reasoning_effort))}
+                  {/if}
+                </div>
+              {/if}
             </div>
-            {#if r.reasoning_effort}
-              <span
-                data-testid="reasoning-effort"
-                class="req-b req-b-table font-mono"
-                title={$t('Reasoning effort')}
-              >
-                {$t(enumLabel('effort', r.reasoning_effort))}
-              </span>
-            {/if}
+          </div>
+
+          <div
+            class="req-cell req-cell-cost req-fit shrink-0 text-right"
+            role="cell"
+            style:--col={colOf('cost')}
+          >
+            <div
+              data-testid="cell-cost"
+              class="font-mono tabular-nums text-ink-body"
+              use:tooltip={{ text: costTip(r), placement: 'top' }}
+            >
+              <span class="req-a">{requestCost(r)}</span>
+              {#if r.usage.measurement === 'estimated_partial' && r.serving_account}
+                <span class="req-b req-b-table">{$t('API-equivalent')}</span>
+              {/if}
+            </div>
           </div>
         </div>
 
-        <div class="req-cell" role="cell" style:--col={colOf('tokens')}>
-          <TokensCell usage={r.usage} compact />
-        </div>
+        <div class="req-l2">
+          {#if visibleKey}
+            <div class="req-cell" role="cell" style:--col={colOf('key')}>
+              <div data-testid="cell-key" class="leading-tight">
+                {#if r.key_id && onKeyFilter}
+                  <button
+                    type="button"
+                    data-testid="key-filter"
+                    class="block max-w-full text-left hover:underline"
+                    title={$t('Filter by this key')}
+                    onclick={() => onKeyFilter(r.key_id!)}
+                  >
+                    {@render keyLabel(r)}
+                  </button>
+                {:else if r.key_id && keyHref}
+                  <a
+                    data-testid="key-filter"
+                    class="block max-w-full text-left hover:underline"
+                    title={$t('Filter by this key')}
+                    href={keyHref(r.key_id)}
+                  >
+                    {@render keyLabel(r)}
+                  </a>
+                {:else}
+                  {@render keyLabel(r)}
+                {/if}
+              </div>
+            </div>
+          {:else if sessionColumn}
+            <div class="req-cell" role="cell" style:--col={colOf('session')}>
+              <div data-testid="cell-session" class="leading-tight">
+                {#if r.session}
+                  {@const label = r.session.label}
+                  {#if sessionHref}
+                    <a
+                      data-testid="session-filter"
+                      class="block max-w-full text-left hover:underline"
+                      title={r.session.ref}
+                      href={sessionHref(r.session.ref)}
+                    >
+                      <span class="req-a block truncate text-ink-strong">{label}</span>
+                      <code class="req-b req-b-table font-mono">{r.session.ref}</code>
+                    </a>
+                  {:else}
+                    <span class="req-a block truncate text-ink-strong" title={r.session.ref}
+                      >{label}</span
+                    >
+                    <code class="req-b req-b-table font-mono">{r.session.ref}</code>
+                  {/if}
+                {:else}
+                  <span class="text-ink-muted">—</span>
+                {/if}
+              </div>
+            </div>
+          {/if}
 
-        <div class="req-cell" role="cell" style:--col={colOf('perf')}>
-          <div
-            data-testid="cell-performance"
-            class="font-mono tabular-nums leading-tight"
-            use:tooltip={{ text: perfTip(r), placement: 'top' }}
-          >
-            <span class="req-a text-ink-body">{formatDurationMs(r.latency_ms)}</span>
-            <span data-testid="cell-tps" class="req-b">
-              {formatTps(r.tps, (value) => $t('{value} tok/s', { value }))}
-            </span>
+          <div class="req-cell" role="cell" style:--col={colOf('route')}>
+            <div
+              data-testid="cell-routing"
+              class="leading-tight"
+              use:tooltip={{ text: routeTip(r), placement: 'top' }}
+            >
+              <div class="req-a flex min-w-0 flex-wrap items-center gap-1.5">
+                <span class="badge-neutral max-w-[9rem] truncate"
+                  >{$t(enumLabel('lane', r.lane))}</span
+                >
+                <span
+                  data-testid="decided-by"
+                  class={decidedByClass(r.decided_by)}
+                  title={$t('Classification-stage decision source')}
+                >
+                  {$t(enumLabel('decidedBy', r.decided_by))}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="req-cell req-fit" role="cell" style:--col={colOf('tokens')}>
+            <TokensCell usage={r.usage} compact />
+          </div>
+
+          <div class="req-cell req-fit" role="cell" style:--col={colOf('perf')}>
+            <div
+              data-testid="cell-performance"
+              class="font-mono tabular-nums leading-tight"
+              use:tooltip={{ text: perfTip(r), placement: 'top' }}
+            >
+              <span class="req-a text-ink-body">{formatDurationMs(r.latency_ms)}</span>
+              <span data-testid="cell-tps" class="req-b">
+                {formatTps(r.tps, (value) => $t('{value} tok/s', { value }))}
+              </span>
+            </div>
           </div>
         </div>
       </div>
-    </div>
-  {/each}
+    {/each}
+  </div>
 </div>

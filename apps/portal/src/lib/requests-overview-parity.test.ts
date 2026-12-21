@@ -30,7 +30,6 @@ describe("portal request rows follow the admin row design", () => {
     "cell-model",
     "cell-routing",
     "decided-by",
-    "reasoning-effort",
     "cell-cost",
     "cell-performance",
     "cell-tps",

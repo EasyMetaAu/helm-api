@@ -1498,5 +1498,11 @@
   "See which models each lane uses.": "각 레인이 사용하는 모델을 확인합니다.",
   "Create a key": "키 만들기",
   "A key is what your apps use to call Helm.": "앱은 키로 Helm을 호출합니다.",
-  "Copy the settings into Claude Code, Codex or your own app.": "설정을 Claude Code, Codex 또는 직접 만든 앱에 복사합니다."
+  "Copy the settings into Claude Code, Codex or your own app.": "설정을 Claude Code, Codex 또는 직접 만든 앱에 복사합니다.",
+  "The client chose this lane directly.": "클라이언트가 이 레인을 직접 지정했습니다.",
+  "This conversation could not be continued.": "이 대화를 이어 갈 수 없었습니다.",
+  "This model is blocked for this key.": "이 키로는 이 모델을 사용할 수 없습니다.",
+  "The chosen model is not allowed for this key.": "이 키로는 선택한 모델을 사용할 수 없습니다.",
+  "Image generation uses the model the client chose.": "이미지 생성에는 클라이언트가 지정한 모델을 사용합니다.",
+  "The model name \"{model}\" points to lane {lane}.": "모델 이름 \"{model}\"은(는) 레인 {lane}에 연결됩니다."
 }

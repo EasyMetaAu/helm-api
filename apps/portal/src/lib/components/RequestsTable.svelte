@@ -35,14 +35,16 @@
 
   const COLUMNS = ["time", "result", "model", "route", "tokens", "cost", "perf"] as const;
   type ColumnId = (typeof COLUMNS)[number];
+  // Tracks of the shared grid (see `.req-list` in helm.css): time, result, tokens, cost and
+  // speed are as wide as their widest cell; model and route share the rest.
   const WIDTHS: Record<ColumnId, string> = {
-    time: "6.75rem",
-    result: "5.5rem",
-    model: "minmax(9rem,2fr)",
-    route: "minmax(8rem,1.2fr)",
-    tokens: "7rem",
-    cost: "4.5rem",
-    perf: "5rem",
+    time: "max-content",
+    result: "max-content",
+    model: "minmax(15rem,2.4fr)",
+    route: "minmax(7rem,1.4fr)",
+    tokens: "max-content",
+    cost: "max-content",
+    perf: "max-content",
   };
   const template = COLUMNS.map((c) => WIDTHS[c]).join(" ");
   const colOf = (id: ColumnId): number => COLUMNS.indexOf(id) + 1;
@@ -100,12 +102,16 @@
   class="req-list"
   role="table"
   aria-label={$t("Requests")}
-  style:--req-cols={template}
   data-testid="requests-table"
 >
+ <div class="req-grid" role="rowgroup" style:--req-cols={template}>
   <div class="req-head" role="row">
     {#each COLUMNS as id (id)}
-      <div class="req-cell" role="columnheader" style:--col={colOf(id)}>
+      <div
+        class="req-cell {id === 'cost' ? 'text-right' : ''}"
+        role="columnheader"
+        style:--col={colOf(id)}
+      >
         {$t(HEADER[id])}
       </div>
     {/each}
@@ -125,7 +131,11 @@
       onclick={(e) => onRowClick(e, row)}
     >
       <div class="req-l1">
-        <div class="req-cell shrink-0 text-ink-body" role="cell" style:--col={colOf("time")}>
+        <div
+          class="req-cell req-fit shrink-0 text-ink-body"
+          role="cell"
+          style:--col={colOf("time")}
+        >
           <a
             data-testid="request-detail-link"
             class="link-inline req-a whitespace-nowrap text-ink-strong"
@@ -136,7 +146,7 @@
           </a>
         </div>
 
-        <div class="req-cell shrink-0" role="cell" style:--col={colOf("result")}>
+        <div class="req-cell req-fit shrink-0" role="cell" style:--col={colOf("result")}>
           <div data-testid="cell-result" class="leading-tight">
             {#if row.partial}
               <span data-testid="result-dot" class="status-dot status-dot-warning req-a"
@@ -162,7 +172,7 @@
           </div>
         </div>
 
-        <div class="req-cell min-w-0 flex-1" role="cell" style:--col={colOf("model")}>
+        <div class="req-cell req-cell-model" role="cell" style:--col={colOf("model")}>
           <div
             data-testid="cell-model"
             class="leading-tight"
@@ -175,7 +185,7 @@
           >
             <div class="req-a flex min-w-0 items-center gap-1.5">
               <span
-                class="min-w-0 truncate font-mono text-ink-strong"
+                class="min-w-0 truncate font-mono text-sm text-ink-strong"
                 title={row.served_model ?? undefined}>{row.served_model ?? "—"}</span
               >
               {#if row.fallback_count > 0}
@@ -202,7 +212,11 @@
           </div>
         </div>
 
-        <div class="req-cell shrink-0 text-right" role="cell" style:--col={colOf("cost")}>
+        <div
+          class="req-cell req-cell-cost req-fit shrink-0 text-right"
+          role="cell"
+          style:--col={colOf("cost")}
+        >
           <div data-testid="cell-cost" class="font-mono tabular-nums text-ink-body">
             <span class="req-a">{formatUsd(row.cost_usd)}</span>
           </div>
@@ -211,7 +225,16 @@
 
       <div class="req-l2">
         <div class="req-cell" role="cell" style:--col={colOf("route")}>
-          <div data-testid="cell-routing" class="leading-tight">
+          <div
+            data-testid="cell-routing"
+            class="leading-tight"
+            use:tooltip={{
+              text: row.reasoning_effort
+                ? `${$t("Reasoning effort")}: ${$t(enumLabel("effort", row.reasoning_effort))}`
+                : "",
+              placement: "top",
+            }}
+          >
             <div class="req-a flex min-w-0 flex-wrap items-center gap-1.5">
               <span class="badge-neutral max-w-[9rem] truncate"
                 >{$t(enumLabel("lane", row.lane))}</span
@@ -226,23 +249,14 @@
                 </span>
               {/if}
             </div>
-            {#if row.reasoning_effort}
-              <span
-                data-testid="reasoning-effort"
-                class="req-b req-b-table font-mono"
-                title={$t("Reasoning effort")}
-              >
-                {$t(enumLabel("effort", row.reasoning_effort))}
-              </span>
-            {/if}
           </div>
         </div>
 
-        <div class="req-cell" role="cell" style:--col={colOf("tokens")}>
+        <div class="req-cell req-fit" role="cell" style:--col={colOf("tokens")}>
           <TokensCell usage={toTokenUsageView(row.usage)} compact />
         </div>
 
-        <div class="req-cell" role="cell" style:--col={colOf("perf")}>
+        <div class="req-cell req-fit" role="cell" style:--col={colOf("perf")}>
           <div
             data-testid="cell-performance"
             class="font-mono tabular-nums leading-tight"
@@ -256,4 +270,5 @@
       </div>
     </div>
   {/each}
+ </div>
 </div>

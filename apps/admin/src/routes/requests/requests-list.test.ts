@@ -150,6 +150,14 @@ describe('requests list: loading', () => {
     expect(screen.getByTestId('requests-total')).toHaveTextContent('120');
   });
 
+  it('writes the total with thousands separators, never abbreviated', async () => {
+    serve(32272);
+    render(ListPage, { data: pageData() });
+    await waitFor(() =>
+      expect(screen.getByTestId('requests-total')).toHaveTextContent('32,272 requests'),
+    );
+  });
+
   it('sends the active filters and window with every batch', async () => {
     render(ListPage, {
       data: pageData({
@@ -490,6 +498,43 @@ describe('requests list: list + preview on very wide screens', () => {
     );
     await fireEvent.click(within(pane).getByTestId('preview-close'));
     expect(goto).toHaveBeenLastCalledWith('?', expect.anything());
+  });
+
+  it('explains the routing reason in plain words instead of the raw code', async () => {
+    widen(2400);
+    getRequest.mockResolvedValue({
+      request_id: 'req_2',
+      trace_id: 'req_2',
+      ts: '2026-05-31T10:00:00Z',
+      key_prefix: 'helm_live_ab12',
+      key_name: 'Prod',
+      requested_model: 'gpt-4o',
+      reasoning_effort: null,
+      served_provider: 'anthropic',
+      serving_account: null,
+      account_trail: [],
+      final_model: 'claude-x',
+      lane: 'premium',
+      status: 'ok',
+      stream_outcome: 'completed',
+      latency_ms: 1200,
+      request_body_bytes: null,
+      classifier_output: { task_type: 'coding', complexity: 'high', decided_by: 'default' },
+      matched_policy: null,
+      policy_reason: 'explicit lane passthrough',
+      error: null,
+      cost_breakdown: { total_usd: 0.002 },
+      usage: { measurement: 'reported', input: 10, output: 5, cached: 0, total: 15 },
+      tps: null,
+    });
+    render(ListPage, { data: pageData({ filters: { ...DEFAULT_FILTERS, trace: 'req_2' } }) });
+    const pane = await screen.findByTestId('preview-pane');
+    await waitFor(() =>
+      expect(within(pane).getByTestId('preview-headline')).toHaveTextContent(
+        'The client chose this lane directly.',
+      ),
+    );
+    expect(pane).not.toHaveTextContent('explicit lane passthrough');
   });
 
   it('keeps row clicks as navigation on a normal screen and shows no pane', async () => {

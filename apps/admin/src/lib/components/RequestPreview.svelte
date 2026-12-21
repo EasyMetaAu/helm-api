@@ -2,6 +2,7 @@
   import { getRequest, type RequestDetail } from '$lib/api/requests.js';
   import { attemptCodeLabel } from '$lib/format/attempt-codes.js';
   import { enumLabel } from '$lib/format/enum-labels.js';
+  import { policyReasonKey } from '$lib/format/policy-reason.js';
   import {
     formatDurationMs,
     formatTimestamp,
@@ -53,7 +54,8 @@
   const headline = $derived.by(() => {
     if (!detail) return '';
     if (detail.error) return detail.error.message || $t(attemptCodeLabel(detail.error.error_class));
-    if (detail.policy_reason) return detail.policy_reason;
+    const reason = policyReasonKey(detail.policy_reason);
+    if (reason) return $t(reason.key, reason.params);
     return $t(enumLabel('decidedBy', detail.classifier_output.decided_by));
   });
 </script>

@@ -34,11 +34,32 @@ describe('cards table', () => {
     // width away), never a viewport breakpoint.
     const recipe = css.slice(css.indexOf('.req-list {'), css.indexOf('/* — Tabs'));
     expect(recipe).toMatch(/container:\s*req-list \/ inline-size/);
-    expect(recipe).toMatch(/@container req-list \(width >= 58rem\)/);
+    expect(recipe).toMatch(/@container req-list \(width >= 70rem\)/);
     expect(recipe).not.toMatch(/\blg:/);
     const table = readFileSync(join(srcDir, 'lib/components/RequestsTable.svelte'), 'utf8');
     expect(table).toContain('class="req-list"');
     expect(table).not.toContain('cards-table');
+  });
+
+  it('sizes the table columns to their content through one shared grid', () => {
+    const recipe = css.slice(css.indexOf('.req-list {'), css.indexOf('/* — Tabs'));
+    // Rows join the list's one grid, so a content-sized track fits the widest cell of ANY
+    // row (a per-row grid would size every row on its own and let neighbours collide).
+    expect(recipe).toMatch(/grid-template-columns:\s*subgrid/);
+    const table = readFileSync(join(srcDir, 'lib/components/RequestsTable.svelte'), 'utf8');
+    expect(table).toContain('class="req-grid"');
+    for (const column of ['time', 'result', 'tokens', 'cost', 'perf']) {
+      expect(table, column).toMatch(new RegExp(`${column}: 'max-content'`));
+    }
+    expect(table).toMatch(/model: 'minmax\(15rem,2\.4fr\)'/);
+  });
+
+  it('gives the model a full line of its own in a card and puts it back in its column in a table', () => {
+    const recipe = css.slice(css.indexOf('.req-list {'), css.indexOf('/* — Tabs'));
+    const [card, wide] = recipe.split('@container req-list');
+    expect(card).toMatch(/\.req-cell-model\s*\{[^}]*flex:\s*1 1 100%/);
+    expect(card).toMatch(/\.req-l1\s*\{[^}]*flex-wrap/);
+    expect(wide).toMatch(/\.req-cell-model\s*\{[^}]*order:\s*0/);
   });
 
   it('keeps per-cell table styling on the same container switch', () => {

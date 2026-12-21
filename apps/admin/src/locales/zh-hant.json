@@ -1498,5 +1498,11 @@
   "See which models each lane uses.": "看看每個通道使用哪些模型。",
   "Create a key": "新增金鑰",
   "A key is what your apps use to call Helm.": "應用程式透過金鑰來呼叫 Helm。",
-  "Copy the settings into Claude Code, Codex or your own app.": "把設定複製到 Claude Code、Codex 或你自己的應用程式。"
+  "Copy the settings into Claude Code, Codex or your own app.": "把設定複製到 Claude Code、Codex 或你自己的應用程式。",
+  "The client chose this lane directly.": "用戶端直接指定了這個通道。",
+  "This conversation could not be continued.": "這段對話無法繼續。",
+  "This model is blocked for this key.": "這個金鑰不能使用該模型。",
+  "The chosen model is not allowed for this key.": "這個金鑰不允許使用所選模型。",
+  "Image generation uses the model the client chose.": "圖片生成使用用戶端指定的模型。",
+  "The model name \"{model}\" points to lane {lane}.": "模型名稱「{model}」對應通道 {lane}。"
 }

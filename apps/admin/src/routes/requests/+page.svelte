@@ -28,7 +28,8 @@
     type RequestsFilters,
     todayLocalDate,
   } from '$lib/requests-filters.js';
-  import { t } from '$lib/i18n';
+  import { formatNumber } from '$lib/format.js';
+  import { locale, t } from '$lib/i18n';
   import { enumLabel } from '$lib/format/enum-labels.js';
 
   // Request debug list (docs/07 list). READ-ONLY consumer of /admin/api/* — every column is
@@ -537,7 +538,7 @@
     <div class="flex min-w-0 flex-col gap-3">
       {#if paged.total !== null}
         <p data-testid="requests-total" class="text-sm text-ink-muted">
-          {$t('{total} requests', { total: paged.total })}
+          {$t('{total} requests', { total: formatNumber(paged.total, $locale) })}
         </p>
       {/if}
 

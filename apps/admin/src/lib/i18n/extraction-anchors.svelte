@@ -117,4 +117,14 @@
   {$t('Time')}{$t('Result')}{$t('Key')}{$t('Session')}{$t('Model')}{$t('Routing')}{$t('Tokens')}{$t(
     'Cost',
   )}{$t('Duration')}
+  <!-- routing reasons (lib/format/policy-reason.ts, rendered via $t(reason.key)) -->
+  {$t('The client chose this lane directly.')}{$t(
+    'The client chose an exact model; Helm passed the request to it.',
+  )}{$t('This conversation must continue with the provider holding its state.')}{$t(
+    'This conversation could not be continued.',
+  )}{$t('This model is blocked for this key.')}{$t(
+    'The chosen model is not allowed for this key.',
+  )}{$t('Image generation uses the model the client chose.')}{$t(
+    'The model name "{model}" points to lane {lane}.',
+  )}
 {/if}
