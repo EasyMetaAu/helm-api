@@ -83,4 +83,16 @@ describe('FactGrid', () => {
     await user.click(screen.getByRole('button', { name: 'Copy' }));
     expect(writeText).toHaveBeenCalledWith(id);
   });
+
+  it('puts valueTestid on the link, or on the plain text when there is no link', () => {
+    render(FactGridHarness, {
+      items: [
+        { label: 'Key', value: 'Lukin', href: '/keys/k1', valueTestid: 'link-key' },
+        { label: 'Lane', value: 'gpt-astra', valueTestid: 'link-lane' },
+      ],
+    });
+    expect(screen.getByTestId('link-key').tagName).toBe('A');
+    expect(screen.getByTestId('link-key')).toHaveAttribute('href', '/keys/k1');
+    expect(screen.getByTestId('link-lane').tagName).toBe('SPAN');
+  });
 });

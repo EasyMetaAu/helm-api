@@ -16,6 +16,7 @@
       href?: string;
       title?: string;
       testid?: string;
+      valueTestid?: string;
       withContent?: boolean;
     }>;
   } = $props();

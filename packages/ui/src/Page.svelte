@@ -37,7 +37,7 @@
     primary?: Snippet;
     /** At most two lower-emphasis actions; everything else belongs in a `⋯` menu. */
     secondary?: Snippet;
-    back?: { href: string; label: string };
+    back?: { href: string; label: string; testid?: string };
     tabs?: {
       items: Array<{ id: string; label: string; count?: number; testid?: string }>;
       active: string;
@@ -66,6 +66,7 @@
         <nav aria-label={back.label} data-testid="page-back" class="text-body">
           <a
             href={back.href}
+            data-testid={back.testid}
             class="link-inline inline-flex min-h-11 items-center gap-1 fine:min-h-0"
           >
             <span aria-hidden="true">‹</span>

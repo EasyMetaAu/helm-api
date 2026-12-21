@@ -189,4 +189,13 @@ describe('DataTable', () => {
     render(DataTableHarness, { loading: true });
     expect(screen.getByTestId('table-under-test')).toHaveAttribute('aria-busy', 'true');
   });
+
+  it('marks a highlighted or muted row with data-tone, and leaves other rows unmarked', () => {
+    const { unmount } = render(DataTableHarness);
+    expect(screen.getByTestId('row-a')).not.toHaveAttribute('data-tone');
+    unmount();
+    render(DataTableHarness, { withTone: true });
+    expect(screen.getByTestId('row-a')).toHaveAttribute('data-tone', 'selected');
+    expect(screen.getByTestId('row-b')).toHaveAttribute('data-tone', 'muted');
+  });
 });

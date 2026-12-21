@@ -20,6 +20,8 @@
     href?: string;
     title?: string;
     testid?: string;
+    /** Test id of the link, or of the plain text when the fact has no link. */
+    valueTestid?: string;
   };
 
   // Identifiers longer than this are shortened to head…tail.
@@ -84,11 +86,13 @@
             {#if fact.href}
               <a
                 href={fact.href}
+                data-testid={fact.valueTestid}
                 title={fact.title ?? (view.text !== view.full ? view.full : undefined)}
                 class="link-inline break-words {fact.mono ? 'font-mono' : ''}">{view.text}</a
               >
             {:else}
               <span
+                data-testid={fact.valueTestid}
                 title={fact.title ?? (view.text !== view.full ? view.full : undefined)}
                 class="break-words {fact.mono ? 'font-mono' : ''}">{view.text}</span
               >

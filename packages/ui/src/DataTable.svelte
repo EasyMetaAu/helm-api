@@ -26,6 +26,7 @@
     rowMenuLabel = 'More actions',
     rowMenuTestid,
     rowTestid,
+    rowTone,
     onMore,
     empty,
     stackBelow = 'default',
@@ -43,6 +44,8 @@
     rowMenuLabel?: string;
     rowMenuTestid?: (row: T) => string | undefined;
     rowTestid?: (row: T) => string | undefined;
+    /** Marks one row as the answer (`selected`) or as ruled out (`muted`). */
+    rowTone?: (row: T) => 'selected' | 'muted' | undefined;
     onMore?: () => void;
     /** Shown instead of the table when there are no rows (use `EmptyState`). */
     empty?: Snippet;
@@ -132,6 +135,7 @@
           <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
           <tr
             data-testid={rowTestid?.(row)}
+            data-tone={rowTone?.(row)}
             tabindex={href ? 0 : undefined}
             class={href
               ? 'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand'

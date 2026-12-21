@@ -431,6 +431,17 @@
       --space-page: 2.5rem;
     }
   }
+  /* The request hero keeps its numbers within the first screen on a phone: three tight
+     columns of 20px values instead of two columns of 28px ones. */
+  @container page (width < 40rem) {
+    [data-ui='hero'] .stat-strip {
+      gap: 0.75rem 1rem;
+      padding-block: 0.75rem;
+    }
+    [data-ui='hero'] .stat-value {
+      @apply text-section;
+    }
+  }
   /* A divided section sits half a gap below its neighbour and half a gap above its own
      content, so the hairline is centred between the two. */
   .ui-section[data-divider='true']:not(:first-child) {
@@ -646,6 +657,17 @@
     .ui-data-table [data-hide-below='96rem'] {
       display: none;
     }
+  }
+  /* A row can be marked as the answer (tinted, with an accent edge) or as ruled out (muted text). */
+  .ui-data-table tr[data-tone='selected'] {
+    @apply bg-brand-soft;
+    box-shadow: inset 2px 0 0 var(--color-brand);
+  }
+  .ui-data-table tr[data-tone='selected'] td {
+    @apply font-medium text-ink;
+  }
+  .ui-data-table tr[data-tone='muted'] td {
+    @apply text-ink-muted;
   }
   /* The row's ⋯ is borderless until the row is hovered or the menu is in use. */
   .ui-data-table .menu-trigger {
