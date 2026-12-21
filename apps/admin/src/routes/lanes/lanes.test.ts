@@ -39,9 +39,9 @@ describe('lanes page', () => {
   it('renders one card per lane with primary + fallback', () => {
     renderPage([lane('economy'), lane('balanced'), lane('premium')]);
     expect(screen.getAllByTestId('lane-card')).toHaveLength(3);
-    expect(screen.getByText('economy')).toBeInTheDocument();
-    expect(screen.getByText('balanced')).toBeInTheDocument();
-    expect(screen.getByText('premium')).toBeInTheDocument();
+    for (const name of ['economy', 'balanced', 'premium']) {
+      expect(screen.getByRole('heading', { name })).toBeInTheDocument();
+    }
   });
 
   it('threads the model catalog into each lane card as combobox suggestions', () => {
@@ -119,9 +119,8 @@ describe('lanes page', () => {
     await fireEvent.click(summary);
     await fireEvent(card, new Event('toggle'));
     expect(card).not.toHaveAttribute('open');
-    await fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
-    await waitFor(() => expect(saveLanes).toHaveBeenCalledTimes(1));
-    expect(saveLanes.mock.calls[0][0][0].primary).toBe('gpt-5.6-luna');
+    // Typed back to the saved value: nothing is left to save, so there is no save bar.
+    expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument();
   });
 
   it('on save failure shows an error and keeps the original value (fail-closed)', async () => {
@@ -134,7 +133,7 @@ describe('lanes page', () => {
 
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
     // The other lanes' data is untouched; the page did not crash.
-    expect(screen.getByText('balanced')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'balanced' })).toBeInTheDocument();
   });
 
   it('seeds the dropdown from the lane and omits the field when set back to Unset', async () => {
@@ -156,6 +155,7 @@ describe('lanes page', () => {
 
     expect(screen.getAllByTestId('lane-card')).toHaveLength(1);
     expect(within(cards[0]).getByRole('button', { name: /^delete$/i })).toBeDisabled();
+    expect(screen.getByTestId('save-bar-count')).toHaveTextContent('1 unsaved change');
     await fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
     await waitFor(() =>
@@ -168,6 +168,140 @@ describe('lanes page', () => {
     const cards = screen.getAllByTestId('lane-card');
     expect(within(cards[0]).getByRole('button', { name: /^delete$/i })).toBeEnabled();
     expect(within(cards[1]).getByRole('button', { name: /^delete$/i })).toBeDisabled();
+  });
+});
+
+describe('lanes page edit shell', () => {
+  beforeEach(() => {
+    saveLanes.mockReset();
+    saveLanes.mockImplementation((lanes: Lane[]) => Promise.resolve(lanes));
+  });
+
+  async function edit(card: HTMLElement, value: string) {
+    await fireEvent.input(card.querySelector("input[name='primary']") as HTMLInputElement, {
+      target: { value },
+    });
+  }
+
+  it('shows no save bar until something changes', () => {
+    renderPage([lane('economy'), lane('balanced')]);
+    expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^save$/i })).not.toBeInTheDocument();
+  });
+
+  it('counts unsaved changes per lane and removes the bar when an edit is undone', async () => {
+    renderPage([lane('economy'), lane('balanced')]);
+    const cards = screen.getAllByTestId('lane-card');
+    await edit(cards[0], 'other_model');
+    expect(screen.getByTestId('save-bar-count')).toHaveTextContent('1 unsaved change');
+    await edit(cards[1], 'other_model');
+    expect(screen.getByTestId('save-bar-count')).toHaveTextContent('2 unsaved changes');
+    await edit(cards[0], 'economy_primary');
+    await edit(cards[1], 'balanced_primary');
+    expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument();
+  });
+
+  it('Discard puts every lane back, including a deleted one', async () => {
+    renderPage([lane('balanced'), lane('economy')]);
+    let cards = screen.getAllByTestId('lane-card');
+    await edit(cards[0], 'changed');
+    await fireEvent.click(within(cards[1]).getByRole('button', { name: /^delete$/i }));
+    expect(screen.getAllByTestId('lane-card')).toHaveLength(1);
+
+    await fireEvent.click(screen.getByRole('button', { name: /^discard$/i }));
+    cards = screen.getAllByTestId('lane-card');
+    expect(cards).toHaveLength(2);
+    expect(cards[0].querySelector("input[name='primary']")).toHaveValue('balanced_primary');
+    expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument();
+    expect(saveLanes).not.toHaveBeenCalled();
+  });
+
+  it('after a save the saved state is the new baseline and the bar says Saved', async () => {
+    renderPage([lane('balanced')]);
+    await edit(screen.getByTestId('lane-card'), 'new_model');
+    await fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(screen.getByTestId('lanes-saved')).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: /^save$/i })).not.toBeInTheDocument();
+    // Editing again counts from the freshly saved copy.
+    await edit(screen.getByTestId('lane-card'), 'newer_model');
+    expect(screen.getByTestId('save-bar-count')).toHaveTextContent('1 unsaved change');
+  });
+
+  it('keeps the failed save visible in the bar so the user can retry', async () => {
+    saveLanes.mockRejectedValue(new Error('400 invalid lanes'));
+    renderPage([lane('balanced')]);
+    await edit(screen.getByTestId('lane-card'), 'broken');
+    await fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    const bar = await screen.findByTestId('save-bar');
+    expect(within(bar).getByRole('alert')).toBeInTheDocument();
+    expect(within(bar).getByRole('button', { name: /^save$/i })).toBeEnabled();
+  });
+
+  it('blocks Save while a primary is empty', async () => {
+    renderPage([lane('balanced')]);
+    await edit(screen.getByTestId('lane-card'), '');
+    expect(screen.getByRole('button', { name: /^save$/i })).toBeDisabled();
+  });
+});
+
+describe('lanes page groups', () => {
+  beforeEach(() => resetMockPage());
+
+  const mixed = () => [
+    lane('economy'),
+    lane('balanced'),
+    lane('claude-opus'),
+    lane('gpt-image'),
+    lane('team-lane'),
+  ];
+
+  it('groups lanes by purpose and counts them', () => {
+    renderPage(mixed());
+    const groups = screen.getAllByTestId('lane-group');
+    expect(groups.map((g) => g.getAttribute('data-group'))).toEqual([
+      'general',
+      'specialized',
+      'vendor',
+      'other',
+    ]);
+    expect(within(groups[0]).getAllByTestId('lane-card')).toHaveLength(2);
+    expect(within(groups[2]).getAllByTestId('lane-card')).toHaveLength(1);
+    expect(within(groups[0]).getByTestId('lane-group-count')).toHaveTextContent('2');
+  });
+
+  it('opens the general group and collapses the specialised and vendor ones at first', () => {
+    renderPage(mixed());
+    const open = Object.fromEntries(
+      screen
+        .getAllByTestId('lane-group')
+        .map((g) => [g.getAttribute('data-group'), (g as HTMLDetailsElement).open]),
+    );
+    expect(open).toEqual({ general: true, specialized: false, vendor: false, other: true });
+  });
+
+  it('opens the group of the lane a request detail links to', () => {
+    setMockPage({ path: '/lanes?lane=claude-opus' });
+    renderPage(mixed());
+    const vendor = screen
+      .getAllByTestId('lane-group')
+      .find((g) => g.getAttribute('data-group') === 'vendor') as HTMLDetailsElement;
+    expect(vendor.open).toBe(true);
+  });
+
+  it('shows the default fallback lane at the top with a link to its setting', () => {
+    renderPage(mixed(), [], 'balanced');
+    const note = screen.getByTestId('default-lane-note');
+    expect(note).toHaveTextContent('balanced');
+    expect(within(note).getByRole('link')).toHaveAttribute('href', '/settings?section=traffic');
+  });
+
+  it('shows the translated text of a shipped description and a custom one as written', () => {
+    renderPage([
+      lane('economy', { purpose: 'Cheap and fast for simple tasks' }),
+      lane('team-lane', { purpose: 'Our own wording' }),
+    ]);
+    expect(screen.getByText('Cheap and fast for simple tasks')).toBeInTheDocument();
+    expect(screen.getByText('Our own wording')).toBeInTheDocument();
   });
 });
 
