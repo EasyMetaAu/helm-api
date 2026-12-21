@@ -42,8 +42,12 @@
   /* — Surfaces & borders — */
   --color-surface: var(--color-white); /* cards, dialogs, sidebar, header */
   --color-canvas: var(--color-slate-50); /* app shell, table head, empty states */
-  --color-border: var(--color-slate-200); /* container outline */
-  --color-border-hair: var(--color-slate-100); /* in-table row divider */
+  /* Two border grades only. Hairline (slate-100) divides rows and sections inside a
+     surface; frame (slate-200) outlines a data frame, a callout or an input. Control
+     borders (slate-300) are for buttons and inputs. */
+  --color-border: var(--color-slate-200); /* container outline (= frame) */
+  --color-border-frame: var(--color-slate-200); /* data frame, callout, panel outline */
+  --color-border-hair: var(--color-slate-100); /* hairline: row and section divider */
   --color-border-control: var(--color-slate-300); /* inputs, secondary buttons */
 
   /* — Text (ink) — */
@@ -94,6 +98,8 @@
      or the recipes below; do not hand-pick text-xl / text-2xl. — */
   --text-caption: 0.75rem; /* 12/16 labels, hints, table heads */
   --text-caption--line-height: 1rem;
+  --text-label: 0.8125rem; /* 13/18 fact labels (CJK at 12px reads small next to 14px values) */
+  --text-label--line-height: 1.125rem;
   --text-body: 0.875rem; /* 14/20 default text, cells, controls on fine pointers */
   --text-body--line-height: 1.25rem;
   --text-heading: 1rem; /* 16/24 card and section titles */
@@ -120,6 +126,17 @@
   --chart-5: var(--color-rose-500);
   --chart-6: var(--color-violet-500);
   --chart-other: var(--color-slate-400);
+}
+
+/* Layout spacing tokens of the v2 page primitives (Page / Section / Panel). Phone values
+   live here; `.ui-page-body` raises them by the PAGE CONTAINER width (not the viewport,
+   because the sidebar takes 224px of a laptop): page padding 16 / 32 / 40, section gap
+   32 / 40, panel padding 16 / 24. Plain properties, not @theme: consumed as
+   `p-(--space-panel)`. */
+:root {
+  --space-page: 1rem;
+  --space-section: 2rem;
+  --space-panel: 1rem;
 }
 
 /* The soft drop shadow LayerChart's tooltip applies via `elevation-1`. Without
@@ -390,6 +407,95 @@
     @apply flex w-full flex-col gap-4 px-4 py-6 md:px-8;
   }
 
+  /* — v2 layout primitives (@helm/ui Page, Section, Panel, StatStrip, FactGrid, TileGrid,
+     DataTable). Pages never write these classes; the components do. —
+     `.ui-page` is the size container: the tokens below follow the PAGE width. */
+  .ui-page {
+    container: page / inline-size;
+    @apply w-full;
+  }
+  .ui-page-body {
+    @apply flex w-full flex-col pt-6 pb-10;
+    gap: var(--space-section);
+    padding-inline: var(--space-page);
+  }
+  @container page (width >= 40rem) {
+    .ui-page-body {
+      --space-page: 2rem;
+      --space-section: 2.5rem;
+      --space-panel: 1.5rem;
+    }
+  }
+  @container page (width >= 72rem) {
+    .ui-page-body {
+      --space-page: 2.5rem;
+    }
+  }
+  /* A divided section sits half a gap below its neighbour and half a gap above its own
+     content, so the hairline is centred between the two. */
+  .ui-section[data-divider='true']:not(:first-child) {
+    @apply border-t border-border-hair;
+    margin-top: calc(var(--space-section) / -2);
+    padding-top: calc(var(--space-section) / 2);
+  }
+
+  /* Type roles: section title 20/28 600, fact label 13 muted, fact value 14/500, stat 28/36. */
+  .section-title {
+    @apply text-section font-semibold text-ink;
+  }
+  .fact-label {
+    @apply text-label text-ink-muted;
+  }
+  .fact-value {
+    @apply m-0 min-w-0 text-body font-medium text-ink;
+  }
+  .stat-value {
+    @apply text-display font-semibold whitespace-nowrap tabular-nums text-ink;
+  }
+
+  .stat-strip {
+    @apply m-0 grid border-y border-border-hair py-4;
+    grid-template-columns: repeat(auto-fit, minmax(var(--stat-min, 9rem), 1fr));
+    gap: 1.25rem 2rem;
+  }
+  .stat-strip [data-tone='warn'] .stat-value {
+    @apply text-warning-fg;
+  }
+  .stat-strip [data-tone='danger'] .stat-value {
+    @apply text-danger-fg;
+  }
+
+  /* Facts: 32px rows, label | value, flowing into auto-fill columns. */
+  .fact-grid {
+    @apply m-0 grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--fact-min, 17rem)), 1fr));
+    column-gap: 2rem;
+  }
+  .fact-row {
+    @apply grid min-h-8 items-baseline py-1;
+    grid-template-columns: minmax(4.5rem, 7rem) minmax(0, 1fr);
+    column-gap: 0.75rem;
+  }
+  .fact-grid[data-layout='rows'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .fact-grid[data-layout='rows'] .fact-row {
+    @apply border-t border-border-hair first:border-t-0;
+    grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr);
+  }
+
+  /* Equal tracks; --tile-max caps the column count so tiles do not stretch on an ultrawide. */
+  .tile-grid {
+    @apply grid gap-6;
+    grid-template-columns: repeat(
+      auto-fill,
+      minmax(
+        min(100%, max(var(--tile-min, 18rem), calc((100% - (var(--tile-max, 12) - 1) * 1.5rem) / var(--tile-max, 12)))),
+        1fr
+      )
+    );
+  }
+
   /* — Typography roles — */
   .page-title {
     @apply text-display font-semibold tracking-tight text-slate-900;
@@ -511,6 +617,44 @@
   /* Rows of short values (request lists) pack two cells per line on a phone. */
   .cards-table-frame.dense .cards-table tr {
     grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  }
+
+  /* — DataTable (@helm/ui) on top of the cards-table recipe above. — */
+  /* A second container name lets `hideBelow` query the frame whichever stack width it uses. */
+  .cards-table-frame.ui-data-table {
+    container-name: cards-table ui-table;
+  }
+  .cards-table-frame.ui-data-table.compact {
+    container-name: cards-table-compact ui-table;
+  }
+  .cards-table-frame.ui-data-table.mid {
+    container-name: cards-table-mid ui-table;
+  }
+  /* A column marked `hideBelow` disappears while the FRAME is narrower than that. Same
+     specificity as `.cards-table td`, declared later, so it wins. */
+  @container ui-table (width < 40rem) {
+    .ui-data-table [data-hide-below='40rem'] {
+      display: none;
+    }
+  }
+  @container ui-table (width < 64rem) {
+    .ui-data-table [data-hide-below='64rem'] {
+      display: none;
+    }
+  }
+  @container ui-table (width < 96rem) {
+    .ui-data-table [data-hide-below='96rem'] {
+      display: none;
+    }
+  }
+  /* The row's ⋯ is borderless until the row is hovered or the menu is in use. */
+  .ui-data-table .menu-trigger {
+    border-color: transparent;
+  }
+  .ui-data-table tr:hover .menu-trigger,
+  .ui-data-table .menu-trigger:focus-visible,
+  .ui-data-table .menu-trigger[aria-expanded='true'] {
+    border-color: var(--color-border-control);
   }
 
   /* — Segmented control (@helm/ui <Segmented>) and filter chips — */
