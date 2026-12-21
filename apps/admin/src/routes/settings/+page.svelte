@@ -1,10 +1,21 @@
 <script lang="ts">
   import { errorText } from '$lib/errors';
-  import { countFieldChanges, PageHeader, Select, SettingRow, Switch } from '@helm/ui';
+  import {
+    Callout,
+    countFieldChanges,
+    Page,
+    Section,
+    SectionNav,
+    Select,
+    SettingGroup,
+    SettingGroups,
+    SettingRow,
+    Switch,
+  } from '@helm/ui';
   import { plainOptions } from '$lib/select-options';
-  import { onMount, tick, untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { base } from '$app/paths';
-  import { replaceState } from '$app/navigation';
+  import { pushState, replaceState } from '$app/navigation';
   import { page } from '$app/stores';
   import {
     archiveDownloadUrl,
@@ -27,7 +38,6 @@
   import { locale, t } from '$lib/i18n';
   import { enumLabel } from '$lib/format/enum-labels.js';
   import {
-    activeSection,
     parseSection,
     SETTINGS_SECTIONS,
     type SettingsSection,
@@ -154,9 +164,10 @@
   }
 
   // ——— Section index (`?section=`) ———
-  // The index highlights the section being read. Clicking an entry scrolls there; scrolling
-  // updates the entry. Both write `?section=` with `replaceState` (no history entry, no
-  // navigation, so the leave-without-saving guard stays quiet).
+  // The index under the header names the section being read. Clicking an entry scrolls there
+  // and adds a history entry; scrolling moves the highlight and rewrites the address (no
+  // history entry). Both go through `pushState` / `replaceState`, which are not navigations,
+  // so the leave-without-saving guard stays quiet.
   const sectionTitle = $derived<Record<SettingsSection, string>>({
     traffic: $t('Traffic controls'),
     privacy: $t('Privacy and content recording'),
@@ -164,23 +175,25 @@
     retention: $t('Data retention & cleanup'),
     maintenance: $t('Maintenance actions'),
   });
-  let current = $state<SettingsSection>(
+  const sectionItems = $derived(
+    SETTINGS_SECTIONS.map((id) => ({ id, label: sectionTitle[id], testid: `settings-nav-${id}` })),
+  );
+  let activeSection = $state<SettingsSection>(
     untrack(() => parseSection($page.url.searchParams.get('section'))),
   );
-  // Ignore scroll-driven updates while a click is scrolling the page there.
-  let scrollLockUntil = 0;
+  // The top of the page needs no scroll; a section named in the address does.
+  const linkedSection = $derived(
+    activeSection === SETTINGS_SECTIONS[0] ? undefined : activeSection,
+  );
   let seenSearch = untrack(() => $page.url.search);
 
-  function writeSection(id: SettingsSection): void {
-    replaceState(sectionSearch($page.url.search, id), {});
+  function pushSection(id: string): void {
+    activeSection = parseSection(id);
+    pushState(sectionSearch($page.url.search, activeSection), {});
   }
-
-  function goToSection(id: SettingsSection, event: MouseEvent): void {
-    event.preventDefault();
-    current = id;
-    scrollLockUntil = Date.now() + 900;
-    writeSection(id);
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  function replaceSection(id: string): void {
+    activeSection = parseSection(id);
+    replaceState(sectionSearch($page.url.search, activeSection), {});
   }
 
   // A pasted link or back/forward changes the address for real: follow it.
@@ -189,38 +202,9 @@
     if (search === seenSearch) return;
     seenSearch = search;
     const id = parseSection($page.url.searchParams.get('section'));
-    if (id === untrack(() => current)) return;
-    current = id;
+    if (id === untrack(() => activeSection)) return;
+    activeSection = id;
     document.getElementById(id)?.scrollIntoView({ block: 'start' });
-  });
-
-  onMount(() => {
-    // Opening `/settings?section=retention` lands on that section.
-    if ($page.url.searchParams.has('section') && current !== SETTINGS_SECTIONS[0]) {
-      void tick().then(() => document.getElementById(current)?.scrollIntoView({ block: 'start' }));
-    }
-    if (typeof IntersectionObserver === 'undefined') return;
-    const inView = new Set<string>();
-    // A thin reading band near the top of the screen decides which section is current.
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) inView.add(entry.target.id);
-          else inView.delete(entry.target.id);
-        }
-        if (Date.now() < scrollLockUntil) return;
-        const next = activeSection(inView, current);
-        if (next === current) return;
-        current = next;
-        writeSection(next);
-      },
-      { rootMargin: '-10% 0px -75% 0px' },
-    );
-    for (const id of SETTINGS_SECTIONS) {
-      const element = document.getElementById(id);
-      if (element) observer.observe(element);
-    }
-    return () => observer.disconnect();
   });
 
   // ——— Data cleanup runtime actions (independent of the settings form Save) ———
@@ -333,600 +317,582 @@
   ];
 </script>
 
-<section class="page gap-6">
-  <PageHeader
-    title={$t('Settings')}
-    description={$t('Runtime settings that take effect immediately, no restart needed.')}
-  />
-
+<Page
+  title={$t('Settings')}
+  description={$t('Runtime settings that take effect immediately, no restart needed.')}
+  testid="settings-page"
+>
   {#if loadError}
-    <p class="alert-error" role="alert">{loadError}</p>
+    <Callout tone="danger">{loadError}</Callout>
   {/if}
 
   {#if data.settings}
-    <div class="@container">
-      <div
-        class="grid grid-cols-1 items-start gap-x-8 gap-y-4 @4xl:grid-cols-[13rem_minmax(0,1fr)]"
-      >
-        <!-- Section index: horizontal tabs on a phone, a sticky list beside the sections on
-             wider screens. The current section is also in the address (?section=). -->
-        <nav
-          aria-label={$t('Settings sections')}
-          class="sticky top-0 z-10 -mx-4 flex gap-1 overflow-x-auto border-b border-border-hair bg-canvas/95 px-4 py-2 backdrop-blur md:-mx-8 md:px-8 @4xl:top-4 @4xl:mx-0 @4xl:flex-col @4xl:overflow-visible @4xl:border-b-0 @4xl:bg-transparent @4xl:p-0 @4xl:backdrop-blur-none"
-        >
-          {#each SETTINGS_SECTIONS as id (id)}
-            <a
-              href={`?section=${id}`}
-              aria-current={current === id ? 'true' : undefined}
-              onclick={(event) => goToSection(id, event)}
-              class="flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-control px-3 text-sm transition-colors fine:min-h-8 {current ===
-              id
-                ? 'bg-brand-soft font-semibold text-ink'
-                : 'text-ink-muted hover:bg-slate-100 hover:text-ink'}">{sectionTitle[id]}</a
-            >
-          {/each}
-        </nav>
+    <SectionNav
+      items={sectionItems}
+      active={linkedSection}
+      label={$t('Settings sections')}
+      onpush={pushSection}
+      onreplace={replaceSection}
+      testid="settings-sections"
+    />
 
-        <div class="flex min-w-0 flex-col gap-10">
-          <!-- ——— Traffic controls ——— -->
-          <section id="traffic" class="@container flex scroll-mt-16 flex-col gap-3">
-            <div class="flex flex-col gap-1">
-              <h2 class="section-header">{$t('Traffic controls')}</h2>
-              <p class="section-desc">{$t('Routing, limits, queues, and request shaping.')}</p>
-            </div>
+    <!-- ——— Traffic controls ——— -->
+    <Section
+      id="traffic"
+      title={$t('Traffic controls')}
+      description={$t('Routing, limits, queues, and request shaping.')}
+    >
+      <SettingGroups>
+        <SettingGroup title={$t('Routing')}>
+          <SettingRow
+            title={$t('Default fallback lane')}
+            help={$t(
+              'Where a request lands when the classifier cannot decide or nothing else matches. Complexity tiers (simple/medium/complex) are unaffected. Defaults to balanced.',
+            )}
+          >
+            {#snippet control({ id, describedby })}
+              <Select
+                {id}
+                aria-describedby={describedby}
+                data-testid="default-lane"
+                fullWidth
+                bind:value={form.default_lane}
+                options={plainOptions(laneOptions)}
+              />
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            title={$t('Visual context compression')}
+            help={$t(
+              'Off by default. Observe records would-apply telemetry without changing requests.',
+            )}
+          >
+            {#snippet control({ id, describedby })}
+              <Select
+                {id}
+                aria-describedby={describedby}
+                data-testid="visual-context-compression"
+                fullWidth
+                bind:value={form.visual_context_compression}
+                options={VISUAL_CONTEXT_COMPRESSION_OPTIONS.map((mode) => ({
+                  value: mode,
+                  label: visualCompressionLabels[mode],
+                }))}
+              />
+            {/snippet}
+          </SettingRow>
+        </SettingGroup>
 
-            <div
-              class="grid grid-cols-1 items-start gap-4 @5xl:grid-cols-2 @min-[100rem]:grid-cols-3"
-            >
-              <section class="card @container flex flex-col gap-3 text-sm">
-                <h3 class="text-base font-semibold text-slate-900">{$t('Routing')}</h3>
-                <SettingRow
-                  title={$t('Default fallback lane')}
-                  help={$t(
-                    'Where a request lands when the classifier cannot decide or nothing else matches. Complexity tiers (simple/medium/complex) are unaffected. Defaults to balanced.',
-                  )}
-                >
-                  {#snippet control({ id, describedby })}
-                    <Select
-                      {id}
-                      aria-describedby={describedby}
-                      data-testid="default-lane"
-                      class="w-64"
-                      bind:value={form.default_lane}
-                      options={plainOptions(laneOptions)}
-                    />
-                  {/snippet}
-                </SettingRow>
-                <SettingRow
-                  title={$t('Visual context compression')}
-                  help={$t(
-                    'Off by default. Observe records would-apply telemetry without changing requests.',
-                  )}
-                >
-                  {#snippet control({ id, describedby })}
-                    <Select
-                      {id}
-                      aria-describedby={describedby}
-                      data-testid="visual-context-compression"
-                      class="w-64"
-                      bind:value={form.visual_context_compression}
-                      options={VISUAL_CONTEXT_COMPRESSION_OPTIONS.map((mode) => ({
-                        value: mode,
-                        label: visualCompressionLabels[mode],
-                      }))}
-                    />
-                  {/snippet}
-                </SettingRow>
-              </section>
+        <SettingGroup title={$t('Rate limiting')}>
+          <SettingRow
+            title={$t('Enable rate limiting')}
+            help={$t('Apply the configured per-key request and token limits.')}
+          >
+            {#snippet control({ id, describedby, label })}
+              <Switch
+                {id}
+                aria-describedby={describedby}
+                {label}
+                data-testid="rate-limit-enabled"
+                bind:checked={form.rate_limit_enabled}
+              />
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            title={$t('Default requests per minute (RPM)')}
+            help={$t(
+              'The fallback limit for any key without its own per-key value. 0 means unlimited.',
+            )}
+          >
+            {#snippet control({ id, describedby })}
+              <input
+                {id}
+                aria-describedby={describedby}
+                type="number"
+                min="0"
+                step="1"
+                data-testid="rate-limit-default-rpm"
+                class="input-sm w-full"
+                bind:value={form.rate_limit_default_rpm}
+              />
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            title={$t('Default tokens per minute (TPM)')}
+            help={$t(
+              'The fallback limit for any key without its own per-key value. 0 means unlimited.',
+            )}
+          >
+            {#snippet control({ id, describedby })}
+              <input
+                {id}
+                aria-describedby={describedby}
+                type="number"
+                min="0"
+                step="1"
+                data-testid="rate-limit-default-tpm"
+                class="input-sm w-full"
+                bind:value={form.rate_limit_default_tpm}
+              />
+            {/snippet}
+          </SettingRow>
+        </SettingGroup>
 
-              <section class="card @container flex flex-col gap-3 text-sm">
-                <h3 class="text-base font-semibold text-slate-900">{$t('Rate limiting')}</h3>
-                <SettingRow
-                  title={$t('Enable rate limiting')}
-                  help={$t('Apply the configured per-key request and token limits.')}
-                >
-                  {#snippet control({ id, describedby, label })}
-                    <Switch
-                      {id}
-                      aria-describedby={describedby}
-                      {label}
-                      data-testid="rate-limit-enabled"
-                      bind:checked={form.rate_limit_enabled}
-                    />
-                  {/snippet}
-                </SettingRow>
-                <SettingRow
-                  title={$t('Default requests per minute (RPM)')}
-                  help={$t(
-                    'The fallback limit for any key without its own per-key value. 0 means unlimited.',
-                  )}
-                >
-                  {#snippet control({ id, describedby })}
-                    <input
-                      {id}
-                      aria-describedby={describedby}
-                      type="number"
-                      min="0"
-                      step="1"
-                      data-testid="rate-limit-default-rpm"
-                      class="input-sm w-40"
-                      bind:value={form.rate_limit_default_rpm}
-                    />
-                  {/snippet}
-                </SettingRow>
-                <SettingRow
-                  title={$t('Default tokens per minute (TPM)')}
-                  help={$t(
-                    'The fallback limit for any key without its own per-key value. 0 means unlimited.',
-                  )}
-                >
-                  {#snippet control({ id, describedby })}
-                    <input
-                      {id}
-                      aria-describedby={describedby}
-                      type="number"
-                      min="0"
-                      step="1"
-                      data-testid="rate-limit-default-tpm"
-                      class="input-sm w-40"
-                      bind:value={form.rate_limit_default_tpm}
-                    />
-                  {/snippet}
-                </SettingRow>
-              </section>
+        <SettingGroup title={$t('Request queueing')}>
+          <SettingRow
+            title={$t('Queue requests over a key’s concurrency limit')}
+            help={$t(
+              'When an API key exceeds its max concurrent requests, extra requests wait in line instead of being rejected immediately. Suits agents that fire parallel tool calls.',
+            )}
+          >
+            {#snippet control({ id, describedby, label })}
+              <Switch
+                {id}
+                aria-describedby={describedby}
+                {label}
+                data-testid="concurrency-queue-enabled"
+                bind:checked={form.concurrency_queue_enabled}
+              />
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            title={$t('Process-wide concurrent requests')}
+            help={$t(
+              '0 disables the process-wide cap. The queue toggle above remains the master switch.',
+            )}
+          >
+            {#snippet control({ id, describedby })}
+              <input
+                {id}
+                aria-describedby={describedby}
+                type="number"
+                min="0"
+                max="1000"
+                step="1"
+                data-testid="global-concurrency-limit"
+                class="input-sm w-full"
+                bind:value={form.global_concurrency_limit}
+              />
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            title={$t('Minimum queue size')}
+            help={$t('Fixed lower bound on how many requests may wait.')}
+          >
+            {#snippet control({ id, describedby })}
+              <input
+                {id}
+                aria-describedby={describedby}
+                type="number"
+                min="1"
+                max="100"
+                step="1"
+                data-testid="concurrency-queue-min-size"
+                class="input-sm w-full"
+                bind:value={form.concurrency_queue_min_size}
+              />
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            title={$t('Queue size multiplier')}
+            help={$t(
+              'The line can hold this many times the key’s limit, but never fewer than the minimum above. 0 always uses the minimum.',
+            )}
+          >
+            {#snippet control({ id, describedby })}
+              <input
+                {id}
+                aria-describedby={describedby}
+                type="number"
+                min="0"
+                step="0.5"
+                data-testid="concurrency-queue-multiplier"
+                class="input-sm w-full"
+                bind:value={form.concurrency_queue_size_multiplier}
+              />
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            title={$t('Key queue wait timeout (ms)')}
+            help={$t('A request that waits longer than this is turned away as too busy.')}
+          >
+            {#snippet control({ id, describedby })}
+              <input
+                {id}
+                aria-describedby={describedby}
+                type="number"
+                min="5000"
+                max="300000"
+                step="1000"
+                data-testid="concurrency-queue-timeout"
+                class="input-sm w-full"
+                bind:value={form.concurrency_queue_wait_timeout_ms}
+              />
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            title={$t('Serialize user messages per subscription account')}
+            help={$t(
+              'Runs user-message requests to the same OAuth account one at a time with a minimum gap, to avoid tripping upstream rate limits. Tool results and assistant continuations are never queued.',
+            )}
+          >
+            {#snippet control({ id, describedby, label })}
+              <Switch
+                {id}
+                aria-describedby={describedby}
+                {label}
+                data-testid="user-message-queue-enabled"
+                bind:checked={form.user_message_queue_enabled}
+              />
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            title={$t('Gap between requests (ms)')}
+            help={$t('Minimum time between one request finishing and the next starting.')}
+          >
+            {#snippet control({ id, describedby })}
+              <input
+                {id}
+                aria-describedby={describedby}
+                type="number"
+                min="0"
+                max="10000"
+                step="50"
+                data-testid="user-message-queue-delay"
+                class="input-sm w-full"
+                bind:value={form.user_message_queue_delay_ms}
+              />
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            title={$t('Account queue wait timeout (ms)')}
+            help={$t(
+              'A request that waits longer than this is turned away as temporarily unavailable.',
+            )}
+          >
+            {#snippet control({ id, describedby })}
+              <input
+                {id}
+                aria-describedby={describedby}
+                type="number"
+                min="1000"
+                max="300000"
+                step="500"
+                data-testid="user-message-queue-timeout"
+                class="input-sm w-full"
+                bind:value={form.user_message_queue_wait_timeout_ms}
+              />
+            {/snippet}
+          </SettingRow>
+        </SettingGroup>
+      </SettingGroups>
+    </Section>
 
-              <section class="card @container flex flex-col gap-3 text-sm">
-                <h3 class="text-base font-semibold text-slate-900">{$t('Request queueing')}</h3>
-                <SettingRow
-                  title={$t('Queue requests over a key’s concurrency limit')}
-                  help={$t(
-                    'When an API key exceeds its max concurrent requests, extra requests wait in line instead of being rejected immediately. Suits agents that fire parallel tool calls.',
-                  )}
-                >
-                  {#snippet control({ id, describedby, label })}
-                    <Switch
-                      {id}
-                      aria-describedby={describedby}
-                      {label}
-                      data-testid="concurrency-queue-enabled"
-                      bind:checked={form.concurrency_queue_enabled}
-                    />
-                  {/snippet}
-                </SettingRow>
-                <SettingRow
-                  title={$t('Process-wide concurrent requests')}
-                  help={$t(
-                    '0 disables the process-wide cap. The queue toggle above remains the master switch.',
-                  )}
-                >
-                  {#snippet control({ id, describedby })}
-                    <input
-                      {id}
-                      aria-describedby={describedby}
-                      type="number"
-                      min="0"
-                      max="1000"
-                      step="1"
-                      data-testid="global-concurrency-limit"
-                      class="input-sm w-40"
-                      bind:value={form.global_concurrency_limit}
-                    />
-                  {/snippet}
-                </SettingRow>
-                <SettingRow
-                  title={$t('Minimum queue size')}
-                  help={$t('Fixed lower bound on how many requests may wait.')}
-                >
-                  {#snippet control({ id, describedby })}
-                    <input
-                      {id}
-                      aria-describedby={describedby}
-                      type="number"
-                      min="1"
-                      max="100"
-                      step="1"
-                      data-testid="concurrency-queue-min-size"
-                      class="input-sm w-40"
-                      bind:value={form.concurrency_queue_min_size}
-                    />
-                  {/snippet}
-                </SettingRow>
-                <SettingRow
-                  title={$t('Queue size multiplier')}
-                  help={$t(
-                    'Max queue = MAX(multiplier × key limit, minimum). 0 uses the minimum only.',
-                  )}
-                >
-                  {#snippet control({ id, describedby })}
-                    <input
-                      {id}
-                      aria-describedby={describedby}
-                      type="number"
-                      min="0"
-                      step="0.5"
-                      data-testid="concurrency-queue-multiplier"
-                      class="input-sm w-40"
-                      bind:value={form.concurrency_queue_size_multiplier}
-                    />
-                  {/snippet}
-                </SettingRow>
-                <SettingRow
-                  title={$t('Key queue wait timeout (ms)')}
-                  help={$t('Waiting longer than this returns 429.')}
-                >
-                  {#snippet control({ id, describedby })}
-                    <input
-                      {id}
-                      aria-describedby={describedby}
-                      type="number"
-                      min="5000"
-                      max="300000"
-                      step="1000"
-                      data-testid="concurrency-queue-timeout"
-                      class="input-sm w-40"
-                      bind:value={form.concurrency_queue_wait_timeout_ms}
-                    />
-                  {/snippet}
-                </SettingRow>
-                <SettingRow
-                  title={$t('Serialize user messages per subscription account')}
-                  help={$t(
-                    'Runs user-message requests to the same OAuth account one at a time with a minimum gap, to avoid tripping upstream rate limits. Tool results and assistant continuations are never queued.',
-                  )}
-                >
-                  {#snippet control({ id, describedby, label })}
-                    <Switch
-                      {id}
-                      aria-describedby={describedby}
-                      {label}
-                      data-testid="user-message-queue-enabled"
-                      bind:checked={form.user_message_queue_enabled}
-                    />
-                  {/snippet}
-                </SettingRow>
-                <SettingRow
-                  title={$t('Gap between requests (ms)')}
-                  help={$t('Minimum time between one request finishing and the next starting.')}
-                >
-                  {#snippet control({ id, describedby })}
-                    <input
-                      {id}
-                      aria-describedby={describedby}
-                      type="number"
-                      min="0"
-                      max="10000"
-                      step="50"
-                      data-testid="user-message-queue-delay"
-                      class="input-sm w-40"
-                      bind:value={form.user_message_queue_delay_ms}
-                    />
-                  {/snippet}
-                </SettingRow>
-                <SettingRow
-                  title={$t('Account queue wait timeout (ms)')}
-                  help={$t('Waiting longer than this returns 503.')}
-                >
-                  {#snippet control({ id, describedby })}
-                    <input
-                      {id}
-                      aria-describedby={describedby}
-                      type="number"
-                      min="1000"
-                      max="300000"
-                      step="500"
-                      data-testid="user-message-queue-timeout"
-                      class="input-sm w-40"
-                      bind:value={form.user_message_queue_wait_timeout_ms}
-                    />
-                  {/snippet}
-                </SettingRow>
-              </section>
-            </div>
-          </section>
-
-          <!-- ——— Privacy and content recording ——— -->
-          <section id="privacy" class="@container flex scroll-mt-16 flex-col gap-3">
-            <div class="flex flex-col gap-1">
-              <h2 class="section-header">{$t('Privacy and content recording')}</h2>
-              <p class="section-desc">
-                {$t('What the gateway keeps about each request, and for how long.')}
-              </p>
-            </div>
-
-            <div class="grid grid-cols-1 items-start gap-4 @5xl:grid-cols-2">
-              <section class="card @container flex flex-col gap-3 text-sm">
-                <SettingRow
-                  title={$t('Request content storage')}
-                  help={$t(
-                    'Session mode stores repeated conversation history once, reconstructs each request semantically, and keeps available response snapshots.',
-                  )}
-                >
-                  {#snippet control({ id, describedby })}
-                    <Select
-                      {id}
-                      aria-describedby={describedby}
-                      data-testid="capture-mode"
-                      class="w-64"
-                      value={captureMode()}
-                      options={[
-                        { value: 'none', label: $t(enumLabel('payloadMode', 'none')) },
-                        { value: 'payload', label: $t(enumLabel('payloadMode', 'payload')) },
-                        { value: 'session', label: $t(enumLabel('payloadMode', 'session')) },
-                      ]}
-                      onchange={(value) => setCaptureMode(value)}
-                    />
-                  {/snippet}
-                </SettingRow>
-                <SettingRow
-                  title={$t('Keep request/session content for (days)')}
-                  help={$t(
-                    'Full payloads expire by request age; whole session transcripts expire after their last activity.',
-                  )}
-                >
-                  {#snippet control({ id, describedby })}
-                    <input
-                      {id}
-                      aria-describedby={describedby}
-                      type="number"
-                      min="1"
-                      max="3650"
-                      data-testid="retention-days"
-                      class="input-sm w-40"
-                      bind:value={form.payload_retention_days}
-                    />
-                  {/snippet}
-                </SettingRow>
-              </section>
-              <section class="card flex flex-col gap-1 text-sm">
-                <div class="flex flex-col gap-1">
-                  <p class="field-help text-amber-600">
-                    {$t(
-                      'Privacy note: full payload and session modes store request and response content, which may include tool arguments, reasoning, and media. Choose metadata only to store no bodies.',
-                    )}
-                  </p>
-                  <p class="field-help">{$t('Only affects requests made after you save.')}</p>
-                  <p class="field-help">
-                    {$t('A single key can have its own setting.')}
-                    <a class="link-inline" href={`${base}/keys`}>{$t('API Keys')}</a>
-                  </p>
-                </div>
-              </section>
-            </div>
-          </section>
-
-          <!-- ——— Logging ——— -->
-          <section id="logging" class="@container flex scroll-mt-16 flex-col gap-3">
-            <div class="flex flex-col gap-1">
-              <h2 class="section-header">{$t('Logging')}</h2>
-            </div>
-            <div class="grid grid-cols-1 items-start gap-4 @5xl:grid-cols-2">
-              <section class="card @container flex flex-col gap-3 text-sm">
-                <SettingRow
-                  title={$t('Log level')}
-                  help={$t('How much detail the gateway writes to its logs.')}
-                >
-                  {#snippet control({ id, describedby })}
-                    <Select
-                      {id}
-                      aria-describedby={describedby}
-                      data-testid="log-level"
-                      class="w-64"
-                      bind:value={form.log_level}
-                      options={LOG_LEVEL_OPTIONS.map((level) => ({
-                        value: level,
-                        label: logLevelLabels[level],
-                      }))}
-                    />
-                  {/snippet}
-                </SettingRow>
-              </section>
-            </div>
-          </section>
-
-          <!-- ——— Data retention & cleanup ——— -->
-          <section id="retention" class="@container flex scroll-mt-16 flex-col gap-3">
-            <div class="flex flex-col gap-1">
-              <h2 class="section-header">{$t('Data retention & cleanup')}</h2>
-              <p class="section-desc">
-                {$t(
-                  'A scheduled sweep deletes old data per the windows below. Training/audit data is archived to a compressed file before deletion; you can download those archives or clean up immediately.',
-                )}
-              </p>
-            </div>
-
-            <div class="grid grid-cols-1 items-start gap-4 @5xl:grid-cols-2">
-              <section class="card @container flex flex-col gap-3 text-sm">
-                <h3 class="text-base font-semibold text-slate-900">{$t('Cleanup schedule')}</h3>
-                <SettingRow
-                  title={$t('Enable automatic cleanup')}
-                  help={$t('Master switch. When off, nothing is deleted automatically.')}
-                >
-                  {#snippet control({ id, describedby, label })}
-                    <Switch
-                      {id}
-                      aria-describedby={describedby}
-                      {label}
-                      data-testid="cleanup-enabled"
-                      bind:checked={form.cleanup_enabled}
-                    />
-                  {/snippet}
-                </SettingRow>
-                <SettingRow
-                  title={$t('Run every (hours)')}
-                  help={$t('Interval changes take effect on the next restart.')}
-                >
-                  {#snippet control({ id, describedby })}
-                    <input
-                      {id}
-                      aria-describedby={describedby}
-                      type="number"
-                      min="1"
-                      max="168"
-                      step="1"
-                      data-testid="cleanup-interval-hours"
-                      class="input-sm w-40"
-                      bind:value={form.cleanup_interval_hours}
-                    />
-                  {/snippet}
-                </SettingRow>
-                <SettingRow title={$t('Archive before deleting')}>
-                  {#snippet control({ id, describedby, label })}
-                    <Switch
-                      {id}
-                      aria-describedby={describedby}
-                      {label}
-                      data-testid="cleanup-archive-enabled"
-                      bind:checked={form.cleanup_archive_enabled}
-                    />
-                  {/snippet}
-                </SettingRow>
-                <SettingRow
-                  title={$t('Compact database automatically')}
-                  help={$t(
-                    'Runs VACUUM once a day to reclaim deleted disk space. The database is briefly locked while it runs.',
-                  )}
-                >
-                  {#snippet control({ id, describedby, label })}
-                    <Switch
-                      {id}
-                      aria-describedby={describedby}
-                      {label}
-                      data-testid="vacuum-enabled"
-                      bind:checked={form.vacuum_enabled}
-                    />
-                  {/snippet}
-                </SettingRow>
-                <SettingRow title={$t('Run at hour (0-23, server local time)')}>
-                  {#snippet control({ id, describedby })}
-                    <input
-                      {id}
-                      aria-describedby={describedby}
-                      type="number"
-                      min="0"
-                      max="23"
-                      step="1"
-                      data-testid="vacuum-hour"
-                      class="input-sm w-40"
-                      bind:value={form.vacuum_hour}
-                      disabled={!form.vacuum_enabled}
-                    />
-                  {/snippet}
-                </SettingRow>
-              </section>
-
-              <section class="card @container flex flex-col gap-3 text-sm">
-                <h3 class="text-base font-semibold text-slate-900">{$t('Retention windows')}</h3>
-                {#each windows as row (row.enabled)}
-                  <SettingRow title={row.title()} help={row.note()}>
-                    {#snippet control({ id, describedby, label })}
-                      <Switch
-                        {id}
-                        aria-describedby={describedby}
-                        {label}
-                        bind:checked={form[row.enabled]}
-                      />
-                      {#if row.days}
-                        <input
-                          type="number"
-                          min="1"
-                          max="3650"
-                          aria-label={row.title()}
-                          class="input-sm w-28"
-                          bind:value={form[row.days]}
-                        />
-                      {/if}
-                    {/snippet}
-                  </SettingRow>
-                {/each}
-              </section>
-            </div>
-          </section>
-
-          <!-- ——— Maintenance: runs now, never part of the save bar ——— -->
-          <section id="maintenance" class="@container flex scroll-mt-16 flex-col gap-3">
-            <div class="flex flex-col gap-1">
-              <h2 class="section-header">{$t('Maintenance actions')}</h2>
-              <p class="section-desc">
-                {$t(
-                  'These actions run immediately. They do not use the save bar, and changes you have not saved are not applied.',
-                )}
-              </p>
-            </div>
-
-            <section class="card flex flex-col gap-3 text-sm">
-              {#if cleanupError}
-                <p class="alert-error" role="alert">{cleanupError}</p>
-              {/if}
-
-              <div class="flex flex-wrap items-center gap-3">
-                <button
-                  class="btn-secondary"
-                  data-testid="cleanup-run-now"
-                  onclick={() => (confirmingClean = true)}
-                  disabled={cleaning}
-                >
-                  {cleaning ? $t('Cleaning…') : $t('Clean now')}
-                </button>
-                <button
-                  class="btn-secondary"
-                  data-testid="cleanup-vacuum"
-                  onclick={() => (confirmingVacuum = true)}
-                  disabled={vacuuming}
-                >
-                  {vacuuming ? $t('Compacting…') : $t('Compact database')}
-                </button>
-                <span class="field-help"
-                  >{$t(
-                    '“Clean now” runs immediately; “Compact database” reclaims disk (briefly locks).',
-                  )}</span
-                >
-              </div>
-
-              {#if lastRun}
-                <div class="rounded border border-slate-100 p-3 text-xs">
-                  <div class="font-medium">
-                    {$t('Last run')}: {formatTimestamp(lastRun.finishedAtMs, $locale)}
-                    · {lastRun.trigger}
-                    · {lastRun.ok ? $t('ok') : $t('with errors')}
-                  </div>
-                  <ul class="mt-1 flex flex-col gap-0.5">
-                    {#each lastRun.tables as row (row.table)}
-                      <li>
-                        <span class="font-mono">{row.table}</span>:
-                        {#if row.skipped}
-                          {$t('skipped')}{row.error ? ` (${row.error})` : ''}
-                        {:else}
-                          {row.deletedRows}
-                          {$t('deleted')}{row.archived
-                            ? `, ${row.archivedRows} ${$t('archived')}`
-                            : ''}
-                        {/if}
-                      </li>
-                    {/each}
-                  </ul>
-                </div>
-              {/if}
-
-              {#if archives.length > 0}
-                <div class="flex flex-col gap-1 text-xs">
-                  <span class="font-medium">{$t('Archives')}</span>
-                  <ul class="flex flex-col gap-0.5">
-                    {#each archives as a (a.runId + a.file)}
-                      <li class="flex flex-wrap items-center gap-2">
-                        <a class="link" href={archiveDownloadUrl(a)} download>{a.runId}/{a.file}</a>
-                        <span class="field-help"
-                          >{formatBytes(a.bytes)} · {formatTimestamp(a.modifiedMs, $locale)}</span
-                        >
-                      </li>
-                    {/each}
-                  </ul>
-                </div>
-              {/if}
-            </section>
-          </section>
-        </div>
+    <!-- ——— Privacy and content recording ——— -->
+    <Section
+      id="privacy"
+      title={$t('Privacy and content recording')}
+      description={$t('What the gateway keeps about each request, and for how long.')}
+    >
+      <SettingGroups>
+        <SettingGroup>
+          <SettingRow
+            title={$t('Request content storage')}
+            help={$t(
+              'Session mode stores repeated conversation history once, reconstructs each request semantically, and keeps available response snapshots.',
+            )}
+          >
+            {#snippet control({ id, describedby })}
+              <Select
+                {id}
+                aria-describedby={describedby}
+                data-testid="capture-mode"
+                fullWidth
+                value={captureMode()}
+                options={[
+                  { value: 'none', label: $t(enumLabel('payloadMode', 'none')) },
+                  { value: 'payload', label: $t(enumLabel('payloadMode', 'payload')) },
+                  { value: 'session', label: $t(enumLabel('payloadMode', 'session')) },
+                ]}
+                onchange={(value) => setCaptureMode(value)}
+              />
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            title={$t('Keep request/session content for (days)')}
+            help={$t(
+              'Full payloads expire by request age; whole session transcripts expire after their last activity.',
+            )}
+          >
+            {#snippet control({ id, describedby })}
+              <input
+                {id}
+                aria-describedby={describedby}
+                type="number"
+                min="1"
+                max="3650"
+                data-testid="retention-days"
+                class="input-sm w-full"
+                bind:value={form.payload_retention_days}
+              />
+            {/snippet}
+          </SettingRow>
+        </SettingGroup>
+      </SettingGroups>
+      <Callout tone="warn">
+        {$t(
+          'Privacy note: full payload and session modes store request and response content, which may include tool arguments, reasoning, and media. Choose metadata only to store no bodies.',
+        )}
+      </Callout>
+      <div class="flex flex-col gap-1 text-caption text-ink-muted">
+        <p>{$t('Only affects requests made after you save.')}</p>
+        <p>
+          {$t('A single key can have its own setting.')}
+          <a class="link-inline" href={`${base}/keys`}>{$t('API Keys')}</a>
+        </p>
       </div>
-    </div>
+    </Section>
+
+    <!-- ——— Logging ——— -->
+    <Section id="logging" title={$t('Logging')}>
+      <SettingGroups>
+        <SettingGroup>
+          <SettingRow
+            title={$t('Log level')}
+            help={$t('How much detail the gateway writes to its logs.')}
+          >
+            {#snippet control({ id, describedby })}
+              <Select
+                {id}
+                aria-describedby={describedby}
+                data-testid="log-level"
+                fullWidth
+                bind:value={form.log_level}
+                options={LOG_LEVEL_OPTIONS.map((level) => ({
+                  value: level,
+                  label: logLevelLabels[level],
+                }))}
+              />
+            {/snippet}
+          </SettingRow>
+        </SettingGroup>
+      </SettingGroups>
+    </Section>
+
+    <!-- ——— Data retention & cleanup ——— -->
+    <Section
+      id="retention"
+      title={$t('Data retention & cleanup')}
+      description={$t(
+        'A scheduled sweep deletes old data per the windows below. Training/audit data is archived to a compressed file before deletion; you can download those archives or clean up immediately.',
+      )}
+    >
+      <SettingGroups>
+        <SettingGroup title={$t('Cleanup schedule')}>
+          <SettingRow
+            title={$t('Enable automatic cleanup')}
+            help={$t('Master switch. When off, nothing is deleted automatically.')}
+          >
+            {#snippet control({ id, describedby, label })}
+              <Switch
+                {id}
+                aria-describedby={describedby}
+                {label}
+                data-testid="cleanup-enabled"
+                bind:checked={form.cleanup_enabled}
+              />
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            title={$t('Run every (hours)')}
+            help={$t('Interval changes take effect on the next restart.')}
+          >
+            {#snippet control({ id, describedby })}
+              <input
+                {id}
+                aria-describedby={describedby}
+                type="number"
+                min="1"
+                max="168"
+                step="1"
+                data-testid="cleanup-interval-hours"
+                class="input-sm w-full"
+                bind:value={form.cleanup_interval_hours}
+              />
+            {/snippet}
+          </SettingRow>
+          <SettingRow title={$t('Archive before deleting')}>
+            {#snippet control({ id, describedby, label })}
+              <Switch
+                {id}
+                aria-describedby={describedby}
+                {label}
+                data-testid="cleanup-archive-enabled"
+                bind:checked={form.cleanup_archive_enabled}
+              />
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            title={$t('Compact database automatically')}
+            help={$t(
+              'Once a day, frees the disk space that deleted data still takes up. The database is briefly locked while it runs.',
+            )}
+          >
+            {#snippet control({ id, describedby, label })}
+              <Switch
+                {id}
+                aria-describedby={describedby}
+                {label}
+                data-testid="vacuum-enabled"
+                bind:checked={form.vacuum_enabled}
+              />
+            {/snippet}
+          </SettingRow>
+          <SettingRow title={$t('Run at hour (0-23, server local time)')}>
+            {#snippet control({ id, describedby })}
+              <input
+                {id}
+                aria-describedby={describedby}
+                type="number"
+                min="0"
+                max="23"
+                step="1"
+                data-testid="vacuum-hour"
+                class="input-sm w-full"
+                bind:value={form.vacuum_hour}
+                disabled={!form.vacuum_enabled}
+              />
+            {/snippet}
+          </SettingRow>
+        </SettingGroup>
+
+        <SettingGroup title={$t('Retention windows')}>
+          {#each windows as row (row.enabled)}
+            <SettingRow title={row.title()} help={row.note()}>
+              {#snippet control({ id, describedby, label })}
+                <Switch
+                  {id}
+                  aria-describedby={describedby}
+                  {label}
+                  bind:checked={form[row.enabled]}
+                />
+                {#if row.days}
+                  <input
+                    type="number"
+                    min="1"
+                    max="3650"
+                    aria-label={row.title()}
+                    class="input-sm w-28"
+                    bind:value={form[row.days]}
+                  />
+                {/if}
+              {/snippet}
+            </SettingRow>
+          {/each}
+        </SettingGroup>
+      </SettingGroups>
+    </Section>
+
+    <!-- ——— Maintenance: runs now, never part of the save bar ——— -->
+    <Section
+      id="maintenance"
+      title={$t('Maintenance actions')}
+      description={$t(
+        'These actions run immediately. They do not use the save bar, and changes you have not saved are not applied.',
+      )}
+    >
+      {#if cleanupError}
+        <Callout tone="danger">{cleanupError}</Callout>
+      {/if}
+
+      <SettingGroups>
+        <SettingGroup>
+          <SettingRow
+            title={$t('Delete old data now')}
+            help={$t(
+              'This deletes old data immediately using the retention windows above. Categories set to archive are saved to a compressed file first, but the deletion itself cannot be undone.',
+            )}
+          >
+            {#snippet control({ id, describedby })}
+              <button
+                {id}
+                aria-describedby={describedby}
+                type="button"
+                class="btn-danger-outline"
+                data-testid="cleanup-run-now"
+                onclick={() => (confirmingClean = true)}
+                disabled={cleaning}
+              >
+                {cleaning ? $t('Cleaning…') : $t('Clean now')}
+              </button>
+            {/snippet}
+          </SettingRow>
+          <SettingRow
+            title={$t('Free up disk space')}
+            help={$t(
+              'This frees up disk space that deleted data still takes up. The database is briefly locked while it runs, so requests in progress may pause until it finishes.',
+            )}
+          >
+            {#snippet control({ id, describedby })}
+              <button
+                {id}
+                aria-describedby={describedby}
+                type="button"
+                class="btn-secondary"
+                data-testid="cleanup-vacuum"
+                onclick={() => (confirmingVacuum = true)}
+                disabled={vacuuming}
+              >
+                {vacuuming ? $t('Compacting…') : $t('Compact database')}
+              </button>
+            {/snippet}
+          </SettingRow>
+        </SettingGroup>
+
+        {#if lastRun}
+          <SettingGroup title={$t('Last run')} testid="cleanup-last-run">
+            <p class="py-3 text-body font-medium text-ink">
+              {formatTimestamp(lastRun.finishedAtMs, $locale)}
+              · {lastRun.trigger}
+              · {lastRun.ok ? $t('ok') : $t('with errors')}
+            </p>
+            <ul class="divide-y divide-border-hair border-t border-border-hair">
+              {#each lastRun.tables as row (row.table)}
+                <li class="flex flex-wrap justify-between gap-x-4 py-2 text-body">
+                  <span class="font-mono text-ink">{row.table}</span>
+                  <span class="text-ink-muted">
+                    {#if row.skipped}
+                      {$t('skipped')}{row.error ? ` (${row.error})` : ''}
+                    {:else}
+                      {row.deletedRows}
+                      {$t('deleted')}{row.archived ? `, ${row.archivedRows} ${$t('archived')}` : ''}
+                    {/if}
+                  </span>
+                </li>
+              {/each}
+            </ul>
+          </SettingGroup>
+        {/if}
+
+        {#if archives.length > 0}
+          <SettingGroup title={$t('Archives')}>
+            <ul class="divide-y divide-border-hair">
+              {#each archives as a (a.runId + a.file)}
+                <li
+                  class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 text-body"
+                >
+                  <a class="link-inline" href={archiveDownloadUrl(a)} download>{a.runId}/{a.file}</a
+                  >
+                  <span class="text-caption text-ink-muted"
+                    >{formatBytes(a.bytes)} · {formatTimestamp(a.modifiedMs, $locale)}</span
+                  >
+                </li>
+              {/each}
+            </ul>
+          </SettingGroup>
+        {/if}
+      </SettingGroups>
+    </Section>
 
     {#if confirmingClean}
       <Modal
@@ -934,8 +900,8 @@
         onclose={() => (confirmingClean = false)}
         dismissible={!cleaning}
       >
-        <h2 class="section-header">{$t('Run cleanup now?')}</h2>
-        <p class="mt-2 text-sm text-amber-800">
+        <h2 class="text-heading font-semibold text-ink">{$t('Run cleanup now?')}</h2>
+        <p class="mt-2 text-body text-warning-fg">
           {$t(
             'This deletes old data immediately using the retention windows above. Categories set to archive are saved to a compressed file first, but the deletion itself cannot be undone.',
           )}
@@ -947,7 +913,7 @@
             disabled={cleaning}
             onclick={() => (confirmingClean = false)}>{$t('Cancel')}</button
           >
-          <button type="button" class="btn-primary" disabled={cleaning} onclick={handleCleanNow}>
+          <button type="button" class="btn-danger" disabled={cleaning} onclick={handleCleanNow}>
             {cleaning ? $t('Cleaning…') : $t('Clean now')}
           </button>
         </div>
@@ -960,10 +926,10 @@
         onclose={() => (confirmingVacuum = false)}
         dismissible={!vacuuming}
       >
-        <h2 class="section-header">{$t('Compact database now?')}</h2>
-        <p class="mt-2 text-sm text-amber-800">
+        <h2 class="text-heading font-semibold text-ink">{$t('Compact database now?')}</h2>
+        <p class="mt-2 text-body text-warning-fg">
           {$t(
-            'This runs VACUUM to reclaim disk space. The database is briefly locked while it runs, so in-flight requests may pause until it finishes.',
+            'This frees up disk space that deleted data still takes up. The database is briefly locked while it runs, so requests in progress may pause until it finishes.',
           )}
         </p>
         <div class="mt-4 flex justify-end gap-2">
@@ -989,4 +955,4 @@
       ondiscard={handleDiscard}
     />
   {/if}
-</section>
+</Page>
