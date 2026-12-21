@@ -27,8 +27,9 @@ describe('admin page header', () => {
     expect(files).toHaveLength(12);
   });
 
-  it('uses PageHeader on every page', () => {
-    const missing = files.filter((file) => !markup(file).includes('<PageHeader'));
+  // A page on the v2 `Page` primitive gets the same PageHeader through it.
+  it('uses PageHeader (directly or through Page) on every page', () => {
+    const missing = files.filter((file) => !/<Page(?:Header)?[\s>]/.test(markup(file)));
     expect(missing).toEqual([]);
   });
 

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import type { RequestDetail } from '$lib/api/requests.js';
 import DecisionChain from './DecisionChain.svelte';
@@ -297,21 +297,25 @@ describe('DecisionChain', () => {
     expect(screen.getByTestId('chain-policy')).toHaveTextContent('policy_coding_premium');
   });
 
-  it('shows the first three candidates and folds a long chain behind "+N"', () => {
-    const many = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+  it('shows every candidate up to 12, and folds a longer chain to 8 plus a labelled button', async () => {
+    const twelve = Array.from({ length: 12 }, (_, i) => `m${i + 1}`);
+    const { unmount } = render(DecisionChain, { detail: detail({ lane_candidates: twelve }) });
+    expect(screen.getAllByTestId('lane-candidate')).toHaveLength(12);
+    expect(screen.queryByTestId('lane-candidates-more')).toBeNull();
+    unmount();
+    const many = Array.from({ length: 15 }, (_, i) => `m${i + 1}`);
     render(DecisionChain, { detail: detail({ lane_candidates: many }) });
     const lanes = screen.getByTestId('chain-lanes');
-    // All candidates stay in the DOM in order (tests, find-in-page)…
     expect(
       within(lanes)
         .getAllByTestId('lane-candidate')
         .map((n) => n.textContent?.trim()),
-    ).toEqual(many);
-    // …but only the first few are visible until expanded.
+    ).toEqual(many.slice(0, 8));
     const more = within(lanes).getByTestId('lane-candidates-more');
-    expect(more.tagName).toBe('DETAILS');
-    expect(more).not.toHaveAttribute('open');
-    expect(within(more).getByText('+5')).toBeInTheDocument();
+    expect(more.tagName).toBe('BUTTON');
+    expect(more).toHaveTextContent('Show the other 7');
+    await fireEvent.click(more);
+    expect(within(lanes).getAllByTestId('lane-candidate')).toHaveLength(15);
   });
 
   it('does not repeat identical task/complexity badges (passthrough · passthrough)', () => {
@@ -325,9 +329,7 @@ describe('DecisionChain', () => {
       }),
     });
     const classifier = screen.getByTestId('chain-classifier');
-    expect(
-      within(classifier).getAllByText('Pass-through', { selector: '.badge-neutral' }),
-    ).toHaveLength(1);
+    expect(within(classifier).getAllByText('Pass-through')).toHaveLength(1);
   });
 
   it('renders the lane candidate chain in order', () => {
@@ -383,16 +385,17 @@ describe('DecisionChain', () => {
     expect(within(rows[2]).getByTitle('capability_unsatisfiable')).toBeInTheDocument();
   });
 
-  it('exposes complete provider diagnostics as an expandable panel', () => {
+  it('shows why an attempt failed as text, and folds only the raw upstream body', async () => {
     render(DecisionChain, { detail: detail() });
     const attempts = screen.getByTestId('chain-attempts');
     const rows = within(attempts).getAllByTestId('attempt-row');
-    // The first attempt failed — its detail is the only record of WHY.
+    // The first attempt failed: its detail is the only record of WHY.
     const detailEl = within(rows[0]).getByTestId('attempt-error-detail');
-    expect(detailEl).toBeInTheDocument();
     expect(detailEl).toHaveTextContent('429');
     expect(detailEl).toHaveTextContent('upstream returned 429');
-    // The credential-safe raw upstream body is shown.
+    // The credential-safe raw upstream body stays behind the "raw" fold until asked for.
+    expect(detailEl).not.toHaveTextContent('rate limit exceeded');
+    await fireEvent.click(within(detailEl).getByRole('button', { name: 'Raw upstream response' }));
     expect(detailEl).toHaveTextContent('rate limit exceeded');
     expect(detailEl).toHaveTextContent('req_upstream_1');
     expect(detailEl).toHaveTextContent('ECONNRESET');
@@ -463,5 +466,56 @@ describe('DecisionChain', () => {
       'href',
       '/policies?rule=policy_coding_premium',
     );
+  });
+});
+
+describe('DecisionChain account selection', () => {
+  const selection = {
+    strategy: 'use_expiring',
+    reason: 'sticky_hit',
+    captured_at_ms: 1,
+    omitted_candidates: 0,
+    candidates: [
+      {
+        account: 'claude-team-b',
+        selected: false,
+        priority: 1,
+        exclusion: 'unsupported_model',
+        quota_fresh: true,
+        quota_pressure: 7,
+        expiring_value: null,
+        next_reset_ms: null,
+        ttft_ms: null,
+        tokens_per_second: null,
+      },
+      {
+        account: 'claude-team-a',
+        selected: true,
+        priority: 1,
+        exclusion: null,
+        quota_fresh: true,
+        quota_pressure: 21,
+        expiring_value: null,
+        next_reset_ms: null,
+        ttft_ms: null,
+        tokens_per_second: null,
+      },
+    ],
+  } as const;
+
+  it('answers "why this account?" under the serving attempt, in words, without a toggle', () => {
+    render(DecisionChain, {
+      detail: detail({
+        serving_account: { provider_id: 'anthropic', account: 'claude-team-a', selection },
+      }),
+    });
+    const rows = screen.getAllByTestId('attempt-row');
+    const box = within(rows[1]).getByTestId('account-selection');
+    expect(box).toHaveTextContent('Kept the account this conversation already used');
+    expect(box).toHaveTextContent('Use quota that expires soonest');
+    expect(box).not.toHaveTextContent(/sticky_hit|use_expiring|unsupported_model/);
+    expect(within(box).getByTestId('selection-chosen')).toHaveTextContent('claude-team-a');
+    expect(box).toHaveTextContent('Does not offer this model');
+    expect(screen.getByTestId('chain-attempts').querySelector('details')).toBeNull();
   });
 });
