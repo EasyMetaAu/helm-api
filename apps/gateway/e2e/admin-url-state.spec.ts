@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { SEED_TRACE_ID } from "./fixtures/admin.js";
 import { chooseOption } from "./fixtures/select.js";
 
 // e2e.admin-url-state — a click that changes a list filter or a section must STAY changed.
@@ -129,27 +130,90 @@ test("classifier: a tab click stays on that tab and lives in the URL", async ({ 
   await expect(review).toHaveAttribute("aria-selected", "true");
 });
 
-// Known gaps of the same shallow-routing family, NOT the click revert (the tests above pin the
-// click). The `?tab=` / `?section=` pages compare `$page.url.search` with the last value they saw,
-// but `replaceState` / `pushState` never move `page.url`, so a later real navigation that lands on
-// the same stale search looks "unchanged". Fixing them means reading `location.search` (as the
-// providers list does) and teaching the unit-test mocks to move `location` too.
-test.fixme("settings: Back follows the address bar to the previous section", async ({ page }) => {
+// Back/forward and the sidebar entry must follow the ADDRESS BAR. The pages read `location`, not
+// `$page.url`, because the shallow `replaceState` / `pushState` never move `page.url`: a Back that
+// lands on the search the page last saw looks "unchanged" to a `$page.url` comparison.
+test("settings: Back and Forward follow the address bar between sections", async ({ page }) => {
+  await page.goto(`${BASE}/admin/settings`);
+  const first = page.getByTestId("settings-nav-traffic");
+  const privacy = page.getByTestId("settings-nav-privacy");
+  await privacy.click();
+  await expect(page).toHaveURL(/[?&]section=privacy\b/);
+  await page.goBack();
+  await expect(first).toHaveAttribute("aria-current", "location");
+  await page.goForward();
+  await expect(privacy).toHaveAttribute("aria-current", "location");
+});
+
+test("settings: the sidebar entry returns to the first section", async ({ page }) => {
   await page.goto(`${BASE}/admin/settings`);
   await page.getByTestId("settings-nav-privacy").click();
   await expect(page).toHaveURL(/[?&]section=privacy\b/);
-  await page.goBack();
+  await page.locator('aside a[href$="/admin/settings"]').click();
+  await expect(page).not.toHaveURL(/[?&]section=/);
   await expect(page.getByTestId("settings-nav-traffic")).toHaveAttribute(
     "aria-current",
     "location",
   );
 });
 
-test.fixme("classifier: the sidebar entry returns to the first tab", async ({ page }) => {
+test("classifier: the sidebar entry returns to the first tab", async ({ page }) => {
   await page.goto(`${BASE}/admin/classifier`);
   await page.getByTestId("tab-review").click();
   await expect(page).toHaveURL(/[?&]tab=review\b/);
   await page.locator('aside a[href$="/admin/classifier"]').click();
   await expect(page).not.toHaveURL(/[?&]tab=/);
   await expect(page.getByTestId("tab-rules")).toHaveAttribute("aria-selected", "true");
+});
+
+test("key page: a section pushed to history follows Back, and the sidebar leaves for the list", async ({
+  page,
+  request,
+}) => {
+  const created = await request.post(`${BASE}/admin/api/keys`, {
+    data: { role: "user", name: `e2e url state ${Date.now()}`, allowed_lanes: ["economy"] },
+  });
+  expect(created.status()).toBe(201);
+  const key = (await created.json()) as { key_id: string };
+  try {
+    await page.goto(`${BASE}/admin/keys/${key.key_id}`);
+    const overview = page.getByTestId("key-tab-overview");
+    await expect(overview).toHaveAttribute("aria-current", "location");
+    await page.getByTestId("key-tab-requests").click();
+    await expect(page).toHaveURL(/[?&]section=requests\b/);
+    await page.getByTestId("key-tab-usage").click();
+    await expect(page).toHaveURL(/[?&]section=usage\b/);
+    // Back goes to the section before it, and the highlight follows the address bar.
+    await page.goBack();
+    await expect(page).toHaveURL(/[?&]section=requests\b/);
+    await expect(page.getByTestId("key-tab-requests")).toHaveAttribute("aria-current", "location");
+
+    // The sidebar entry leaves the key page for the key list, with no section left over.
+    await page.locator('aside a[href$="/admin/keys"]').click();
+    await expect(page).toHaveURL(/\/admin\/keys$/);
+    await expect(page.getByTestId("keys-toolbar")).toBeVisible();
+    // Back to the key page lands on the section the address bar shows.
+    await page.goBack();
+    await expect(page).toHaveURL(/[?&]section=requests\b/);
+    await expect(page.getByTestId("key-tab-requests")).toHaveAttribute("aria-current", "location");
+  } finally {
+    await request.delete(`${BASE}/admin/api/keys/${key.key_id}`);
+    await request.delete(`${BASE}/admin/api/keys/${key.key_id}?purge=true`);
+  }
+});
+
+test("request page: the chosen tab survives leaving for the list and coming back", async ({
+  page,
+}) => {
+  await page.goto(`${BASE}/admin/requests/${SEED_TRACE_ID}`);
+  const response = page.getByTestId("tab-response");
+  await response.click();
+  await expect(page).toHaveURL(/[?&]tab=response\b/);
+  await expect(response).toHaveAttribute("aria-selected", "true");
+  // The sidebar entry opens the request list (a different page), not the detail with a tab.
+  await page.locator('aside a[href$="/admin/requests"]').click();
+  await expect(page).toHaveURL(/\/admin\/requests$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/[?&]tab=response\b/);
+  await expect(page.getByTestId("tab-response")).toHaveAttribute("aria-selected", "true");
 });

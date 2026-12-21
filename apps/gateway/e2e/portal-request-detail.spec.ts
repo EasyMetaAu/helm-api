@@ -1,14 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { checkLayout, LAYOUT_WIDTHS } from "./fixtures/layout-budget.js";
 
-test("Portal shows the full owned request trail and loads upstream bodies with bearer auth", async ({
-  page,
-}, testInfo) => {
-  await page.addInitScript(() =>
-    sessionStorage.setItem("helm_portal_key", "helm_live_portal_fixture"),
-  );
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
+function detailFixture() {
   const detail = {
     request_id: "portal-detail",
     trace_id: "client-trace",
@@ -57,6 +50,18 @@ test("Portal shows the full owned request trail and loads upstream bodies with b
     cost_breakdown: { eval_usd: null, completion_usd: null, total_usd: null },
   };
   Object.assign(detail.final, { error_detail: detail.provider_attempts[0]!.error_detail });
+  return detail;
+}
+
+test("Portal shows the full owned request trail and loads upstream bodies with bearer auth", async ({
+  page,
+}, testInfo) => {
+  await page.addInitScript(() =>
+    sessionStorage.setItem("helm_portal_key", "helm_live_portal_fixture"),
+  );
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const detail = detailFixture();
   const parts: string[] = [];
   await page.route("**/portal/api/requests/portal-detail**", async (route) => {
     expect(route.request().headers().authorization).toBe("Bearer helm_live_portal_fixture");
@@ -134,4 +139,36 @@ test("Portal shows the full owned request trail and loads upstream bodies with b
     });
   }
   expect(errors).toEqual([]);
+});
+
+test("Portal request page: the chosen tab is restored after leaving for the list and pressing Back", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    sessionStorage.setItem("helm_portal_key", "helm_live_portal_fixture"),
+  );
+  const detail = detailFixture();
+  // The list page asks who the key is (for its lane filter); the fixture key is not real.
+  await page.route("**/portal/api/me", (route) =>
+    route.fulfill({ json: { key_prefix: "helm_live_test", role: "user", allowed_lanes: null } }),
+  );
+  await page.route(/\/portal\/api\/requests(\?|$)/, (route) =>
+    route.fulfill({ json: { items: [], total: 0 } }),
+  );
+  await page.route("**/portal/api/requests/portal-detail**", async (route) => {
+    const url = new URL(route.request().url());
+    if (!url.pathname.endsWith("/payload")) return route.fulfill({ json: { decision: detail } });
+    return route.fulfill({ json: { captured: false, exact: false, source: "none", parts: {} } });
+  });
+  await page.goto("/portal/requests/portal-detail");
+  const response = page.getByTestId("tab-response");
+  await response.click();
+  await expect(page).toHaveURL(/[?&]tab=response\b/);
+  await expect(response).toHaveAttribute("aria-selected", "true");
+  // Leave for the request list with a client-side move, then press Back.
+  await page.locator('a[href$="/portal/requests"]:visible').first().click();
+  await expect(page).toHaveURL(/\/portal\/requests$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/[?&]tab=response\b/);
+  await expect(page.getByTestId("tab-response")).toHaveAttribute("aria-selected", "true");
 });

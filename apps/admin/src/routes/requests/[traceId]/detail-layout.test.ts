@@ -3,7 +3,7 @@ import { tick } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { replaceState } from '$app/navigation';
 import type { RequestDetail } from '$lib/api/requests.js';
-import { resetMockPage, setMockPage } from '$lib/test/app-stores.mock';
+import { reemitMockPage, resetMockPage, setMockPage } from '$lib/test/app-stores.mock';
 import DetailPage from './+page.svelte';
 
 // The request detail layout (one column, no page-level splits): hero band, route trail,
@@ -298,7 +298,7 @@ describe('content tabs', () => {
     setMockPage({ path: '/requests/req_2?from=%2Frequests' });
     open(detail());
     await fireEvent.click(screen.getByTestId('tab-response'));
-    setMockPage({ path: '/requests/req_2?from=%2Frequests' });
+    reemitMockPage();
     await tick();
     expect(screen.getByTestId('tab-response')).toHaveAttribute('aria-selected', 'true');
   });

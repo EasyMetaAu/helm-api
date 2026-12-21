@@ -179,8 +179,11 @@
   // ── URL state: ONE flat page; `?section=` says which part the reader is on ────────
   // The sections are anchors, not tabs. An old `?tab=` link still lands on the same
   // section and is rewritten to `?section=` once.
+  // The address bar (`location`), not `$page.url`, is the source of truth: the shallow
+  // `pushState` / `replaceState` write it at once but never move `page.url`, so after them
+  // `$page.url` is stale (a Back that lands on the search it last saw would look unchanged).
   const urlSection = (): AccountSection | undefined => {
-    const params = $page.url.searchParams;
+    const params = new URLSearchParams(location.search);
     return params.has('section') || params.has('tab')
       ? resolveAccountSection(params, sectionIds)
       : undefined;
@@ -188,32 +191,27 @@
   let activeSection = $state<AccountSection | undefined>(untrack(urlSection));
   // The settings editor opens straight away when the link points at the settings section.
   let editingSettings = $state(untrack(() => activeSection === 'settings'));
-  // Follow the address bar when the page really navigated (back/forward, a pasted link).
-  // `replaceState` re-emits the store with the old URL, so only a changed search counts.
-  let seenSearch = untrack(() => $page.url.search);
+  // Follow the address bar (back/forward, a pasted link, the sidebar). Our own writes already
+  // match `activeSection`, so they re-emit `$page` without a change here.
   $effect(() => {
-    const search = $page.url.search;
-    if (search === seenSearch) return;
-    seenSearch = search;
-    const next = urlSection();
-    if (next !== undefined && next !== activeSection) {
-      document.getElementById(next)?.scrollIntoView({ block: 'start' });
-    }
+    void $page; // fires after every navigation, shallow or real
+    const next = untrack(urlSection);
+    if (next === untrack(() => activeSection)) return;
+    if (next !== undefined) document.getElementById(next)?.scrollIntoView({ block: 'start' });
     activeSection = next;
   });
   onMount(() => {
-    const params = $page.url.searchParams;
-    if (params.has('tab') && activeSection !== undefined) {
-      replaceState(accountSectionSearch($page.url.search, activeSection), {});
+    if (new URLSearchParams(location.search).has('tab') && activeSection !== undefined) {
+      replaceState(accountSectionSearch(location.search, activeSection), {});
     }
   });
   function pushSection(id: string): void {
     activeSection = id as AccountSection;
-    pushState(accountSectionSearch($page.url.search, activeSection), {});
+    pushState(accountSectionSearch(location.search, activeSection), {});
   }
   function replaceSection(id: string): void {
     activeSection = id as AccountSection;
-    replaceState(accountSectionSearch($page.url.search, activeSection), {});
+    replaceState(accountSectionSearch(location.search, activeSection), {});
   }
   const sectionLabels = $derived<Record<AccountSection, string>>({
     overview: $t('Overview'),
