@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
-import { chooseValue, shownLabel } from '$lib/test/select';
+import { chooseValue, readOptions, shownLabel } from '$lib/test/select';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invalidateAll } from '$app/navigation';
 import { setAccountPrivacy } from '$lib/account-privacy';
@@ -146,10 +146,14 @@ async function openMenu(row: HTMLElement): Promise<HTMLElement> {
   return screen.getByRole('dialog', { name: 'More actions' });
 }
 
-async function openSettings(row: HTMLElement): Promise<HTMLElement> {
-  await fireEvent.click(within(row).getByTestId('provider-row-toggle'));
-  return screen.getByTestId('provider-row-details');
+// Test lives in the row menu (the whole row opens the account, so there is no Details button).
+async function clickTest(row: HTMLElement): Promise<void> {
+  await fireEvent.click(within(await openMenu(row)).getByRole('button', { name: 'Test' }));
 }
+
+// The account name inside a row (the row link wraps the whole account cell).
+const rowName = (row: HTMLElement): string | undefined =>
+  within(row).getByTestId('provider-account-cell').firstElementChild?.textContent ?? undefined;
 
 describe('providers page', () => {
   it('masks account names, identifying tooltips and detail links while privacy mode (set in the header menu) is on', async () => {
@@ -177,7 +181,7 @@ describe('providers page', () => {
     expect(screen.getByTestId('privacy-hint')).toBeInTheDocument();
     setAccountPrivacy(false);
     await waitFor(() =>
-      expect(screen.getByRole('link', { name: 'acct-claude' })).toHaveAttribute(
+      expect(screen.getByText('acct-claude')).toHaveAttribute(
         'title',
         expect.stringContaining('stream-test@example.com'),
       ),
@@ -203,6 +207,15 @@ describe('providers page', () => {
     // RefreshControl persists the chosen auto-refresh interval here; a leftover 5s
     // choice from one test would otherwise tick inside every later fake-timer test.
     localStorage.clear();
+    // The Toolbar measures itself; jsdom has no ResizeObserver.
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => {
@@ -336,7 +349,7 @@ describe('providers page', () => {
         .firstElementChild,
     ).toHaveAttribute('title', expect.stringContaining('Shared by 2 connections'));
     expect(screen.getAllByRole('table')).toHaveLength(1);
-    await fireEvent.click(screen.getByRole('tab', { name: 'No key required' }));
+    await fireEvent.click(screen.getByRole('radio', { name: 'No key required' }));
     expect(screen.queryByTestId('provider-account-row')).toBeNull();
     expect(screen.queryByTestId('key-provider-row')).toBeNull();
     expect(screen.getByTestId('unpooled-provider-row')).toHaveTextContent('No key required');
@@ -460,30 +473,18 @@ describe('providers page', () => {
     expect(within(row).getByTestId('provider-used-cell')).toHaveTextContent('1.5K');
     expect(within(row).getByTestId('provider-used-cell')).toHaveTextContent('$0.034');
     expect(within(row).getByText('26% left')).toBeInTheDocument();
-    // The row keeps the on/off switch; the rest of the settings sit in the expand area.
+    // The row keeps the on/off switch; priority and the options live on the account page.
     expect(within(row).getByRole('switch', { name: 'Schedulable' })).toBeChecked();
     expect(within(row).queryByRole('spinbutton', { name: 'Priority' })).not.toBeInTheDocument();
-    const settings = await openSettings(row);
-    expect(within(settings).getByRole('spinbutton', { name: 'Priority' })).toHaveValue(10);
-    // Every setting has a visible name and a one-line hint, not a bare icon.
-    expect(within(settings).getByText('Fast mode')).toBeVisible();
-    expect(within(settings).getByText('Always use the provider’s faster tier.')).toBeVisible();
-    expect(within(settings).getByRole('switch', { name: 'Fast mode' })).not.toBeChecked();
-    expect(
-      within(settings).getByRole('switch', { name: 'Use credits when limited' }),
-    ).not.toBeChecked();
-    // Connection: proxy shown as a short label; the redacted address is in the tooltip.
-    const connection = within(settings).getByTestId('provider-connection-cell');
-    fireEvent.mouseEnter(within(connection).getByText('Proxy'));
-    expect(screen.getByRole('tooltip')).toHaveTextContent(
-      'Via proxy: socks5://10.0.0.1:1080 · ••••',
-    );
-    fireEvent.mouseLeave(within(connection).getByText('Proxy'));
-    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
-    // Models live in the account tooltip instead of taking a column.
-    expect(within(row).getByRole('link', { name: 'acct-claude' })).toHaveAttribute(
+    expect(within(row).queryByRole('switch', { name: 'Fast mode' })).not.toBeInTheDocument();
+    // Models and the proxy (the redacted address, never the password) are in the account tooltip.
+    expect(within(row).getByText('acct-claude')).toHaveAttribute(
       'title',
       expect.stringContaining('claude-haiku-4-5'),
+    );
+    expect(within(row).getByText('acct-claude')).toHaveAttribute(
+      'title',
+      expect.stringContaining('Via proxy: socks5://10.0.0.1:1080 · ••••'),
     );
   });
 
@@ -952,23 +953,23 @@ describe('providers page', () => {
     }
   });
 
-  it('labels the current Claude scoped weekly Fable quota window', () => {
+  it('labels the Claude scoped weekly Fable quota window when it is one of the two tightest', () => {
     renderPage({
       quota: [
         {
           providerId: 'anthropic',
           account: 'acct-claude',
           windows: [
-            { key: '5h', usedPercent: 11, resetsAtMs: Date.now() + 3_600_000, windowMinutes: null },
+            { key: '5h', usedPercent: 3, resetsAtMs: Date.now() + 3_600_000, windowMinutes: null },
             {
               key: '7d',
-              usedPercent: 7,
+              usedPercent: 2,
               resetsAtMs: Date.now() + 86_400_000,
               windowMinutes: null,
             },
             {
               key: '7d-fable',
-              usedPercent: 5,
+              usedPercent: 25,
               resetsAtMs: Date.now() + 86_400_000,
               windowMinutes: null,
             },
@@ -983,7 +984,7 @@ describe('providers page', () => {
     const row = screen.getByTestId('provider-account-row');
     const quotaCell = within(row).getByTestId('provider-quota-cell');
     expect(within(quotaCell).getByText('7d · Fable')).toBeInTheDocument();
-    expect(within(quotaCell).getByText('95% left')).toBeInTheDocument();
+    expect(within(quotaCell).getByText('75% left')).toBeInTheDocument();
   });
 
   it('uses the saturated quota window as the rate-limit recovery source', () => {
@@ -1171,27 +1172,22 @@ describe('providers page', () => {
     });
     expect(
       screen.getAllByRole('columnheader').map((h) => h.textContent?.replace(/[↑↓]/g, '').trim()),
-    ).toEqual(['Account', 'Usage', 'Quota and balance', 'Enabled', 'Actions']);
+    ).toEqual(['Account', 'Usage', 'Quota and balance', 'Priority', 'Enabled', 'More actions']);
     const row = screen.getByTestId('provider-account-row');
     // Status and connection sit under the account, not in their own columns.
     const accountCell = within(row).getByTestId('provider-account-cell');
     expect(within(accountCell).getByTestId('provider-status-cell')).toHaveTextContent('Normal');
-    expect(within(row).getByRole('button', { name: 'Test' })).toBeVisible();
     const trigger = within(row).getByTestId('provider-actions');
     expect(trigger).toHaveAccessibleName('More actions');
-    // The row is Test + one menu; Manage and the rare actions live in the menu.
+    // The row is one switch + one menu; Test, Manage and the rare actions live in the menu.
     const menu = await openMenu(row);
+    expect(within(menu).getByRole('button', { name: 'Test' })).toBeInTheDocument();
     expect(within(menu).getByRole('button', { name: 'Manage' })).toBeInTheDocument();
     expect(within(menu).getByRole('button', { name: /disconnect/i })).toBeInTheDocument();
-    // Connection moved to the expand area.
     expect(within(row).queryByTestId('provider-connection-cell')).not.toBeInTheDocument();
-    const settings = await openSettings(row);
-    expect(within(settings).getByTestId('provider-connection-cell')).toHaveTextContent('Direct');
-    // The same Manage dialog is one click away from the expand area too.
-    expect(within(settings).getByRole('button', { name: 'Manage' })).toBeVisible();
   });
 
-  it('renders "Direct" and keeps the model list in the account tooltip', async () => {
+  it('keeps the model list in the account tooltip', () => {
     renderPage({
       providers: [
         provider({
@@ -1211,8 +1207,6 @@ describe('providers page', () => {
       ],
     });
     const row = screen.getByTestId('provider-account-row');
-    const settings = await openSettings(row);
-    expect(within(settings).getByText('Direct')).toBeInTheDocument();
     expect(within(row).queryByText('m4')).not.toBeInTheDocument();
     expect(within(row).getByText('acct-copilot')).toHaveAttribute(
       'title',
@@ -1227,32 +1221,6 @@ describe('providers page', () => {
     expect(screen.getByRole('button', { name: 'Add provider' })).toBeEnabled();
   });
 
-  it('saves a non-negative integer priority and refreshes the page data', async () => {
-    renderPage();
-    const settings = await openSettings(screen.getByTestId('provider-account-row'));
-    const priority = within(settings).getByRole('spinbutton', { name: /priority/i });
-
-    await fireEvent.change(priority, { target: { value: '3' } });
-
-    await waitFor(() =>
-      expect(setAccountSchedule).toHaveBeenCalledWith('anthropic', 'acct-claude', {
-        priority: 3,
-      }),
-    );
-    expect(invalidateAllMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('rejects invalid priority input without calling the gateway', async () => {
-    renderPage();
-    const settings = await openSettings(screen.getByTestId('provider-account-row'));
-    const priority = within(settings).getByRole('spinbutton', { name: /priority/i });
-
-    await fireEvent.change(priority, { target: { value: '-1' } });
-
-    expect(screen.getByRole('alert')).toHaveTextContent('Priority must be a non-negative integer');
-    expect(setAccountSchedule).not.toHaveBeenCalled();
-  });
-
   it('toggles schedulability through the scheduling endpoint', async () => {
     renderPage();
     const checkbox = within(screen.getByTestId('provider-account-row')).getByRole('switch', {
@@ -1264,21 +1232,6 @@ describe('providers page', () => {
     await waitFor(() =>
       expect(setAccountSchedule).toHaveBeenCalledWith('anthropic', 'acct-claude', {
         schedulable: false,
-      }),
-    );
-    expect(invalidateAllMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('toggles per-account Fast mode through the scheduling endpoint', async () => {
-    renderPage();
-    const settings = await openSettings(screen.getByTestId('provider-account-row'));
-    const checkbox = within(settings).getByRole('switch', { name: 'Fast mode' });
-
-    await fireEvent.click(checkbox);
-
-    await waitFor(() =>
-      expect(setAccountSchedule).toHaveBeenCalledWith('anthropic', 'acct-claude', {
-        fastMode: true,
       }),
     );
     expect(invalidateAllMock).toHaveBeenCalledTimes(1);
@@ -1346,7 +1299,7 @@ describe('providers page', () => {
     renderPage();
     const row = screen.getByTestId('provider-account-row');
 
-    await fireEvent.click(within(row).getByRole('button', { name: /^test$/i }));
+    await clickTest(row);
 
     const dialog = screen.getByRole('dialog', { name: /test connection/i });
     expect(within(dialog).getByText('acct-claude')).toBeInTheDocument();
@@ -1387,9 +1340,7 @@ describe('providers page', () => {
       quota: [],
     });
 
-    await fireEvent.click(
-      within(screen.getByTestId('provider-account-row')).getByRole('button', { name: /^test$/i }),
-    );
+    await clickTest(screen.getByTestId('provider-account-row'));
     const dialog = screen.getByRole('dialog', { name: /test connection/i });
     expect(dialog.querySelector('option[value="grok-4.5"]')).not.toBeNull();
     expect(dialog.querySelector('option[value="grok-imagine-image"]')).toBeNull();
@@ -1405,9 +1356,7 @@ describe('providers page', () => {
       yield { type: 'done', durationMs: 1200 };
     });
     renderPage();
-    await fireEvent.click(
-      within(screen.getByTestId('provider-account-row')).getByRole('button', { name: /^test$/i }),
-    );
+    await clickTest(screen.getByTestId('provider-account-row'));
     const dialog = screen.getByRole('dialog', { name: /test connection/i });
 
     await fireEvent.click(within(dialog).getByRole('button', { name: /run test/i }));
@@ -1435,9 +1384,7 @@ describe('providers page', () => {
       yield { type: 'done', durationMs: 100 };
     });
     renderPage();
-    await fireEvent.click(
-      within(screen.getByTestId('provider-account-row')).getByRole('button', { name: /^test$/i }),
-    );
+    await clickTest(screen.getByTestId('provider-account-row'));
     const dialog = screen.getByRole('dialog', { name: /test connection/i });
 
     await fireEvent.input(within(dialog).getByRole('combobox', { name: /^model$/i }), {
@@ -1580,13 +1527,6 @@ describe('providers page', () => {
     });
   }
 
-  it('shows the Auto-reset switch on when the account opted in', async () => {
-    renderCodex(2, true);
-    const row = screen.getByTestId('provider-account-row');
-    const settings = await openSettings(row);
-    expect(within(settings).getByRole('switch', { name: 'Auto-reset' })).toBeChecked();
-  });
-
   it('recognizes a duration-backed primary window as the Codex weekly allowance', async () => {
     renderCodexCooldown(
       [
@@ -1604,13 +1544,6 @@ describe('providers page', () => {
     expect(
       within(await openMenu(row)).getByRole('button', { name: /reset limit \(2\)/i }),
     ).toBeEnabled();
-  });
-
-  it('shows the Auto-reset switch off when the account has not opted in', async () => {
-    renderCodex(2, false);
-    const row = screen.getByTestId('provider-account-row');
-    const settings = await openSettings(row);
-    expect(within(settings).getByRole('switch', { name: 'Auto-reset' })).not.toBeChecked();
   });
 
   it('does not show a local retry action for a Codex account still blocked by a quota window', () => {
@@ -2077,25 +2010,20 @@ describe('providers page', () => {
     expect(within(row).queryByRole('button', { name: /reset limit/i })).not.toBeInTheDocument();
   });
 
-  it('links the account name to its page and toggles the row settings on any other click', async () => {
-    const { goto } = await import('$app/navigation');
+  it('links the row to the account page, and a click on a control inside it never navigates', async () => {
     renderPage();
     const row = screen.getByTestId('provider-account-row');
-    // The account name is the link to the account page.
-    expect(within(row).getByRole('link', { name: 'acct-claude' })).toHaveAttribute(
+    // The row link goes to the account page.
+    expect(within(row).getByRole('link')).toHaveAttribute(
       'href',
       expect.stringContaining('/providers/'),
     );
-    // Any other part of the row toggles its settings; it never navigates.
-    expect(screen.queryByTestId('provider-row-details')).not.toBeInTheDocument();
-    await fireEvent.click(within(row).getByTestId('provider-calls-cell'));
-    expect(screen.getByTestId('provider-row-details')).toBeInTheDocument();
-    await fireEvent.click(within(row).getByTestId('provider-calls-cell'));
-    expect(screen.queryByTestId('provider-row-details')).not.toBeInTheDocument();
-    expect(vi.mocked(goto)).not.toHaveBeenCalled();
-    // Its own controls keep their own behaviour and never toggle the row.
-    await fireEvent.click(within(row).getByRole('button', { name: 'Test' }));
-    expect(screen.queryByTestId('provider-row-details')).not.toBeInTheDocument();
+    expect(rowName(row)).toBe('acct-claude');
+    // Its own controls keep their own behaviour and never follow the link.
+    const followed = vi.fn((event: Event) => event.preventDefault());
+    within(row).getByRole('link').addEventListener('click', followed);
+    await fireEvent.click(within(row).getByRole('switch', { name: 'Schedulable' }));
+    expect(followed).not.toHaveBeenCalled();
   });
 
   it('keeps search, type filter and sort in the URL without reloading the page', async () => {
@@ -2105,11 +2033,17 @@ describe('providers page', () => {
       target: { value: 'claude' },
     });
     expect(vi.mocked(replaceState)).toHaveBeenLastCalledWith('?q=claude', {});
-    await fireEvent.click(screen.getByRole('tab', { name: 'Subscription' }));
+    await fireEvent.click(screen.getByRole('radio', { name: 'Subscription' }));
     expect(vi.mocked(replaceState)).toHaveBeenLastCalledWith('?q=claude&type=subscription', {});
-    await fireEvent.click(screen.getByRole('button', { name: 'Sort by Usage' }));
+    await chooseValue(screen.getByLabelText('Sort by'), 'used');
     expect(vi.mocked(replaceState)).toHaveBeenLastCalledWith(
       '?q=claude&type=subscription&sort=used&dir=desc',
+      {},
+    );
+    // The direction can still be flipped, and that is in the URL too.
+    await fireEvent.click(screen.getByTestId('provider-sort-dir'));
+    expect(vi.mocked(replaceState)).toHaveBeenLastCalledWith(
+      '?q=claude&type=subscription&sort=used',
       {},
     );
     expect(invalidateAllMock).not.toHaveBeenCalled();
@@ -2129,15 +2063,11 @@ describe('providers page', () => {
       usage: [],
       quota: [],
     });
-    const names = screen
-      .getAllByTestId('provider-account-row')
-      .map(
-        (row) => within(row).getByTestId('provider-account-cell').querySelector('a')?.textContent,
-      );
+    const names = screen.getAllByTestId('provider-account-row').map((row) => rowName(row));
     expect(names).toEqual(['first', 'later']);
   });
 
-  it('edits API key priority and pause straight from the list', async () => {
+  it('opens an API key account editor from the row and pauses it from the switch', async () => {
     const original = vi.mocked(fetch).getMockImplementation()!;
     const calls: Array<{ url: string; method: string; body: unknown }> = [];
     vi.stubGlobal(
@@ -2181,19 +2111,11 @@ describe('providers page', () => {
     );
     renderPage();
     const row = await screen.findByTestId('key-provider-row');
-    const settings = await openSettings(row);
-    const priority = within(settings).getByRole('spinbutton', { name: 'Priority' });
-    await fireEvent.change(priority, { target: { value: '1001' } });
-    expect(screen.getByRole('alert')).toHaveTextContent('from 0 to 1000');
-    expect(calls).toHaveLength(0);
-    await fireEvent.change(priority, { target: { value: '7' } });
-    await waitFor(() =>
-      expect(calls).toContainEqual({
-        url: '/admin/api/api-key-pools/openai/accounts/k1',
-        method: 'PATCH',
-        body: { priority: 7 },
-      }),
-    );
+    // The whole row opens the account's editor, where the priority lives.
+    await fireEvent.click(within(row).getByTestId('provider-used-cell'));
+    const dialog = await screen.findByRole('dialog', { name: /edit (api )?key account/i });
+    expect(within(dialog).getByRole('spinbutton', { name: 'Priority' })).toHaveValue(50);
+    await fireEvent.click(within(dialog).getByRole('button', { name: /cancel/i }));
     await fireEvent.click(within(row).getByRole('switch', { name: 'Schedulable' }));
     await waitFor(() =>
       expect(calls).toContainEqual({
@@ -2221,9 +2143,7 @@ describe('providers page', () => {
     const groups = screen.getAllByTestId('provider-family-row').map((r) => r.textContent ?? '');
     expect(groups[0]).toContain('Claude');
     expect(groups[1]).toContain('OpenAI');
-    const names = screen
-      .getAllByTestId('provider-account-row')
-      .map((r) => within(r).getByTestId('provider-account-cell').querySelector('a')?.textContent);
+    const names = screen.getAllByTestId('provider-account-row').map((r) => rowName(r));
     expect(names).toEqual(['acct-claude', 'codex-1']);
   });
 
@@ -2293,54 +2213,46 @@ describe('providers page', () => {
         ],
       });
     }
-    const names = () =>
-      screen
-        .getAllByTestId('provider-account-row')
-        .map(
-          (row) => within(row).getByTestId('provider-account-cell').querySelector('a')?.textContent,
-        );
+    const names = () => screen.getAllByTestId('provider-account-row').map((row) => rowName(row));
 
-    it('counts accounts by status and sorts the ones that need action to the top', () => {
+    it('counts accounts by status in the toolbar and sorts the ones that need action to the top', async () => {
       fleet();
-      const bar = screen.getByTestId('provider-summary');
-      expect(within(bar).getByText('3 accounts')).toBeInTheDocument();
-      expect(screen.getByTestId('status-chip-ok')).toHaveTextContent('1 Normal');
-      expect(screen.getByTestId('status-chip-attention')).toHaveTextContent('1 Needs attention');
-      expect(screen.getByTestId('status-chip-paused')).toHaveTextContent('1 Paused');
+      expect(screen.getByTestId('provider-count')).toHaveTextContent('3 accounts');
+      const status = screen.getByLabelText('Status');
+      expect((await readOptions(status)).map((o) => o.label)).toEqual([
+        'All statuses 3',
+        'Normal 1',
+        'Needs attention 1',
+        'Paused 1',
+      ]);
       // Same vendor group, so only the order changes: limited first, then paused, then normal.
       expect(names()).toEqual(['acct-limited', 'acct-paused', 'acct-fine']);
     });
 
-    it('filters the list from a status chip and keeps the filter in the URL', async () => {
+    it('filters the list from the status option and keeps the filter in the URL', async () => {
       const { replaceState } = await import('$app/navigation');
       fleet();
-      await fireEvent.click(screen.getByTestId('status-chip-attention'));
+      await chooseValue(screen.getByLabelText('Status'), 'attention');
       expect(vi.mocked(replaceState)).toHaveBeenLastCalledWith('?status=attention', {});
       expect(names()).toEqual(['acct-limited']);
-      expect(screen.getByTestId('status-chip-attention')).toHaveAttribute('aria-pressed', 'true');
-      // The counts keep showing the whole fleet, and a second click clears the filter.
-      expect(screen.getByTestId('status-chip-ok')).toHaveTextContent('1 Normal');
-      await fireEvent.click(screen.getByTestId('status-chip-attention'));
+      // The counts keep showing the whole fleet, and "All statuses" clears the filter.
+      expect(shownLabel(screen.getByLabelText('Status'))).toBe('Needs attention 1');
+      await chooseValue(screen.getByLabelText('Status'), 'all');
       expect(names()).toHaveLength(3);
     });
 
-    it('puts the subscription strategy in the summary bar with a plain sentence', () => {
+    it('puts the subscription strategy in one muted line with a plain sentence', () => {
       fleet();
-      const bar = screen.getByTestId('provider-summary');
-      expect(within(bar).getByLabelText('Account usage strategy')).toBeInTheDocument();
-      expect(within(bar).getByTestId('strategy-description')).toHaveTextContent(
+      const line = screen.getByTestId('strategy-block');
+      expect(within(line).getByLabelText('Account usage strategy')).toBeInTheDocument();
+      expect(within(line).getByTestId('strategy-description')).toHaveTextContent(
         'Spread new sessions across accounts while keeping sessions sticky.',
       );
     });
 
-    it('keeps the action row in the right column of a phone card, with or without usage', () => {
+    it('cuts a long account name with an ellipsis (full value in the title), never mid-token', () => {
       fleet();
-      const cells = screen.getAllByTestId('provider-actions-cell');
-      expect(cells.length).toBeGreaterThan(0);
-      for (const cell of cells) expect(cell.className).toContain('col-start-2');
       for (const name of screen.getAllByTestId('provider-account-cell')) {
-        // A long name or email is cut with an ellipsis (full value in the title), never broken
-        // mid-token across lines.
         const cls = name.firstElementChild!.className;
         expect(cls).toMatch(/(^|\s)truncate/);
         expect(cls).not.toMatch(/break-all|overflow-wrap/);
@@ -2419,43 +2331,70 @@ describe('providers page', () => {
       }
     });
 
-    it('gives every quota window a readable width instead of stretching it', () => {
+    it('gives every quota window a readable width instead of stretching it, at most two per row', () => {
       fleet();
       const grids = screen.getAllByTestId('provider-quota-windows');
       expect(grids.length).toBeGreaterThan(0);
       for (const grid of grids) {
         expect(grid.className).toContain('flex-wrap');
-        // Each window is one fixed readable width (14-20rem), never stretched to the cell.
-        for (const win of Array.from(grid.children).filter((c) => c.tagName === 'DIV'))
-          expect(win.className).toMatch(/sm:w-56|grid/);
-        // Details follows the windows in the same row instead of floating at the cell edge.
-        const details = grid.parentElement!.querySelector('[data-testid="quota-details"]');
-        if (details) expect(details.parentElement!.parentElement).toBe(grid.parentElement);
+        const windows = Array.from(grid.children).filter((c) => c.tagName === 'DIV');
+        expect(windows.length).toBeLessThanOrEqual(2);
+        for (const win of windows) expect(win.className).toMatch(/(^|\s)w-44/);
       }
     });
 
     it('keeps the strategy sentence short and left-aligned, with the long detail one hover away', async () => {
       renderPage({ selectionStrategy: 'use_expiring' });
-      const bar = screen.getByTestId('provider-summary');
-      const sentence = within(bar).getByTestId('strategy-description');
+      const line = screen.getByTestId('strategy-block');
+      const sentence = within(line).getByTestId('strategy-description');
       expect(sentence).toHaveTextContent(
         'Favors accounts with more unused quota that resets soon.',
       );
       expect(sentence.className).not.toContain('text-right');
-      expect(within(bar).getByTestId('strategy-block').className).not.toContain('items-end');
-      await fireEvent.focus(within(bar).getByRole('button', { name: 'Details' }));
+      expect(line.className).not.toContain('items-end');
+      await fireEvent.focus(within(line).getByRole('button', { name: 'Details' }));
       expect(await screen.findByRole('tooltip')).toHaveTextContent(
         'New requests are assigned at random by expiring quota.',
       );
     });
 
-    it('opens the exact quota figures from the Details popover', async () => {
-      fleet();
-      const row = screen.getAllByTestId('provider-account-row')[2]!;
-      await fireEvent.click(within(row).getByTestId('quota-details'));
-      const panel = await screen.findByRole('dialog', { name: 'Quota details' });
-      expect(within(panel).getByText('Quota captured at')).toBeInTheDocument();
-      expect(within(panel).getByText('5h')).toBeInTheDocument();
+    it('lists the quota windows beyond two as a +N in the cell, each one on hover', async () => {
+      renderPage({
+        quota: [
+          {
+            ...quota[0]!,
+            windows: [
+              {
+                key: '5h',
+                usedPercent: 90,
+                resetsAtMs: Date.now() + 3_600_000,
+                windowMinutes: 300,
+              },
+              {
+                key: '7d',
+                usedPercent: 60,
+                resetsAtMs: Date.now() + 86_400_000,
+                windowMinutes: 10_080,
+              },
+              {
+                key: '7d-fable',
+                usedPercent: 5,
+                resetsAtMs: Date.now() + 86_400_000,
+                windowMinutes: 10_080,
+              },
+            ],
+          },
+        ],
+      });
+      const cell = within(screen.getByTestId('provider-account-row')).getByTestId(
+        'provider-quota-cell',
+      );
+      expect(within(cell).getByText('5h')).toBeInTheDocument();
+      expect(within(cell).queryByText('7d · Fable')).not.toBeInTheDocument();
+      const more = within(cell).getByTestId('provider-quota-more');
+      expect(more).toHaveTextContent('+1');
+      await fireEvent.mouseEnter(more);
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('7d · Fable: 95% left');
     });
 
     it('explains an API key that stopped in plain words and keeps the provider text', async () => {
@@ -2513,21 +2452,172 @@ describe('providers page', () => {
       expect(order[0]!.compareDocumentPosition(order[1]!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(order[1]!.compareDocumentPosition(order[2]!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(within(row).getByTestId('provider-account-cell')).toHaveTextContent('••••1234');
-      const settings = await openSettings(row);
-      expect(within(settings).getByTestId('provider-reason-raw')).toHaveTextContent(
+      // The provider's own words are in the account's editor, one click from the row.
+      await fireEvent.click(within(row).getByTestId('provider-used-cell'));
+      const editor = await screen.findByRole('dialog', { name: /edit (api )?key account/i });
+      expect(within(editor).getByTestId('provider-reason-raw')).toHaveTextContent(
         'Your credit balance is too low to access the Anthropic API.',
       );
     });
+  });
+});
 
-    it('collapses type and status into one Filters sheet on a phone', async () => {
-      fleet();
-      await fireEvent.click(screen.getByTestId('provider-filters-button'));
-      const sheet = await screen.findByRole('dialog', { name: 'Filters' });
-      await fireEvent.click(within(sheet).getByRole('button', { name: 'API Key' }));
-      expect(screen.queryByTestId('provider-account-row')).not.toBeInTheDocument();
-      await fireEvent.click(within(sheet).getByRole('button', { name: /Show \d+ accounts/ }));
-      expect(screen.queryByRole('dialog', { name: 'Filters' })).not.toBeInTheDocument();
-      expect(screen.getByTestId('provider-filters-button')).toHaveTextContent('1');
+// Phase E1 (v2 list): the whole row opens the account, a row carries one switch and one ⋯,
+// the status counts live in the toolbar, and the allocation strategy is one muted line.
+describe('providers list (v2)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    setAccountPrivacy(false);
+  });
+  beforeEach(() => {
+    localStorage.clear();
+    // The Toolbar measures itself; jsdom has no ResizeObserver.
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.startsWith('/admin/api/upstream/provider-usage'))
+          return Response.json({ configured: false });
+        if (url === '/admin/api/api-key-pools') return Response.json({ pools: [] });
+        if (url === '/admin/api/providers')
+          return Response.json({ configured: true, providers: [] });
+        throw new Error(`Unexpected request: ${url}`);
+      }),
+    );
+    getOAuthOverview.mockReset();
+    requestOAuthRefresh.mockReset();
+    setAccountSchedule.mockReset();
+    setAccountSchedule.mockResolvedValue(undefined);
+    streamAccountTest.mockReset();
+    getAccountModels.mockReset();
+    getAccountModels.mockResolvedValue({ available: [], mode: 'automatic', models: [] });
+    invalidateAllMock.mockReset();
+  });
+
+  function twoAccounts() {
+    const base = provider().accounts[0]!;
+    renderPage({
+      providers: [
+        provider({
+          accounts: [
+            { ...base, account: 'acct-one', priority: 1 },
+            { ...base, account: 'acct-two', priority: 2, schedulable: false },
+          ],
+        }),
+      ],
     });
+  }
+
+  it('opens the account when any quiet part of the row is clicked, and not when a control is', async () => {
+    renderPage();
+    const row = screen.getByTestId('provider-account-row');
+    const link = within(row).getByRole('link');
+    const followed = vi.fn((event: Event) => event.preventDefault());
+    link.addEventListener('click', followed);
+    await fireEvent.click(within(row).getByTestId('provider-calls-cell'));
+    expect(followed).toHaveBeenCalledTimes(1);
+    await fireEvent.click(within(row).getByRole('switch', { name: 'Schedulable' }));
+    await fireEvent.click(within(row).getByTestId('provider-actions'));
+    expect(followed).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps one switch and one ⋯ on a row: no Test, Details or chevron button', () => {
+    renderPage();
+    const row = screen.getByTestId('provider-account-row');
+    expect(within(row).queryByRole('button', { name: 'Test' })).toBeNull();
+    expect(within(row).queryByRole('button', { name: 'Details' })).toBeNull();
+    expect(within(row).queryByTestId('provider-row-toggle')).toBeNull();
+    expect(within(row).getAllByRole('switch')).toHaveLength(1);
+    expect(within(row).getAllByRole('button')).toHaveLength(1); // only the ⋯ (a switch is its own role)
+  });
+
+  it('puts Test first and Details second in the ⋯ menu, ahead of the existing actions', async () => {
+    renderPage();
+    const menu = await openMenu(screen.getByTestId('provider-account-row'));
+    const items = [...menu.querySelectorAll('.menu-item, .menu-item-danger')].map((item) =>
+      item.textContent?.trim(),
+    );
+    expect(items.slice(0, 3)).toEqual(['Test', 'Details', 'Manage']);
+    expect(within(menu).getByRole('link', { name: 'Details' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/providers/'),
+    );
+  });
+
+  it('opens the Test dialog from the ⋯ menu', async () => {
+    renderPage();
+    const menu = await openMenu(screen.getByTestId('provider-account-row'));
+    await fireEvent.click(within(menu).getByRole('button', { name: 'Test' }));
+    expect(await screen.findByRole('dialog', { name: /test connection/i })).toBeInTheDocument();
+  });
+
+  it('shows the status counts in the toolbar status filter, with no framed summary above it', async () => {
+    twoAccounts();
+    expect(screen.queryByTestId('provider-summary')).toBeNull();
+    const status = screen.getByLabelText('Status');
+    expect(shownLabel(status)).toBe('All statuses 2');
+    await readOptions(status).then((options) =>
+      expect(options.map((o) => o.label)).toEqual([
+        'All statuses 2',
+        'Normal 1',
+        'Needs attention 0',
+        'Paused 1',
+      ]),
+    );
+    expect(screen.getByTestId('provider-count')).toHaveTextContent('2 accounts');
+  });
+
+  it('filters by the status option and keeps it in the URL', async () => {
+    const { replaceState } = await import('$app/navigation');
+    twoAccounts();
+    await chooseValue(screen.getByLabelText('Status'), 'paused');
+    expect(vi.mocked(replaceState)).toHaveBeenLastCalledWith('?status=paused', {});
+    expect(screen.getAllByTestId('provider-account-row')).toHaveLength(1);
+  });
+
+  it('draws the kind filter as one segmented control inside the single toolbar row', () => {
+    renderPage();
+    const toolbar = screen.getByTestId('provider-toolbar');
+    const kinds = within(toolbar).getByRole('radiogroup', { name: 'Account type' });
+    expect(
+      within(kinds)
+        .getAllByRole('radio')
+        .map((r) => r.textContent?.trim()),
+    ).toEqual(['All', 'Subscription', 'API Key', 'No key required']);
+    expect(within(toolbar).getByLabelText('Search providers')).toBeInTheDocument();
+    expect(within(toolbar).getByLabelText('Status')).toBeInTheDocument();
+    expect(within(toolbar).getByLabelText('Sort by')).toBeInTheDocument();
+  });
+
+  it('shows the allocation strategy as one muted line under the toolbar, with its sentence', async () => {
+    renderPage({ selectionStrategy: 'use_expiring' });
+    const line = screen.getByTestId('strategy-block');
+    expect(within(line).getByLabelText('Account usage strategy')).toBeInTheDocument();
+    expect(within(line).getByTestId('strategy-description')).toHaveTextContent(
+      'Favors accounts with more unused quota that resets soon.',
+    );
+    const toolbar = screen.getByTestId('provider-toolbar');
+    expect(toolbar.contains(line)).toBe(false);
+    expect(toolbar.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(line.className).not.toMatch(/border|rounded|bg-/);
+  });
+
+  it('is a v2 page: one [data-ui=page] root and a framed data table', () => {
+    renderPage();
+    expect(document.querySelectorAll('[data-ui="page"]')).toHaveLength(1);
+    expect(document.querySelector('[data-ui="data-table"]')).not.toBeNull();
+  });
+
+  it('has no expand chevron, and the provider raw message moves to the account page / dialogs', () => {
+    twoAccounts();
+    expect(screen.queryAllByTestId('provider-row-toggle')).toHaveLength(0);
+    expect(screen.queryByTestId('provider-row-details')).toBeNull();
   });
 });

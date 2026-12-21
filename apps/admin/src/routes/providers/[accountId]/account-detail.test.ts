@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invalidateAll, pushState, replaceState } from '$app/navigation';
 import { resetMockPage, setMockPage } from '$lib/test/app-stores.mock';
@@ -356,6 +356,68 @@ describe('provider account detail', () => {
 
       await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
       expect(screen.getByTestId('account-settings-summary')).toBeInTheDocument();
+    });
+
+    // The list no longer edits these inline: the account page is where they are saved.
+    describe('saving the settings', () => {
+      const calls: Array<{ url: string; body: unknown }> = [];
+      beforeEach(() => {
+        calls.length = 0;
+        vi.stubGlobal(
+          'fetch',
+          vi.fn(async (url: string, init?: RequestInit) => {
+            calls.push({ url, body: JSON.parse(String(init?.body ?? 'null')) });
+            return new Response(null, { status: 204 });
+          }),
+        );
+      });
+      afterEach(() => vi.unstubAllGlobals());
+
+      async function openEditor() {
+        render(AccountDetailPage, { data: { ...data, overview } });
+        await fireEvent.click(screen.getByRole('button', { name: 'Edit settings' }));
+        return screen.getByTestId('account-settings');
+      }
+
+      it('saves a non-negative integer priority and reloads the page data', async () => {
+        const settings = await openEditor();
+        await fireEvent.change(within(settings).getByRole('spinbutton', { name: 'Priority' }), {
+          target: { value: '3' },
+        });
+        await waitFor(() =>
+          expect(calls).toEqual([
+            {
+              url: '/admin/api/oauth/openai-codex/account',
+              body: { account: 'account@example.com', priority: 3 },
+            },
+          ]),
+        );
+        expect(invalidateAllMock).toHaveBeenCalledTimes(1);
+      });
+
+      it('rejects an invalid priority without calling the gateway', async () => {
+        const settings = await openEditor();
+        await fireEvent.change(within(settings).getByRole('spinbutton', { name: 'Priority' }), {
+          target: { value: '-1' },
+        });
+        expect(screen.getByRole('alert')).toHaveTextContent(
+          'Priority must be a non-negative integer',
+        );
+        expect(calls).toHaveLength(0);
+      });
+
+      it('turns Auto-reset off through the scheduling endpoint', async () => {
+        const settings = await openEditor();
+        await fireEvent.click(within(settings).getByRole('switch', { name: 'Auto-reset' }));
+        await waitFor(() =>
+          expect(calls).toEqual([
+            {
+              url: '/admin/api/oauth/openai-codex/account',
+              body: { account: 'account@example.com', autoReset: false },
+            },
+          ]),
+        );
+      });
     });
 
     it('a link to the settings section opens the editor straight away', () => {
