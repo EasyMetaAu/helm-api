@@ -1674,5 +1674,8 @@
   "Choose lanes": "選擇通道",
   "Add or remove lanes": "新增或移除通道",
   "Search lanes": "搜尋通道",
-  "No lanes match.": "沒有符合的通道。"
+  "No lanes match.": "沒有符合的通道。",
+  "What the gateway has learned: the facts it remembers and a summary of each scope.": "閘道長期記住的內容：它記住的事項，以及每個範圍的總結。",
+  "Job details": "任務詳情",
+  "Content": "內容"
 }

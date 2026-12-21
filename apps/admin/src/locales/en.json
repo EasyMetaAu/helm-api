@@ -1674,5 +1674,8 @@
   "Choose lanes": "Choose lanes",
   "Add or remove lanes": "Add or remove lanes",
   "Search lanes": "Search lanes",
-  "No lanes match.": "No lanes match."
+  "No lanes match.": "No lanes match.",
+  "What the gateway has learned: the facts it remembers and a summary of each scope.": "What the gateway has learned: the facts it remembers and a summary of each scope.",
+  "Job details": "Job details",
+  "Content": "Content"
 }

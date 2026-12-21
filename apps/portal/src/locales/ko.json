@@ -1292,5 +1292,8 @@
   "Verify in your client": "클라이언트에서 확인",
   "View usage": "사용량 보기",
   "Windows": "Windows",
-  "macOS / Linux": "macOS / Linux"
+  "macOS / Linux": "macOS / Linux",
+  "Content": "내용",
+  "Filters": "필터",
+  "More actions": "더 보기"
 }

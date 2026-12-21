@@ -12,6 +12,9 @@
   //    click and copy-link work); a click anywhere else on the row, and Enter or Space on the
   //    focused row, follow it. Controls inside the row (a ⋯ menu, a checkbox) keep their own
   //    click. The row is ONE tab stop.
+  //  - `onRowClick`: for a row that opens a dialog instead of a page. The whole row reports
+  //    itself (click, Enter, Space), controls inside the row keep their own click, and the
+  //    row is one tab stop. `rowHref` wins when both are given.
   //  - `rowMenu`: the shared ⋯ menu as the last cell. Row actions live there; a row has no
   //    inline buttons. Destructive items go last.
   //  - `onMore`: infinite scroll through the shared sentinel. No "load more" button.
@@ -21,6 +24,7 @@
     rows,
     rowKey,
     rowHref,
+    onRowClick,
     cell,
     rowMenu,
     rowMenuLabel = 'More actions',
@@ -36,6 +40,8 @@
     rows: T[];
     rowKey: (row: T) => string;
     rowHref?: (row: T) => string;
+    /** Called with the row when it is activated and it has no `rowHref` (opens a dialog). */
+    onRowClick?: (row: T) => void;
     /** Cell content. Without it a cell shows `row[column.id]` as text. */
     cell?: Snippet<[T, DataColumn]>;
     /** Menu items for a row (`menu-item` / `menu-item-danger` buttons). */
@@ -83,17 +89,19 @@
     } else link.click();
   }
 
-  function onrowclick(event: MouseEvent): void {
+  function onrowclick(event: MouseEvent, row: T, linked: boolean): void {
     const target = event.target as Element | null;
     if (target?.closest(INTERACTIVE)) return;
-    follow(event.currentTarget as HTMLElement, event);
+    if (linked) follow(event.currentTarget as HTMLElement, event);
+    else onRowClick?.(row);
   }
 
-  function onrowkeydown(event: KeyboardEvent): void {
+  function onrowkeydown(event: KeyboardEvent, row: T, linked: boolean): void {
     if (event.target !== event.currentTarget) return;
     if (event.key !== 'Enter' && event.key !== ' ') return;
     event.preventDefault();
-    follow(event.currentTarget as HTMLElement);
+    if (linked) follow(event.currentTarget as HTMLElement);
+    else onRowClick?.(row);
   }
 </script>
 
@@ -129,15 +137,16 @@
       <tbody>
         {#each rows as row (rowKey(row))}
           {@const href = rowHref?.(row)}
+          {@const interactive = Boolean(href) || onRowClick !== undefined}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
           <tr
             data-testid={rowTestid?.(row)}
-            tabindex={href ? 0 : undefined}
-            class={href
+            tabindex={interactive ? 0 : undefined}
+            class={interactive
               ? 'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand'
               : ''}
-            onclick={href ? onrowclick : undefined}
-            onkeydown={href ? onrowkeydown : undefined}
+            onclick={interactive ? (event) => onrowclick(event, row, Boolean(href)) : undefined}
+            onkeydown={interactive ? (event) => onrowkeydown(event, row, Boolean(href)) : undefined}
           >
             {#each columns as column (column.id)}
               <td

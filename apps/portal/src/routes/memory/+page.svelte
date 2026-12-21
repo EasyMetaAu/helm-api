@@ -1,8 +1,20 @@
 <script lang="ts">
   import { errorText } from "$lib/errors";
-  import { PageHeader, Select, Switch } from "@helm/ui";
+  import {
+    Callout,
+    DataTable,
+    type DataColumn,
+    EmptyState,
+    PageHeader,
+    Section,
+    Select,
+    StatStrip,
+    Switch,
+    Toolbar,
+  } from "@helm/ui";
   import { goto } from "$app/navigation";
   import { page as pageStore } from "$app/stores";
+  import { onDestroy, untrack } from "svelte";
   import { locale, t } from "$lib/i18n";
   import { enumLabel } from "$lib/format/enum-labels";
   import {
@@ -10,7 +22,6 @@
     formatLatestTimestamp,
     formatTimestamp,
   } from "$lib/format";
-  import { paginationItems } from "$lib/pagination";
   import { ApiError } from "$lib/api/client";
   import {
     getMe,
@@ -23,7 +34,6 @@
   import {
     deleteFact,
     deleteReflection,
-    factMatchesStatus,
     listAllFacts,
     listAllReflections,
     type Fact,
@@ -31,6 +41,12 @@
     type FactStatusFilter,
     type Reflection,
   } from "$lib/api/memory";
+  import {
+    filterFacts,
+    parseFactFilter,
+    withFactFilter,
+    type FactFilter,
+  } from "$lib/memory-filter";
   import AddFactDialog from "$lib/components/AddFactDialog.svelte";
   import EditFactDialog from "$lib/components/EditFactDialog.svelte";
   import EditReflectionDialog from "$lib/components/EditReflectionDialog.svelte";
@@ -38,7 +54,13 @@
   import Modal from "$lib/components/Modal.svelte";
   import RefreshControl from "$lib/components/RefreshControl.svelte";
 
-  const PAGE_SIZE = 25;
+  // The same record layout as the admin memory page, with the scope fixed to the key's own
+  // memory: a summary on top, the remembered facts below as one table that loads as you
+  // scroll. The status strip with the on/off switch stays at the top.
+  // Every facts is loaded once (the MCP list is small per key); the search and the status
+  // filter work on that list, and the table shows it a window at a time.
+  const FACT_WINDOW = 25;
+  const SEARCH_DELAY_MS = 300;
 
   let me = $state<Me | null>(null);
   let stats = $state<MemoryStats | null>(null);
@@ -50,26 +72,36 @@
   let disabled = $state(false);
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
-
-  let factSearch = $state("");
-  let factStatus = $state<FactStatusFilter>("active");
-  let factPage = $state(1);
+  let shown = $state(FACT_WINDOW);
   let showAddFact = $state(false);
 
-  // The help panel and the settings dialog are part of the URL (?help=1, ?settings=1), so
-  // a copied link, refresh and the back button restore them (the My key page links to
-  // ?settings=1).
+  // The help panel and the settings dialog are part of the URL (?help=1, ?settings=1), and
+  // so are the search text and the status filter (?q=, ?status=): a copied link, refresh
+  // and the back button restore them (the My key page links to ?settings=1).
   const showInfo = $derived($pageStore.url.searchParams.get("help") === "1");
   const showSettings = $derived(
     $pageStore.url.searchParams.get("settings") === "1",
   );
+  const filter = $derived(parseFactFilter($pageStore.url.searchParams));
+
+  function navigate(search: string, replace = false): void {
+    void goto(search ? `?${search}` : "?", {
+      keepFocus: true,
+      noScroll: true,
+      replaceState: replace,
+    });
+  }
   function setFlag(name: "help" | "settings", on: boolean): void {
     const next = new URLSearchParams($pageStore.url.searchParams);
     if (on) next.set(name, "1");
     else next.delete(name);
-    const search = next.toString();
-    void goto(search ? `?${search}` : "?", { keepFocus: true, noScroll: true });
+    navigate(next.toString());
   }
+  // The filter replaces the history entry, so back does not step through every keystroke.
+  function setFilter(next: FactFilter): void {
+    navigate(withFactFilter($pageStore.url.search.slice(1), next), true);
+  }
+
   let editingFact = $state<Fact | null>(null);
   let editingReflection = $state<Reflection | null>(null);
   let confirmingFactDelete = $state<Fact | null>(null);
@@ -77,26 +109,37 @@
 
   const sharedPool = $derived(me?.memory.project_name ?? null);
 
-  const filteredFacts = $derived.by(() => {
-    const query = factSearch.trim().toLowerCase();
-    return facts.filter((fact) => {
-      if (!factMatchesStatus(fact, factStatus)) return false;
-      if (!query) return true;
-      return `${fact.subjectKey} ${fact.factText}`
-        .toLowerCase()
-        .includes(query);
+  const filteredFacts = $derived(filterFacts(facts, filter));
+  const visibleFacts = $derived(filteredFacts.slice(0, shown));
+
+  // A new filter starts the table from the top.
+  $effect(() => {
+    void filter.search;
+    void filter.status;
+    untrack(() => (shown = FACT_WINDOW));
+  });
+
+  // Typing searches after a short pause; Enter searches now.
+  let searchText = $state(untrack(() => filter.search));
+  let searchTimer: ReturnType<typeof setTimeout> | null = null;
+  function commitSearch(): void {
+    if (searchTimer !== null) clearTimeout(searchTimer);
+    searchTimer = null;
+    const text = searchText.trim();
+    if (text !== filter.search) setFilter({ ...filter, search: text });
+  }
+  function scheduleSearch(): void {
+    if (searchTimer !== null) clearTimeout(searchTimer);
+    searchTimer = setTimeout(commitSearch, SEARCH_DELAY_MS);
+  }
+  $effect(() => {
+    const fromUrl = filter.search;
+    untrack(() => {
+      if (searchText.trim() !== fromUrl) searchText = fromUrl;
     });
   });
-  const factTotalPages = $derived(
-    Math.max(1, Math.ceil(filteredFacts.length / PAGE_SIZE)),
-  );
-  const factPageItems = $derived(paginationItems(factPage, factTotalPages));
-  const pagedFacts = $derived(
-    filteredFacts.slice((factPage - 1) * PAGE_SIZE, factPage * PAGE_SIZE),
-  );
-
-  $effect(() => {
-    if (factPage > factTotalPages) factPage = factTotalPages;
+  onDestroy(() => {
+    if (searchTimer !== null) clearTimeout(searchTimer);
   });
 
   async function loadStats(): Promise<void> {
@@ -118,9 +161,11 @@
     }
   }
 
-  async function load(): Promise<void> {
+  // `first` shows the loading line; later reloads (after an add or a delete) swap the rows
+  // in place, so the table does not jump.
+  async function load(first = false): Promise<void> {
     void loadStats();
-    loading = true;
+    if (first) loading = true;
     error = null;
     disabled = false;
     try {
@@ -135,7 +180,6 @@
       ]);
       facts = nextFacts;
       reflections = nextReflections;
-      factPage = 1;
     } catch (e) {
       if (
         e instanceof Error &&
@@ -151,20 +195,19 @@
   }
 
   $effect(() => {
-    void load();
+    void load(true);
   });
 
-  function factBadge(fact: Fact): { cls: string; text: string } {
+  // A live fact is the normal case (a dot); superseded / archived / pruned get a neutral pill.
+  function factStatus(fact: Fact): { live: boolean; text: string } {
     if (fact.status === "active") {
-      if (fact.superseded)
-        return { cls: "badge-neutral", text: $t("superseded") };
-      return { cls: "badge-ok", text: $t("active") };
+      if (fact.superseded) return { live: false, text: $t("Superseded") };
+      return { live: true, text: $t("Active") };
     }
-    return { cls: "badge-neutral", text: $t(fact.status) };
-  }
-
-  function applyFactSearch(): void {
-    factPage = 1;
+    return {
+      live: false,
+      text: $t(fact.status === "archived" ? "Archived" : "Pruned"),
+    };
   }
 
   function onFactCreated(result: FactCreateResult): void {
@@ -175,8 +218,10 @@
       : result.superseded.length > 0
         ? $t("Fact added — it replaced an older fact on the same subject.")
         : $t("Fact added.");
-    factStatus = "active";
-    factSearch = "";
+    // Show the live view so the new row is visible.
+    if (filter.status !== "active" || filter.search !== "") {
+      setFilter({ search: "", status: "active" });
+    }
     void load();
   }
 
@@ -221,7 +266,7 @@
     notice = $t("Saved");
     // A project change selects a different memory pool. Reload immediately so
     // the page never keeps showing facts/reflections from the previous pool.
-    void load();
+    void load(true);
   }
 
   async function confirmDeleteFact(): Promise<void> {
@@ -251,426 +296,388 @@
       error = errorText(e, $t("Failed to delete reflection"));
     }
   }
+
+  const statusOptions = $derived([
+    { value: "active", label: $t("Active") },
+    { value: "superseded", label: $t("Superseded") },
+    { value: "archived", label: $t("Archived") },
+    { value: "pruned", label: $t("Pruned") },
+    { value: "all", label: $t("All") },
+  ]);
+
+  const factColumns = $derived<DataColumn[]>([
+    { id: "subject", header: $t("Subject"), primary: true, width: "12rem" },
+    { id: "text", header: $t("Content") },
+    { id: "importance", header: $t("Importance"), align: "end", width: "fit" },
+    { id: "status", header: $t("Status"), width: "fit" },
+    { id: "updated", header: $t("Updated"), width: "fit" },
+  ]);
+
+  type StatItem = {
+    key: string;
+    label: string;
+    value: string;
+    hint?: string;
+    tone?: "warn";
+  };
+
+  // The numbers as one flat strip. Unsupported statistics are left out.
+  const statItems = $derived<StatItem[]>(
+    stats
+      ? [
+          {
+            key: "facts",
+            label: $t("Facts"),
+            value: `${formatCount(stats.storage.activeFacts)} / ${formatCount(stats.storage.facts)}`,
+            hint: $t("Active / total"),
+          },
+          {
+            key: "reflections",
+            label: $t("Reflections"),
+            value: `${formatCount(stats.storage.activeReflections)} / ${formatCount(stats.storage.reflections)}`,
+            hint: $t("Active / total"),
+          },
+          {
+            key: "messages",
+            label: $t("Messages"),
+            value: formatCount(stats.storage.messages),
+          },
+          {
+            key: "queue",
+            label: $t("Queue"),
+            value: formatCount(stats.queue.open),
+            hint: [
+              $t("{count} pending", { count: stats.queue.pending }),
+              $t("{count} running", { count: stats.queue.running }),
+              $t("{count} failed", { count: stats.queue.failed }),
+              ...(stats.queue.staleRunning > 0
+                ? [
+                    $t("{count} taking too long", {
+                      count: stats.queue.staleRunning,
+                    }),
+                  ]
+                : []),
+            ].join(" · "),
+            tone: stats.queue.staleRunning > 0 ? "warn" : undefined,
+          },
+        ]
+      : [],
+  );
 </script>
 
-<div class="@container w-full">
-  <PageHeader
-    class="mb-2"
-    title={$t("Memory")}
-    description={$t("Review and curate what Helm remembers across sessions.")}
+{#snippet reflectionMeta(reflection: Reflection)}
+  <span
+    class="inline-flex flex-wrap items-center gap-x-2 text-caption text-ink-muted"
   >
-    {#snippet titleExtra()}
-      <button
-        type="button"
-        class="btn-help"
-        class:btn-help-open={showInfo}
-        aria-label={$t("What is memory?")}
-        aria-expanded={showInfo}
-        title={$t("What is memory?")}
-        onclick={() => setFlag("help", !showInfo)}
-      >
-        ?
-      </button>
-    {/snippet}
-    {#snippet secondary()}
-      <button
-        type="button"
-        class="btn-secondary"
-        disabled={!me}
-        onclick={() => setFlag("settings", true)}
-      >
-        {$t("Settings")}
-      </button>
-      <RefreshControl onRefresh={load} />
-    {/snippet}
-  </PageHeader>
+    {#if reflection.status === "active"}
+      <span class="status-dot status-dot-success">{$t("Active")}</span>
+    {:else}
+      <span class="badge-neutral">{$t("Archived")}</span>
+    {/if}
+    <span>{$t("Version")} {reflection.version}</span>
+    <span aria-hidden="true">·</span>
+    <span>{formatTimestamp(reflection.updatedAt, $locale)}</span>
+  </span>
+{/snippet}
 
-  {#if me && !disabled}
-    <!-- Whether memory is on and whose it is, with the switch: no need to open Settings
-       for the one thing most people come here to check. -->
-    <section
-      class="card mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
-      data-testid="memory-status-strip"
+{#snippet reflectionActions(reflection: Reflection)}
+  <button
+    type="button"
+    class="btn-quiet"
+    onclick={() => (editingReflection = reflection)}>{$t("Edit")}</button
+  >
+  <button
+    type="button"
+    class="btn-quiet-danger"
+    onclick={() => (confirmingReflectionDelete = reflection)}
+    >{$t("Delete")}</button
+  >
+{/snippet}
+
+{#snippet factCell(row: Fact, column: DataColumn)}
+  {#if column.id === "subject"}
+    <span
+      class="block max-w-[12rem] truncate font-mono text-body font-medium text-ink"
+      >{row.subjectKey}</span
     >
-      <Switch
-        data-testid="memory-switch"
-        label={$t("Memory")}
-        checked={me.memory.mode !== "off"}
-        disabled={me.role === "root" || switching}
-        onchange={(next) => void setMemoryEnabled(next)}
-      />
-      <div class="min-w-0 flex-1">
-        <p
-          class="text-sm font-medium text-ink-strong"
-          data-testid="memory-state"
+  {:else if column.id === "text"}
+    <span
+      class="line-clamp-2 min-w-[14rem] whitespace-normal break-words text-ink-body"
+      >{row.factText}</span
+    >
+  {:else if column.id === "importance"}
+    <span class="tabular-nums text-ink-muted">{row.importance.toFixed(2)}</span>
+  {:else if column.id === "status"}
+    {@const status = factStatus(row)}
+    {#if status.live}
+      <span class="status-dot status-dot-success">{status.text}</span>
+    {:else}
+      <span class="badge-neutral">{status.text}</span>
+    {/if}
+  {:else}
+    <span class="text-ink-muted">{formatTimestamp(row.updatedAt, $locale)}</span
+    >
+  {/if}
+{/snippet}
+
+{#snippet factMenu(row: Fact)}
+  <button type="button" class="menu-item" onclick={() => (editingFact = row)}
+    >{$t("Edit")}</button
+  >
+  <div role="separator" class="my-1 border-t border-border-hair"></div>
+  <button
+    type="button"
+    class="menu-item-danger"
+    onclick={() => (confirmingFactDelete = row)}>{$t("Delete")}</button
+  >
+{/snippet}
+
+{#snippet noFacts()}
+  {#if facts.length === 0}
+    <EmptyState
+      title={$t("No facts yet.")}
+      description={$t(
+        "Add a fact to teach Helm something useful for future sessions.",
+      )}
+    />
+  {:else}
+    <EmptyState
+      title={$t("No facts match these filters.")}
+      description={$t("Try another status or search term.")}
+    />
+  {/if}
+{/snippet}
+
+<div class="@container flex w-full flex-col gap-10">
+  <div class="flex flex-col gap-4">
+    <PageHeader
+      class="mb-0"
+      title={$t("Memory")}
+      description={$t("Review and curate what Helm remembers across sessions.")}
+    >
+      {#snippet titleExtra()}
+        <button
+          type="button"
+          class="btn-help"
+          class:btn-help-open={showInfo}
+          aria-label={$t("What is memory?")}
+          aria-expanded={showInfo}
+          title={$t("What is memory?")}
+          onclick={() => setFlag("help", !showInfo)}
         >
-          {me.memory.mode !== "off" ? $t("Memory is on") : $t("Memory is off")}
-          {#if me.memory.mode !== "off"}<span
-              class="badge badge-neutral ml-2 align-middle"
-              >{$t(enumLabel("memoryMode", me.memory.mode))}</span
-            >{/if}
-        </p>
-        <p class="text-caption text-ink-muted" data-testid="memory-scope">
-          {#if sharedPool}
-            {$t(
-              'This memory is shared with other keys in project "{project}".',
-              {
-                project: sharedPool,
-              },
-            )}
-          {:else}
-            {$t("This memory is private to this key.")}
-          {/if}
-        </p>
-      </div>
-    </section>
-  {/if}
+          ?
+        </button>
+      {/snippet}
+      {#snippet secondary()}
+        <button
+          type="button"
+          class="btn-secondary"
+          disabled={!me}
+          onclick={() => setFlag("settings", true)}
+        >
+          {$t("Settings")}
+        </button>
+        <RefreshControl onRefresh={() => load()} />
+      {/snippet}
+    </PageHeader>
 
-  {#if stats}
-    <div
-      data-testid="memory-stats"
-      class="mb-4 grid grid-cols-2 gap-3 xl:grid-cols-5"
-    >
-      <div class="card flex flex-col gap-2">
-        <p class="text-xs uppercase tracking-wide text-ink-muted">
-          {$t("Facts")}
-        </p>
-        <p class="text-2xl font-semibold text-ink-strong">
-          {formatCount(stats.storage.activeFacts)} / {formatCount(
-            stats.storage.facts,
-          )}
-        </p>
-        <p class="text-xs text-ink-muted">{$t("Active / total")}</p>
-      </div>
-      <div class="card flex flex-col gap-2">
-        <p class="text-xs uppercase tracking-wide text-ink-muted">
-          {$t("Reflections")}
-        </p>
-        <p class="text-2xl font-semibold text-ink-strong">
-          {formatCount(stats.storage.activeReflections)} / {formatCount(
-            stats.storage.reflections,
-          )}
-        </p>
-        <p class="text-xs text-ink-muted">{$t("Active / total")}</p>
-      </div>
-      <div class="card flex flex-col gap-2">
-        <p class="text-xs uppercase tracking-wide text-ink-muted">
-          {$t("Messages")}
-        </p>
-        <p class="text-2xl font-semibold text-ink-strong">
-          {formatCount(stats.storage.messages)}
-        </p>
-      </div>
-      <div class="card flex flex-col gap-2">
-        <p class="text-xs uppercase tracking-wide text-ink-muted">
-          {$t("Queue")}
-        </p>
-        <p class="text-2xl font-semibold text-ink-strong">
-          {formatCount(stats.queue.open)}
-        </p>
-        <div class="flex flex-wrap gap-2 text-xs text-ink-muted">
-          <span>{$t("{count} pending", { count: stats.queue.pending })}</span>
-          <span>{$t("{count} running", { count: stats.queue.running })}</span>
-          <span>{$t("{count} failed", { count: stats.queue.failed })}</span>
-          {#if stats.queue.staleRunning > 0}
-            <span class="badge-warning"
-              >{$t("{count} taking too long", {
-                count: stats.queue.staleRunning,
-              })}</span
-            >
-          {/if}
+    {#if me && !disabled}
+      <!-- Whether memory is on and whose it is, with the switch: no need to open Settings
+         for the one thing most people come here to check. -->
+      <section
+        class="flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-border-hair py-3"
+        data-testid="memory-status-strip"
+      >
+        <Switch
+          data-testid="memory-switch"
+          label={$t("Memory")}
+          checked={me.memory.mode !== "off"}
+          disabled={me.role === "root" || switching}
+          onchange={(next) => void setMemoryEnabled(next)}
+        />
+        <div class="min-w-0 flex-1">
+          <p
+            class="text-body font-medium text-ink-strong"
+            data-testid="memory-state"
+          >
+            {me.memory.mode !== "off"
+              ? $t("Memory is on")
+              : $t("Memory is off")}
+            {#if me.memory.mode !== "off"}<span
+                class="badge badge-neutral ml-2 align-middle"
+                >{$t(enumLabel("memoryMode", me.memory.mode))}</span
+              >{/if}
+          </p>
+          <p class="text-caption text-ink-muted" data-testid="memory-scope">
+            {#if sharedPool}
+              {$t(
+                'This memory is shared with other keys in project "{project}".',
+                {
+                  project: sharedPool,
+                },
+              )}
+            {:else}
+              {$t("This memory is private to this key.")}
+            {/if}
+          </p>
         </div>
-      </div>
-      <div class="card flex flex-col gap-2">
-        <p class="text-xs uppercase tracking-wide text-ink-muted">
-          {$t("Last activity")}
-        </p>
-        <p class="text-2xl font-semibold text-ink-strong">
-          {formatLatestTimestamp(Object.values(stats.activity), $locale)}
-        </p>
-      </div>
-    </div>
-  {:else if statsError}
-    <p class="alert-error mb-4" role="alert">
-      {$t("Could not load memory statistics.")}
-    </p>
-  {/if}
+        {#if stats}
+          <p class="text-caption text-ink-muted" data-testid="memory-activity">
+            {$t("Last activity")}
+            <span class="text-ink-strong"
+              >{formatLatestTimestamp(
+                Object.values(stats.activity),
+                $locale,
+              )}</span
+            >
+          </p>
+        {/if}
+      </section>
+    {/if}
 
-  {#if showInfo}
-    <div class="alert-warn mb-4">
-      <p class="font-medium">{$t("What Helm remembers")}</p>
-      <p class="mt-1">
-        {$t(
-          "Facts are small statements Helm can reuse later. Reflections are longer summaries distilled from past work. Memory can carry across sessions, and you can add, edit, or delete it here.",
-        )}
-      </p>
-      <p class="mt-2">
-        {$t(
-          "Privacy: this page only shows memory for your own key scope. Avoid storing secrets or credentials.",
-        )}
-      </p>
-    </div>
-  {/if}
+    {#if stats}
+      <StatStrip items={statItems} min="11rem" testid="memory-stats" />
+    {:else if statsError}
+      <Callout tone="danger">{$t("Could not load memory statistics.")}</Callout>
+    {/if}
+
+    {#if showInfo}
+      <Callout tone="info" title={$t("What Helm remembers")}>
+        <p>
+          {$t(
+            "Facts are small statements Helm can reuse later. Reflections are longer summaries distilled from past work. Memory can carry across sessions, and you can add, edit, or delete it here.",
+          )}
+        </p>
+        <p class="mt-2">
+          {$t(
+            "Privacy: this page only shows memory for your own key scope. Avoid storing secrets or credentials.",
+          )}
+        </p>
+      </Callout>
+    {/if}
+  </div>
 
   {#if loading}
-    <p class="section-desc">{$t("Loading…")}</p>
+    <p class="text-body text-ink-muted">{$t("Loading…")}</p>
   {:else if disabled}
-    <div class="card empty-state">
-      {$t("Memory is not enabled for this gateway.")}
-    </div>
+    <EmptyState title={$t("Memory is not enabled for this gateway.")} />
   {:else}
     {#if error}
-      <p class="alert-error mb-4" role="alert">{error}</p>
+      <Callout tone="danger">{error}</Callout>
     {/if}
     {#if notice}
-      <p class="alert-success mb-4" role="status">{notice}</p>
+      <Callout tone="success">{notice}</Callout>
     {/if}
 
-    <!-- Wide pages put the long summaries beside the facts table instead of above it. -->
-    <div
-      class="grid grid-cols-1 items-start gap-6 @min-[90rem]:grid-cols-[minmax(22rem,1fr)_minmax(0,2fr)]"
-    >
-      <section class="flex flex-col gap-3">
-        <h2 class="section-header">{$t("Reflections")}</h2>
-        {#if reflections.length === 0}
-          <div class="empty-state">{$t("No reflections yet.")}</div>
-        {:else}
-          <div class="flex flex-col gap-3">
-            {#each reflections as reflection (reflection.id)}
-              <div
-                data-testid="reflection-row"
-                class="card flex flex-col gap-2"
-              >
-                <div class="flex items-start justify-between gap-3">
-                  <div
-                    class="flex flex-wrap items-center gap-2 text-xs text-ink-muted"
-                  >
-                    {#if reflection.status === "active"}
-                      <span class="badge-ok">{$t("active")}</span>
-                    {:else}
-                      <span class="badge-neutral">{$t("archived")}</span>
-                    {/if}
-                    <span>{$t("Version")} {reflection.version}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{formatTimestamp(reflection.updatedAt, $locale)}</span
-                    >
-                  </div>
-                  <div class="flex shrink-0 gap-2">
-                    <button
-                      type="button"
-                      class="btn-secondary"
-                      onclick={() => (editingReflection = reflection)}
-                      >{$t("Edit")}</button
-                    >
-                    <button
-                      type="button"
-                      class="btn-danger-outline"
-                      onclick={() => (confirmingReflectionDelete = reflection)}
-                    >
-                      {$t("Delete")}
-                    </button>
+    <!-- The summary first, as flat prose in a reading measure. One summary: its meta and
+         actions sit on the heading row. -->
+    <Section title={$t("Reflections")} testid="memory-reflections">
+      {#snippet actions()}
+        {#if reflections.length === 1}
+          {@const only = reflections[0] as Reflection}
+          {@render reflectionMeta(only)}
+          {@render reflectionActions(only)}
+        {/if}
+      {/snippet}
+      {#if reflections.length === 0}
+        <EmptyState title={$t("No reflections yet.")} />
+      {:else}
+        <div class="flex flex-col">
+          {#each reflections as reflection (reflection.id)}
+            <div
+              data-testid="reflection-row"
+              class="flex flex-col gap-2 border-t border-border-hair py-4 first:border-t-0 first:pt-0"
+            >
+              {#if reflections.length > 1}
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  {@render reflectionMeta(reflection)}
+                  <div class="flex items-center gap-1">
+                    {@render reflectionActions(reflection)}
                   </div>
                 </div>
-                <p
-                  class="whitespace-pre-wrap break-words text-sm text-ink-body"
-                >
-                  {reflection.reflectionText}
-                </p>
-              </div>
-            {/each}
-          </div>
-        {/if}
-      </section>
-
-      <section class="flex flex-col gap-3">
-        <div
-          class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between"
-        >
-          <h2 class="section-header">{$t("Facts")}</h2>
-          <div class="flex w-full flex-wrap items-end gap-2 lg:w-auto">
-            <form
-              class="flex w-full items-end gap-2 sm:w-auto"
-              onsubmit={(e) => {
-                e.preventDefault();
-                applyFactSearch();
-              }}
-            >
-              <input
-                type="search"
-                class="input min-w-0 flex-1 sm:w-52 sm:flex-none"
-                aria-label={$t("Search facts")}
-                placeholder={$t("Search fact text…")}
-                bind:value={factSearch}
-              />
-              <button type="submit" class="btn-secondary">{$t("Search")}</button
+              {/if}
+              <p
+                class="max-w-[46rem] whitespace-pre-wrap break-words text-body leading-6 text-ink-body"
               >
-            </form>
-            <label
-              class="flex w-full flex-col gap-1 text-xs font-medium text-ink-muted sm:w-auto"
-            >
-              {$t("Status")}
-              <Select
-                class="w-full sm:w-40"
-                aria-label={$t("Fact status filter")}
-                bind:value={factStatus}
-                options={[
-                  { value: "active", label: $t("Active") },
-                  { value: "superseded", label: $t("Superseded") },
-                  { value: "archived", label: $t("Archived") },
-                  { value: "pruned", label: $t("Pruned") },
-                  { value: "all", label: $t("All") },
-                ]}
-                onchange={() => {
-                  factPage = 1;
-                }}
-              />
-            </label>
-            <button
-              type="button"
-              class="btn-primary-sm min-h-11 whitespace-nowrap fine:min-h-0"
-              onclick={() => (showAddFact = true)}
-            >
-              {$t("Add fact")}
-            </button>
-          </div>
+                {reflection.reflectionText}
+              </p>
+            </div>
+          {/each}
         </div>
+      {/if}
+    </Section>
 
-        {#if facts.length === 0}
-          <div class="empty-state">
-            <p class="font-medium text-ink-body">{$t("No facts yet.")}</p>
-            <p class="mt-1 text-ink-muted">
-              {$t(
-                "Add a fact to teach Helm something useful for future sessions.",
-              )}
-            </p>
-          </div>
-        {:else if pagedFacts.length === 0}
-          <div class="empty-state">
-            <p class="font-medium text-ink-body">
-              {$t("No facts match these filters.")}
-            </p>
-            <p class="mt-1 text-ink-muted">
-              {$t("Try another status or search term.")}
-            </p>
-          </div>
-        {:else}
-          <div class="cards-table-frame">
-            <table class="cards-table">
-              <thead class="table-head">
-                <tr>
-                  <th class="px-3 py-2">{$t("Subject")}</th>
-                  <th class="px-3 py-2">{$t("Fact")}</th>
-                  <th class="px-3 py-2">{$t("Status")}</th>
-                  <th class="px-3 py-2">{$t("Importance")}</th>
-                  <th class="px-3 py-2">{$t("Updated")}</th>
-                  <th class="px-3 py-2"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {#each pagedFacts as fact (fact.id)}
-                  {@const badge = factBadge(fact)}
-                  <tr data-testid="fact-row" class="align-top">
-                    <td data-label={$t("Subject")} class="px-3 py-2">
-                      <span class="font-mono text-ink-strong"
-                        >{fact.subjectKey || "—"}</span
-                      >
-                    </td>
-                    <td data-label={$t("Fact")} class="px-3 py-2 text-ink-body">
-                      <span class="block whitespace-pre-wrap break-words"
-                        >{fact.factText}</span
-                      >
-                    </td>
-                    <td data-label={$t("Status")} class="px-3 py-2">
-                      <span class={badge.cls}>{badge.text}</span>
-                    </td>
-                    <td
-                      data-label={$t("Importance")}
-                      class="px-3 py-2 text-ink-muted"
-                    >
-                      {fact.importance.toFixed(2)}
-                    </td>
-                    <td
-                      data-label={$t("Updated")}
-                      class="px-3 py-2 text-ink-muted"
-                    >
-                      {formatTimestamp(fact.updatedAt, $locale)}
-                    </td>
-                    <td class="px-3 py-2 table-mode:text-right">
-                      <div class="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          class="btn-secondary"
-                          onclick={() => (editingFact = fact)}
-                        >
-                          {$t("Edit")}
-                        </button>
-                        <button
-                          type="button"
-                          class="btn-danger-outline"
-                          onclick={() => (confirmingFactDelete = fact)}
-                        >
-                          {$t("Delete")}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          </div>
-          <div
-            class="flex flex-col gap-3 text-sm text-ink-muted sm:flex-row sm:items-center sm:justify-between"
+    <!-- The facts: ONE toolbar row, then a table that loads as you scroll. -->
+    <Section
+      title={$t("Facts")}
+      count={filteredFacts.length}
+      testid="memory-facts"
+    >
+      <Toolbar
+        activeCount={(filter.search ? 1 : 0) +
+          (filter.status !== "active" ? 1 : 0)}
+        filtersLabel={$t("Filters")}
+        closeLabel={$t("Close")}
+      >
+        {#snippet start()}
+          <form
+            class="w-full sm:w-72"
+            onsubmit={(e) => {
+              e.preventDefault();
+              commitSearch();
+            }}
           >
-            <span>
-              {$t("Page {page} of {pages}", {
-                page: factPage,
-                pages: factTotalPages,
-              })} ·
-              {$t("{total} facts", { total: filteredFacts.length })}
-            </span>
-            <nav
-              class="flex w-full items-center justify-between gap-1 sm:w-auto sm:justify-start"
-              aria-label={$t("Pagination")}
-            >
-              <button
-                type="button"
-                class="btn-secondary"
-                disabled={factPage <= 1}
-                onclick={() => (factPage -= 1)}>{$t("Previous")}</button
-              >
-              <!-- Numbered pages need room; phones rely on Previous/Next and the
-               "Page x of y" text. -->
-              <div class="hidden items-center gap-1 sm:flex">
-                {#each factPageItems as item, i (item === "ellipsis" ? `e${i}` : item)}
-                  {#if item === "ellipsis"}
-                    <span class="px-2 text-ink-muted" aria-hidden="true">…</span
-                    >
-                  {:else if item === factPage}
-                    <span
-                      aria-current="page"
-                      class="inline-flex h-11 min-w-11 md:h-9 md:min-w-9 items-center justify-center rounded border border-slate-800 bg-slate-800 px-2 text-sm font-medium text-white"
-                      >{item}</span
-                    >
-                  {:else}
-                    <button
-                      type="button"
-                      class="inline-flex h-11 min-w-11 md:h-9 md:min-w-9 cursor-pointer items-center justify-center rounded border border-slate-300 px-2 text-sm text-ink-body transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
-                      onclick={() => (factPage = item)}>{item}</button
-                    >
-                  {/if}
-                {/each}
-              </div>
-              <button
-                type="button"
-                class="btn-secondary"
-                disabled={factPage >= factTotalPages}
-                onclick={() => (factPage += 1)}>{$t("Next")}</button
-              >
-            </nav>
-          </div>
-        {/if}
-      </section>
-    </div>
+            <input
+              type="search"
+              class="input"
+              aria-label={$t("Search facts")}
+              placeholder={$t("Search fact text…")}
+              bind:value={searchText}
+              oninput={scheduleSearch}
+            />
+          </form>
+          <label class="flex items-center gap-2 text-body">
+            <span class="text-label text-ink-muted">{$t("Status")}</span>
+            <Select
+              class="w-40"
+              aria-label={$t("Fact status filter")}
+              value={filter.status}
+              options={statusOptions}
+              onchange={(value) =>
+                setFilter({ ...filter, status: value as FactStatusFilter })}
+            />
+          </label>
+        {/snippet}
+        {#snippet end()}
+          <button
+            type="button"
+            data-testid="add-fact"
+            class="btn-primary-sm"
+            onclick={() => (showAddFact = true)}
+          >
+            {$t("Add fact")}
+          </button>
+        {/snippet}
+      </Toolbar>
+
+      <DataTable
+        columns={factColumns}
+        rows={visibleFacts}
+        rowKey={(row) => row.id}
+        cell={factCell}
+        onRowClick={(row) => (editingFact = row)}
+        rowMenu={factMenu}
+        rowMenuLabel={$t("More actions")}
+        rowMenuTestid={() => "fact-menu"}
+        rowTestid={() => "fact-row"}
+        onMore={shown < filteredFacts.length
+          ? () => (shown += FACT_WINDOW)
+          : undefined}
+        empty={noFacts}
+        stackBelow="mid"
+        testid="fact-list"
+      />
+    </Section>
   {/if}
 </div>
 
