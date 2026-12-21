@@ -36,7 +36,9 @@
 
   let expanded = $state(false);
 
-  const rows = $derived(expanded && rest.length > 0 ? [...top, ...rest] : [...top, ...(other ? [other] : [])]);
+  const rows = $derived(
+    expanded && rest.length > 0 ? [...top, ...rest] : [...top, ...(other ? [other] : [])],
+  );
   const maxShare = $derived(Math.max(1e-9, ...rows.map((row) => row.share)));
   const canExpand = $derived(Boolean(other) && rest.length > 0);
 </script>
@@ -65,7 +67,9 @@
             style:background-color={row === other ? 'var(--chart-other)' : 'var(--chart-1)'}
           ></span>
         </span>
-        <span class="text-right text-body tabular-nums text-ink-muted">{formatShare(row.share)}</span>
+        <span class="text-right text-body tabular-nums text-ink-muted"
+          >{formatShare(row.share)}</span
+        >
         <span class="text-right text-body tabular-nums text-ink">{format(row.tokens)}</span>
       </li>
     {/each}
@@ -74,7 +78,7 @@
     <div>
       <button
         type="button"
-        class="btn-quiet"
+        class="btn-quiet -ml-2"
         data-testid="{testid}-toggle"
         aria-expanded={expanded}
         onclick={() => (expanded = !expanded)}

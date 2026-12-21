@@ -81,6 +81,13 @@ describe('StatStrip', () => {
     expect(screen.getByText('32% vs yesterday')).toHaveAttribute('title', 'Yesterday: 7');
   });
 
+  it('puts a hover explanation on the label when the stat has a title', () => {
+    render(StatStripHarness, {
+      items: [{ key: 'tps', label: 'Avg TPS', value: '41', title: 'Tokens per second' }],
+    });
+    expect(screen.getByText('Avg TPS')).toHaveAttribute('title', 'Tokens per second');
+  });
+
   it('renders nothing for an empty list', () => {
     render(StatStripHarness, { items: [] });
     expect(screen.queryByTestId('strip-under-test')).toBeNull();

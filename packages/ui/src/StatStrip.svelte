@@ -18,6 +18,8 @@
     href?: string;
     tone?: 'warn' | 'danger';
     testid?: string;
+    /** Hover explanation of the label (e.g. how a rate is measured). */
+    title?: string;
   };
 
   const MAX_STATS = 7;
@@ -48,7 +50,7 @@
   <dl data-ui="stat-strip" data-testid={testid} class="stat-strip" style:--stat-min={min}>
     {#each shown as item (item.key)}
       <div data-testid={item.testid} data-tone={item.tone} class="flex min-w-0 flex-col gap-1">
-        <dt class="text-caption text-ink-muted">{item.label}</dt>
+        <dt class="text-caption text-ink-muted" title={item.title}>{item.label}</dt>
         <dd class="m-0 flex min-w-0 flex-col gap-1">
           {#if item.href}
             <a href={item.href} class="stat-value hover:underline"

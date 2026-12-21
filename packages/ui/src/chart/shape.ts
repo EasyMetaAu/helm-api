@@ -1,7 +1,7 @@
 // Presentation shaping for the token trend and the model-share list, shared by the admin
 // and portal overviews: the apps hand in their own API rows, the charts get ready-to-draw
 // points. Nothing here recomputes a total the gateway already reports.
-import { DONUT_TOP_SLICES, groupTopSlices, sliceColor } from './index.js';
+import { CHART_COLORS, DONUT_TOP_SLICES, groupTopSlices, sliceColor } from './index.js';
 
 export interface TrendBucketInput {
   bucketStartMs: number;
@@ -129,4 +129,20 @@ export function rankModels(
 export function formatShare(share: number): string {
   if (share > 0 && share < 1) return '<1%';
   return `${Math.round(share)}%`;
+}
+
+/**
+ * The key to the token trend chart (input, cached, output), with the colours the chart draws
+ * them in. The names come from the app so they follow the language.
+ */
+export function trendLegend(names: {
+  input: string;
+  cached: string;
+  output: string;
+}): Array<{ label: string; color: string; dashed?: boolean }> {
+  return [
+    { label: names.input, color: CHART_COLORS[0] },
+    { label: names.cached, color: CHART_COLORS[2], dashed: true },
+    { label: names.output, color: CHART_COLORS[1] },
+  ];
 }

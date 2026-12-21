@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatShare, modelShareRows, rankModels, trendPoints } from './shape.js';
+import { formatShare, modelShareRows, rankModels, trendLegend, trendPoints } from './shape.js';
 
 describe('trendPoints', () => {
   it('turns buckets into dated points in time order, keeping the four numbers', () => {
@@ -137,5 +137,14 @@ describe('rankModels', () => {
   it('drops zero-token models and returns nothing for an empty window', () => {
     expect(rankModels([m('x', 0)], { otherLabel: 'Other' }).top).toEqual([]);
     expect(rankModels([], { otherLabel: 'Other' }).top).toEqual([]);
+  });
+});
+
+describe('trendLegend', () => {
+  it('names the three trend series in the chart order with the chart colours, cached dashed', () => {
+    const items = trendLegend({ input: 'In', cached: 'Cache', output: 'Out' });
+    expect(items.map((i) => i.label)).toEqual(['In', 'Cache', 'Out']);
+    expect(items.map((i) => i.color)).toEqual(['var(--chart-1)', 'var(--chart-3)', 'var(--chart-2)']);
+    expect(items.map((i) => Boolean(i.dashed))).toEqual([false, true, false]);
   });
 });
