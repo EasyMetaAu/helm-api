@@ -103,7 +103,7 @@
   <div class="json-node" data-testid="json-node">
     <Disclosure kind="raw" density="inline" bind:open>
       {#snippet header()}
-        {#if name != null}<span class="text-link">{name}: </span>{/if}<span
+        {#if name != null}<span class="text-link">{`${name}: `}</span>{/if}<span
           class="text-ink-muted"
           >{kind === "array"
             ? `Array(${entries.length})`
@@ -133,7 +133,7 @@
   </div>
 {:else}
   <div class="json-node" data-testid="json-node">
-    {#if name != null}<span class="text-link">{name}: </span>{/if}<span
+    {#if name != null}<span class="text-link">{`${name}: `}</span>{/if}<span
       class="json-scalar whitespace-pre-wrap break-words [overflow-wrap:anywhere]"
       >{scalarText}</span
     >

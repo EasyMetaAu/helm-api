@@ -39,6 +39,34 @@ describe('RefreshControl', () => {
     expect(screen.getByTestId('refresh-interval-86400')).toHaveTextContent('1d');
   });
 
+  it('draws the menu in the top layer (a child of <body>), never inside the control', async () => {
+    const { container } = render(RefreshControl, { onRefresh: vi.fn() });
+    await fireEvent.click(screen.getByTestId('refresh-toggle'));
+    const menu = screen.getByTestId('refresh-menu');
+    // Not clipped by any toolbar / overflow container: the panel is moved to <body>.
+    expect(container.contains(menu)).toBe(false);
+    const panel = menu.closest('[role="dialog"]') as HTMLElement;
+    expect(panel.parentElement).toBe(document.body);
+    expect(panel).toHaveAttribute('popover', 'manual');
+    expect(menu).toHaveAttribute('role', 'menu');
+    expect(screen.getByTestId('refresh-toggle')).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('refresh-toggle')).toHaveAttribute('aria-haspopup', 'menu');
+  });
+
+  it('closes the menu on Escape and on a press outside', async () => {
+    render(RefreshControl, { onRefresh: vi.fn() });
+    await fireEvent.click(screen.getByTestId('refresh-toggle'));
+    expect(screen.getByTestId('refresh-menu')).toBeInTheDocument();
+    await fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('refresh-menu')).not.toBeInTheDocument();
+    expect(screen.getByTestId('refresh-toggle')).toHaveAttribute('aria-expanded', 'false');
+
+    await fireEvent.click(screen.getByTestId('refresh-toggle'));
+    expect(screen.getByTestId('refresh-menu')).toBeInTheDocument();
+    await fireEvent.pointerDown(document.body);
+    expect(screen.queryByTestId('refresh-menu')).not.toBeInTheDocument();
+  });
+
   it('does not auto-refresh until an interval is selected', async () => {
     const onRefresh = vi.fn();
     render(RefreshControl, { onRefresh });
@@ -193,7 +221,8 @@ describe('RefreshControl', () => {
       const secondUi = within(second.container);
 
       await fireEvent.click(firstUi.getByTestId('refresh-toggle'));
-      await fireEvent.click(firstUi.getByTestId('refresh-interval-5'));
+      // The menu is in the top layer (on <body>), so find it on the screen, not in the control.
+      await fireEvent.click(screen.getByTestId('refresh-interval-5'));
 
       expect(firstUi.getByTestId('refresh-active')).toHaveTextContent('5s');
       expect(secondUi.getByTestId('refresh-active')).toHaveTextContent('5s');
