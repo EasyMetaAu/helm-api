@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { get } from 'svelte/store';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { accountPrivacy, setAccountPrivacy } from '$lib/account-privacy';
 import type { BuildInfo } from '$lib/api/gateway.js';
 import UserMenuPanel from './UserMenuPanel.svelte';
@@ -23,8 +23,31 @@ const version = (overrides: Partial<BuildInfo> = {}): BuildInfo => ({
   ...overrides,
 });
 
+// A localStorage whose writes can be refused. Spying on jsdom's own Storage does not
+// intercept setItem reliably, so the test swaps in a plain object (see account-privacy.test.ts).
+let denyWrites: boolean;
+function stubStorage(): void {
+  const map = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => (map.has(k) ? (map.get(k) as string) : null),
+    setItem: (k: string, v: string) => {
+      if (denyWrites) throw new Error('denied');
+      map.set(k, String(v));
+    },
+    removeItem: (k: string) => void map.delete(k),
+    clear: () => map.clear(),
+    key: (i: number) => [...map.keys()][i] ?? null,
+    get length() {
+      return map.size;
+    },
+  } as Storage);
+}
+
 describe('UserMenuPanel', () => {
+  afterEach(() => vi.unstubAllGlobals());
   beforeEach(() => {
+    denyWrites = false;
+    stubStorage();
     getVersion.mockReset().mockResolvedValue(version());
     getStarCount.mockReset().mockResolvedValue(1234);
     setAccountPrivacy(false);
@@ -69,16 +92,12 @@ describe('UserMenuPanel', () => {
   });
 
   it('warns when the browser cannot store the privacy choice', async () => {
-    const setItem = vi.spyOn(window.localStorage, 'setItem').mockImplementation(() => {
-      throw new Error('denied');
-    });
     render(UserMenuPanel);
+    denyWrites = true;
     await fireEvent.click(screen.getByRole('switch', { name: 'Privacy mode' }));
     expect(
       await screen.findByText('Browser storage is unavailable. Account labels are hidden.'),
     ).toBeInTheDocument();
-    setItem.mockRestore();
-    setAccountPrivacy(false);
   });
 
   it('renders the version from /version and a GitHub link with the star count', async () => {

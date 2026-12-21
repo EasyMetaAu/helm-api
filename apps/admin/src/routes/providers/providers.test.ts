@@ -195,6 +195,7 @@ describe('providers page', () => {
         throw new Error(`Unexpected request: ${url}`);
       }),
     );
+    resetUsageLimit.mockReset();
     logoutOAuth.mockReset();
     getAnthropicResetStatus.mockReset();
     consumeAnthropicReset.mockReset();
