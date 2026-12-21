@@ -26,7 +26,9 @@ describe('admin error page', () => {
   it('never shows the raw error text from the server', () => {
     setMockPage({ path: '/keys/x', status: 500, error: { message: 'TypeError: boom at line 3' } });
     render(ErrorPage);
-    expect(screen.getByRole('heading', { level: 1, name: 'Something went wrong' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Something went wrong' }),
+    ).toBeInTheDocument();
     expect(screen.queryByText(/TypeError|boom/)).not.toBeInTheDocument();
   });
 

@@ -134,7 +134,10 @@ export function readSidebarPreference(storage: Pick<Storage, 'getItem'>): boolea
   return null;
 }
 
-export function writeSidebarPreference(storage: Pick<Storage, 'setItem'>, collapsed: boolean): void {
+export function writeSidebarPreference(
+  storage: Pick<Storage, 'setItem'>,
+  collapsed: boolean,
+): void {
   try {
     storage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? 'collapsed' : 'expanded');
   } catch {
@@ -213,13 +216,16 @@ export type ErrorCopy = {
 };
 
 const NOT_FOUND_MESSAGES: Record<string, string> = {
-  providers:
-    'We could not find this account. It may have been removed, or the link may be wrong.',
+  providers: 'We could not find this account. It may have been removed, or the link may be wrong.',
   keys: 'We could not find this API key. It may have been deleted, or the link may be wrong.',
   requests: 'We could not find this request. It may have expired, or the link may be wrong.',
 };
 
-export function describeError(input: { status: number; pathname: string; base: string }): ErrorCopy {
+export function describeError(input: {
+  status: number;
+  pathname: string;
+  base: string;
+}): ErrorCopy {
   const rest = input.pathname.slice(input.base.length).replace(/^\/+/, '');
   const seg = rest.split('/')[0] ?? '';
   const item = NAV_ITEMS.find((candidate) => candidate.seg !== '' && candidate.seg === seg);

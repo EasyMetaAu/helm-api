@@ -92,7 +92,7 @@
   {/if}
 
   <div
-    class="fixed right-4 bottom-4 z-20 flex items-center gap-3 rounded-lg border border-border bg-canvas/95 p-3 shadow-lg backdrop-blur"
+    class="fixed right-4 bottom-4 z-20 max-sm:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] flex items-center gap-3 rounded-lg border border-border bg-canvas/95 p-3 shadow-lg backdrop-blur"
   >
     {#if saved}
       <span class="badge-ok" data-testid="lanes-saved" role="status">{$t('Saved')}</span>

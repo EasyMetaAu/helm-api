@@ -33,7 +33,9 @@ describe('admin page header', () => {
   });
 
   it('has no hand-built page title left', () => {
-    const offenders = files.filter((file) => /<h1\b[^>]*class="[^"]*\bpage-title\b/.test(markup(file)));
+    const offenders = files.filter((file) =>
+      /<h1\b[^>]*class="[^"]*\bpage-title\b/.test(markup(file)),
+    );
     expect(offenders).toEqual([]);
   });
 

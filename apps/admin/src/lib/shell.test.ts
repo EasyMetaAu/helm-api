@@ -186,7 +186,8 @@ describe('describeError', () => {
   it('names the missing thing in plain words for the detail pages', () => {
     expect(describeError({ status: 404, pathname: '/admin/providers/anthropic~x', base })).toEqual({
       title: 'Page not found',
-      message: 'We could not find this account. It may have been removed, or the link may be wrong.',
+      message:
+        'We could not find this account. It may have been removed, or the link may be wrong.',
       module: { label: 'Providers', href: '/admin/providers' },
     });
     expect(describeError({ status: 404, pathname: '/admin/keys/k1', base }).message).toBe(

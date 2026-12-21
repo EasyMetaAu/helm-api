@@ -39,9 +39,7 @@
       ? 'justify-center'
       : 'justify-center lg:justify-start lg:px-5'}"
   >
-    <span
-      class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand text-white"
-    >
+    <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand text-white">
       <svg viewBox="0 0 64 64" class="h-5 w-5" fill="none" aria-hidden="true">
         <g fill="currentColor">
           <rect x="15" y="16" width="7" height="32" rx="3.5" />

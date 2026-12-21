@@ -45,10 +45,7 @@
     {/if}
   </div>
   {#if secondary || primary}
-    <div
-      class="flex shrink-0 flex-wrap items-center gap-2"
-      data-testid="page-header-actions"
-    >
+    <div class="flex shrink-0 flex-wrap items-center gap-2" data-testid="page-header-actions">
       {#if secondary}{@render secondary()}{/if}
       {#if primary}{@render primary()}{/if}
     </div>

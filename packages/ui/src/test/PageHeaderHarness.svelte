@@ -7,8 +7,12 @@
     withMeta = false,
     withActions = false,
     withExtra = false,
-  }: { description?: string; withMeta?: boolean; withActions?: boolean; withExtra?: boolean } =
-    $props();
+  }: {
+    description?: string;
+    withMeta?: boolean;
+    withActions?: boolean;
+    withExtra?: boolean;
+  } = $props();
 </script>
 
 {#snippet extra()}<button type="button">What is this?</button>{/snippet}

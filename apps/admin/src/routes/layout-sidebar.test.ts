@@ -56,7 +56,9 @@ describe('admin sidebar', () => {
   it('groups the modules by task: Overview, Connect, Routing, Operate, System', () => {
     render(Layout, { children });
     const nav = within(sidebar());
-    const labels = [...sidebar().querySelectorAll('[data-nav-group]')].map((g) => g.textContent?.trim());
+    const labels = [...sidebar().querySelectorAll('[data-nav-group]')].map((g) =>
+      g.textContent?.trim(),
+    );
     expect(labels).toEqual(['Connect', 'Routing', 'Operate', 'System']);
     expect(nav.getAllByRole('link').map((a) => a.getAttribute('aria-label'))).toEqual([
       'Overview',
@@ -222,7 +224,9 @@ describe('admin phone shell', () => {
     const user = userEvent.setup();
     render(Layout, { children });
     await user.click(within(tabBar()).getByRole('button', { name: 'More' }));
-    await user.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('link', { name: 'Lanes' }));
+    await user.click(
+      within(screen.getByRole('dialog', { name: 'More' })).getByRole('link', { name: 'Lanes' }),
+    );
     expect(screen.queryByRole('dialog', { name: 'More' })).not.toBeInTheDocument();
   });
 
@@ -243,9 +247,11 @@ describe('admin header', () => {
     const header = screen.getByRole('banner');
     expect(header).toHaveClass('h-14', 'border-b', 'border-border');
     expect(within(header).getByTestId('gateway-health')).toBeInTheDocument();
-    expect(within(header).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Account menu',
-    ]);
+    expect(
+      within(header)
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('aria-label')),
+    ).toEqual(['Account menu']);
     expect(within(header).queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
   });
 
