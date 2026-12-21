@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { Select } from '@helm/ui';
   import { untrack } from 'svelte';
   import { goto, invalidateAll } from '$app/navigation';
   import { base } from '$app/paths';
   import type { RequestListItem } from '$lib/api/requests.js';
   import type { ApiKeyView } from '$lib/api/keys.js';
   import RangeFilter from '$lib/components/RangeFilter.svelte';
+  import DayRangePicker from '$lib/components/DayRangePicker.svelte';
   import RefreshControl from '$lib/components/RefreshControl.svelte';
   import RequestsTable from '$lib/components/RequestsTable.svelte';
   import { paginationItems } from '$lib/pagination.js';
@@ -209,36 +211,14 @@
     <div class:opacity-50={customActive}>
       <RangeFilter value={range} onChange={selectRange} />
     </div>
-    <div class="flex flex-wrap items-end gap-2">
-      <label class="flex flex-col text-xs text-ink-muted">
-        {$t('From')}
-        <input
-          type="date"
-          class="input mt-0.5"
-          bind:value={customStart}
-          max={customEnd && customEnd < today ? customEnd : today}
-        />
-      </label>
-      <label class="flex flex-col text-xs text-ink-muted">
-        {$t('To')}
-        <input
-          type="date"
-          class="input mt-0.5"
-          bind:value={customEnd}
-          min={customStart || undefined}
-          max={today}
-        />
-      </label>
-      <button
-        type="button"
-        class="btn-secondary"
-        disabled={!customStart || !customEnd}
-        onclick={applyCustom}>{$t('Apply')}</button
-      >
-      {#if customActive}
-        <button type="button" class="btn-secondary" onclick={clearCustom}>{$t('Clear')}</button>
-      {/if}
-    </div>
+    <DayRangePicker
+      bind:start={customStart}
+      bind:end={customEnd}
+      active={customActive}
+      max={today}
+      onapply={applyCustom}
+      onclear={clearCustom}
+    />
   </div>
 
   <!-- Filter bar. The high-frequency pivots come first: API key, then requested
@@ -253,12 +233,16 @@
   >
     <label class="flex flex-col gap-1 text-xs font-medium text-ink-muted">
       {$t('API Key')}
-      <select data-testid="filter-key" class="select" bind:value={keyId} onchange={() => go()}>
-        <option value="">{$t('All')}</option>
-        {#each keyOptions as key (key.key_id)}
-          <option value={key.key_id}>{keyOptionLabel(key)}</option>
-        {/each}
-      </select>
+      <Select
+        data-testid="filter-key"
+        fullWidth
+        bind:value={keyId}
+        options={[
+          { value: '', label: $t('All') },
+          ...keyOptions.map((key) => ({ value: key.key_id, label: keyOptionLabel(key) })),
+        ]}
+        onchange={() => go()}
+      />
     </label>
 
     <label class="flex flex-col gap-1 text-xs font-medium text-ink-muted">
@@ -287,27 +271,34 @@
 
     <label class="flex flex-col gap-1 text-xs font-medium text-ink-muted">
       {$t('Status')}
-      <select data-testid="filter-status" class="select" bind:value={status} onchange={() => go()}>
-        <option value="">{$t('All')}</option>
-        <option value="ok">{$t('ok')}</option>
-        <option value="error">{$t('error')}</option>
-      </select>
+      <Select
+        data-testid="filter-status"
+        fullWidth
+        bind:value={status}
+        options={[
+          { value: '', label: $t('All') },
+          { value: 'ok', label: $t('OK') },
+          { value: 'error', label: $t('Error') },
+        ]}
+        onchange={() => go()}
+      />
     </label>
 
     <label class="flex flex-col gap-1 text-xs font-medium text-ink-muted">
       {$t('Decided by')}
-      <select
+      <Select
         data-testid="filter-decided-by"
-        class="select"
+        fullWidth
         bind:value={decidedBy}
+        options={[
+          { value: '', label: $t('Any decision') },
+          { value: 'rules', label: $t('Rules') },
+          { value: 'eval', label: $t('Evaluation') },
+          { value: 'default', label: $t('Default') },
+          { value: 'fallback', label: $t('Fallback') },
+        ]}
         onchange={() => go()}
-      >
-        <option value="">{$t('All')}</option>
-        <option value="rules">{$t('rules')}</option>
-        <option value="eval">{$t('eval')}</option>
-        <option value="default">{$t('default')}</option>
-        <option value="fallback">{$t('fallback')}</option>
-      </select>
+      />
     </label>
 
     <div class="flex items-center gap-2 sm:col-span-2 lg:col-span-1">
@@ -409,16 +400,13 @@
       <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
         <label class="flex items-center gap-2">
           {$t('Rows per page')}
-          <select
+          <Select
             data-testid="pager-page-size"
-            class="select w-auto cursor-pointer"
+            class="w-auto"
             bind:value={pageSize}
+            options={PAGE_SIZE_OPTIONS.map((n) => ({ value: n, label: String(n) }))}
             onchange={() => go()}
-          >
-            {#each PAGE_SIZE_OPTIONS as n (n)}
-              <option value={n}>{n}</option>
-            {/each}
-          </select>
+          />
         </label>
         <span data-testid="pager-status">
           {$t('Page {page} of {pages}', { page: data.page, pages: totalPages })} ·
@@ -441,7 +429,7 @@
             <span
               data-testid="pager-page-current"
               aria-current="page"
-              class="inline-flex h-11 min-w-11 lg:h-9 lg:min-w-9 items-center justify-center rounded border border-slate-800 bg-slate-800 px-2 text-sm font-medium text-white"
+              class="inline-flex h-11 min-w-11 fine:h-9 fine:min-w-9 items-center justify-center rounded border border-slate-800 bg-slate-800 px-2 text-sm font-medium text-white"
               >{item}</span
             >
           {:else}
@@ -449,7 +437,7 @@
               data-testid="pager-page"
               data-sveltekit-noscroll
               href={pageHref(item)}
-              class="inline-flex h-11 min-w-11 lg:h-9 lg:min-w-9 cursor-pointer items-center justify-center rounded border border-slate-300 px-2 text-sm text-ink-body transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+              class="inline-flex h-11 min-w-11 fine:h-9 fine:min-w-9 cursor-pointer items-center justify-center rounded border border-slate-300 px-2 text-sm text-ink-body transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
               >{item}</a
             >
           {/if}

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { chooseValue } from '$lib/test/select';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setLocale } from '$lib/i18n';
 import ApiKeyPools from './ApiKeyPools.svelte';
@@ -40,9 +41,7 @@ describe('API key provider management', () => {
     render(ApiKeyPools);
     await screen.findByText('Claude (Anthropic)');
     await fireEvent.click(screen.getByRole('button', { name: 'Add API keys' }));
-    await fireEvent.change(screen.getByLabelText('Provider type'), {
-      target: { value: 'anthropic-api' },
-    });
+    await chooseValue(screen.getByLabelText('Provider type'), 'anthropic-api');
     await fireEvent.input(screen.getByLabelText('API keys (one per line)'), {
       target: { value: 'sk-ant-api-test-key' },
     });

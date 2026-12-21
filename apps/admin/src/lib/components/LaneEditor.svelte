@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { Checkbox, Switch } from '@helm/ui';
+  import EffortSelect from '$lib/components/EffortSelect.svelte';
   import { accountPrivacy } from '$lib/account-privacy';
   import { tooltip } from '$lib/tooltip';
-  import Switch from './Switch.svelte';
   import { untrack } from 'svelte';
   import { type Lane, REASONING_EFFORTS, type ReasoningEffort } from '$lib/api/lanes.js';
   import type { ModelOption } from '$lib/api/models.js';
@@ -429,24 +430,20 @@
       </span>
       <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
         <label class="checkbox-field">
-          <input
-            type="checkbox"
-            class="checkbox"
+          <Checkbox
             checked={requireTools}
-            onchange={(event) => {
-              requireTools = event.currentTarget.checked;
+            onchange={(checked) => {
+              requireTools = checked;
               emit();
             }}
           />
           <span>{$t('Require tools')}</span>
         </label>
         <label class="checkbox-field">
-          <input
-            type="checkbox"
-            class="checkbox"
+          <Checkbox
             checked={requireJson}
-            onchange={(event) => {
-              requireJson = event.currentTarget.checked;
+            onchange={(checked) => {
+              requireJson = checked;
               emit();
             }}
           />
@@ -471,20 +468,16 @@
 
     <label class="field flex flex-col gap-1">
       <span class="field-label">{$t('Forced reasoning effort')}</span>
-      <select
-        class="input-sm w-44"
+      <EffortSelect
+        class="w-44"
         data-testid="reasoning-effort"
         value={reasoningEffort}
-        onchange={(event) => {
-          reasoningEffort = event.currentTarget.value as ReasoningEffort | '';
+        leading={{ value: '', label: $t('Unset (client decides)') }}
+        onchange={(value) => {
+          reasoningEffort = value as ReasoningEffort | '';
           emit();
         }}
-      >
-        <option value="">{$t('Unset (client decides)')}</option>
-        {#each REASONING_EFFORTS as eff (eff)}
-          <option value={eff}>{eff}</option>
-        {/each}
-      </select>
+      />
       <span class="field-help">
         {$t('When set, overrides the client reasoning effort for every request on this lane.')}
       </span>

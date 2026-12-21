@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Select } from '@helm/ui';
   import {
     type ApiKeyView,
     type CreateKeyInput,
@@ -232,10 +233,15 @@
 
       <label class="flex flex-col gap-1 text-sm">
         <span class="field-label">{$t('Role')}</span>
-        <select bind:value={role} aria-label={$t('role')} class="select">
-          <option value="user">user</option>
-          <option value="root">root</option>
-        </select>
+        <Select
+          bind:value={role}
+          fullWidth
+          aria-label={$t('role')}
+          options={[
+            { value: 'user', label: $t('User') },
+            { value: 'root', label: $t('Root') },
+          ]}
+        />
         <span class="field-help"
           >{$t(
             'user keys authenticate normal client traffic. root keys are for the management plane only.',

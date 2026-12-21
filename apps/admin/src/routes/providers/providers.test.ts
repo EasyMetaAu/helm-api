@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { chooseValue, shownLabel } from '$lib/test/select';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invalidateAll } from '$app/navigation';
 import type {
@@ -303,9 +304,7 @@ describe('providers page', () => {
         .firstElementChild,
     ).toHaveAttribute('title', expect.stringContaining('Shared by 2 connections'));
     expect(screen.getAllByRole('table')).toHaveLength(1);
-    await fireEvent.change(screen.getByLabelText('Account type'), {
-      target: { value: 'keyless' },
-    });
+    await chooseValue(screen.getByLabelText('Account type'), 'keyless');
     expect(screen.queryByTestId('provider-account-row')).toBeNull();
     expect(screen.queryByTestId('key-provider-row')).toBeNull();
     expect(screen.getByTestId('unpooled-provider-row')).toHaveTextContent('No key required');
@@ -408,7 +407,7 @@ describe('providers page', () => {
   it('renders connected subscription accounts with usage, quota, and scheduling controls', () => {
     renderPage();
 
-    expect(screen.getByLabelText('Account usage strategy')).toHaveValue('balanced');
+    expect(shownLabel(screen.getByLabelText('Account usage strategy'))).toBe('Balanced');
     expect(
       screen.getByTitle('Spread new sessions across accounts while keeping sessions sticky.'),
     ).toBeInTheDocument();
@@ -719,9 +718,7 @@ describe('providers page', () => {
   it('updates the global account selection strategy', async () => {
     renderPage();
 
-    await fireEvent.change(screen.getByLabelText('Account usage strategy'), {
-      target: { value: 'use_expiring' },
-    });
+    await chooseValue(screen.getByLabelText('Account usage strategy'), 'use_expiring');
 
     await waitFor(() => expect(setSelectionStrategy).toHaveBeenCalledWith('use_expiring'));
     expect(invalidateAllMock).toHaveBeenCalledTimes(1);
@@ -2031,9 +2028,7 @@ describe('providers page', () => {
       target: { value: 'claude' },
     });
     expect(vi.mocked(replaceState)).toHaveBeenLastCalledWith('?q=claude', {});
-    await fireEvent.change(screen.getByLabelText('Account type'), {
-      target: { value: 'subscription' },
-    });
+    await chooseValue(screen.getByLabelText('Account type'), 'subscription');
     expect(vi.mocked(replaceState)).toHaveBeenLastCalledWith('?q=claude&type=subscription', {});
     await fireEvent.click(screen.getByRole('button', { name: 'Sort by Usage' }));
     expect(vi.mocked(replaceState)).toHaveBeenLastCalledWith(

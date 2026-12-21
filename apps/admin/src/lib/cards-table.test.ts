@@ -8,7 +8,8 @@ import { describe, expect, it } from 'vitest';
 // into tables at 1024px even though the sidebar leaves ~800px, so columns were
 // squeezed until status badges wrapped one character per line.
 const srcDir = join(dirname(fileURLToPath(import.meta.url)), '..');
-const css = readFileSync(join(srcDir, 'app.css'), 'utf8');
+// Tokens, variants and recipes live in the shared @helm/ui stylesheet.
+const css = readFileSync(join(srcDir, '../../../packages/ui/src/styles/helm.css'), 'utf8');
 
 function svelteFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

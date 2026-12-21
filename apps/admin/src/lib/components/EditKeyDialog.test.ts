@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { chooseValue } from '$lib/test/select';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiKeyView } from '$lib/api/keys.js';
 import EditKeyDialog from './EditKeyDialog.svelte';
@@ -120,7 +121,7 @@ it('clears the weekly anchor when switching to rolling refill', async () => {
     onsaved: vi.fn(),
     onclose: vi.fn(),
   });
-  await fireEvent.change(screen.getByLabelText('Budget period'), { target: { value: 'rolling' } });
+  await chooseValue(screen.getByLabelText('Budget period'), 'rolling');
   await fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
   await waitFor(() =>
     expect(updateKey).toHaveBeenCalledWith(

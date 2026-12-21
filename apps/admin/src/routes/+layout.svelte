@@ -136,7 +136,7 @@
 <!-- Top navigation progress bar — fixed overlay, sits above the whole shell. -->
 <NavProgress />
 
-<div class="flex h-screen overflow-hidden bg-slate-50 text-slate-900">
+<div class="flex h-dvh overflow-hidden bg-slate-50 text-slate-900">
   <!-- Mobile backdrop -->
   {#if navOpen}
     <button

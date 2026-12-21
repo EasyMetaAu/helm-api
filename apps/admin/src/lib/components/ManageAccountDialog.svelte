@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { Checkbox, Select } from '@helm/ui';
+  import { PROXY_TYPE_OPTIONS } from '$lib/select-options';
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
   import { tooltip } from '$lib/tooltip';
   import {
@@ -608,11 +610,7 @@
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label class="field">
               <span class="field-label">{$t('Type')}</span>
-              <select class="select" bind:value={proxyType}>
-                <option value="http">HTTP</option>
-                <option value="https">HTTPS</option>
-                <option value="socks5">SOCKS5</option>
-              </select>
+              <Select fullWidth bind:value={proxyType} options={PROXY_TYPE_OPTIONS} />
             </label>
             <label class="field">
               <span class="field-label">{$t('Host')}</span>
@@ -696,13 +694,13 @@
               />
             </label>
             <label class="checkbox-field self-end pb-2">
-              <input type="checkbox" class="checkbox" bind:checked={schedulable} />
+              <Checkbox bind:checked={schedulable} />
               <span class="text-sm text-ink-body">{$t('Schedulable (in rotation)')}</span>
             </label>
           </div>
           {#if isCodex}
             <label class="checkbox-field" data-testid="auto-reset-toggle">
-              <input type="checkbox" class="checkbox" bind:checked={autoReset} />
+              <Checkbox bind:checked={autoReset} />
               <span class="text-sm text-ink-body"
                 >{$t('Auto-reset the weekly limit when it hits 100%')}</span
               >
@@ -715,7 +713,7 @@
           {/if}
           {#if supportsFast}
             <label class="checkbox-field" data-testid="fast-mode-toggle">
-              <input type="checkbox" class="checkbox" bind:checked={fastMode} />
+              <Checkbox bind:checked={fastMode} />
               <span class="text-sm text-ink-body">{$t('Fast mode')}</span>
             </label>
             <p class="field-help">
@@ -725,7 +723,7 @@
             </p>
           {/if}
           <label class="checkbox-field" data-testid="allow-spend-remaining-credits-toggle">
-            <input type="checkbox" class="checkbox" bind:checked={allowSpendRemainingCredits} />
+            <Checkbox bind:checked={allowSpendRemainingCredits} />
             <span class="text-sm text-ink-body"
               >{$t('Keep spending remaining credits when rate-limited')}</span
             >

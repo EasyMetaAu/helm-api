@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { chooseValue } from '$lib/test/select';
 import { afterEach, expect, it, vi } from 'vitest';
 import ManagedProviders from './ManagedProviders.svelte';
 afterEach(() => vi.unstubAllGlobals());
@@ -17,7 +18,7 @@ it('adds a Kimi API provider from the UI and clears the secret after save', asyn
   render(ManagedProviders, { onOAuth: vi.fn() });
   await fireEvent.click(await screen.findByRole('button', { name: 'Add provider' }));
   await fireEvent.click(screen.getByRole('button', { name: 'API key' }));
-  await fireEvent.change(screen.getByLabelText('Provider preset'), { target: { value: 'kimi' } });
+  await chooseValue(screen.getByLabelText('Provider preset'), 'kimi');
   await fireEvent.input(screen.getByLabelText('API key'), {
     target: { value: 'vendor-private-key' },
   });

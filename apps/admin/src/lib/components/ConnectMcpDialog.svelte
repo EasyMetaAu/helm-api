@@ -92,7 +92,7 @@
 {/snippet}
 
 <Modal label={$t('Connect via MCP')} {onclose} wide>
-  <div class="flex max-h-[80vh] flex-col">
+  <div class="flex max-h-[80dvh] flex-col">
     <h2 class="section-header">{$t('Connect via MCP')}</h2>
     <p class="mt-1 text-sm text-ink-muted">
       {$t(

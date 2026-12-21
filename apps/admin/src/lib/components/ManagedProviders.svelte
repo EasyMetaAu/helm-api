@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Checkbox, Select } from '@helm/ui';
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
   import { onMount } from 'svelte';
   import {
@@ -263,14 +264,16 @@
           {$t('Encrypted storage is unavailable. Configure the server encryption key first.')}
         </p>{/if}
       {#if !editing}<label class="block text-sm"
-          >{$t('Provider preset')}<select
-            class="select mt-1 w-full"
+          >{$t('Provider preset')}<Select
+            class="mt-1"
+            fullWidth
             bind:value={preset}
+            options={[
+              { value: 'custom', label: $t('Custom provider') },
+              ...Object.entries(presets).map(([value, p]) => ({ value, label: p.label })),
+            ]}
             onchange={choosePreset}
-            ><option value="custom">{$t('Custom provider')}</option
-            >{#each Object.entries(presets) as [value, p]}<option {value}>{p.label}</option
-              >{/each}</select
-          ></label
+          /></label
         >{/if}
       <div class="grid gap-3 sm:grid-cols-2">
         <label class="block text-sm"
@@ -296,9 +299,12 @@
       </div>
       <div class="grid gap-3 sm:grid-cols-[1fr_2fr]">
         <label class="block text-sm"
-          >{$t('Protocol')}<select class="select mt-1 w-full" bind:value={type}
-            >{#each protocols as [value, text]}<option {value}>{text}</option>{/each}</select
-          ></label
+          >{$t('Protocol')}<Select
+            class="mt-1"
+            fullWidth
+            bind:value={type}
+            options={protocols.map(([value, label]) => ({ value, label }))}
+          /></label
         ><label class="block text-sm"
           >{$t('API base URL')}<input
             class="input mt-1 w-full"
@@ -344,7 +350,7 @@
             >
           </div>
           {#if editing?.legacyCredentialAvailable}<label class="checkbox-field mt-3"
-              ><input class="checkbox" type="checkbox" bind:checked={importLegacy} />{$t(
+              ><Checkbox bind:checked={importLegacy} />{$t(
                 'Import the current environment key into encrypted storage',
               )}</label
             >{/if}
@@ -410,11 +416,9 @@
         <summary class="cursor-pointer text-sm font-medium">{$t('Compatibility settings')}</summary>
         <div class="mt-3 space-y-2">
           <label class="checkbox-field"
-            ><input class="checkbox" type="checkbox" bind:checked={developerRole} />{$t(
-              'Map developer role to system',
-            )}</label
+            ><Checkbox bind:checked={developerRole} />{$t('Map developer role to system')}</label
           ><label class="checkbox-field"
-            ><input class="checkbox" type="checkbox" bind:checked={reasoningAlias} />{$t(
+            ><Checkbox bind:checked={reasoningAlias} />{$t(
               'Normalize reasoning stream fields',
             )}</label
           >

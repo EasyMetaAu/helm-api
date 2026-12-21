@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { chooseValue, shownLabel } from '$lib/test/select';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Policy } from '$lib/api/policies.js';
 import PoliciesPage from './+page.svelte';
@@ -62,9 +63,7 @@ describe('policies page', () => {
 
   it("editing a row's match and saving PUTs the whole ordered list", async () => {
     renderPage([policy({ match: { task_type: 'chat' } })]);
-    await fireEvent.change(screen.getByLabelText(/task type/i), {
-      target: { value: 'coding' },
-    });
+    await chooseValue(screen.getByLabelText(/task type/i), 'coding');
     await fireEvent.click(screen.getByRole('button', { name: /save policies/i }));
 
     await waitFor(() => expect(savePolicies).toHaveBeenCalledTimes(1));
@@ -92,10 +91,8 @@ describe('policies page', () => {
     await fireEvent.drop(rows[0]);
 
     rows = screen.getAllByTestId('policy-row');
-    expect((within(rows[0]).getByLabelText(/task type/i) as HTMLSelectElement).value).toBe('math');
-    expect((within(rows[1]).getByLabelText(/task type/i) as HTMLSelectElement).value).toBe(
-      'coding',
-    );
+    expect(shownLabel(within(rows[0]).getByLabelText(/task type/i))).toBe('Math');
+    expect(shownLabel(within(rows[1]).getByLabelText(/task type/i))).toBe('Coding');
 
     await fireEvent.click(screen.getByRole('button', { name: /save policies/i }));
 
@@ -172,9 +169,7 @@ describe('policies page', () => {
     expect(scrollBy).toHaveBeenCalled();
     expect(scrollTop).toBeGreaterThan(0);
     const nextRows = screen.getAllByTestId('policy-row');
-    expect((within(nextRows[0]).getByLabelText(/task type/i) as HTMLSelectElement).value).toBe(
-      'math',
-    );
+    expect(shownLabel(within(nextRows[0]).getByLabelText(/task type/i))).toBe('Math');
     expect(nextRows.map((row) => within(row).getByTestId('policy-index').textContent?.trim()))
       .toEqual(['1', '2', '3']);
   });
@@ -183,9 +178,7 @@ describe('policies page', () => {
     savePolicies.mockRejectedValue(new Error('400 invalid policies'));
     renderPage([policy({ match: { task_type: 'coding' } })]);
 
-    await fireEvent.change(screen.getByLabelText(/task type/i), {
-      target: { value: 'math' },
-    });
+    await chooseValue(screen.getByLabelText(/task type/i), 'math');
     await fireEvent.click(screen.getByRole('button', { name: /save policies/i }));
 
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());

@@ -145,6 +145,9 @@
 </script>
 
 <script lang="ts">
+  import { Checkbox, Select } from '@helm/ui';
+  import { plainOptions } from '$lib/select-options';
+  import EffortSelect from '$lib/components/EffortSelect.svelte';
   import { untrack } from 'svelte';
   import { t } from '$lib/i18n';
 
@@ -192,6 +195,13 @@
     untrack(() => expandConfigured && form.requestContentMode !== 'inherit'),
   );
   let openMemory = $state(untrack(() => expandConfigured && form.memoryMode !== 'off'));
+
+  function toggleClient(client: ClientId, checked: boolean): void {
+    // Keep the schema's order (what bind:group gave us: the checkboxes' DOM order).
+    const next = new Set(form.allowedClients.filter((c) => c !== client));
+    if (checked) next.add(client);
+    form.allowedClients = ClientIdSchema.options.filter((c) => next.has(c));
+  }
 
   function toggleLane(lane: string, checked: boolean): void {
     form.allowedLanesTouched = true;
@@ -271,7 +281,7 @@
 <fieldset class="flex flex-col gap-2 text-sm">
   <legend class="field-label">{$t('Allowed clients')}</legend>
   <label class="flex items-center gap-1.5">
-    <input type="checkbox" class="checkbox" bind:checked={form.restrictClients} />
+    <Checkbox bind:checked={form.restrictClients} />
     <span>{$t('Restrict clients')}</span>
   </label>
   {#if form.restrictClients}
@@ -283,7 +293,11 @@
     <div class="flex flex-wrap gap-3">
       {#each ClientIdSchema.options as client (client)}
         <label class="flex items-center gap-1.5">
-          <input type="checkbox" class="checkbox" value={client} bind:group={form.allowedClients} />
+          <Checkbox
+            value={client}
+            checked={form.allowedClients.includes(client)}
+            onchange={(checked) => toggleClient(client, checked)}
+          />
           <span>{CLIENT_LABELS[client]}</span>
         </label>
       {/each}
@@ -306,11 +320,9 @@
   <div class="flex flex-wrap gap-3">
     {#each lanes as lane (lane)}
       <label class="flex items-center gap-1.5">
-        <input
-          type="checkbox"
-          class="checkbox"
+        <Checkbox
           checked={form.allowedLanes.includes(lane)}
-          onchange={(e) => toggleLane(lane, e.currentTarget.checked)}
+          onchange={(checked) => toggleLane(lane, checked)}
         />
         <span class="text-ink-body">{lane}</span>
       </label>
@@ -342,12 +354,7 @@
 
 <div class="flex flex-col gap-1">
   <label class="checkbox-field">
-    <input
-      type="checkbox"
-      class="checkbox"
-      bind:checked={form.allowCustomModel}
-      aria-label={$t('allow custom model')}
-    />
+    <Checkbox bind:checked={form.allowCustomModel} aria-label={$t('allow custom model')} />
     <span class="text-ink-body">{$t('Allow explicit client-specified model passthrough')}</span>
   </label>
   <span class="field-help"
@@ -359,9 +366,7 @@
 
 <div class="flex flex-col gap-1">
   <label class="checkbox-field">
-    <input
-      type="checkbox"
-      class="checkbox"
+    <Checkbox
       bind:checked={form.allowFastMode}
       aria-label={$t('allow client-requested Fast mode')}
     />
@@ -430,20 +435,12 @@
     </label>
     <label class="flex flex-col gap-1 text-sm">
       <span class="field-label">{$t('Max reasoning effort')}</span>
-      <select
-        class="select"
+      <EffortSelect
+        fullWidth
         aria-label={$t('Max reasoning effort')}
         bind:value={form.maxReasoningEffort}
-      >
-        <option value="inherit">{$t('No cap')}</option>
-        <option value="none">none</option>
-        <option value="minimal">minimal</option>
-        <option value="low">low</option>
-        <option value="medium">medium</option>
-        <option value="high">high</option>
-        <option value="xhigh">xhigh</option>
-        <option value="max">max</option>
-      </select>
+        leading={{ value: 'inherit', label: $t('No cap') }}
+      />
       <span class="field-help"
         >{$t(
           'Ceiling on client-requested reasoning effort (cost control). A client asking for a higher tier is clamped down to this one. Leave at no cap to pass the client value through.',
@@ -460,10 +457,15 @@
   <div class="form-section-body">
     <label class="flex flex-col gap-1 text-sm">
       <span class="field-label">{$t('Budget period')}</span>
-      <select class="select" bind:value={form.budgetPeriod} aria-label={$t('Budget period')}>
-        <option value="rolling">{$t('Rolling refill')}</option>
-        <option value="weekly">{$t('Fixed 7-day cycle')}</option>
-      </select>
+      <Select
+        fullWidth
+        bind:value={form.budgetPeriod}
+        aria-label={$t('Budget period')}
+        options={[
+          { value: 'rolling', label: $t('Rolling refill') },
+          { value: 'weekly', label: $t('Fixed 7-day cycle') },
+        ]}
+      />
     </label>
     {#if form.budgetPeriod === 'weekly'}
       <label class="flex flex-col gap-1 text-sm">
@@ -538,24 +540,25 @@
     {#if form.budgetPeriod === 'rolling'}
       <label class="flex flex-col gap-1 text-sm">
         <span class="field-label">{$t('When over budget')}</span>
-        <select
+        <Select
           bind:value={form.overBudgetBehavior}
+          fullWidth
           aria-label={$t('When over budget')}
-          class="select"
-        >
-          <option value="degrade">{$t('Degrade to a cheaper lane')}</option>
-          <option value="reject">{$t('Reject (429)')}</option>
-        </select>
+          options={[
+            { value: 'degrade', label: $t('Degrade to a cheaper lane') },
+            { value: 'reject', label: $t('Reject (429)') },
+          ]}
+        />
       </label>
       {#if form.overBudgetBehavior === 'degrade'}
         <label class="flex flex-col gap-1 text-sm">
           <span class="field-label">{$t('Degrade lane')}</span>
-          <select bind:value={form.degradeLane} aria-label={$t('Degrade lane')} class="select">
-            <option value="">{$t('Default (economy)')}</option>
-            {#each lanes as lane (lane)}
-              <option value={lane}>{lane}</option>
-            {/each}
-          </select>
+          <Select
+            bind:value={form.degradeLane}
+            fullWidth
+            aria-label={$t('Degrade lane')}
+            options={[{ value: '', label: $t('Default (economy)') }, ...plainOptions(lanes)]}
+          />
         </label>
       {/if}
     {/if}
@@ -582,16 +585,17 @@
   <div class="form-section-body">
     <label class="flex flex-col gap-1 text-sm">
       <span class="field-label">{$t('Request content storage')}</span>
-      <select
-        class="select"
+      <Select
+        fullWidth
         aria-label={$t('Request content storage')}
         bind:value={form.requestContentMode}
-      >
-        <option value="inherit">{$t('Inherit system setting')}</option>
-        <option value="none">{$t('Metadata only')}</option>
-        <option value="payload">{$t('Full payload for every request')}</option>
-        <option value="session">{$t('Incremental transcript per session')}</option>
-      </select>
+        options={[
+          { value: 'inherit', label: $t('Inherit system setting') },
+          { value: 'none', label: $t('Metadata only') },
+          { value: 'payload', label: $t('Full payload for every request') },
+          { value: 'session', label: $t('Incremental transcript per session') },
+        ]}
+      />
     </label>
     <span class="field-help"
       >{$t(
@@ -609,22 +613,28 @@
     <div class="grid grid-cols-2 gap-3">
       <label class="flex flex-col gap-1 text-sm">
         <span class="field-label">{$t('Memory mode')}</span>
-        <select class="select" aria-label={$t('Memory mode')} bind:value={form.memoryMode}>
-          <option value="off">{$t('Off')}</option>
-          <option value="observe">{$t('Observe (record only)')}</option>
-          <option value="inject">{$t('Inject (record + hydrate)')}</option>
-        </select>
+        <Select
+          fullWidth
+          aria-label={$t('Memory mode')}
+          bind:value={form.memoryMode}
+          options={[
+            { value: 'off', label: $t('Off') },
+            { value: 'observe', label: $t('Observe (record only)') },
+            { value: 'inject', label: $t('Inject (record + hydrate)') },
+          ]}
+        />
       </label>
       <label class="flex flex-col gap-1 text-sm">
         <span class="field-label">{$t('Thread source')}</span>
-        <select
-          class="select"
+        <Select
+          fullWidth
           aria-label={$t('Thread source')}
           bind:value={form.memoryThreadSource}
-        >
-          <option value="header">{$t('Header only (x-thread-id)')}</option>
-          <option value="auto">{$t('Auto (derive from client signals)')}</option>
-        </select>
+          options={[
+            { value: 'header', label: $t('Header only (x-thread-id)') },
+            { value: 'auto', label: $t('Auto (derive from client signals)') },
+          ]}
+        />
       </label>
     </div>
     <label class="flex flex-col gap-1 text-sm">

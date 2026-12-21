@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { Checkbox, Select } from '@helm/ui';
+  import { PROXY_TYPE_OPTIONS } from '$lib/select-options';
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
   import { onDestroy, onMount, untrack } from 'svelte';
   import {
@@ -276,11 +278,12 @@
       <div class="mt-3 flex flex-col gap-3">
         <label class="flex flex-col gap-1 text-sm">
           <span class="field-label">{$t('Provider')}</span>
-          <select bind:value={providerId} class="select" aria-label={$t('Provider')}>
-            {#each providers as p (p.id)}
-              <option value={p.id}>{p.name}</option>
-            {/each}
-          </select>
+          <Select
+            bind:value={providerId}
+            fullWidth
+            aria-label={$t('Provider')}
+            options={providers.map((p) => ({ value: p.id, label: p.name }))}
+          />
           <span class="field-help">
             {#if selected?.flow !== 'manual_paste'}
               {isXai
@@ -359,7 +362,7 @@
            already tunnels through it — the operator's real IP is never exposed. -->
         <div class="flex flex-col gap-2">
           <label class="flex items-center gap-2 text-sm">
-            <input type="checkbox" class="checkbox" bind:checked={useProxy} />
+            <Checkbox bind:checked={useProxy} />
             <span class="field-label">{$t('Use a proxy (optional)')}</span>
           </label>
           {#if useProxy}
@@ -371,11 +374,7 @@
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label class="flex flex-col gap-1 text-sm">
                 <span class="field-label">{$t('Type')}</span>
-                <select class="select" bind:value={proxyType}>
-                  <option value="http">HTTP</option>
-                  <option value="https">HTTPS</option>
-                  <option value="socks5">SOCKS5</option>
-                </select>
+                <Select fullWidth bind:value={proxyType} options={PROXY_TYPE_OPTIONS} />
               </label>
               <label class="flex flex-col gap-1 text-sm">
                 <span class="field-label">{$t('Host')}</span>

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { chooseValue, shownLabel } from '$lib/test/select';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Lane } from '$lib/api/lanes.js';
 import type { ModelOption } from '$lib/api/models.js';
@@ -86,9 +87,7 @@ describe('lanes page', () => {
     await fireEvent.input(cards[0].querySelector("input[name='primary']") as HTMLInputElement, {
       target: { value: 'new-balanced' },
     });
-    await fireEvent.change(within(cards[1]).getByTestId('reasoning-effort'), {
-      target: { value: 'medium' },
-    });
+    await chooseValue(within(cards[1]).getByTestId('reasoning-effort'), 'medium');
     await fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
     await waitFor(() => expect(saveLanes).toHaveBeenCalledTimes(1));
@@ -140,9 +139,9 @@ describe('lanes page', () => {
   it('seeds the dropdown from the lane and omits the field when set back to Unset', async () => {
     renderPage([lane('balanced', { reasoning_effort: 'high' })]);
     const card = screen.getByTestId('lane-card');
-    const select = within(card).getByTestId('reasoning-effort') as HTMLSelectElement;
-    expect(select.value).toBe('high'); // seeded from the lane's forced value
-    await fireEvent.change(select, { target: { value: '' } }); // Unset
+    const select = within(card).getByTestId('reasoning-effort');
+    expect(shownLabel(select)).toBe('High'); // seeded from the lane's forced value
+    await chooseValue(select, ''); // Unset
     await fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
 
     await waitFor(() => expect(saveLanes).toHaveBeenCalledTimes(1));
