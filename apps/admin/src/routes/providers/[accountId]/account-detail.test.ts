@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { invalidateAll, replaceState } from '$app/navigation';
+import { invalidateAll, pushState, replaceState } from '$app/navigation';
 import { resetMockPage, setMockPage } from '$lib/test/app-stores.mock';
 import type { OAuthOverview } from '$lib/api/oauth.js';
 import type { AccountDetailData } from './+page.js';
@@ -61,9 +61,11 @@ const data: AccountDetailData = {
 describe('provider account detail', () => {
   beforeEach(() => {
     invalidateAllMock.mockReset();
+    vi.mocked(pushState).mockReset();
+    vi.mocked(replaceState).mockReset();
     vi.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 7, 18, 14, 0));
-    // The usage history is the "usage" tab of the account home (?tab=usage).
-    setMockPage({ path: '/providers/x?tab=usage' });
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+    setMockPage({ path: '/providers/x' });
   });
 
   afterEach(() => {
@@ -73,7 +75,7 @@ describe('provider account detail', () => {
 
   it('hides the window switcher when the account has a single reset window', () => {
     render(AccountDetailPage, { data });
-    expect(screen.queryByRole('tablist', { name: 'Reset window' })).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: 'Reset window' })).toBeNull();
   });
 
   it('shows the window switcher when there are several reset windows', () => {
@@ -85,8 +87,8 @@ describe('provider account detail', () => {
         periods: { ...data.periods, current: [...data.periods.current, second] },
       },
     });
-    const tabs = screen.getByRole('tablist', { name: 'Reset window' });
-    expect(within(tabs).getAllByRole('tab')).toHaveLength(2);
+    const windows = screen.getByRole('radiogroup', { name: 'Reset window' });
+    expect(within(windows).getAllByRole('radio')).toHaveLength(2);
   });
 
   it.each(['primary', 'secondary'])(
@@ -128,7 +130,7 @@ describe('provider account detail', () => {
         },
       });
 
-      expect(screen.queryByRole('tablist', { name: 'Reset window' })).toBeNull();
+      expect(screen.queryByRole('radiogroup', { name: 'Reset window' })).toBeNull();
       expect(screen.getByText('resets in 3d 0h')).toBeInTheDocument();
       const table = screen.getByRole('table');
       expect(within(table).getByText('383M')).toBeInTheDocument();
@@ -138,7 +140,7 @@ describe('provider account detail', () => {
       expect(screen.queryByText('5.5M')).toBeNull();
       expect(screen.queryByText('100%')).toBeNull();
 
-      await fireEvent.click(screen.getByRole('button', { name: 'Daily' }));
+      await fireEvent.click(screen.getByRole('radio', { name: 'Daily' }));
       expect(within(table).getByText('42K')).toBeInTheDocument();
     },
   );
@@ -189,7 +191,7 @@ describe('provider account detail', () => {
     expect(invalidateAllMock).toHaveBeenCalledOnce();
   });
 
-  describe('account home', () => {
+  describe('one flat page', () => {
     const overview = {
       configured: true,
       selectionStrategy: 'balanced',
@@ -228,79 +230,139 @@ describe('provider account detail', () => {
       },
     } as unknown as OAuthOverview;
 
-    it('opens on the overview with the quota bars and keeps the usage history one tab away', async () => {
-      setMockPage({ path: '/providers/x' });
-      render(AccountDetailPage, { data: { ...data, overview } });
-      expect(screen.getByTestId('account-overview')).toBeInTheDocument();
-      expect(screen.getByText('20% left')).toBeInTheDocument();
-      expect(screen.queryByRole('table')).not.toBeInTheDocument();
-      await fireEvent.click(screen.getByRole('tab', { name: 'Usage' }));
-      expect(vi.mocked(replaceState)).toHaveBeenLastCalledWith('?tab=usage', {});
-      expect(screen.getByRole('table')).toBeInTheDocument();
-    });
-
-    it('fills the overview with a usage trend, a models summary and a settings summary', async () => {
-      setMockPage({ path: '/providers/x' });
-      const many = {
+    const withModels = (models: string[]): OAuthOverview =>
+      ({
         ...overview,
         providers: [
           {
             ...overview.providers[0]!,
-            accounts: [
-              {
-                ...overview.providers[0]!.accounts[0]!,
-                models: ['m-1', 'm-2', 'm-3', 'm-4', 'm-5', 'm-6', 'm-7'],
-              },
-            ],
+            accounts: [{ ...overview.providers[0]!.accounts[0]!, models }],
           },
         ],
-      } as unknown as OAuthOverview;
-      const older = data.periods.current[0]!;
-      render(AccountDetailPage, {
-        data: {
-          ...data,
-          overview: many,
-          periods: {
-            ...data.periods,
-            periods: [1, 2, 3].map((n) => ({
-              ...older,
-              periodStartMs: older.periodStartMs - n * 7 * 86_400_000,
-              periodEndMs: older.periodEndMs - n * 7 * 86_400_000,
-              tokens: n * 1_000_000,
-            })),
-          },
-        },
-      });
+      }) as unknown as OAuthOverview;
 
+    it('shows quota, current period, history, models and settings together, with no tabs', () => {
+      render(AccountDetailPage, { data: { ...data, overview } });
+      expect(screen.queryAllByRole('tab')).toHaveLength(0);
+      expect(screen.getByTestId('account-overview')).toBeInTheDocument();
+      expect(screen.getByTestId('account-current-period')).toBeInTheDocument();
+      expect(screen.getByTestId('account-history')).toBeInTheDocument();
+      expect(screen.getByTestId('account-models')).toBeInTheDocument();
+      expect(screen.getByTestId('account-settings-summary')).toBeInTheDocument();
+      expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent?.trim())).toEqual(
+        expect.arrayContaining(['Quota and balance', 'Current period', 'Models', 'Account settings']),
+      );
+    });
+
+    it('draws the quota as flat rows, with the percent left and the reset next to the bar', () => {
+      render(AccountDetailPage, { data: { ...data, overview } });
+      const row = within(screen.getByTestId('account-quota-windows')).getByTestId('account-quota-row');
+      expect(within(row).getByText('Weekly')).toBeInTheDocument();
+      expect(within(row).getByText('20% left')).toBeInTheDocument();
+    });
+
+    it('shows the three numbers of the period and the trend in the same section', () => {
+      render(AccountDetailPage, { data: { ...data, overview } });
+      const stats = within(screen.getByTestId('account-period-stats'));
+      expect(stats.getByText('Requests')).toBeInTheDocument();
+      expect(stats.getByText('3.6K')).toBeInTheDocument();
+      expect(stats.getByText('383M')).toBeInTheDocument();
+      expect(stats.getByText('$369.37')).toBeInTheDocument();
       const trend = screen.getByTestId('account-trend');
-      expect(within(trend).getAllByTestId('account-trend-bar')).toHaveLength(4);
-
-      const models = screen.getByTestId('account-models-summary');
-      expect(within(models).getByText('7')).toBeInTheDocument();
-      expect(within(models).getAllByRole('listitem')).toHaveLength(5);
-      expect(within(models).getByText('+2 more')).toBeInTheDocument();
-      await fireEvent.click(within(models).getByRole('button', { name: 'View all models' }));
-      expect(vi.mocked(replaceState)).toHaveBeenLastCalledWith('?tab=models', {});
+      expect(within(trend).getAllByTestId('account-trend-bar')).toHaveLength(2);
     });
 
-    it('summarises the settings on the overview and links to the settings tab', async () => {
-      setMockPage({ path: '/providers/x' });
+    it('opens on the top of the page when the address has no section, and does not scroll', () => {
       render(AccountDetailPage, { data: { ...data, overview } });
-      const summary = screen.getByTestId('account-settings-summary');
-      expect(within(summary).getByText('20')).toBeInTheDocument();
-      expect(within(summary).getByText('Auto-reset')).toBeInTheDocument();
-      await fireEvent.click(within(summary).getByRole('button', { name: 'Edit settings' }));
-      expect(vi.mocked(replaceState)).toHaveBeenLastCalledWith('?tab=settings', {});
+      expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
+      expect(screen.getByTestId('account-tab-overview')).toHaveAttribute('aria-current', 'location');
     });
 
-    it('lays the quota windows out at a readable width', () => {
-      setMockPage({ path: '/providers/x' });
+    it.each(['usage', 'models', 'settings'])(
+      'an old ?tab=%s link scrolls to that section and is rewritten to ?section=',
+      (section) => {
+        setMockPage({ path: `/providers/x?source=&tab=${section}` });
+        render(AccountDetailPage, { data: { ...data, overview } });
+        expect(screen.getByTestId(`account-tab-${section}`)).toHaveAttribute(
+          'aria-current',
+          'location',
+        );
+        expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+        expect(vi.mocked(replaceState)).toHaveBeenCalledWith(
+          `?source=&section=${section}`,
+          {},
+        );
+      },
+    );
+
+    it('a ?section= link needs no rewrite', () => {
+      setMockPage({ path: '/providers/x?section=models' });
       render(AccountDetailPage, { data: { ...data, overview } });
-      const grid = screen.getByTestId('account-quota-windows');
-      expect(grid.className).toContain('minmax(14rem,24rem)');
+      expect(screen.getByTestId('account-tab-models')).toHaveAttribute('aria-current', 'location');
+      expect(vi.mocked(replaceState)).not.toHaveBeenCalled();
     });
 
-    it('shows status and the same actions as the row, and the models and settings tabs', async () => {
+    it('choosing a section in the bar pushes ?section= and keeps other parameters', async () => {
+      setMockPage({ path: '/providers/x?source=upstream' });
+      render(AccountDetailPage, { data: { ...data, overview: null } });
+      await fireEvent.click(screen.getByTestId('account-tab-usage'));
+      expect(vi.mocked(pushState)).toHaveBeenLastCalledWith('?source=upstream&section=usage', {});
+    });
+
+    it('lists every model inline when there are 20 or fewer', () => {
+      render(AccountDetailPage, {
+        data: { ...data, overview: withModels(Array.from({ length: 20 }, (_, i) => `m-${i + 1}`)) },
+      });
+      const models = screen.getByTestId('account-models');
+      expect(within(models).getAllByRole('listitem')).toHaveLength(20);
+      expect(within(models).queryByRole('button', { name: /Show the other/ })).toBeNull();
+      expect(within(models).getByRole('button', { name: 'Edit models' })).toBeInTheDocument();
+    });
+
+    it('shows the first 16 of a long model list and reveals the rest on request', async () => {
+      render(AccountDetailPage, {
+        data: { ...data, overview: withModels(Array.from({ length: 30 }, (_, i) => `m-${i + 1}`)) },
+      });
+      const models = screen.getByTestId('account-models');
+      expect(within(models).getAllByRole('listitem')).toHaveLength(16);
+      await fireEvent.click(within(models).getByRole('button', { name: 'Show the other 14' }));
+      expect(within(models).getAllByRole('listitem')).toHaveLength(30);
+      expect(within(models).queryByRole('button', { name: /Show the other/ })).toBeNull();
+    });
+
+    it('summarises the account settings as facts and opens the editor on request', async () => {
+      render(AccountDetailPage, { data: { ...data, overview } });
+      const facts = screen.getByTestId('account-settings-summary');
+      expect(within(facts).getByText('Codex')).toBeInTheDocument();
+      expect(within(facts).getByText('20')).toBeInTheDocument();
+      expect(within(facts).getByText('Auto-reset')).toBeInTheDocument();
+      expect(screen.queryByTestId('account-settings')).toBeNull();
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Edit settings' }));
+      const settings = screen.getByTestId('account-settings');
+      expect(within(settings).getByRole('spinbutton', { name: 'Priority' })).toHaveValue(20);
+      expect(within(settings).getByRole('switch', { name: 'Auto-reset' })).toBeChecked();
+      expect(within(settings).getByRole('button', { name: 'Proxy' })).toBeInTheDocument();
+      expect(screen.queryByTestId('account-settings-summary')).toBeNull();
+
+      await fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+      expect(screen.getByTestId('account-settings-summary')).toBeInTheDocument();
+    });
+
+    it('a link to the settings section opens the editor straight away', () => {
+      setMockPage({ path: '/providers/x?section=settings' });
+      render(AccountDetailPage, { data: { ...data, overview } });
+      expect(screen.getByTestId('account-settings')).toBeInTheDocument();
+    });
+
+    it('says in one muted line who provides the account and how it is set up', () => {
+      render(AccountDetailPage, { data: { ...data, overview } });
+      expect(screen.getByTestId('account-summary').textContent).toMatch(
+        /^Codex · Direct · Priority 20 · Updated /,
+      );
+    });
+
+    it('shows status and the same actions as the row', () => {
       render(AccountDetailPage, { data: { ...data, overview } });
       expect(screen.getByTestId('account-status')).toHaveTextContent('Normal');
       expect(screen.getByRole('switch', { name: 'Schedulable' })).toBeChecked();
@@ -308,35 +370,21 @@ describe('provider account detail', () => {
       expect(within(actions).getByRole('button', { name: 'Test' })).toBeInTheDocument();
       expect(within(actions).getAllByRole('button', { name: 'Manage' }).length).toBeGreaterThan(0);
       expect(within(actions).getByTestId('provider-actions')).toBeInTheDocument();
-      expect(screen.getAllByRole('tab').map((tab) => tab.textContent?.trim())).toEqual([
-        'Overview',
-        'Usage',
-        'Models',
-        'Settings',
-      ]);
+      expect(
+        within(screen.getByTestId('account-sections'))
+          .getAllByRole('link')
+          .map((link) => link.textContent?.trim()),
+      ).toEqual(['Overview', 'Usage', 'Models', 'Settings']);
     });
 
-    it('lists the models and the labelled settings in their tabs', async () => {
-      setMockPage({ path: '/providers/x?tab=models' });
-      const view = render(AccountDetailPage, { data: { ...data, overview } });
-      const models = screen.getByTestId('account-models');
-      expect(within(models).getByText('gpt-5.5')).toBeInTheDocument();
-      expect(within(models).getByText('gpt-5.4')).toBeInTheDocument();
-      view.unmount();
-      setMockPage({ path: '/providers/x?tab=settings' });
-      render(AccountDetailPage, { data: { ...data, overview } });
-      const settings = screen.getByTestId('account-settings');
-      expect(within(settings).getByRole('spinbutton', { name: 'Priority' })).toHaveValue(20);
-      expect(within(settings).getByRole('switch', { name: 'Auto-reset' })).toBeChecked();
-      expect(within(settings).getByRole('button', { name: 'Proxy' })).toBeInTheDocument();
-    });
-
-    it('is read-only without a local account row: only overview and usage', () => {
+    it('is read-only without a local account row: only quota and usage', () => {
       render(AccountDetailPage, { data: { ...data, overview: null } });
-      expect(screen.getAllByRole('tab').map((tab) => tab.textContent?.trim())).toEqual([
-        'Overview',
-        'Usage',
-      ]);
+      expect(
+        within(screen.getByTestId('account-sections'))
+          .getAllByRole('link')
+          .map((link) => link.textContent?.trim()),
+      ).toEqual(['Overview', 'Usage']);
+      expect(screen.queryByTestId('account-models')).toBeNull();
       expect(screen.queryByRole('button', { name: 'Manage' })).not.toBeInTheDocument();
     });
   });

@@ -7,6 +7,7 @@ export const goto = vi.fn();
 export const invalidate = vi.fn();
 export const invalidateAll = vi.fn();
 export const replaceState = vi.fn();
+export const pushState = vi.fn();
 
 // `beforeNavigate` registers a callback that the real router calls before every
 // navigation. The mock keeps the callbacks so a test can play a navigation with
