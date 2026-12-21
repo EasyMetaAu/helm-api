@@ -533,6 +533,7 @@ describe('key page: one flat page', () => {
   });
 
   it('opens on the section named in the address and scrolls to it', () => {
+    setMockPage({ path: '/keys/k1?section=usage' });
     render(KeyDetailPage, { data: pageData({ filters: { section: 'usage' } }) });
     expect(screen.getByTestId('key-tab-usage')).toHaveAttribute('aria-current', 'location');
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
@@ -550,6 +551,18 @@ describe('key page: one flat page', () => {
     expect(vi.mocked(pushState)).toHaveBeenLastCalledWith('?section=requests&range=7d', {});
     await fireEvent.click(screen.getByTestId('key-tab-overview'));
     expect(vi.mocked(pushState)).toHaveBeenLastCalledWith('?range=7d', {});
+  });
+
+  it('Back after a section click goes to the section before it, even though page.url never moved', async () => {
+    setMockPage({ path: '/keys/k1' });
+    render(KeyDetailPage, { data: pageData() });
+    await fireEvent.click(screen.getByTestId('key-tab-requests'));
+    expect(screen.getByTestId('key-tab-requests')).toHaveAttribute('aria-current', 'location');
+    // Back: the address is the one the page was opened on; `page.url` still says the same.
+    setMockPage({ path: '/keys/k1' });
+    await waitFor(() =>
+      expect(screen.getByTestId('key-tab-overview')).toHaveAttribute('aria-current', 'location'),
+    );
   });
 
   it('"See usage" jumps to the usage section', async () => {
@@ -729,6 +742,7 @@ describe('key page: usage', () => {
   });
 
   it('changing the period keeps the section the reader is on', async () => {
+    setMockPage({ path: '/keys/k1?section=usage' });
     render(KeyDetailPage, { data: pageData({ filters: { section: 'usage' } }) });
     await fireEvent.click(screen.getByTestId('range-7d'));
     expect(goto).toHaveBeenLastCalledWith('?section=usage&range=7d', expect.anything());
