@@ -27,6 +27,7 @@ function detail(overrides: Partial<RequestDetail> = {}): RequestDetail {
     ts: '2026-05-31T10:00:00Z',
     key_prefix: 'helm_live_ab12',
     key_name: 'Production backend',
+    key_id: null,
     session: { ref: 'sess_1', label: 'Support case', source: 'header' },
     requested_model: 'gpt-4o',
     reasoning_effort: null,
@@ -203,14 +204,9 @@ describe('hero band', () => {
 });
 
 describe('entity links', () => {
-  it('links the key (resolved from the key list), lane, rule, session and account', async () => {
-    listKeys.mockResolvedValue([
-      { key_id: 'key_9', prefix: 'helm_live_ab12', name: 'Production backend' },
-    ]);
-    open(detail());
-    await vi.waitFor(() =>
-      expect(screen.getByTestId('link-key')).toHaveAttribute('href', '/keys/key_9'),
-    );
+  it('links the key (by its recorded id), lane, rule, session and account', () => {
+    open(detail({ key_id: 'key_9' }));
+    expect(screen.getByTestId('link-key')).toHaveAttribute('href', '/keys/key_9');
     expect(screen.getByTestId('link-lane')).toHaveAttribute('href', '/lanes?lane=premium');
     expect(screen.getByTestId('link-rule')).toHaveAttribute('href', '/policies?rule=policy_x');
     expect(screen.getByTestId('link-session')).toHaveAttribute(
@@ -223,10 +219,17 @@ describe('entity links', () => {
     );
   });
 
-  it('shows the key as plain text when it cannot be matched to exactly one key', async () => {
-    open(detail());
-    await vi.waitFor(() => expect(listKeys).toHaveBeenCalled());
+  it('links the recorded key id without downloading the key list', () => {
+    // A second key with the same name and prefix must not matter: the id comes from the record.
+    open(detail({ key_id: 'key_b' }));
+    expect(screen.getByTestId('link-key')).toHaveAttribute('href', '/keys/key_b');
+    expect(listKeys).not.toHaveBeenCalled();
+  });
+
+  it('shows the key as plain text when the request recorded no key id', () => {
+    open(detail({ key_id: null }));
     expect(screen.getByTestId('link-key').tagName).toBe('SPAN');
+    expect(listKeys).not.toHaveBeenCalled();
   });
 
   it('also links the lanes and the matched rule inside the route timeline', () => {
