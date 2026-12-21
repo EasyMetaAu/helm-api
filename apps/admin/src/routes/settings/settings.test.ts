@@ -1,10 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { chooseValue, readOptions, shownLabel } from '$lib/test/select';
 import type { RuntimeSettings } from '$lib/api/settings.js';
 import { saveSettings } from '$lib/api/settings.js';
 import { pushState, replaceState } from '$lib/test/app-navigation.mock';
-import { resetMockPage, setMockPage } from '$lib/test/app-stores.mock';
+import { reemitMockPage, resetMockPage, setMockPage } from '$lib/test/app-stores.mock';
 import SettingsPage from './+page.svelte';
 
 vi.mock('$lib/api/cleanup.js', () => ({
@@ -161,6 +162,43 @@ describe('settings navigation and labels', () => {
     );
     expect(scroll.mock.instances.at(-1)).toBe(document.getElementById('logging'));
     scroll.mockRestore();
+  });
+
+  it('Back after an index click goes to the section before it, even though page.url never moved', async () => {
+    render(SettingsPage, { data });
+    await fireEvent.click(screen.getByRole('link', { name: 'Privacy and content recording' }));
+    expect(location.search).toBe('?section=privacy');
+    // Back: the address is the one the page was opened on; `page.url` still says the same.
+    setMockPage({ path: '/settings' });
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: 'Traffic controls' })).toHaveAttribute(
+        'aria-current',
+        'location',
+      ),
+    );
+  });
+
+  it('keeps the section after its own click when the page store fires again with the old URL', async () => {
+    render(SettingsPage, { data });
+    await fireEvent.click(screen.getByRole('link', { name: 'Privacy and content recording' }));
+    reemitMockPage();
+    await tick();
+    expect(screen.getByRole('link', { name: 'Privacy and content recording' })).toHaveAttribute(
+      'aria-current',
+      'location',
+    );
+  });
+
+  it('the sidebar entry (/settings with no section) returns to the first section', async () => {
+    setMockPage({ path: '/settings?section=retention' });
+    render(SettingsPage, { data });
+    setMockPage({ path: '/settings' });
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: 'Traffic controls' })).toHaveAttribute(
+        'aria-current',
+        'location',
+      ),
+    );
   });
 });
 

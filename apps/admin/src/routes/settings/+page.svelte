@@ -178,30 +178,31 @@
   const sectionItems = $derived(
     SETTINGS_SECTIONS.map((id) => ({ id, label: sectionTitle[id], testid: `settings-nav-${id}` })),
   );
-  let activeSection = $state<SettingsSection>(
-    untrack(() => parseSection($page.url.searchParams.get('section'))),
-  );
+  // The address bar (`location`), not `$page.url`, is the source of truth: the shallow
+  // `pushState` / `replaceState` write it at once but never move `page.url`, so after them
+  // `$page.url` is stale (a Back that lands on the search it last saw would look unchanged).
+  const addressSection = (): SettingsSection =>
+    parseSection(new URLSearchParams(location.search).get('section'));
+  let activeSection = $state<SettingsSection>(addressSection());
   // The top of the page needs no scroll; a section named in the address does.
   const linkedSection = $derived(
     activeSection === SETTINGS_SECTIONS[0] ? undefined : activeSection,
   );
-  let seenSearch = untrack(() => $page.url.search);
 
   function pushSection(id: string): void {
     activeSection = parseSection(id);
-    pushState(sectionSearch($page.url.search, activeSection), {});
+    pushState(sectionSearch(location.search, activeSection), {});
   }
   function replaceSection(id: string): void {
     activeSection = parseSection(id);
-    replaceState(sectionSearch($page.url.search, activeSection), {});
+    replaceState(sectionSearch(location.search, activeSection), {});
   }
 
-  // A pasted link or back/forward changes the address for real: follow it.
+  // Back/forward, a pasted link and the sidebar entry change the address: follow it. Our own
+  // writes already match `activeSection`, so they re-emit `$page` without a change here.
   $effect(() => {
-    const search = $page.url.search;
-    if (search === seenSearch) return;
-    seenSearch = search;
-    const id = parseSection($page.url.searchParams.get('section'));
+    void $page; // fires after every navigation, shallow or real
+    const id = addressSection();
     if (id === untrack(() => activeSection)) return;
     activeSection = id;
     document.getElementById(id)?.scrollIntoView({ block: 'start' });

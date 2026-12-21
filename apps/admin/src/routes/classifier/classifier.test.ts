@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClassifierConfig } from '$lib/api/classifier.js';
 import { replaceState } from '$lib/test/app-navigation.mock';
-import { resetMockPage, setMockPage } from '$lib/test/app-stores.mock';
+import { reemitMockPage, resetMockPage, setMockPage } from '$lib/test/app-stores.mock';
 import ClassifierPage from './+page.svelte';
 
 // The page consumes data from `load` (mocked via the `data` prop) and writes
@@ -272,6 +273,28 @@ describe('classifier tabs (?tab=)', () => {
     await fireEvent.click(screen.getByRole('tab', { name: 'Layer-1 rules' }));
     expect(replaceState).toHaveBeenLastCalledWith('?tab=rules', {});
     expect(screen.getByLabelText(/confidence threshold/i)).toHaveValue(0.7);
+  });
+
+  it('keeps the chosen tab when the page store fires again with the old URL (shallow routing)', async () => {
+    renderPage(config());
+    await fireEvent.click(screen.getByRole('tab', { name: 'Small-model review' }));
+    reemitMockPage();
+    await tick();
+    expect(screen.getByRole('tab', { name: 'Small-model review' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+  });
+
+  it('the sidebar entry (/classifier with no tab) returns to the rules tab', async () => {
+    renderPage(config());
+    await fireEvent.click(screen.getByRole('tab', { name: 'Small-model review' }));
+    setMockPage({ path: '/classifier' });
+    await tick();
+    expect(screen.getByRole('tab', { name: 'Layer-1 rules' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
   });
 });
 
