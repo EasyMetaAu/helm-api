@@ -116,4 +116,10 @@ describe("Memory page: the same record layout as the admin, scope fixed to the k
     }
     expect(memory).toContain('data-testid="reflection-row"');
   });
+
+  it("shows fact and reflection status as capitalised words, not raw lowercase keys", () => {
+    expect(memory).not.toMatch(/\$t\("(active|archived|pruned|superseded)"\)/);
+    expect(memory).toContain('$t("Active")');
+    expect(memory).toContain('$t("Archived")');
+  });
 });

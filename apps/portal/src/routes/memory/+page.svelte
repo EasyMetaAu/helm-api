@@ -201,10 +201,13 @@
   // A live fact is the normal case (a dot); superseded / archived / pruned get a neutral pill.
   function factStatus(fact: Fact): { live: boolean; text: string } {
     if (fact.status === "active") {
-      if (fact.superseded) return { live: false, text: $t("superseded") };
-      return { live: true, text: $t("active") };
+      if (fact.superseded) return { live: false, text: $t("Superseded") };
+      return { live: true, text: $t("Active") };
     }
-    return { live: false, text: $t(fact.status) };
+    return {
+      live: false,
+      text: $t(fact.status === "archived" ? "Archived" : "Pruned"),
+    };
   }
 
   function onFactCreated(result: FactCreateResult): void {
@@ -367,9 +370,9 @@
     class="inline-flex flex-wrap items-center gap-x-2 text-caption text-ink-muted"
   >
     {#if reflection.status === "active"}
-      <span class="status-dot status-dot-success">{$t("active")}</span>
+      <span class="status-dot status-dot-success">{$t("Active")}</span>
     {:else}
-      <span class="badge-neutral">{$t("archived")}</span>
+      <span class="badge-neutral">{$t("Archived")}</span>
     {/if}
     <span>{$t("Version")} {reflection.version}</span>
     <span aria-hidden="true">·</span>
