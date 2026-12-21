@@ -1,3 +1,10 @@
 // @helm/ui — shared primitives for the Helm admin and portal apps.
 // Styles are consumed separately: `@import '@helm/ui/helm.css'` from each app's app.css.
-export {};
+export * from './chart/index.js';
+export { default as Checkbox } from './Checkbox.svelte';
+export { default as DateRangePicker } from './DateRangePicker.svelte';
+export type { DateRangeLabels } from './DateRangePicker.svelte';
+export { default as Select } from './Select.svelte';
+export type { SelectGroup, SelectItem, SelectOption, SelectValue } from './select.js';
+export { default as Switch } from './Switch.svelte';
+export { addDays, formatDay, parseDay, todayKey } from './date.js';
