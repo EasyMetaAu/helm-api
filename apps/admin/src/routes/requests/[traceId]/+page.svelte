@@ -12,6 +12,7 @@
   } from '$lib/api/requests.js';
   import { deepEqual } from '$lib/deep-equal.js';
   import { attemptCodeLabel } from '$lib/format/attempt-codes.js';
+  import { enumLabel } from '$lib/format/enum-labels.js';
   import { formatBytes, formatDurationMs, formatTimestamp, formatTps } from '$lib/format.js';
   import { locale, t } from '$lib/i18n';
   import Conversation from '$lib/components/Conversation.svelte';
@@ -361,7 +362,10 @@
             <details class="mt-2 text-sm">
               <summary class="cursor-pointer">{$t('Why this account?')}</summary>
               <p>
-                {selection.strategy} · {selection.reason} · {formatTimestamp(selection.captured_at_ms, $locale)}
+                {selection.strategy} · {selection.reason} · {formatTimestamp(
+                  selection.captured_at_ms,
+                  $locale,
+                )}
               </p>
               <div class="overflow-x-auto">
                 <table class="table-base text-xs">
@@ -418,12 +422,12 @@
         <div>
           <dt class="text-xs uppercase tracking-wide text-slate-400">{$t('Reasoning effort')}</dt>
           <dd data-testid="reasoning-effort" class="mt-0.5 font-mono text-ink-body">
-            {d.reasoning_effort ?? '—'}
+            {$t(enumLabel('effort', d.reasoning_effort))}
           </dd>
         </div>
         <div>
           <dt class="text-xs uppercase tracking-wide text-slate-400">{$t('Lane')}</dt>
-          <dd class="mt-0.5 text-ink-body">{d.lane || '—'}</dd>
+          <dd class="mt-0.5 text-ink-body">{$t(enumLabel('lane', d.lane))}</dd>
         </div>
         <div>
           <dt class="text-xs uppercase tracking-wide text-slate-400">{$t('Latency')}</dt>
@@ -476,7 +480,9 @@
         </p>
         <dl data-testid="throughput" class="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
           <dt class="text-ink-muted">{$t('TPS')}</dt>
-          <dd data-testid="tps" class="text-right font-mono text-ink-strong">{formatTps(d.tps)}</dd>
+          <dd data-testid="tps" class="text-right font-mono text-ink-strong">
+            {formatTps(d.tps, (value) => $t('{value} tok/s', { value }))}
+          </dd>
 
           <dt class="text-ink-muted">{$t('Time to first token')}</dt>
           <dd data-testid="ttfb" class="text-right font-mono text-ink-strong">

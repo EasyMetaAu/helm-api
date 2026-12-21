@@ -161,7 +161,7 @@
 
 <section class="page gap-6">
   <header class="flex flex-col gap-2">
-    <h1 class="page-title">{$t('System Settings')}</h1>
+    <h1 class="page-title">{$t('Settings')}</h1>
     <p class="section-desc">
       {$t('Runtime settings that take effect immediately, no restart needed.')}
     </p>

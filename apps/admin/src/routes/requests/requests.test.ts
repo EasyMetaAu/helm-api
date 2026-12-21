@@ -215,10 +215,10 @@ describe('requests list page', () => {
     const first = rows[0];
     expect(first).toHaveTextContent('helm_live_ab12'); // key prefix
     expect(first).toHaveTextContent('gpt-4o'); // requested_model
-    expect(first).toHaveTextContent('coding'); // task_type
+    expect(first).toHaveTextContent('Coding'); // task_type
     expect(first).toHaveTextContent('high'); // complexity
     expect(first).toHaveTextContent('rules'); // decided_by
-    expect(within(first).getByTestId('reasoning-effort')).toHaveTextContent('xhigh');
+    expect(within(first).getByTestId('reasoning-effort')).toHaveTextContent('Extra high');
     expect(first).toHaveTextContent('premium'); // lane
     expect(within(first).getByTestId('cell-serving')).toHaveTextContent('anthropic'); // provider
     expect(within(first).getByTestId('cell-serving')).toHaveTextContent('claude-team-a'); // subscription account
@@ -304,7 +304,7 @@ describe('requests list page', () => {
     expect(cells[3]).toHaveTextContent('claude-team-a'); // concrete subscription account
     expect(cells[3]).toHaveTextContent('exec +1'); // execution fallback count
     expect(cells[4]).toHaveTextContent('premium'); // routing lane
-    expect(cells[4]).toHaveTextContent('coding'); // classifier task
+    expect(cells[4]).toHaveTextContent('Coding'); // classifier task
     expect(cells[4]).toHaveTextContent('high'); // classifier complexity
     // The request id is still one hover/click away on the time link.
     expect(cells[0].querySelector('a')).toHaveAttribute('title', 'tr_first');
@@ -1028,7 +1028,7 @@ describe('requests detail page', () => {
     });
 
     expect(screen.getByText('Reasoning effort')).toBeInTheDocument();
-    expect(screen.getByTestId('reasoning-effort')).toHaveTextContent('xhigh');
+    expect(screen.getByTestId('reasoning-effort')).toHaveTextContent('Extra high');
     expect(screen.getByTestId('payload-summary')).toBeInTheDocument();
   });
 

@@ -115,7 +115,7 @@
 
 <section class="page">
   <header class="flex flex-col gap-1">
-    <h1 class="page-title">{$t('Classifier')}</h1>
+    <h1 class="page-title">{$t('Classification')}</h1>
     <p class="section-desc">
       {$t('The classifier decides which lane each request is routed to.')}
     </p>
@@ -414,9 +414,8 @@
       <dd class="text-ink-strong">{$t('System default lane')}</dd>
       <dt class="text-ink-muted">{$t('Cache')}</dt>
       <dd class="text-ink-strong">
-        {cfg.eval.cache.enabled ? $t('on') : $t('off')} · ttl {formatDurationMs(
-          cfg.eval.cache.ttl_sec * 1000,
-        )}
+        {cfg.eval.cache.enabled ? $t('on') : $t('off')} · {$t('cache lifetime')}
+        {formatDurationMs(cfg.eval.cache.ttl_sec * 1000)}
       </dd>
     </dl>
   </div>

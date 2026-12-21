@@ -3,6 +3,7 @@
   import { base } from "$app/paths";
   import { goto } from "$app/navigation";
   import { page as pageStore } from "$app/stores";
+  import { enumLabel } from "$lib/format/enum-labels";
   import { locale, t } from "$lib/i18n";
   import {
     formatUsd,
@@ -45,12 +46,14 @@
     range === "today" || range === "yesterday" ? "hour" : "day",
   );
   // Baseline for the period-over-period delta = the equally-long window immediately
-  // before the selected one (yesterday for today, the prior 7 days for 7d, etc).
+  // before the selected one: for today, the same number of hours just before midnight
+  // (NOT yesterday's whole day); for yesterday, the full day before; 7d/30d, the
+  // previous 7/30 days. The label names that baseline.
   const deltaLabel = $derived(
     range === "today"
-      ? $t("vs yesterday")
+      ? $t("vs the same-length period before")
       : range === "yesterday"
-        ? $t("vs day before")
+        ? $t("vs the full day before")
         : range === "all"
           ? ""
           : $t("vs previous period"),
@@ -373,7 +376,7 @@
       </div>
       <div class="mt-1 text-2xl font-semibold">
         {formatTps(stats.totals.avg_tps, (value) =>
-          $t("{value} tokens/s", { value }),
+          $t("{value} tok/s", { value }),
         )}
       </div>
     </div>
@@ -432,7 +435,7 @@
         <p class="field-help mt-1.5">
           {$t("Resets every {hours}h. Over budget: {behavior}.", {
             hours: Math.round((budget.window_seconds ?? 0) / 3600),
-            behavior: budget?.behavior ?? "",
+            behavior: $t(enumLabel("overBudget", budget?.behavior)),
           })}
         </p>
       {/if}
@@ -445,6 +448,10 @@
       <h2 class="section-header mb-3">{$t("Token usage over time")}</h2>
       {#if trend.length > 0}
         <div class="h-64">
+          <!-- LayerChart reads series labels and axis formatters once at mount, so a
+               locale change (or the dictionary arriving after first paint) must remount
+               it or the legend stays in English. -->
+          {#key $locale}
           <AreaChart
             data={trend}
             x={(d) => d.date}
@@ -476,6 +483,7 @@
               </Tooltip.Root>
             </svelte:fragment>
           </AreaChart>
+          {/key}
         </div>
       {:else}
         <div class="empty-state">
@@ -671,12 +679,13 @@
                   </a>
                 </td>
                 <td data-label={$t("Model")}>{row.served_model ?? "—"}</td>
-                <td data-label={$t("Lane")}>{row.lane}</td>
+                <td data-label={$t("Lane")}>{$t(enumLabel("lane", row.lane))}</td>
                 <td data-label={$t("Status")}>
                   <span
                     class="badge {row.status === 'ok'
                       ? 'badge-ok'
-                      : 'badge-error'}">{row.status}</span
+                      : 'badge-error'}"
+                    >{$t(enumLabel("status", row.status))}</span
                   >
                 </td>
                 <td data-label={$t("Tokens")} class="table-mode:text-right"

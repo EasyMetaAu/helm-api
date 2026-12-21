@@ -1261,7 +1261,7 @@
           .filter(Boolean)
           .join('\n'),
         providerLabel: account ? `${label} · ${account.mask}` : label,
-        typeLabel: 'API Key',
+        typeLabel: $t('API Key'),
         priority: account?.priority ?? null,
         statusGroup: status.group,
         status,
@@ -1298,7 +1298,7 @@
           ? `${$t('Models')}: ${connection.models.map((m) => m.alias).join(', ')}`
           : '',
         providerLabel: connection.base_url,
-        typeLabel: connection.keyless ? $t('No key required') : 'API Key',
+        typeLabel: connection.keyless ? $t('No key required') : $t('API Key'),
         priority: null,
         statusGroup: 'ok',
         status: null,

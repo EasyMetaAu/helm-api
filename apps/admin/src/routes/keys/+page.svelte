@@ -18,6 +18,7 @@
   import EditKeyDialog from '$lib/components/EditKeyDialog.svelte';
   import Modal from '$lib/components/Modal.svelte';
   import { durationParts, formatCount, formatTokens, formatUsd } from '$lib/format.js';
+  import { enumLabel } from '$lib/format/enum-labels.js';
   import { t } from '$lib/i18n';
 
   // API key management view. HARD security line (CLAUDE.md Principle 7 / docs/06): the
@@ -107,7 +108,7 @@
   function budgetParts(key: ApiKeyView): string[] {
     const parts: string[] = [];
     if (key.budget_requests !== null) parts.push(`${formatCount(key.budget_requests)} req`);
-    if (key.budget_tokens !== null) parts.push(`${formatTokens(key.budget_tokens)} tok`);
+    if (key.budget_tokens !== null) parts.push(`${formatTokens(key.budget_tokens)} ${$t('tok')}`);
     if (key.budget_spend_usd !== null) parts.push(formatUsd(key.budget_spend_usd));
     // The rolling window only matters once a cap exists (no cap = no budget at all).
     if (parts.length > 0 && key.budget_weekly_anchor != null) {
@@ -126,7 +127,8 @@
     if (key.rate_limit_tpm !== null) chips.push(`${limitLabel(key.rate_limit_tpm)} TPM`);
     if (key.concurrency_limit !== null)
       chips.push($t('{n} concurrent', { n: key.concurrency_limit }));
-    if (key.max_reasoning_effort) chips.push($t('effort ≤ {e}', { e: key.max_reasoning_effort }));
+    if (key.max_reasoning_effort)
+      chips.push($t('effort ≤ {e}', { e: $t(enumLabel('effort', key.max_reasoning_effort)) }));
     return chips;
   }
 
@@ -354,7 +356,7 @@
                     data-testid="root-warning"
                     class="mt-1 whitespace-normal table-mode:max-w-56 text-xs text-amber-700"
                   >
-                    <span class="badge-warning">{key.role}</span>
+                    <span class="badge-warning">{$t(enumLabel('role', key.role))}</span>
                     {$t('Management plane only — do not feed production traffic.')}
                   </p>
                 {/if}
@@ -384,7 +386,7 @@
                 {#if key.memory_mode !== 'off'}
                   <div class="mt-1 text-xs">
                     {$t('Memory')}:
-                    <span>{key.memory_mode === 'observe' ? $t('Observe') : $t('Inject')}</span>
+                    <span>{$t(enumLabel('memoryMode', key.memory_mode))}</span>
                     {#if key.memory_thread_source === 'auto'}
                       <span>· {$t('auto thread')}</span>
                     {/if}

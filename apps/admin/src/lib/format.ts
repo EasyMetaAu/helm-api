@@ -108,11 +108,17 @@ export function formatDurationMs(ms: number): string {
 // never < 0). Precision: one decimal below 100, whole numbers at/above — LLM
 // generation rates run from ~1 to a few hundred tok/s, so this keeps ~3 sig figs
 // without noise.
-export function formatTps(n: number | null | undefined): string {
+//
+// `render` wraps the number with the localized unit (`$t('{value} tok/s', { value })`
+// → zh `151 Token/秒`); the default keeps the plain English `tok/s` for non-UI callers.
+export function formatTps(
+  n: number | null | undefined,
+  render: (value: string) => string = (value) => `${value} tok/s`,
+): string {
   if (n === null || n === undefined || Number.isNaN(n)) return '—';
   const v = Math.max(0, n);
   const s = v >= 100 ? String(Math.round(v)) : v.toFixed(1).replace(/\.0$/, '');
-  return `${s} tok/s`;
+  return render(s);
 }
 
 // Coarse, magnitude-aware breakdown of a duration (in ms) — the SINGLE source of

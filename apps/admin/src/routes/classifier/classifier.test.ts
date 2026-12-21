@@ -153,7 +153,7 @@ describe('classifier page', () => {
     expect(within_text(details, 'deepseek/deepseek-v4-flash')).toBe(true);
     expect(within_text(details, 'System default lane')).toBe(true);
     expect(within_text(details, '6.9s')).toBe(true);
-    expect(within_text(details, 'ttl 1.5min')).toBe(true);
+    expect(within_text(details, 'cache lifetime 1.5min')).toBe(true);
     // temperature is locked to 0 and surfaced.
     expect(within_text(details, '0')).toBe(true);
     // No editable controls in the read-only eval detail block.

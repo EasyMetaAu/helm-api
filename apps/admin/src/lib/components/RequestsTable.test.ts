@@ -191,10 +191,10 @@ describe('RequestsTable variants', () => {
     const row = screen.getByTestId('request-row');
     expect(within(row).getByTestId('cell-result')).toHaveTextContent('ok');
     expect(within(row).getByTestId('cell-model')).toHaveTextContent('claude-x');
-    expect(within(row).getByTestId('cell-model')).toHaveTextContent('requested: gpt-4o low');
+    expect(within(row).getByTestId('cell-model')).toHaveTextContent('requested: gpt-4o Low');
     expect(within(row).getByTestId('cell-routing')).toHaveTextContent('premium');
-    expect(within(row).getByTestId('cell-routing')).toHaveTextContent('coding');
-    expect(within(row).getByTestId('reasoning-effort')).toHaveTextContent('xhigh');
+    expect(within(row).getByTestId('cell-routing')).toHaveTextContent('Coding');
+    expect(within(row).getByTestId('reasoning-effort')).toHaveTextContent('Extra high');
     expect(within(row).getByTestId('reasoning-effort')).not.toHaveTextContent('Reasoning effort');
     expect(within(row).getByTestId('cell-serving')).toHaveTextContent('anthropic');
     expect(within(row).getByTestId('cell-serving')).toHaveTextContent('exec +1');
@@ -276,7 +276,7 @@ describe('RequestsTable variants', () => {
     expect(within(row).getByTestId('tokens-cell')).toHaveTextContent('↓ 340');
     expect(within(row).getByTestId('tokens-cell')).toHaveTextContent('cached 800');
     expect(within(row).getByTestId('cell-performance')).toHaveTextContent('460ms');
-    expect(within(row).getByTestId('cell-routing')).toHaveTextContent('coding');
+    expect(within(row).getByTestId('cell-routing')).toHaveTextContent('Coding');
     expect(within(row).getByTestId('cell-serving')).toHaveTextContent('claude-team-a');
     expect(within(row).getByTestId('request-detail-link')).toHaveAttribute(
       'href',

@@ -24,6 +24,7 @@
   import Modal from '$lib/components/Modal.svelte';
   import RefreshControl from '$lib/components/RefreshControl.svelte';
   import { formatTimestamp } from '$lib/format.js';
+  import { enumLabel } from '$lib/format/enum-labels.js';
   import { paginationItems } from '$lib/pagination.js';
   import { locale, t } from '$lib/i18n';
 
@@ -554,7 +555,11 @@
         {:else}
           <div class="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1">
             {#each stats.queue.byType as row (`${row.type}:${row.status}`)}
-              <span class="truncate text-ink-muted">{row.type} · {row.status}</span>
+              <span class="truncate text-ink-muted"
+                >{$t(enumLabel('memoryJobType', row.type))} · {$t(
+                  enumLabel('memoryJobStatus', row.status),
+                )}</span
+              >
               <span class="font-mono text-ink-strong">{compactNumber(row.count)}</span>
             {/each}
           </div>

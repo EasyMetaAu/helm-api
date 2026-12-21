@@ -6,6 +6,7 @@
     weeklyAnchorValue,
   } from '$lib/components/KeyCapsForm.svelte';
   import Modal from '$lib/components/Modal.svelte';
+  import { enumLabel } from '$lib/format/enum-labels.js';
   import { t } from '$lib/i18n';
 
   // Edit-key dialog: edits every per-key cap of an EXISTING key in one place. The
@@ -134,7 +135,7 @@
       </div>
       <div class="flex flex-col gap-1">
         <span class="field-label">{$t('Role')}</span>
-        <span class="text-ink-body">{key.role}</span>
+        <span class="text-ink-body">{$t(enumLabel('role', key.role))}</span>
       </div>
     </div>
     <span class="field-help"

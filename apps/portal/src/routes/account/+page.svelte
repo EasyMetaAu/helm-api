@@ -2,6 +2,7 @@
   import { CLIENT_LABELS } from "@helm/shared";
   import { locale, t } from "$lib/i18n";
   import { formatUsd, formatTokens, formatNumber } from "$lib/format";
+  import { enumLabel } from "$lib/format/enum-labels";
   import { getMe, getUsage, type Me } from "$lib/api/portal";
 
   let me = $state<Me | null>(null);
@@ -75,7 +76,7 @@
           <dt class="text-ink-muted">{$t("Key")}</dt>
           <dd class="text-right font-mono">{me.key_prefix}…</dd>
           <dt class="text-ink-muted">{$t("Role")}</dt>
-          <dd class="text-right">{me.role}</dd>
+          <dd class="text-right">{$t(enumLabel("role", me.role))}</dd>
           <dt class="text-ink-muted">{$t("Allowed clients")}</dt>
           <dd class="text-right">
             {me.client_policy == null
@@ -92,7 +93,7 @@
           </dd>
           <dt class="text-ink-muted">{$t("Rate limit")}</dt>
           <dd class="text-right">
-            {rpm === null || rpm === undefined ? $t("unlimited") : `${rpm} rpm`}
+            {rpm === null || rpm === undefined ? $t("unlimited") : `${rpm} RPM`}
           </dd>
           <dt class="text-ink-muted">{$t("Concurrency limit")}</dt>
           <dd class="text-right">
@@ -196,7 +197,7 @@
             <p class="field-help">
               {$t("Resets every {hours}h. Over budget: {behavior}.", {
                 hours: Math.round(me.budget.window_seconds / 3600),
-                behavior: me.budget.behavior,
+                behavior: $t(enumLabel("overBudget", me.budget.behavior)),
               })}
             </p>
           {/if}
@@ -209,7 +210,9 @@
           class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2.5 text-sm"
         >
           <dt class="text-ink-muted">{$t("Memory mode")}</dt>
-          <dd class="text-right">{me.memory.mode}</dd>
+          <dd class="text-right">
+            {$t(enumLabel("memoryMode", me.memory.mode))}
+          </dd>
           <dt class="text-ink-muted">{$t("Project")}</dt>
           <dd class="truncate text-right">
             {me.memory.project_name ?? $t("Private to this key")}

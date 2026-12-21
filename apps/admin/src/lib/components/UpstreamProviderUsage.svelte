@@ -383,7 +383,7 @@
                         >
                       </div>
                       <div class="text-ink-muted">
-                        <span>{formatTokens(usage.tokens)} tok</span> ·
+                        <span>{formatTokens(usage.tokens)} {$t('tok')}</span> ·
                         <span>{formatUsd(usage.costUsd)}</span>
                       </div>
                     {:else}
@@ -566,7 +566,7 @@
                         {$t('{n} req', { n: formatCount(usage.requests) })}
                       </div>
                       <div class="text-ink-muted">
-                        <span>{formatTokens(usage.tokens)} tok</span> ·
+                        <span>{formatTokens(usage.tokens)} {$t('tok')}</span> ·
                         <span>{formatUsd(usage.costUsd)}</span>
                       </div>
                     {:else}
