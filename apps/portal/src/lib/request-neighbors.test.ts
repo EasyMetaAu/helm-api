@@ -5,16 +5,17 @@ const NOW = Date.UTC(2026, 11, 21, 12, 0, 0);
 const search = (q: string) => new URLSearchParams(q);
 
 describe("portalNeighborArgs", () => {
-  it("replays the Portal list filters, window and page size", () => {
+  it("replays the Portal list filters and window from the first batch", () => {
     const args = portalNeighborArgs(
       search(
-        "status=error&model=gpt&lane=premium&decided_by=eval&session=abc&range=7d&page=2&pageSize=25",
+        "status=error&model=gpt&lane=premium&decided_by=eval&session=abc&range=7d",
       ),
       NOW,
     );
-    expect(args.startPage).toBe(2);
+    // The list loads by scrolling: no page in its URL, the row is searched for from the top.
+    expect(args.startPage).toBe(1);
     expect(args.query).toEqual({
-      pageSize: 25,
+      pageSize: 50,
       status: "error",
       model: "gpt",
       lane: "premium",
@@ -23,6 +24,16 @@ describe("portalNeighborArgs", () => {
       start: NOW - 7 * 86_400_000,
       end: undefined,
     });
+  });
+
+  it("ignores page and pageSize on an old list link", () => {
+    const args = portalNeighborArgs(
+      search("status=error&page=3&pageSize=25"),
+      NOW,
+    );
+    expect(args.startPage).toBe(1);
+    expect(args.query.pageSize).toBe(50);
+    expect(args.query.status).toBe("error");
   });
 
   it("uses today and page 1 when the list URL carries no filters", () => {

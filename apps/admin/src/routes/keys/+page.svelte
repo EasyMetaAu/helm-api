@@ -4,6 +4,7 @@
   import { tooltip } from '$lib/tooltip';
   import { untrack } from 'svelte';
   import { base } from '$app/paths';
+  import { page } from '$app/stores';
   import {
     type ApiKeyView,
     type CreatedKey,
@@ -52,7 +53,8 @@
   // The "Connect a client" guide, opened from the header with no minted key (so it
   // shows a <your-helm-key> placeholder). The post-creation flow opens its own
   // instance pre-filled with the fresh plaintext (see CreateKeyDialog).
-  let showConnect = $state<boolean>(false);
+  // `?connect=1` (the Overview checklist's last step) opens it on arrival.
+  let showConnect = $state<boolean>(untrack(() => $page.url.searchParams.get('connect') === '1'));
   // The key_id currently pending a revoke confirmation, if any.
   let confirmingRevoke = $state<string | null>(null);
   let changingStatus = $state<string | null>(null);

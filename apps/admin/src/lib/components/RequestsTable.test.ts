@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { RequestListItem } from '$lib/api/requests.js';
 import { setAccountPrivacy } from '$lib/account-privacy';
@@ -49,17 +50,38 @@ function item(overrides: Partial<RequestListItem> = {}): RequestListItem {
 
 const detailHref = (id: string) => `/requests/${id}`;
 
+// jsdom has no layout, so the two-line card / column switch (a container query in
+// helm.css) is covered by the cards-table.test.ts source checks. These tests cover
+// what each cell shows and which controls it carries.
+
+async function hoverTip(el: HTMLElement): Promise<string> {
+  await userEvent.hover(el);
+  const tip = await screen.findByRole('tooltip');
+  const text = tip.textContent ?? '';
+  await userEvent.unhover(el);
+  return text;
+}
+
 describe('RequestsTable key cell', () => {
-  it('masks the upstream account in both the serving cell and its hover titles', () => {
+  it('masks the upstream account in the model tooltip', async () => {
     setAccountPrivacy(true);
     try {
       render(RequestsTable, { items: [item()], detailHref });
-      const cell = screen.getByTestId('cell-serving');
-      expect(cell.innerHTML).not.toContain('claude-team-a');
-      expect(cell).toHaveTextContent('anthropic');
+      const text = await hoverTip(screen.getByTestId('cell-model'));
+      expect(text).not.toContain('claude-team-a');
+      expect(text).toContain('anthropic');
     } finally {
       setAccountPrivacy(false);
     }
+  });
+
+  it('shows the upstream provider and account in the model tooltip, not in the row', async () => {
+    render(RequestsTable, { items: [item()], detailHref });
+    expect(screen.getByTestId('cell-model')).not.toHaveTextContent('anthropic');
+    const text = await hoverTip(screen.getByTestId('cell-model'));
+    expect(text).toContain('via');
+    expect(text).toContain('anthropic');
+    expect(text).toContain('claude-team-a');
   });
 
   it('renders the key as a filter LINK when given keyHref (the dashboard)', () => {
@@ -82,6 +104,16 @@ describe('RequestsTable key cell', () => {
     expect(onKeyFilter).toHaveBeenCalledWith('k_42');
   });
 
+  it('shows the key name with the prefix muted beneath it, or the bare prefix when unnamed', () => {
+    const { unmount } = render(RequestsTable, { items: [item()], detailHref });
+    expect(screen.getByTestId('cell-key')).toHaveTextContent('Prod');
+    expect(screen.getByTestId('cell-key')).toHaveTextContent('helm_live_ab12');
+    unmount();
+    render(RequestsTable, { items: [item({ key_name: null })], detailHref });
+    expect(screen.getByTestId('cell-key')).toHaveTextContent('helm_live_ab12');
+    expect(screen.getByTestId('cell-key')).not.toHaveTextContent('Prod');
+  });
+
   it('drops the Key column entirely when showKey is false (the key-detail page)', () => {
     render(RequestsTable, {
       items: [item()],
@@ -90,73 +122,69 @@ describe('RequestsTable key cell', () => {
       showKey: false,
     });
     expect(screen.queryByTestId('key-filter')).toBeNull();
-    expect(screen.queryByText('Key')).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Key' })).toBeNull();
   });
 });
 
-describe('RequestsTable variants', () => {
-  it('shows the recorded request body size and keeps legacy rows unknown', () => {
-    const { unmount } = render(RequestsTable, {
-      items: [item({ request_body_bytes: 1_572_864 })],
-      detailHref,
-    });
-    expect(screen.getByTestId('cell-request-body')).toHaveAttribute('title', 'Request body');
-    expect(screen.getByTestId('cell-request-body')).toHaveTextContent('1.5 MB');
-    unmount();
-
-    render(RequestsTable, { items: [item()], detailHref });
-    expect(screen.getByTestId('cell-request-body')).toHaveTextContent('—');
+describe('RequestsTable rows', () => {
+  it('is an ARIA table whose columns follow the plan order', () => {
+    render(RequestsTable, { items: [item()], detailHref, variant: 'full' });
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent?.trim())).toEqual([
+      'Time',
+      'Result',
+      'Key',
+      'Model',
+      'Routing',
+      'Tokens',
+      'Cost',
+      'Duration',
+    ]);
   });
 
-  it('makes Session a filter button or canonical link when the caller provides one', async () => {
-    const session = { ref: 'session_abc', label: 'Support case 42', source: 'header' };
-    const onSessionFilter = vi.fn();
-    const first = render(RequestsTable, {
-      items: [item({ session })],
-      detailHref,
-      onSessionFilter,
-      variant: 'full',
-    });
-    const button = screen.getByTestId('session-filter');
-    expect(button.tagName).toBe('BUTTON');
-    await fireEvent.click(button);
-    expect(onSessionFilter).toHaveBeenCalledWith('session_abc');
-    first.unmount();
-
-    render(RequestsTable, {
-      items: [item({ session })],
-      detailHref,
-      sessionHref: (ref: string) => `/requests?range=all&session_ref=${ref}`,
-      variant: 'key',
-    });
-    expect(screen.getByTestId('session-filter')).toHaveAttribute(
+  it('keeps the whole row clickable and gives it a real detail link on the time', async () => {
+    const onSelect = vi.fn();
+    render(RequestsTable, { items: [item()], detailHref, onSelect });
+    const row = screen.getByTestId('request-row');
+    await fireEvent.click(row);
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ request_id: 'req_1' }));
+    expect(within(row).getByTestId('request-detail-link')).toHaveAttribute(
       'href',
-      '/requests?range=all&session_ref=session_abc',
+      '/requests/req_1',
     );
   });
 
-  it('shows Session on global and key-scoped lists, but not the dashboard', () => {
+  it('does not select the row when an inner control is clicked', async () => {
+    const onSelect = vi.fn();
+    const onKeyFilter = vi.fn();
+    render(RequestsTable, { items: [item()], detailHref, onSelect, onKeyFilter });
+    await fireEvent.click(screen.getByTestId('key-filter'));
+    expect(onKeyFilter).toHaveBeenCalled();
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('marks the selected row', () => {
+    render(RequestsTable, {
+      items: [item(), item({ request_id: 'req_2' })],
+      detailHref,
+      selectedId: 'req_2',
+    });
+    const rows = screen.getAllByTestId('request-row');
+    expect(rows[0]).toHaveAttribute('aria-selected', 'false');
+    expect(rows[1]).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('puts the request id, client trace and session in a tooltip on the time cell', async () => {
     const session = { ref: 'session_abc', label: 'Support case 42', source: 'header' };
-    const { unmount } = render(RequestsTable, {
-      items: [item({ session })],
+    render(RequestsTable, {
+      items: [item({ session, trace_id: 'tr_77' })],
       detailHref,
       variant: 'full',
     });
-    expect(screen.getByTestId('cell-session')).toHaveTextContent('Support case 42');
-    expect(screen.getByTestId('cell-session')).toHaveTextContent('session_abc');
-    unmount();
-
-    const keyScoped = render(RequestsTable, {
-      items: [item({ session })],
-      detailHref,
-      variant: 'key',
-    });
-    expect(screen.getByText('Session')).toBeInTheDocument();
-    expect(screen.getByTestId('cell-session')).toBeInTheDocument();
-    keyScoped.unmount();
-
-    render(RequestsTable, { items: [item({ session })], detailHref, variant: 'recent' });
-    expect(screen.queryByTestId('cell-session')).toBeNull();
+    const text = await hoverTip(screen.getByTestId('request-detail-link'));
+    expect(text).toContain('req_1');
+    expect(text).toContain('tr_77');
+    expect(text).toContain('session_abc');
   });
 
   it('uses request_id for row identity and navigation when client traces are duplicated', () => {
@@ -168,136 +196,108 @@ describe('RequestsTable variants', () => {
       detailHref,
       variant: 'full',
     });
-
     expect(screen.getAllByTestId('request-row')).toHaveLength(2);
     expect(
       screen.getAllByTestId('request-detail-link').map((link) => link.getAttribute('href')),
     ).toEqual(['/requests/req_1', '/requests/req_2']);
   });
 
-  it('renders the full request-audit columns as grouped cells', () => {
+  it('shows the result as a dot with a short label, and the error class beneath a failure', () => {
+    const { unmount } = render(RequestsTable, { items: [item()], detailHref });
+    expect(screen.getByTestId('cell-result')).toHaveTextContent('ok');
+    expect(within(screen.getByTestId('cell-result')).getByTestId('result-dot')).toHaveClass(
+      'status-dot-success',
+    );
+    unmount();
+    render(RequestsTable, {
+      items: [item({ status: 'error', stream_outcome: 'failed', error_class: 'rate_limited' })],
+      detailHref,
+    });
+    expect(within(screen.getByTestId('cell-result')).getByTestId('result-dot')).toHaveClass(
+      'status-dot-danger',
+    );
+    expect(screen.getByTestId('cell-result')).toHaveTextContent(/error/i);
+    expect(screen.getByTestId('cell-result')).toHaveTextContent(/rate/i);
+  });
+
+  it('shows the served model, and the requested one only when it differs', () => {
     render(RequestsTable, {
       items: [
         item({
-          latency_ms: 6911,
+          requested_model: 'gpt-4o',
           requested_reasoning_effort: 'low',
-          reasoning_effort: 'xhigh',
+          final_model: 'claude-x',
         }),
       ],
       detailHref,
       variant: 'full',
     });
-
-    const row = screen.getByTestId('request-row');
-    expect(within(row).getByTestId('cell-result')).toHaveTextContent('ok');
-    expect(within(row).getByTestId('cell-model')).toHaveTextContent('claude-x');
-    expect(within(row).getByTestId('cell-model')).toHaveTextContent('requested: gpt-4o Low');
-    expect(within(row).getByTestId('cell-routing')).toHaveTextContent('premium');
-    expect(within(row).getByTestId('cell-routing')).toHaveTextContent('Coding');
-    expect(within(row).getByTestId('reasoning-effort')).toHaveTextContent('Extra high');
-    expect(within(row).getByTestId('reasoning-effort')).not.toHaveTextContent('Reasoning effort');
-    expect(within(row).getByTestId('cell-serving')).toHaveTextContent('anthropic');
-    expect(within(row).getByTestId('cell-serving')).toHaveTextContent('exec +1');
-    expect(within(row).getByTestId('cell-performance')).toHaveTextContent('6.9s');
-    // The request id rides the time link's title instead of its own wide column.
-    expect(within(row).getByTestId('request-detail-link')).toHaveAttribute('title', 'req_1');
+    const cell = screen.getByTestId('cell-model');
+    expect(cell).toHaveTextContent('claude-x');
+    expect(cell).toHaveTextContent('requested: gpt-4o Low');
   });
 
-  it('fits the full audit trail into eight columns so it does not overflow a laptop screen', () => {
-    render(RequestsTable, { items: [item()], detailHref, variant: 'full' });
-    expect(screen.getAllByRole('columnheader')).toHaveLength(8);
-    const row = screen.getByTestId('request-row');
-    // Serving provider/account now sits under the served model.
-    expect(within(row).getByTestId('cell-model')).toContainElement(
-      within(row).getByTestId('cell-serving'),
-    );
-  });
-
-  it('formats performance latency in minutes from sixty seconds', () => {
-    render(RequestsTable, { items: [item({ latency_ms: 90_000 })], detailHref });
-
-    expect(screen.getByTestId('cell-performance')).toHaveTextContent('1.5min');
-  });
-
-  it('keeps legacy rows compact when reasoning effort was not recorded', () => {
+  it('does not repeat normal auto-routing requests as requested-model drift', () => {
     render(RequestsTable, {
-      items: [item({ requested_reasoning_effort: null, reasoning_effort: null })],
+      items: [item({ requested_model: 'auto', final_model: 'claude-x' })],
       detailHref,
+      variant: 'full',
     });
+    expect(screen.getByTestId('cell-model')).toHaveTextContent('claude-x');
+    expect(screen.getByTestId('cell-model')).not.toHaveTextContent('requested: auto');
+  });
 
+  it('shows the lane and who decided it, without repeating the reasoning effort', () => {
+    render(RequestsTable, {
+      items: [item({ requested_reasoning_effort: 'low', reasoning_effort: 'xhigh' })],
+      detailHref,
+      variant: 'full',
+    });
+    const cell = screen.getByTestId('cell-routing');
+    expect(cell).toHaveTextContent('premium');
+    expect(within(cell).getByTestId('decided-by')).toHaveTextContent('rules');
+    // The effort lives in the model line ("requested: … low") and the tooltip; a third
+    // copy under the chips only made an orphan line.
     expect(screen.queryByTestId('reasoning-effort')).toBeNull();
+    expect(cell).not.toHaveTextContent('Extra high');
   });
 
-  it('shows a partial result and approximate cost for an estimated truncated stream', () => {
+  it('keeps the reasoning effort in the routing tooltip', async () => {
     render(RequestsTable, {
-      items: [
-        item({
-          status: 'error',
-          stream_outcome: 'truncated',
-          usage: { ...item().usage, measurement: 'estimated_partial' },
-        }),
-      ],
+      items: [item({ requested_reasoning_effort: 'low', reasoning_effort: 'xhigh' })],
       detailHref,
     });
-
-    expect(screen.getByTestId('cell-result')).toHaveTextContent(/partial/i);
-    expect(screen.getByTestId('cell-cost')).toHaveTextContent('≈$0.0123');
-    expect(screen.getByTestId('usage-measurement')).toHaveTextContent(/estimated/i);
+    const text = await hoverTip(screen.getByTestId('cell-routing'));
+    expect(text).toContain('Extra high');
   });
 
-  it('keeps an unpriced estimated partial stream unknown instead of showing approximate zero', () => {
+  it('puts the task and complexity of the classification in the routing tooltip', async () => {
+    render(RequestsTable, { items: [item()], detailHref });
+    const text = await hoverTip(screen.getByTestId('cell-routing'));
+    expect(text).toContain('Coding');
+  });
+
+  it('uses distinct badges for classification fallback and execution fallback', () => {
     render(RequestsTable, {
-      items: [
-        item({
-          status: 'error',
-          stream_outcome: 'client_aborted',
-          cost_usd: null,
-          usage: { ...item().usage, measurement: 'estimated_partial' },
-        }),
-      ],
+      items: [item({ decided_by: 'fallback', fallback_count: 2 })],
       detailHref,
+      variant: 'full',
     });
-
-    expect(screen.getByTestId('tokens-cell')).toHaveTextContent('1.2K');
-    expect(screen.getByTestId('cell-cost')).toHaveTextContent('—');
-    expect(screen.getByTestId('cell-cost')).not.toHaveTextContent('≈$0');
-  });
-
-  it('keeps the request-list metric columns and hides only Request ID in the dashboard recent variant', () => {
-    render(RequestsTable, { items: [item()], detailHref, variant: 'recent' });
-
     const row = screen.getByTestId('request-row');
-    expect(screen.getByText('Cost')).toBeInTheDocument();
-    expect(screen.getByText('Tokens')).toBeInTheDocument();
-    expect(screen.getByText('Performance')).toBeInTheDocument();
-    expect(screen.queryByText('Metrics')).toBeNull();
-    expect(within(row).getByText('$0.0123')).toBeInTheDocument();
-    expect(within(row).getByTestId('tokens-cell')).toHaveTextContent('↑ 1.2K');
-    expect(within(row).getByTestId('tokens-cell')).toHaveTextContent('↓ 340');
-    expect(within(row).getByTestId('tokens-cell')).toHaveTextContent('cached 800');
-    expect(within(row).getByTestId('cell-performance')).toHaveTextContent('460ms');
-    expect(within(row).getByTestId('cell-routing')).toHaveTextContent('Coding');
-    expect(within(row).getByTestId('cell-serving')).toHaveTextContent('claude-team-a');
-    expect(within(row).getByTestId('request-detail-link')).toHaveAttribute(
-      'href',
-      '/requests/req_1',
-    );
-    expect(screen.queryByText('Request ID')).toBeNull();
+    expect(within(row).getByTestId('decided-by')).toHaveClass('badge-classifier-fallback');
+    expect(within(row).getByText('exec +2')).toHaveClass('badge-fallback');
   });
 
-  it('uses the key-detail variant without repeating the already-scoped key', () => {
-    render(RequestsTable, { items: [item()], detailHref, variant: 'key' });
-
-    expect(screen.queryByText('Key')).toBeNull();
-    expect(screen.queryByText('Request ID')).toBeNull();
-    expect(screen.getByTestId('request-detail-link')).toHaveAttribute('href', '/requests/req_1');
-    expect(screen.getByText('Cost')).toBeInTheDocument();
-    expect(screen.getByText('Tokens')).toBeInTheDocument();
-    expect(screen.getByText('Performance')).toBeInTheDocument();
-    expect(screen.queryByText('Metrics')).toBeNull();
+  it('shows input and output tokens, with the cached share in a tooltip', async () => {
+    render(RequestsTable, { items: [item()], detailHref, variant: 'recent' });
+    const cell = screen.getByTestId('tokens-cell');
+    expect(cell).toHaveTextContent('↑ 1.2K');
+    expect(cell).toHaveTextContent('↓ 340');
+    expect(cell).not.toHaveTextContent('cached');
+    expect(await hoverTip(cell)).toContain('cached 800');
   });
 
-  it('keeps unknown token usage as unknown in the shared token column', () => {
+  it('keeps unknown token usage as unknown', () => {
     render(RequestsTable, {
       items: [
         item({
@@ -315,31 +315,135 @@ describe('RequestsTable variants', () => {
       detailHref,
       variant: 'recent',
     });
-
-    expect(screen.getByTestId('tokens-cell')).not.toHaveTextContent('— tok');
     expect(screen.getByTestId('tokens-cell')).toHaveTextContent('—');
   });
 
-  it('does not repeat normal auto-routing requests as requested-model drift', () => {
+  it('shows latency with speed beneath, and the request body size in a tooltip', async () => {
     render(RequestsTable, {
-      items: [item({ requested_model: 'auto', final_model: 'claude-x' })],
+      items: [item({ latency_ms: 6911, request_body_bytes: 1_572_864 })],
       detailHref,
-      variant: 'full',
     });
-
-    expect(screen.getByTestId('cell-model')).toHaveTextContent('claude-x');
-    expect(screen.getByTestId('cell-model')).not.toHaveTextContent('requested: auto');
+    const cell = screen.getByTestId('cell-performance');
+    expect(cell).toHaveTextContent('6.9s');
+    expect(screen.getByTestId('cell-tps')).toHaveTextContent('200');
+    expect(cell).not.toHaveTextContent('MB');
+    const text = await hoverTip(cell);
+    expect(text).toContain('Request body');
+    expect(text).toContain('1.5 MB');
   });
 
-  it('uses distinct badges for classification fallback and execution fallback', () => {
+  it('leaves the body size unknown in the tooltip for a legacy row', async () => {
+    render(RequestsTable, { items: [item()], detailHref });
+    expect(await hoverTip(screen.getByTestId('cell-performance'))).toContain('—');
+  });
+
+  it('formats latency in minutes from sixty seconds', () => {
+    render(RequestsTable, { items: [item({ latency_ms: 90_000 })], detailHref });
+    expect(screen.getByTestId('cell-performance')).toHaveTextContent('1.5min');
+  });
+
+  it('shows a partial result and approximate cost for an estimated truncated stream', () => {
     render(RequestsTable, {
-      items: [item({ decided_by: 'fallback', fallback_count: 2 })],
+      items: [
+        item({
+          status: 'error',
+          stream_outcome: 'truncated',
+          usage: { ...item().usage, measurement: 'estimated_partial' },
+        }),
+      ],
       detailHref,
+    });
+    expect(screen.getByTestId('cell-result')).toHaveTextContent(/partial/i);
+    expect(screen.getByTestId('cell-cost')).toHaveTextContent('≈$0.0123');
+    expect(screen.getByTestId('usage-measurement')).toHaveTextContent(/estimated/i);
+  });
+
+  it('keeps an unpriced estimated partial stream unknown instead of showing approximate zero', () => {
+    render(RequestsTable, {
+      items: [
+        item({
+          status: 'error',
+          stream_outcome: 'client_aborted',
+          cost_usd: null,
+          usage: { ...item().usage, measurement: 'estimated_partial' },
+        }),
+      ],
+      detailHref,
+    });
+    expect(screen.getByTestId('tokens-cell')).toHaveTextContent('1.2K');
+    expect(screen.getByTestId('cell-cost')).toHaveTextContent('—');
+    expect(screen.getByTestId('cell-cost')).not.toHaveTextContent('≈$0');
+  });
+});
+
+describe('RequestsTable variants', () => {
+  it('shows Session under the time on the global list and as a filter button', async () => {
+    const session = { ref: 'session_abc', label: 'Support case 42', source: 'header' };
+    const onSessionFilter = vi.fn();
+    render(RequestsTable, {
+      items: [item({ session })],
+      detailHref,
+      onSessionFilter,
       variant: 'full',
     });
+    const button = screen.getByTestId('session-filter');
+    expect(button.tagName).toBe('BUTTON');
+    expect(button).toHaveTextContent('Support case 42');
+    await fireEvent.click(button);
+    expect(onSessionFilter).toHaveBeenCalledWith('session_abc');
+  });
 
-    const row = screen.getByTestId('request-row');
-    expect(within(row).getByTestId('decided-by')).toHaveClass('badge-classifier-fallback');
-    expect(within(row).getByText('exec +2')).toHaveClass('badge-fallback');
+  it('makes Session its own column and a canonical link on the key-detail list', () => {
+    const session = { ref: 'session_abc', label: 'Support case 42', source: 'header' };
+    render(RequestsTable, {
+      items: [item({ session })],
+      detailHref,
+      sessionHref: (ref: string) => `/requests?range=all&session_ref=${ref}`,
+      variant: 'key',
+    });
+    expect(screen.getByRole('columnheader', { name: 'Session' })).toBeInTheDocument();
+    expect(screen.getByTestId('cell-session')).toHaveTextContent('Support case 42');
+    expect(screen.getByTestId('session-filter')).toHaveAttribute(
+      'href',
+      '/requests?range=all&session_ref=session_abc',
+    );
+  });
+
+  it('does not show Session on the dashboard', () => {
+    const session = { ref: 'session_abc', label: 'Support case 42', source: 'header' };
+    render(RequestsTable, { items: [item({ session })], detailHref, variant: 'recent' });
+    expect(screen.queryByTestId('cell-session')).toBeNull();
+    expect(screen.queryByTestId('session-filter')).toBeNull();
+  });
+
+  it('keeps the metric columns on the dashboard and never adds a request-id column', () => {
+    render(RequestsTable, { items: [item()], detailHref, variant: 'recent' });
+    const names = screen.getAllByRole('columnheader').map((h) => h.textContent?.trim());
+    expect(names).toEqual([
+      'Time',
+      'Result',
+      'Key',
+      'Model',
+      'Routing',
+      'Tokens',
+      'Cost',
+      'Duration',
+    ]);
+    expect(screen.getByTestId('request-detail-link')).toHaveAttribute('href', '/requests/req_1');
+  });
+
+  it('uses the key-detail variant without repeating the already-scoped key', () => {
+    render(RequestsTable, { items: [item()], detailHref, variant: 'key' });
+    expect(screen.queryByRole('columnheader', { name: 'Key' })).toBeNull();
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent?.trim())).toEqual([
+      'Time',
+      'Result',
+      'Session',
+      'Model',
+      'Routing',
+      'Tokens',
+      'Cost',
+      'Duration',
+    ]);
   });
 });

@@ -15,6 +15,7 @@ import {
   resolveCustomDayWindow,
   resolveWindow,
 } from '$lib/requests-filters.js';
+import { loadOverviewSources, type OverviewSources } from '$lib/overview-sources.js';
 import type { PageLoad } from './$types.js';
 
 // Dashboard load (SPA, client-side): read the date-range preset from the URL
@@ -87,6 +88,14 @@ export const load: PageLoad = async ({ url }) => {
     comparisonTotalsPromise,
   ]);
 
+  // The attention strip and the new-instance checklist read provider accounts, keys and
+  // (for an empty window) the all-time request count. They are NOT awaited: the page
+  // renders at once and those two blocks fill in when their reads land (each source
+  // fails soft on its own, so this promise never rejects).
+  const sources: Promise<OverviewSources> = loadOverviewSources({
+    requestsInWindow: agg.totals.requests,
+  });
+
   // Derive the headline card numbers from the SQL aggregate (the real totals over
   // the whole window, not a sample). Token totals: Input = prompt, Output =
   // completion, Total = the two summed, Cached = cached prompt tokens.
@@ -139,6 +148,7 @@ export const load: PageLoad = async ({ url }) => {
     bucket,
     agg,
     items,
+    sources,
     compare,
     stats: {
       total: t.requests,

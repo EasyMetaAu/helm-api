@@ -6,6 +6,8 @@ export { default as DateRangePicker } from './DateRangePicker.svelte';
 export type { DateRangeLabels } from './DateRangePicker.svelte';
 export { default as DateTimePicker } from './DateTimePicker.svelte';
 export type { DateTimeLabels } from './DateTimePicker.svelte';
+export { default as InfiniteSentinel } from './InfiniteSentinel.svelte';
+export { default as Segmented } from './Segmented.svelte';
 export { default as Select } from './Select.svelte';
 export type { SelectGroup, SelectItem, SelectOption, SelectValue } from './select.js';
 export { default as Switch } from './Switch.svelte';
@@ -18,6 +20,15 @@ export { default as Sheet } from './Sheet.svelte';
 export { tooltip } from './tooltip.js';
 export type { TooltipOptions } from './tooltip.js';
 export { floating } from './floating.js';
+export { trendPoints, modelShareRows, formatShare } from './chart/shape.js';
+export type {
+  TrendBucketInput,
+  TrendPoint,
+  ModelShareInput,
+  ModelShareRow,
+} from './chart/shape.js';
+export { createPagedLoader } from './infinite.js';
+export type { PagedState, PagedLoader, PagedLoaderOptions } from './infinite.js';
 export { default as ConclusionBar } from './request-detail/ConclusionBar.svelte';
 export { default as DetailTabs } from './request-detail/DetailTabs.svelte';
 export { default as EntityLinks } from './request-detail/EntityLinks.svelte';

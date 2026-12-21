@@ -1,7 +1,8 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { chooseValue } from '$lib/test/select';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiKeyView, KeyUsage } from '$lib/api/keys.js';
+import { resetMockPage, setMockPage } from '$lib/test/app-stores.mock';
 import KeysPage from './+page.svelte';
 
 // The page consumes data from `load` (mocked via the `data` prop) and writes
@@ -60,6 +61,21 @@ function renderPage(
 ) {
   return render(KeysPage, { data: { keys, lanes, usage } });
 }
+
+describe('keys page: ?connect=1', () => {
+  afterEach(() => resetMockPage());
+
+  it('opens the Connect-a-client dialog on arrival (the Overview checklist link)', () => {
+    setMockPage({ path: '/keys?connect=1' });
+    renderPage([key('k1')]);
+    expect(screen.getByRole('dialog', { name: 'Connect a client' })).toBeInTheDocument();
+  });
+
+  it('stays closed without the param', () => {
+    renderPage([key('k1')]);
+    expect(screen.queryByRole('dialog', { name: 'Connect a client' })).toBeNull();
+  });
+});
 
 describe('keys page', () => {
   it('disables then enables a key without replacing or revoking it', async () => {

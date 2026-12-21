@@ -157,7 +157,10 @@ test.describe("admin request debugging", () => {
     await expect(row).toBeVisible();
     // Classification-stage decision layer is shown (decided_by column, Principle 5).
     await expect(row.getByTestId("decided-by")).toHaveText("rules");
-    await expect(row.getByTestId("cell-request-body")).toHaveText("1.5 MB");
+    // The request size no longer has a column of its own: it rides the duration cell's
+    // instant tooltip.
+    await row.getByTestId("cell-performance").hover();
+    await expect(page.getByRole("tooltip")).toContainText("1.5 MB");
 
     // Drill into the detail by deep-linking the trace id (SPA fallback route).
     await page.goto(`${BASE}/admin/requests/${SEED_TRACE_ID}`);
@@ -191,24 +194,24 @@ test.describe("admin request debugging", () => {
 
 // ── 3b. Filter + paginate the request list (real gateway SQL) ────────────────
 test.describe("admin request list filtering + pagination", () => {
-  test("filters narrow the list and the pager reflects the filtered total", async ({ page }) => {
+  test("filters narrow the list and the total reflects the filtered rows", async ({ page }) => {
     await page.goto(`${BASE}/admin/requests`);
 
     const seededRow = await filterToSeededRequest(page);
     await expect(seededRow).toBeVisible();
 
-    // Filter controls + numbered pager are present. The date range is the shared
-    // RangeFilter calendar-day preset row (testid range-<key>), not a select;
-    // 'today' is the default-active preset.
+    // Filter controls are present. The date range is the shared RangeFilter calendar-day
+    // preset row (testid range-<key>); 'today' is the default-active preset. The result
+    // filter is a three-way switch (all / succeeded / failures).
     await expect(page.getByTestId("filter-status")).toBeVisible();
     await expect(page.getByTestId("range-today")).toBeVisible();
-    // Only the one seeded row exists → single page, Next disabled.
-    await expect(page.getByTestId("pager-status")).toContainText("1 requests");
-    await expect(page.getByTestId("pager-next")).toBeDisabled();
+    // Only the one seeded row exists; the list loads by scrolling, so there is no pager.
+    await expect(page.getByTestId("requests-total")).toContainText("1 requests");
+    await expect(page.getByTestId("pager-status")).toHaveCount(0);
 
     // Status=error excludes the seeded ok row → empty state (filtered at the SQL
     // layer; the URL carries the filter).
-    await chooseOption(page.getByTestId("filter-status"), "error");
+    await page.getByTestId("filter-status-error").click();
     await expect(page).toHaveURL(/status=error/);
     await expect(page.getByTestId("requests-empty")).toBeVisible();
     await expect(seededRow).toHaveCount(0);
