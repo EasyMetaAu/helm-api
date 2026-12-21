@@ -240,6 +240,12 @@ test.describe("admin request list filtering + pagination", () => {
     await expect(page).toHaveURL(/status=error/);
     await expect(page.getByTestId("requests-empty")).toBeVisible();
     await expect(seededRow).toHaveCount(0);
+    // The change sticks: nothing re-reads the URL and flips the control, the list or the
+    // address back a moment later.
+    await page.waitForTimeout(800);
+    await expect(page).toHaveURL(/status=error/);
+    await expect(page.getByTestId("filter-status-error")).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("requests-empty")).toBeVisible();
 
     // Reset clears every filter; re-apply the seed filter so the assertion stays
     // independent of request rows created by earlier e2e specs. Wait for the reset
@@ -251,7 +257,10 @@ test.describe("admin request list filtering + pagination", () => {
     await expect(seededRow).toBeVisible();
 
     // decided_by=eval excludes the rules-decided seeded row (JSON-path filter).
-    await chooseOption(page.getByTestId("filter-decided-by"), "eval");
+    // The decision layer lives in the "More filters" popover.
+    await page.getByTestId("more-filters").click();
+    await page.getByTestId("filter-decided-by-eval").click();
+    await expect(page).toHaveURL(/decided_by=eval/);
     await expect(page.getByTestId("requests-empty")).toBeVisible();
     await page.getByTestId("filter-reset").click();
     await expect(page).not.toHaveURL(/decided_by=eval/); // reset navigation committed
