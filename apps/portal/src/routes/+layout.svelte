@@ -33,7 +33,7 @@
 {:else}
   <div class="min-h-dvh bg-canvas text-ink">
     <header class="border-b border-border bg-surface">
-      <div class="flex h-14 items-center gap-4 px-4 sm:px-6 lg:px-8">
+      <div class="flex h-14 items-center gap-2 px-4 md:gap-4 md:px-6 lg:px-8">
         <a
           href={hrefForSeg(base, "")}
           class="flex items-center gap-2 font-semibold text-ink"
@@ -47,13 +47,13 @@
              bottom tab bar below instead. -->
         <nav
           aria-label={$t("Main navigation")}
-          class="ml-4 hidden items-center gap-1 sm:flex"
+          class="ml-2 hidden items-center gap-0 sm:flex md:ml-4 md:gap-1"
         >
           {#each PORTAL_NAV as item (item.seg)}
             <a
               href={hrefForSeg(base, item.seg)}
               aria-current={isActive(item.seg) ? "page" : undefined}
-              class="rounded-md px-3 py-1.5 text-sm font-medium transition-colors {isActive(
+              class="whitespace-nowrap rounded-md px-2 py-1.5 md:px-3 text-sm font-medium transition-colors {isActive(
                 item.seg,
               )
                 ? 'bg-brand-soft text-ink'
@@ -65,7 +65,7 @@
         </nav>
 
         <div class="ml-auto flex items-center gap-2">
-          <div class="hidden md:block">
+          <div class="hidden lg:block">
             <LocaleSwitcher compact id="locale-switcher-header" />
           </div>
           <KeyMenu />

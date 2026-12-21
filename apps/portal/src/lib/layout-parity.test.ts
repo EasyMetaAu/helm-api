@@ -46,13 +46,13 @@ describe("Portal layout", () => {
     expect(layout).toMatch(/<main[^>]*pb-\[calc\([^)]*safe-area-inset-bottom/);
   });
 
-  it("keeps the key menu with language and sign out, and the locale switcher in the header from tablets up", () => {
+  it("keeps the key menu with language and sign out, and the locale switcher in the header from 1024px up", () => {
     expect(layout).toContain("<KeyMenu");
-    expect(layout).toMatch(/hidden md:block[\s\S]{0,80}<LocaleSwitcher/);
+    expect(layout).toMatch(/hidden lg:block[\s\S]{0,80}<LocaleSwitcher/);
     expect(keyMenu).toContain("clearKey");
     expect(keyMenu).toContain('$t("Sign out")');
     expect(keyMenu).toContain('role="radiogroup"');
-    expect(keyMenu).toContain("md:hidden");
+    expect(keyMenu).toContain("lg:hidden");
   });
 
   it("sizes the shell with dvh", () => {

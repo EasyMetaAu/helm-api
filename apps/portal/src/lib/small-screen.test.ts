@@ -170,12 +170,12 @@ describe("header", () => {
     expect(layout).toContain('data-testid="bottom-tab-bar"');
   });
 
-  it("does not repeat the header locale switcher inside the key menu from md up", () => {
+  it("does not repeat the header locale switcher inside the key menu from lg up", () => {
     const keyMenu = readFileSync(
       join(srcDir, "lib/components/KeyMenu.svelte"),
       "utf8",
     );
-    expect(keyMenu).toMatch(/<div class="md:hidden">\s*<p/);
-    expect(layout).toMatch(/<div class="hidden md:block">\s*<LocaleSwitcher/);
+    expect(keyMenu).toMatch(/<div class="lg:hidden">\s*<p/);
+    expect(layout).toMatch(/<div class="hidden lg:block">\s*<LocaleSwitcher/);
   });
 });
