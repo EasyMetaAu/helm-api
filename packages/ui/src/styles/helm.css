@@ -185,6 +185,14 @@
   .btn-danger-outline {
     @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded border border-red-300 px-3 py-1.5 text-sm text-red-700 transition-colors hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 disabled:cursor-not-allowed whitespace-nowrap disabled:opacity-50 fine:min-h-0;
   }
+  /* Quiet text actions for a section heading ("Edit", "Delete"): no border, muted until
+     hovered. Never the main action of a page. */
+  .btn-quiet {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded px-2 py-1.5 text-body whitespace-nowrap text-ink-muted transition-colors hover:bg-canvas hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-50 fine:min-h-0;
+  }
+  .btn-quiet-danger {
+    @apply inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded px-2 py-1.5 text-body whitespace-nowrap text-ink-muted transition-colors hover:bg-danger-soft hover:text-danger-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 disabled:cursor-not-allowed disabled:opacity-50 fine:min-h-0;
+  }
   /* Compact icon control (reorder/remove rows). Real hit area + disabled state. */
   .btn-icon {
     @apply inline-flex h-11 w-11 cursor-pointer items-center justify-center rounded text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-slate-500 fine:h-7 fine:w-7;

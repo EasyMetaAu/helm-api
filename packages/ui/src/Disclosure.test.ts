@@ -70,4 +70,12 @@ describe('Disclosure', () => {
     render(DisclosureHarness, { tone: 'danger' });
     expect(screen.getByRole('button', { name: /Raw events/ })).toHaveClass('text-danger-fg');
   });
+
+  it('can name its header button for tests (triggerTestid) without touching the wrapper', () => {
+    render(DisclosureHarness, { triggerTestid: 'disc-trigger' });
+    const trigger = screen.getByTestId('disc-trigger');
+    expect(trigger.tagName).toBe('BUTTON');
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId('disc')).not.toBe(trigger);
+  });
 });
