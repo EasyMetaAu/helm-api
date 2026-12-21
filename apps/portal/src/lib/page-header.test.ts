@@ -9,7 +9,6 @@ const read = (path: string) =>
 const markup = (path: string) => read(path).split("</script>").pop() ?? "";
 
 const pages = [
-  "../routes/requests/+page.svelte",
   "../routes/memory/+page.svelte",
 ];
 
@@ -19,6 +18,7 @@ const v2Pages = [
   "../routes/+page.svelte",
   "../routes/account/+page.svelte",
   "../routes/connect/+page.svelte",
+  "../routes/requests/+page.svelte",
 ];
 
 describe("portal page header", () => {

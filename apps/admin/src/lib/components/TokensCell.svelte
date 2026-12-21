@@ -36,7 +36,7 @@
 {#if measured && compact}
   <div
     data-testid="tokens-cell"
-    class="whitespace-nowrap font-mono text-xs leading-tight tabular-nums"
+    class="leading-tight whitespace-nowrap tabular-nums"
     use:tooltip={{
       text: `${$t('cached')} ${formatTokens(usage.cached)} · ${tip}`,
       placement: 'top',

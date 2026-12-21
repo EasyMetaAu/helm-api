@@ -1,5 +1,13 @@
 <script lang="ts">
-  import { PageHeader, Segmented, Select, Sheet } from '@helm/ui';
+  import {
+    type DataColumn,
+    DataTable,
+    EmptyState,
+    Page,
+    Segmented,
+    Select,
+    Toolbar,
+  } from '@helm/ui';
   import { onDestroy, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { base } from '$app/paths';
@@ -7,12 +15,13 @@
   import type { ApiKeyView, KeyUsage } from '$lib/api/keys.js';
   import ConnectClientDialog from '$lib/components/ConnectClientDialog.svelte';
   import CreateKeyDialog from '$lib/components/CreateKeyDialog.svelte';
-  import KeyActionsMenu from '$lib/components/KeyActionsMenu.svelte';
+  import KeyActionsMenuItems from '$lib/components/KeyActionsMenuItems.svelte';
   import KeyDialogs from '$lib/components/KeyDialogs.svelte';
   import KeyStatus from '$lib/components/KeyStatus.svelte';
   import KeyTags from '$lib/components/KeyTags.svelte';
   import { formatCount, formatTokens, formatUsd } from '$lib/format.js';
   import { enumLabel } from '$lib/format/enum-labels.js';
+  import { keyActionsFor } from '$lib/key-actions.js';
   import { hasRestrictions } from '$lib/key-caps.js';
   import {
     DEFAULT_KEY_LIST,
@@ -23,6 +32,7 @@
     parseKeyListState,
   } from '$lib/key-list.js';
   import { t } from '$lib/i18n';
+  import { tooltip } from '$lib/tooltip';
 
   // API key management view. HARD security line (CLAUDE.md Principle 7 / docs/06): the
   // list shows ONLY the display prefix + sha256-backed reference — never plaintext.
@@ -56,7 +66,6 @@
   let q = $state(initial.q);
   let sort = $state<KeySort>(initial.sort);
   let status = $state<KeyStatusFilter>(initial.status);
-  let filterOpen = $state(false);
 
   // The query string this page last wrote (or loaded with). A URL that already matches it is
   // our own write coming back — adopting it could drop characters typed meanwhile.
@@ -93,6 +102,11 @@
 
   const visible = $derived(filterAndSortKeys(keys, usageById, { q, sort, status }));
   const filtered = $derived(q.trim() !== '' || status !== 'all');
+  const activeFilterCount = $derived(
+    (q.trim() !== '' ? 1 : 0) +
+      (status !== 'all' ? 1 : 0) +
+      (sort !== DEFAULT_KEY_LIST.sort ? 1 : 0),
+  );
   // The restrictions column exists only while some listed key is restricted.
   const showRestrictions = $derived(visible.some(hasRestrictions));
 
@@ -124,13 +138,17 @@
     })),
   );
 
-  // ── Rows ──────────────────────────────────────────────────────────────────────────
-  // The whole row opens the key's page, except a click on an inner control (the name link,
-  // the "⋯" button) which handles itself.
-  function onRowClick(event: MouseEvent, keyId: string): void {
-    if ((event.target as HTMLElement).closest('a, button, [role="dialog"]')) return;
-    void goto(detailHref(keyId));
-  }
+  // ── The table ─────────────────────────────────────────────────────────────────────
+  // Name · permissions and limits (only while a listed key is restricted) · today's usage ·
+  // status · ⋯. The whole row opens the key's page (DataTable's row link).
+  const columns = $derived<DataColumn[]>([
+    { id: 'name', header: $t('Name'), primary: true },
+    ...(showRestrictions
+      ? [{ id: 'tags', header: $t('Permissions and limits') } satisfies DataColumn]
+      : []),
+    { id: 'usage', header: $t('Usage (today)'), width: 'fit' },
+    { id: 'status', header: $t('Status'), width: 'fit' },
+  ]);
 
   function onChange(keyId: string, patch: Partial<ApiKeyView>): void {
     keys = keys.map((k) => (k.key_id === keyId ? { ...k, ...patch } : k));
@@ -145,24 +163,83 @@
   }
 </script>
 
-<section class="page @container">
-  <PageHeader
-    title={$t('API Keys')}
-    description={$t(
-      'An API key authenticates a client and can be restricted to a specific set of lanes. Keys authenticate by hash; recoverable rows can be revealed or rotated from this page.',
-    )}
-  >
-    {#snippet secondary()}
-      <button type="button" class="btn-secondary" onclick={() => (showConnect = true)}
-        >{$t('Connect a client')}</button
-      >
-    {/snippet}
-    {#snippet primary()}
-      <button type="button" class="btn-primary" onclick={() => (showCreate = true)}
-        >{$t('New key')}</button
-      >
-    {/snippet}
-  </PageHeader>
+{#snippet nameCell(key: ApiKeyView)}
+  <span class="inline-block max-w-full min-w-0 align-top">
+    <span class="flex min-w-0 items-center gap-2">
+      {#if key.name}
+        <span class="truncate font-medium text-ink-strong" data-testid="key-name">{key.name}</span>
+      {:else}
+        <span class="truncate text-ink-muted" data-testid="key-name">{$t('Unnamed')}</span>
+      {/if}
+      {#if key.role === 'root'}
+        <!-- The one-sentence warning rides on the badge, so the first row is as tall as the rest. -->
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+        <span
+          class="badge-warning shrink-0"
+          data-testid="root-warning"
+          tabindex="0"
+          use:tooltip={$t('Management plane only — do not feed production traffic.')}
+          >{$t(enumLabel('role', key.role))}</span
+        >
+      {/if}
+    </span>
+    <code class="block font-mono text-caption font-normal text-ink-muted">{key.prefix}</code>
+  </span>
+{/snippet}
+
+{#snippet usageCell(key: ApiKeyView)}
+  {@const u = usageById.get(key.key_id)}
+  {#if u}
+    <div class="tabular-nums">
+      <div class="text-ink-body">
+        {formatCount(u.requests)}
+        {$t('req')}{#if u.error_count > 0}
+          · <span class="text-danger-fg">{formatCount(u.error_count)} {$t('err')}</span>{/if}
+      </div>
+      <div class="text-caption text-ink-muted">
+        {formatUsd(u.cost_usd)} · {formatTokens(u.total_tokens)}
+        {$t('tok')}
+      </div>
+    </div>
+  {:else}
+    <span class="text-ink-muted table-mode:hidden">{$t('No requests today')}</span>
+    <span class="hidden text-ink-muted table-mode:inline" title={$t('No traffic today')}>—</span>
+  {/if}
+{/snippet}
+
+{#snippet cell(key: ApiKeyView, column: DataColumn)}
+  {#if column.id === 'name'}
+    {@render nameCell(key)}
+  {:else if column.id === 'tags'}
+    <KeyTags {key} />
+  {:else if column.id === 'usage'}
+    {@render usageCell(key)}
+  {:else if column.id === 'status'}
+    <KeyStatus {key} />
+  {/if}
+{/snippet}
+
+{#snippet rowMenu(key: ApiKeyView)}
+  <KeyActionsMenuItems {key} {dialogs} onconnect={() => (showConnect = true)} />
+{/snippet}
+
+<Page
+  title={$t('API Keys')}
+  description={$t(
+    'An API key authenticates a client and can be restricted to a specific set of lanes. Keys authenticate by hash; recoverable rows can be revealed or rotated from this page.',
+  )}
+  testid="keys-page"
+>
+  {#snippet secondary()}
+    <button type="button" class="btn-secondary" onclick={() => (showConnect = true)}
+      >{$t('Connect a client')}</button
+    >
+  {/snippet}
+  {#snippet primary()}
+    <button type="button" class="btn-primary" onclick={() => (showCreate = true)}
+      >{$t('New key')}</button
+    >
+  {/snippet}
 
   <KeyDialogs
     bind:this={dialogs}
@@ -181,188 +258,88 @@
   {/if}
 
   {#if keys.length === 0}
-    <div class="empty-state">
-      <p>{$t('No API keys yet. Create one to let a client authenticate against the gateway.')}</p>
-    </div>
+    <EmptyState
+      title={$t('No API keys yet. Create one to let a client authenticate against the gateway.')}
+    />
   {:else}
-    <!-- Toolbar: search always; status and sort inline on a laptop, in a sheet on a phone. -->
-    <div class="flex flex-wrap items-center gap-2" data-testid="keys-toolbar">
-      <div class="relative min-w-48 flex-1 md:max-w-sm">
-        <input
-          data-testid="keys-search"
-          class="input pr-3"
-          type="search"
-          autocomplete="off"
-          aria-label={$t('Search keys')}
-          placeholder={$t('Search by name or prefix')}
-          bind:value={q}
-          oninput={onSearchInput}
-        />
-      </div>
-      <div class="max-md:hidden">
-        <Segmented
-          data-testid="keys-status"
-          label={$t('Status')}
-          bind:value={status}
-          options={statusOptions}
-          onchange={syncUrl}
-        />
-      </div>
-      <div class="max-md:hidden">
-        <Select
-          data-testid="keys-sort"
-          aria-label={$t('Sort by')}
-          bind:value={sort}
-          options={sortOptions}
-          onchange={syncUrl}
-        />
-      </div>
-      <button
-        type="button"
-        data-testid="keys-filter-open"
-        class="btn-secondary md:hidden"
-        onclick={() => (filterOpen = true)}
+    <div class="flex flex-col gap-3">
+      <!-- ONE toolbar row: search, status, sort; the count on the right. A phone gets one
+           Filters button instead of the three controls. -->
+      <Toolbar
+        testid="keys-toolbar"
+        activeCount={activeFilterCount}
+        filtersLabel={$t('Filter')}
+        closeLabel={$t('Close')}
       >
-        {$t('Filter')}{status !== 'all' || sort !== 'oldest' ? ' •' : ''}
-      </button>
-    </div>
-
-    {#if filterOpen}
-      <Sheet label={$t('Filter')} closeLabel={$t('Close')} onclose={() => (filterOpen = false)}>
-        <div class="flex flex-col gap-4 pb-2">
-          <div class="field">
-            <span class="field-label">{$t('Status')}</span>
-            <Segmented
-              data-testid="keys-status-sheet"
-              label={$t('Status')}
-              bind:value={status}
-              options={statusOptions}
-              onchange={syncUrl}
-            />
-          </div>
-          <div class="field">
-            <span class="field-label">{$t('Sort by')}</span>
-            <Select
-              data-testid="keys-sort-sheet"
-              aria-label={$t('Sort by')}
-              bind:value={sort}
-              fullWidth
-              options={sortOptions}
-              onchange={syncUrl}
-            />
-          </div>
-          <button type="button" class="btn-primary" onclick={() => (filterOpen = false)}
-            >{$t('Done')}</button
+        {#snippet start()}
+          <input
+            data-testid="keys-search"
+            class="input w-full sm:w-72"
+            type="search"
+            autocomplete="off"
+            aria-label={$t('Search keys')}
+            placeholder={$t('Search by name or prefix')}
+            bind:value={q}
+            oninput={onSearchInput}
+          />
+          <Segmented
+            data-testid="keys-status"
+            label={$t('Status')}
+            bind:value={status}
+            options={statusOptions}
+            onchange={syncUrl}
+          />
+          <Select
+            data-testid="keys-sort"
+            aria-label={$t('Sort by')}
+            bind:value={sort}
+            options={sortOptions}
+            onchange={syncUrl}
+          />
+        {/snippet}
+        {#snippet end()}
+          <span class="tabular-nums" data-testid="keys-count"
+            >{filtered
+              ? $t('{shown} of {total} keys', { shown: visible.length, total: keys.length })
+              : $t('{n} keys', { n: keys.length })}</span
           >
-        </div>
-      </Sheet>
-    {/if}
+          {#if filtered}
+            <button type="button" class="link-inline" onclick={clearFilters}
+              >{$t('Clear filters')}</button
+            >
+          {/if}
+        {/snippet}
+      </Toolbar>
 
-    {#if filtered}
-      <p class="text-sm text-ink-muted" data-testid="keys-count">
-        {$t('{shown} of {total} keys', { shown: visible.length, total: keys.length })}
-        <button type="button" class="link-inline ml-2" onclick={clearFilters}
-          >{$t('Clear filters')}</button
-        >
-      </p>
-    {/if}
-
-    {#if visible.length === 0}
-      <div class="empty-state" data-testid="keys-no-match">
-        <p class="font-medium text-ink-body">{$t('No keys match these filters.')}</p>
-        <button type="button" class="link-inline mt-1" onclick={clearFilters}
-          >{$t('Clear filters')}</button
-        >
-      </div>
-    {:else}
-      <div class="key-list">
-        <!-- The roles are not redundant here: the table is laid out as grid, and a display
-             override can drop the native table semantics. -->
-        <!-- svelte-ignore a11y_no_redundant_roles -->
-        <table
-          class="key-grid"
-          role="table"
-          aria-label={$t('API Keys')}
-          data-testid="keys-table"
-          style="--key-tags: {showRestrictions ? 'minmax(12rem, 1fr)' : 'minmax(0, 1fr)'}"
-        >
-          <!-- svelte-ignore a11y_no_redundant_roles -->
-          <thead class="key-thead" role="rowgroup">
-            <!-- svelte-ignore a11y_no_redundant_roles -->
-            <tr class="key-head" role="row">
-              <th role="columnheader">{$t('Name')}</th>
-              <th role="columnheader">{showRestrictions ? $t('Permissions and limits') : ''}</th>
-              <th role="columnheader">{$t('Usage (today)')}</th>
-              <th role="columnheader">{$t('Status')}</th>
-              <th role="columnheader"><span class="sr-only">{$t('More actions')}</span></th>
-            </tr>
-          </thead>
-          <!-- svelte-ignore a11y_no_redundant_roles -->
-          <tbody class="key-tbody" role="rowgroup">
-            {#each visible as key (key.key_id)}
-              {@const u = usageById.get(key.key_id)}
-              <!-- The name link is the keyboard path; the row click is the pointer shortcut. -->
-              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions, a11y_interactive_supports_focus, a11y_no_redundant_roles -->
-              <tr
-                role="row"
-                data-testid="key-row"
-                class="key-row"
-                onclick={(e) => onRowClick(e, key.key_id)}
-              >
-                <td role="cell" data-cell="name" class="k-name">
-                  <a class="link-inline font-medium" href={detailHref(key.key_id)}>
-                    {#if key.name}
-                      <span class="text-ink-strong">{key.name}</span>
-                    {:else}
-                      <span class="text-ink-muted">{$t('Unnamed')}</span>
-                    {/if}
-                  </a>
-                  <code class="block font-mono text-xs text-ink-muted">{key.prefix}</code>
-                  {#if key.role === 'root'}
-                    <p data-testid="root-warning" class="mt-1 text-xs text-amber-700">
-                      <span class="badge-warning">{$t(enumLabel('role', key.role))}</span>
-                      {$t('Management plane only — do not feed production traffic.')}
-                    </p>
-                  {/if}
-                </td>
-                <td role="cell" data-cell="status" class="k-status">
-                  <KeyStatus {key} />
-                </td>
-                <td role="cell" data-cell="menu" class="k-menu">
-                  <KeyActionsMenu {key} {dialogs} onconnect={() => (showConnect = true)} />
-                </td>
-                <td
-                  role="cell"
-                  data-cell="tags"
-                  class="k-tags"
-                  class:k-tags-none={!hasRestrictions(key)}
+      <DataTable
+        {columns}
+        rows={visible}
+        rowKey={(key) => key.key_id}
+        rowHref={(key) => detailHref(key.key_id)}
+        {cell}
+        {rowMenu}
+        rowMenuLabel={$t('More actions')}
+        rowMenuTestid={() => 'key-menu'}
+        rowMenuPanelTestid={() => 'key-actions-panel'}
+        rowMenuClass="w-56"
+        rowHasMenu={(key) => keyActionsFor(key).reveal}
+        rowTestid={() => 'key-row'}
+        stackBelow="mid"
+        phoneLines
+        testid="keys-table"
+      >
+        {#snippet empty()}
+          <div data-testid="keys-no-match">
+            <EmptyState title={$t('No keys match these filters.')}>
+              {#snippet action()}
+                <button type="button" class="link-inline" onclick={clearFilters}
+                  >{$t('Clear filters')}</button
                 >
-                  <KeyTags {key} />
-                </td>
-                <td role="cell" data-cell="usage" class="k-usage">
-                  {#if u}
-                    <span class="k-u1 tabular-nums text-ink-body">
-                      {formatCount(u.requests)}
-                      {$t('req')}{#if u.error_count > 0}
-                        · <span class="text-danger-fg"
-                          >{formatCount(u.error_count)}
-                          {$t('err')}</span
-                        >{/if}
-                    </span>
-                    <span class="k-u2 tabular-nums">
-                      {formatUsd(u.cost_usd)} · {formatTokens(u.total_tokens)}
-                      {$t('tok')}
-                    </span>
-                  {:else}
-                    <span class="k-u-none-card">{$t('No requests today')}</span>
-                    <span class="k-u-none-table" title={$t('No traffic today')}>—</span>
-                  {/if}
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-    {/if}
+              {/snippet}
+            </EmptyState>
+          </div>
+        {/snippet}
+      </DataTable>
+    </div>
   {/if}
-</section>
+</Page>

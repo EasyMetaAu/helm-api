@@ -142,7 +142,12 @@ test("managed provider UI creates, proxies, edits and removes a real gateway con
       .fill('{"temperature":0.4,"max_tokens":2048}');
     await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await row.getByRole("button", { name: "Test", exact: true }).click();
+    // Test lives in the row's ⋯ menu, first item.
+    await row.getByRole("button", { name: "More actions", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "More actions", exact: true })
+      .getByRole("button", { name: "Test", exact: true })
+      .click();
     await page.getByRole("dialog").getByRole("button", { name: "Run test", exact: true }).click();
     await expect(page.getByRole("dialog")).toContainText("OK");
     expect(proxyCalls).toBeGreaterThan(0);
@@ -163,32 +168,31 @@ test("managed provider UI creates, proxies, edits and removes a real gateway con
       parameters: { temperature: 0.4 },
     });
     await page.reload();
-    // Priority lives in the row's expand area now.
-    await api
-      .getByRole("row")
-      .filter({ hasText: "Kimi · 主账号" })
-      .getByTestId("provider-row-toggle")
-      .click();
-    await expect(
-      page.getByTestId("provider-row-details").getByRole("spinbutton", { name: "Priority" }),
-    ).toHaveValue("10");
     await expectBorderToken(
       page.getByRole("region", { name: "Providers", exact: true }).locator("table").locator(".."),
     );
+    // A key account has no page of its own: its editor (opened from ⋯ or by clicking the row)
+    // holds the priority.
     await row.getByRole("button", { name: "More actions", exact: true }).click();
     await page
       .getByRole("dialog", { name: "More actions", exact: true })
       .getByRole("button", { name: "Manage", exact: true })
       .click();
+    await expect(page.getByRole("dialog").getByLabel("Priority", { exact: true })).toHaveValue(
+      "10",
+    );
     await page.getByRole("dialog").getByText("Connection settings", { exact: true }).click();
     await page.getByRole("dialog").getByRole("button", { name: "Configure", exact: true }).click();
     await expect(page.getByLabel("API key", { exact: true })).toHaveCount(0);
     await expect(page.getByRole("dialog")).toContainText("Keys are already saved");
     await page.getByRole("button", { name: "Save provider", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(
-      page.getByTestId("provider-row-details").getByRole("spinbutton", { name: "Priority" }),
-    ).toHaveValue("10");
+    // Clicking the row opens the same editor; the priority survived the reconfigure.
+    await row.getByTestId("provider-used-cell").click();
+    await expect(page.getByRole("dialog").getByLabel("Priority", { exact: true })).toHaveValue(
+      "10",
+    );
+    await page.getByRole("dialog").getByRole("button", { name: "Cancel", exact: true }).click();
     const evidence = process.env.HELM_UI_EVIDENCE_DIR;
     if (evidence) {
       mkdirSync(evidence, { recursive: true });

@@ -80,7 +80,7 @@ export default defineConfig({
       // Default project: the API/protocol/routing specs hit the unauthenticated
       // /v1/* + /healthz surface (NOT /admin), so they need no credentials.
       name: "gateway",
-      testIgnore: /admin\.spec\.ts$/,
+      testIgnore: /admin(-url-state)?\.spec\.ts$/,
     },
     {
       // Admin auth-gate cases (@noauth): run without credentials so anonymous
@@ -94,7 +94,7 @@ export default defineConfig({
       // explicit header is intentional: the server omits WWW-Authenticate so real
       // browsers show Helm's login page instead of a native Basic dialog.
       name: "admin",
-      testMatch: /admin\.spec\.ts$/,
+      testMatch: /admin(-url-state)?\.spec\.ts$/,
       grepInvert: /@noauth/,
       use: {
         extraHTTPHeaders: {

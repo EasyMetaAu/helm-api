@@ -4,7 +4,7 @@ import manageAccountDialogSource from '../components/ManageAccountDialog.svelte?
 import pageSource from '../../routes/providers/+page.svelte?raw';
 // The page was split into components; the strings moved with their code.
 import dialogsSource from '../providers/OAuthAccountDialogs.svelte?raw';
-import menuSource from '../providers/OAuthAccountMenu.svelte?raw';
+import menuSource from '../providers/OAuthAccountMenuItems.svelte?raw';
 import quotaDetailsSource from '../providers/QuotaDetails.svelte?raw';
 import en from '../../locales/en.json';
 import es from '../../locales/es.json';

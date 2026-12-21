@@ -100,7 +100,9 @@
   </Tooltip.List>
 {/snippet}
 
-<div data-testid="token-trend" class="flex flex-col gap-2">
+<!-- The chart re-measures itself after a resize; until then its old, wider drawing must be
+     clipped here, not push the page sideways. -->
+<div data-testid="token-trend" class="flex min-w-0 flex-col gap-2 overflow-x-clip">
   {#if legend}
     <ul class="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-ink-muted">
       <li class="flex items-center gap-1.5">

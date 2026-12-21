@@ -82,7 +82,12 @@ test("API key provider import, pause, edit and delete through the real admin UI"
     await expect(section.getByText("API 2", { exact: true })).toBeVisible();
     for (const name of ["API 1", "API 2"]) {
       const accountRow = section.getByRole("row").filter({ hasText: name });
-      await accountRow.getByRole("button", { name: "Test", exact: true }).click();
+      // Test is the first item of the row's ⋯ menu.
+      await accountRow.getByRole("button", { name: "More actions", exact: true }).click();
+      await page
+        .getByRole("dialog", { name: "More actions", exact: true })
+        .getByRole("button", { name: "Test", exact: true })
+        .click();
       const dialog = page.getByRole("dialog", { name: "Test API key" });
       await expect(dialog.getByText(name, { exact: true })).toBeVisible();
       await dialog.getByRole("button", { name: "Run test", exact: true }).click();
@@ -200,7 +205,11 @@ test("API key provider import, pause, edit and delete through the real admin UI"
     await page.getByRole("button", { name: "Save API keys", exact: true }).click();
     const claudeRow = section.getByRole("row").filter({ hasText: "API 1" });
     await expect(claudeRow).toBeVisible();
-    await claudeRow.getByRole("button", { name: "Test", exact: true }).click();
+    await claudeRow.getByRole("button", { name: "More actions", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "More actions", exact: true })
+      .getByRole("button", { name: "Test", exact: true })
+      .click();
     const claudeDialog = page.getByRole("dialog", { name: "Test API key" });
     await claudeDialog.getByRole("button", { name: "Run test", exact: true }).click();
     await expect(claudeDialog.getByText("Test passed", { exact: true })).toBeVisible();

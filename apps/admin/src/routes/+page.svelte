@@ -338,10 +338,13 @@
       onselect={selectRange}
       onapply={applyCustom}
       onclear={clearCustom}
-    />
-    <!-- Refresh now + auto-refresh cadence; icon-only on phones. Re-runs the loader,
-         covering stats, comparisons, charts, and the recent requests in one pass. -->
-    <RefreshControl onRefresh={() => invalidateAll()} />
+    >
+      {#snippet trailing()}
+        <!-- Refresh now + auto-refresh cadence; icon-only on phones. Re-runs the loader,
+             covering stats, comparisons, charts, and the recent requests in one pass. -->
+        <RefreshControl onRefresh={() => invalidateAll()} />
+      {/snippet}
+    </RangeBar>
   {/snippet}
 
   {#await data.sources then sources}

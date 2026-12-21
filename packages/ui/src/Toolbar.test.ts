@@ -35,4 +35,15 @@ describe('Toolbar', () => {
     render(ToolbarHarness, { collapse: 'never' });
     expect(screen.getByTestId('search')).toBeInTheDocument();
   });
+
+  it('tells the filters snippet whether it is drawn in the row or in the sheet', async () => {
+    const user = userEvent.setup();
+    const inline = render(ToolbarHarness);
+    expect(screen.getByTestId('collapsed-flag')).toHaveTextContent('row');
+    inline.unmount();
+    render(ToolbarHarness, { collapse: 'always' });
+    await user.click(screen.getByRole('button', { name: /Filters/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Filters' });
+    expect(within(dialog).getByTestId('collapsed-flag')).toHaveTextContent('sheet');
+  });
 });

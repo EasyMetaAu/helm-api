@@ -1,14 +1,11 @@
 {
   "G2": {
     "apps/admin/src/lib/components/ManagedProviders.svelte": 2,
-    "apps/admin/src/lib/components/RequestPreview.svelte": 1,
     "apps/admin/src/routes/classifier/+page.svelte": 5,
-    "apps/admin/src/routes/lanes/+page.svelte": 1,
-    "apps/portal/src/lib/components/RequestPreview.svelte": 1
+    "apps/admin/src/routes/lanes/+page.svelte": 1
   },
   "G3": {
-    "apps/admin/src/lib/components/LaneEditor.svelte": 1,
-    "apps/admin/src/routes/providers/+page.svelte": 3
+    "apps/admin/src/lib/components/LaneEditor.svelte": 1
   },
   "G4": {},
   "G5": {
@@ -29,12 +26,9 @@
     "apps/portal/src/lib/components/StreamViewer.svelte": 6
   },
   "G6": {
-    "apps/admin/src/lib/components/RequestPreview.svelte": 12,
     "apps/admin/src/lib/components/UpstreamProviderUsage.svelte": 18,
     "apps/admin/src/lib/providers/QuotaDetails.svelte": 18,
-    "apps/admin/src/routes/classifier/+page.svelte": 12,
-    "apps/admin/src/routes/providers/+page.svelte": 2,
-    "apps/portal/src/lib/components/RequestPreview.svelte": 10
+    "apps/admin/src/routes/classifier/+page.svelte": 12
   },
   "G7": {},
   "G8": {
@@ -60,27 +54,20 @@
     "apps/admin/src/lib/components/ModelShareCard.svelte": 1,
     "apps/admin/src/lib/components/PolicyRow.svelte": 3,
     "apps/admin/src/lib/components/RefreshControl.svelte": 3,
-    "apps/admin/src/lib/components/RequestPreview.svelte": 3,
-    "apps/admin/src/lib/components/RequestsTable.svelte": 1,
     "apps/admin/src/lib/components/RetryDialog.svelte": 1,
     "apps/admin/src/lib/components/StreamViewer.svelte": 13,
     "apps/admin/src/lib/components/TestAccountDialog.svelte": 8,
     "apps/admin/src/lib/components/TextPreview.svelte": 2,
-    "apps/admin/src/lib/components/TokensCell.svelte": 2,
+    "apps/admin/src/lib/components/TokensCell.svelte": 1,
     "apps/admin/src/lib/components/UnsavedGuard.svelte": 1,
     "apps/admin/src/lib/components/UpstreamProviderUsage.svelte": 10,
     "apps/admin/src/lib/providers/AccountSettings.svelte": 5,
     "apps/admin/src/lib/providers/OAuthAccountDialogs.svelte": 11,
-    "apps/admin/src/lib/providers/OAuthAccountMenu.svelte": 1,
-    "apps/admin/src/lib/providers/ProviderSummaryBar.svelte": 2,
     "apps/admin/src/lib/providers/QuotaDetails.svelte": 2,
     "apps/admin/src/routes/classifier/+page.svelte": 5,
-    "apps/admin/src/routes/keys/+page.svelte": 3,
     "apps/admin/src/routes/lanes/+page.svelte": 2,
     "apps/admin/src/routes/memory/+page.svelte": 3,
     "apps/admin/src/routes/policies/+page.svelte": 2,
-    "apps/admin/src/routes/providers/+page.svelte": 11,
-    "apps/admin/src/routes/requests/+page.svelte": 5,
     "apps/portal/src/lib/components/AddFactDialog.svelte": 3,
     "apps/portal/src/lib/components/Conversation.svelte": 3,
     "apps/portal/src/lib/components/ConversationTurn.svelte": 11,
@@ -92,14 +79,11 @@
     "apps/portal/src/lib/components/MemorySettingsDialog.svelte": 4,
     "apps/portal/src/lib/components/ModelShareCard.svelte": 1,
     "apps/portal/src/lib/components/RefreshControl.svelte": 3,
-    "apps/portal/src/lib/components/RequestPreview.svelte": 3,
-    "apps/portal/src/lib/components/RequestsTable.svelte": 1,
     "apps/portal/src/lib/components/StreamViewer.svelte": 13,
     "apps/portal/src/lib/components/TextPreview.svelte": 2,
-    "apps/portal/src/lib/components/TokensCell.svelte": 2,
+    "apps/portal/src/lib/components/TokensCell.svelte": 1,
     "apps/portal/src/routes/+layout.svelte": 1,
-    "apps/portal/src/routes/memory/+page.svelte": 3,
-    "apps/portal/src/routes/requests/+page.svelte": 5
+    "apps/portal/src/routes/memory/+page.svelte": 3
   },
   "G9": {
     "apps/admin/src/lib/components/ApiKeyPools.svelte": 2,
@@ -116,10 +100,8 @@
     "apps/admin/src/lib/components/PolicyRow.svelte": 4,
     "apps/admin/src/lib/components/RefreshControl.svelte": 7,
     "apps/admin/src/lib/components/TestAccountDialog.svelte": 4,
-    "apps/admin/src/lib/providers/ProviderSummaryBar.svelte": 2,
     "apps/admin/src/routes/classifier/+page.svelte": 3,
     "apps/admin/src/routes/lanes/+page.svelte": 1,
-    "apps/admin/src/routes/providers/+page.svelte": 6,
     "apps/portal/src/lib/components/ConversationTurn.svelte": 2,
     "apps/portal/src/lib/components/LocaleSwitcher.svelte": 1,
     "apps/portal/src/lib/components/RefreshControl.svelte": 7

@@ -16,16 +16,24 @@ const initial: MockPage = { url: new URL('http://localhost/'), route: { id: '/' 
 const pageStore = writable<MockPage>(initial);
 
 export const page = { subscribe: pageStore.subscribe };
+// Pages read the address bar (`location`), not `$page.url`, wherever shallow routing can leave
+// `page.url` stale. A real navigation moves both, so the mock moves both.
+function moveAddress(url: URL): void {
+  history.replaceState(null, '', url.pathname + url.search);
+}
 export function setMockPage(next: Partial<MockPage> & { path?: string }): void {
   const { path, ...rest } = next;
-  pageStore.set({
-    ...initial,
-    ...rest,
-    url: path ? new URL(`http://localhost${path}`) : (rest.url ?? initial.url),
-  });
+  const url = path ? new URL(`http://localhost${path}`) : (rest.url ?? initial.url);
+  moveAddress(url);
+  pageStore.set({ ...initial, ...rest, url });
 }
 export function resetMockPage(): void {
+  moveAddress(initial.url);
   pageStore.set(initial);
+}
+/** SvelteKit's shallow `replaceState` / `pushState`: `$page` fires again, `page.url` stays old. */
+export function reemitMockPage(): void {
+  pageStore.update((current) => ({ ...current }));
 }
 export const navigating = readable(null);
 export const updated = readable(false);

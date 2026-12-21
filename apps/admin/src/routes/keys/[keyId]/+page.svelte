@@ -121,10 +121,12 @@
   // `?section=` says which part the reader is on (an old `?tab=` link lands on the same
   // part and is rewritten once); `range` / `start` / `end` is the window of Usage and
   // Requests. A window change loads the page again; moving between sections does not.
-  let activeSection = $state<KeyDetailSection>(untrack(() => data.filters.section ?? 'overview'));
-  $effect(() => {
-    activeSection = data.filters.section ?? 'overview';
-  });
+  // The address bar (`location`), not `$page.url`, is the source of truth: the shallow
+  // `pushState` / `replaceState` write it at once but never move `page.url` (nor re-run the load),
+  // so after them `$page.url` and `data.filters` are stale.
+  const addressSection = (): KeyDetailSection =>
+    parseKeyDetailFilters(new URLSearchParams(location.search)).section ?? 'overview';
+  let activeSection = $state<KeyDetailSection>(addressSection());
   // The top of the page needs no scroll; a section named in the address does.
   const linkedSection = $derived(activeSection === 'overview' ? undefined : activeSection);
 
@@ -151,20 +153,17 @@
     pushSection(id);
   }
   // Back / forward between sections (and a pasted link) follow the address bar.
-  // `replaceState` re-emits the store with the old URL, so only a changed search counts.
-  let seenSearch = untrack(() => $page.url.search);
+  // Our own writes already match `activeSection`, so they re-emit `$page` without a change here.
   $effect(() => {
-    const search = $page.url.search;
-    if (search === seenSearch) return;
-    seenSearch = search;
-    const next = parseKeyDetailFilters($page.url.searchParams).section ?? 'overview';
-    if (next !== activeSection) {
+    void $page; // fires after every navigation, shallow or real
+    const next = addressSection();
+    if (next !== untrack(() => activeSection)) {
       document.getElementById(next)?.scrollIntoView({ block: 'start' });
       activeSection = next;
     }
   });
   onMount(() => {
-    if ($page.url.searchParams.has('tab')) {
+    if (new URLSearchParams(location.search).has('tab')) {
       const qs = keyDetailFiltersToSearch(data.filters);
       replaceState(qs ? `?${qs}` : '?', {});
     }
