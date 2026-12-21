@@ -1,7 +1,7 @@
 // Presentation shaping for the token trend and the model-share list, shared by the admin
 // and portal overviews: the apps hand in their own API rows, the charts get ready-to-draw
 // points. Nothing here recomputes a total the gateway already reports.
-import { groupTopSlices, sliceColor } from './index.js';
+import { DONUT_TOP_SLICES, groupTopSlices, sliceColor } from './index.js';
 
 export interface TrendBucketInput {
   bucketStartMs: number;
@@ -70,6 +70,59 @@ export function modelShareRows(
     share: (m.tokens / total) * 100,
     color: sliceColor(i, Boolean(m.others)),
   }));
+}
+
+export interface ModelRankRow extends ModelShareInput {
+  /** Percent of all tokens, 0-100 (unrounded). */
+  share: number;
+  /** Set on the folded "Other" row: how many models it holds. */
+  others?: number;
+}
+
+export interface ModelRanking {
+  /** The top models by tokens, largest first. */
+  top: ModelRankRow[];
+  /** One row that sums every model below the top; null when nothing is folded. */
+  other: ModelRankRow | null;
+  /** The folded models by name (largest first), for the expanded view. */
+  rest: ModelRankRow[];
+}
+
+/**
+ * Ranked-bar view of tokens by model: the top five (default) by name, then one "Other" row
+ * for the rest, plus the folded models themselves so the list can expand in place. Like
+ * `modelShareRows`, a leftover of exactly one model is shown by name instead of as a bucket.
+ */
+export function rankModels(
+  models: readonly ModelShareInput[],
+  opts: { otherLabel: string; top?: number },
+): ModelRanking {
+  const used = models.filter((m) => m.tokens > 0);
+  const total = used.reduce((sum, m) => sum + m.tokens, 0);
+  if (total === 0) return { top: [], other: null, rest: [] };
+  const limit = opts.top ?? DONUT_TOP_SLICES;
+  const sorted = [...used].sort((a, b) => b.tokens - a.tokens);
+  const withShare = (m: ModelShareInput): ModelRankRow => ({
+    ...m,
+    share: (m.tokens / total) * 100,
+  });
+  if (sorted.length <= limit + 1) return { top: sorted.map(withShare), other: null, rest: [] };
+  const folded = sorted.slice(limit);
+  const tokens = folded.reduce((sum, m) => sum + m.tokens, 0);
+  return {
+    top: sorted.slice(0, limit).map(withShare),
+    other: {
+      ...withShare({
+        name: opts.otherLabel,
+        tokens,
+        cost: folded.some((m) => m.cost !== null)
+          ? folded.reduce((sum, m) => sum + (m.cost ?? 0), 0)
+          : null,
+      }),
+      others: folded.length,
+    },
+    rest: folded.map(withShare),
+  };
 }
 
 /** A whole percent; a real but tiny share reads "<1%", never "0%". */

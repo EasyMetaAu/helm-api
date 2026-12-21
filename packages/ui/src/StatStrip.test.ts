@@ -67,6 +67,20 @@ describe('StatStrip', () => {
     expect(String(warn.mock.calls[0]?.[0])).toMatch(/StatStrip.*7/);
   });
 
+  it('puts a delta tooltip (the baseline it is measured against) on the delta line', () => {
+    render(StatStripHarness, {
+      items: [
+        {
+          key: 'req',
+          label: 'Requests',
+          value: '10',
+          delta: { text: '32% vs yesterday', trend: 'up' as const, title: 'Yesterday: 7' },
+        },
+      ],
+    });
+    expect(screen.getByText('32% vs yesterday')).toHaveAttribute('title', 'Yesterday: 7');
+  });
+
   it('renders nothing for an empty list', () => {
     render(StatStripHarness, { items: [] });
     expect(screen.queryByTestId('strip-under-test')).toBeNull();

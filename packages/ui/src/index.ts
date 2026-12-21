@@ -92,3 +92,6 @@ export { hrefWithParam, withSearchParam } from './url-param.js';
 export { default as Callout } from './Callout.svelte';
 export { default as EmptyState } from './EmptyState.svelte';
 export { default as Disclosure } from './Disclosure.svelte';
+export { default as RankedBars } from './RankedBars.svelte';
+export { rankModels } from './chart/shape.js';
+export type { ModelRankRow, ModelRanking } from './chart/shape.js';
