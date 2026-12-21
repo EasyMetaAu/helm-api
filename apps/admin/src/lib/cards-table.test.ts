@@ -56,12 +56,28 @@ describe('cards table', () => {
     expect(table).toMatch(/model: 'minmax\(15rem,2\.4fr\)'/);
   });
 
-  it('gives the model a full line of its own in a card and puts it back in its column in a table', () => {
+  it('is two lines in a card (time · result · cost / model · lane) and one grid row in a table', () => {
     const recipe = css.slice(css.indexOf('.req-list {'), css.indexOf('/* — Tabs'));
-    const [card, wide] = recipe.split('@container req-list');
-    expect(card).toMatch(/\.req-cell-model\s*\{[^}]*flex:\s*1 1 100%/);
-    expect(card).toMatch(/\.req-l1\s*\{[^}]*flex-wrap/);
-    expect(wide).toMatch(/\.req-cell-model\s*\{[^}]*order:\s*0/);
+    const [card, wide] = recipe.split('@container req-list (width >= 70rem)');
+    // The model leads the second line and takes the width the lane chip leaves.
+    expect(card).toMatch(/\.req-cell-model\s*\{[^}]*flex:\s*1 1 8rem/);
+    expect(card).toMatch(/\.req-l2\s*\{[^}]*flex-wrap/);
+    expect(wide).toMatch(/\.req-cell-model\s*\{[^}]*flex:\s*none/);
+  });
+
+  it('keeps a phone row to two lines by hiding the detail cells', () => {
+    const recipe = css.slice(css.indexOf('.req-list {'), css.indexOf('/* — Tabs'));
+    expect(recipe).toMatch(
+      /@container req-list \(width < 40rem\)\s*\{[^}]*\.req-hide-sm\s*\{[^}]*display:\s*none/,
+    );
+  });
+
+  it('shows the cache hit column only once the list is 96rem wide', () => {
+    const recipe = css.slice(css.indexOf('.req-list {'), css.indexOf('/* — Tabs'));
+    expect(recipe).toMatch(/\.req-cell-wide\s*\{[^}]*display:\s*none/);
+    expect(recipe).toMatch(/@container req-list \(width >= 96rem\)/);
+    const table = readFileSync(join(srcDir, 'lib/components/RequestsTable.svelte'), 'utf8');
+    expect(table).toContain('--req-cols-wide');
   });
 
   it('keeps per-cell table styling on the same container switch', () => {

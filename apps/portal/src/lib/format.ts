@@ -41,6 +41,27 @@ export function formatUsd(n: number | null | undefined): string {
   return `$${s}`;
 }
 
+// One cost format for a list column, so digits line up row to row: 4 decimals under $1,
+// 2 from $1 up. A real cost below $0.0001 reads "<$0.0001" (never "$0.0000", which looks
+// free). Same sentinels as `formatUsd`: unknown → "—", a measured zero → "$0.00".
+export function formatUsdFixed(n: number | null | undefined): string {
+  if (n === null || n === undefined || Number.isNaN(n)) return "—";
+  if (n === 0) return "$0.00";
+  const abs = Math.abs(n);
+  if (abs >= 1) return `$${n.toFixed(2)}`;
+  if (abs < 0.0001) return "<$0.0001";
+  return `$${n.toFixed(4)}`;
+}
+
+// A request id as `head…tail` (first 8 and last 4 characters), so two ids that start alike
+// still differ. A short id stays whole; the full id rides the row's tooltip.
+export function shortRequestId(id: string | null | undefined): string {
+  if (!id) return "";
+  // Written out here (not `shortenIdentifier` from @helm/ui): this module is imported by
+  // plain-node tests, which cannot load the Svelte components @helm/ui re-exports.
+  return id.length <= 8 + 4 + 1 ? id : `${id.slice(0, 8)}…${id.slice(-4)}`;
+}
+
 // Compact token count for the dashboard stat cards + chart axes/tooltips. Token
 // totals run large (millions), so a raw "1234567" is unreadable on a card; we
 // abbreviate to ~3 significant figures with a K/M/B suffix (1.23M, 34.5K), the

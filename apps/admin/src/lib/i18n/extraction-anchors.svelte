@@ -116,7 +116,7 @@
   )}{$t('Connect a client')}{$t('Copy the settings into Claude Code, Codex or your own app.')}
   {$t('Time')}{$t('Result')}{$t('Key')}{$t('Session')}{$t('Model')}{$t('Routing')}{$t('Tokens')}{$t(
     'Cost',
-  )}{$t('Duration')}
+  )}{$t('Duration')}{$t('Cache hit')}
   <!-- routing reasons (lib/format/policy-reason.ts, rendered via $t(reason.key)) -->
   {$t('The client chose this lane directly.')}{$t(
     'The client chose an exact model; Helm passed the request to it.',

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { RequestListItem } from '$lib/api/requests.js';
+import { goto } from '$app/navigation';
 import { setAccountPrivacy } from '$lib/account-privacy';
 import RequestsTable from './RequestsTable.svelte';
 
@@ -139,39 +140,29 @@ describe('RequestsTable rows', () => {
       'Tokens',
       'Cost',
       'Duration',
+      'Cache hit',
     ]);
   });
 
-  it('keeps the whole row clickable and gives it a real detail link on the time', async () => {
-    const onSelect = vi.fn();
-    render(RequestsTable, { items: [item()], detailHref, onSelect });
+  it('opens the request when the whole row is clicked, and has a real detail link on the time', async () => {
+    vi.mocked(goto).mockClear();
+    render(RequestsTable, { items: [item()], detailHref });
     const row = screen.getByTestId('request-row');
     await fireEvent.click(row);
-    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ request_id: 'req_1' }));
+    expect(goto).toHaveBeenCalledWith('/requests/req_1');
     expect(within(row).getByTestId('request-detail-link')).toHaveAttribute(
       'href',
       '/requests/req_1',
     );
   });
 
-  it('does not select the row when an inner control is clicked', async () => {
-    const onSelect = vi.fn();
+  it('does not open the request when an inner control is clicked', async () => {
+    vi.mocked(goto).mockClear();
     const onKeyFilter = vi.fn();
-    render(RequestsTable, { items: [item()], detailHref, onSelect, onKeyFilter });
+    render(RequestsTable, { items: [item()], detailHref, onKeyFilter });
     await fireEvent.click(screen.getByTestId('key-filter'));
     expect(onKeyFilter).toHaveBeenCalled();
-    expect(onSelect).not.toHaveBeenCalled();
-  });
-
-  it('marks the selected row', () => {
-    render(RequestsTable, {
-      items: [item(), item({ request_id: 'req_2' })],
-      detailHref,
-      selectedId: 'req_2',
-    });
-    const rows = screen.getAllByTestId('request-row');
-    expect(rows[0]).toHaveAttribute('aria-selected', 'false');
-    expect(rows[1]).toHaveAttribute('aria-selected', 'true');
+    expect(goto).not.toHaveBeenCalled();
   });
 
   it('puts the request id, client trace and session in a tooltip on the time cell', async () => {
@@ -376,8 +367,64 @@ describe('RequestsTable rows', () => {
   });
 });
 
+describe('RequestsTable row structure (v2 list)', () => {
+  it('is two lines: time, result and cost on the first, model and lane on the second', () => {
+    render(RequestsTable, { items: [item()], detailHref, variant: 'full' });
+    const row = screen.getByTestId('request-row');
+    const lines = Array.from(row.children);
+    expect(lines).toHaveLength(2);
+    const [first, second] = lines as HTMLElement[];
+    expect(within(first!).getByTestId('request-detail-link')).toBeInTheDocument();
+    expect(within(first!).getByTestId('cell-result')).toBeInTheDocument();
+    expect(within(first!).getByTestId('cell-cost')).toBeInTheDocument();
+    expect(within(first!).queryByTestId('cell-model')).toBeNull();
+    expect(within(second!).getByTestId('cell-model')).toBeInTheDocument();
+    expect(within(second!).getByTestId('cell-routing')).toBeInTheDocument();
+  });
+
+  it('shows a short request id under the time: head…tail, with no trailing ellipsis', () => {
+    render(RequestsTable, {
+      items: [item({ request_id: '01a29874-b469-74d1-a38e-1f0c5d2b8f3c' })],
+      detailHref,
+    });
+    const id = screen.getByTestId('cell-short-id');
+    expect(id).toHaveTextContent('01a29874…8f3c');
+    expect(id.textContent?.trim().endsWith('…')).toBe(false);
+    expect(id).toHaveClass('font-mono');
+  });
+
+  it('writes every cost with the same number of decimals', () => {
+    render(RequestsTable, {
+      items: [
+        item({ request_id: 'a', cost_usd: 0.058 }),
+        item({ request_id: 'b', cost_usd: 0.0859 }),
+        item({ request_id: 'c', cost_usd: 0.0047 }),
+      ],
+      detailHref,
+    });
+    expect(screen.getAllByTestId('cell-cost').map((c) => c.textContent?.trim())).toEqual([
+      '$0.0580',
+      '$0.0859',
+      '$0.0047',
+    ]);
+  });
+
+  it('shows the cache hit share of the input on very wide lists', () => {
+    render(RequestsTable, { items: [item()], detailHref });
+    expect(screen.getByTestId('cell-cache')).toHaveTextContent('67%');
+  });
+
+  it('leaves the cache hit empty when the input was not measured', () => {
+    render(RequestsTable, {
+      items: [item({ usage: { ...item().usage, input: null, cached: null } })],
+      detailHref,
+    });
+    expect(screen.getByTestId('cell-cache')).toHaveTextContent('—');
+  });
+});
+
 describe('RequestsTable variants', () => {
-  it('shows Session under the time on the global list and as a filter button', async () => {
+  it('shows Session under the routing chips on the global list and as a filter button', async () => {
     const session = { ref: 'session_abc', label: 'Support case 42', source: 'header' };
     const onSessionFilter = vi.fn();
     render(RequestsTable, {
@@ -386,6 +433,9 @@ describe('RequestsTable variants', () => {
       onSessionFilter,
       variant: 'full',
     });
+    expect(
+      within(screen.getByTestId('cell-routing')).getByTestId('cell-session'),
+    ).toBeInTheDocument();
     const button = screen.getByTestId('session-filter');
     expect(button.tagName).toBe('BUTTON');
     expect(button).toHaveTextContent('Support case 42');
@@ -428,6 +478,7 @@ describe('RequestsTable variants', () => {
       'Tokens',
       'Cost',
       'Duration',
+      'Cache hit',
     ]);
     expect(screen.getByTestId('request-detail-link')).toHaveAttribute('href', '/requests/req_1');
   });
@@ -444,6 +495,7 @@ describe('RequestsTable variants', () => {
       'Tokens',
       'Cost',
       'Duration',
+      'Cache hit',
     ]);
   });
 });

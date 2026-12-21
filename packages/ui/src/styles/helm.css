@@ -716,10 +716,12 @@
   }
 
   /* — Request list ("req-list"): compact rows. —
-     Below ~70rem of the LIST's own width a row is a three-line card:
-       line 1: time, result … cost        line 2: model (full width, it is the main fact)
-       line 3: key, route, tokens, speed
-     From there up the lines dissolve and every cell lands in its column, with a header row.
+     Below ~70rem of the LIST's own width a row is a two-line card:
+       line 1: time, result … cost
+       line 2: model, lane, then key, tokens, speed (a phone, under 40rem, keeps only the
+               model and the lane: `.req-hide-sm` cells are hidden)
+     From 70rem up the lines dissolve and every cell lands in its column, with a header row;
+     from 96rem up a last column (`.req-cell-wide`, the cache hit) joins them.
      The columns are tracks of ONE grid (`.req-grid`) that every row joins through
      `subgrid`, so a content-sized track (`max-content`: time, result, tokens, cost, speed)
      is as wide as its widest cell in ANY row and never overlaps its neighbour, while the
@@ -731,8 +733,9 @@
              <div class="req-l1">cells…</div><div class="req-l2">cells…</div></div></div></div>
      Each `.req-cell` carries its table column as `--col`; the model cell is `.req-cell-model`,
      the cost cell `.req-cell-cost`, and content-sized cells `.req-fit` (their secondary line is
-     capped so one long label cannot widen the whole column). Measured on the list, not the
-     viewport, because the sidebar and the XL preview pane both take width away. */
+     capped so one long label cannot widen the whole column). The grid template comes in two
+     variables: `--req-cols`, and `--req-cols-wide` with the extra last track. Measured on the
+     list, not the viewport, because the sidebar takes width away. */
   .req-list {
     container: req-list / inline-size;
     @apply overflow-x-auto rounded-lg border border-slate-200 bg-white;
@@ -741,10 +744,7 @@
     @apply hidden;
   }
   .req-row {
-    @apply flex min-w-0 cursor-pointer flex-col gap-0.5 border-t border-slate-100 px-3 py-2.5 transition-colors first:border-t-0 hover:bg-slate-50/70;
-  }
-  .req-row[aria-selected='true'] {
-    @apply bg-brand-soft;
+    @apply flex min-w-0 cursor-pointer flex-col gap-0.5 border-t border-slate-100 px-3 py-2.5 text-body transition-colors first:border-t-0 hover:bg-slate-50/70;
   }
   .req-l1 {
     @apply flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5;
@@ -755,10 +755,13 @@
   .req-cell {
     @apply min-w-0;
   }
-  /* Card: the model takes a full line of its own (after time / result / cost). */
+  /* Card: the model leads the second line and takes the width the lane chip leaves. */
   .req-cell-model {
-    order: 1;
-    flex: 1 1 100%;
+    flex: 1 1 8rem;
+  }
+  /* Only a very wide list has room for the extra column. */
+  .req-cell-wide {
+    display: none;
   }
   .req-cell-cost {
     margin-left: auto;
@@ -771,6 +774,13 @@
   }
   .req-b-table {
     display: none;
+  }
+  /* A phone: two lines only (time · result · cost / model · lane). The row opens the detail
+     for everything else. */
+  @container req-list (width < 40rem) {
+    .req-hide-sm {
+      display: none;
+    }
   }
   @container req-list (width >= 70rem) {
     .req-grid {
@@ -807,7 +817,6 @@
       white-space: nowrap;
     }
     .req-cell-model {
-      order: 0;
       flex: none;
     }
     .req-cell-cost {
@@ -821,6 +830,14 @@
     }
     .req-fit .req-b {
       max-width: 9rem;
+    }
+  }
+  @container req-list (width >= 96rem) {
+    .req-grid {
+      grid-template-columns: var(--req-cols-wide);
+    }
+    .req-cell-wide {
+      display: block;
     }
   }
 

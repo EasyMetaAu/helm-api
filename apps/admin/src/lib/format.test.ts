@@ -12,6 +12,8 @@ import {
   formatTokens,
   formatTps,
   formatUsd,
+  formatUsdFixed,
+  shortRequestId,
 } from './format.js';
 
 describe('formatBytes — request body size', () => {
@@ -283,5 +285,44 @@ describe('formatTps — tokens per second', () => {
   it('trims a trailing .0 and clamps a negative to 0', () => {
     expect(formatTps(50.0)).toBe('50 tok/s');
     expect(formatTps(-3)).toBe('0 tok/s');
+  });
+});
+
+describe('formatUsdFixed — one cost format for a list column', () => {
+  it('uses 4 decimals under $1 so every row has the same width', () => {
+    expect(formatUsdFixed(0.058)).toBe('$0.0580');
+    expect(formatUsdFixed(0.0859)).toBe('$0.0859');
+    expect(formatUsdFixed(0.0047)).toBe('$0.0047');
+  });
+
+  it('uses 2 decimals from $1 up', () => {
+    expect(formatUsdFixed(1)).toBe('$1.00');
+    expect(formatUsdFixed(12.3456)).toBe('$12.35');
+  });
+
+  it('never shows a real cost as free: tiny costs read "<$0.0001"', () => {
+    expect(formatUsdFixed(0.0000244)).toBe('<$0.0001');
+  });
+
+  it('keeps unknown (—) apart from a measured zero ($0.00)', () => {
+    expect(formatUsdFixed(null)).toBe('—');
+    expect(formatUsdFixed(undefined)).toBe('—');
+    expect(formatUsdFixed(0)).toBe('$0.00');
+  });
+});
+
+describe('shortRequestId — head…tail, never a trailing ellipsis', () => {
+  it('keeps the first 8 and last 4 characters of a long id', () => {
+    expect(shortRequestId('01a29874-b469-74d1-a38e-1f0c5d2b8f3c')).toBe('01a29874…8f3c');
+  });
+
+  it('leaves a short id whole, with no ellipsis at all', () => {
+    expect(shortRequestId('req_1')).toBe('req_1');
+    expect(shortRequestId('12345678abcd')).toBe('12345678abcd');
+  });
+
+  it('never ends with an ellipsis, and is empty for no id', () => {
+    expect(shortRequestId('01a29874-b469-74d1-a38e-1f0c5d2b8f3c').endsWith('…')).toBe(false);
+    expect(shortRequestId(null)).toBe('');
   });
 });

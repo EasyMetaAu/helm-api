@@ -6,6 +6,8 @@ import {
   formatDurationMs,
   formatNumber,
   formatTimestamp,
+  formatUsdFixed,
+  shortRequestId,
 } from "./format";
 
 describe("formatDurationMs", () => {
@@ -148,5 +150,30 @@ describe("formatDate / formatClock / formatDayTick", () => {
   it("formatNumber groups digits per active locale", () => {
     expect(formatNumber(1234567, "en")).toBe("1,234,567");
     expect(formatNumber(1234567, "zh-hans")).toBe("1,234,567");
+  });
+});
+
+describe("formatUsdFixed — one cost format for a list column", () => {
+  it("uses 4 decimals under $1 and 2 decimals from $1 up", () => {
+    expect(formatUsdFixed(0.058)).toBe("$0.0580");
+    expect(formatUsdFixed(0.0047)).toBe("$0.0047");
+    expect(formatUsdFixed(12.3456)).toBe("$12.35");
+  });
+
+  it("never shows a real cost as free, and keeps unknown apart from zero", () => {
+    expect(formatUsdFixed(0.0000244)).toBe("<$0.0001");
+    expect(formatUsdFixed(null)).toBe("—");
+    expect(formatUsdFixed(0)).toBe("$0.00");
+  });
+});
+
+describe("shortRequestId — head…tail, never a trailing ellipsis", () => {
+  it("keeps the first 8 and last 4 characters of a long id", () => {
+    expect(shortRequestId("01a29874-b469-74d1-a38e-1f0c5d2b8f3c")).toBe("01a29874…8f3c");
+  });
+
+  it("leaves a short id whole", () => {
+    expect(shortRequestId("req_1")).toBe("req_1");
+    expect(shortRequestId(null)).toBe("");
   });
 });

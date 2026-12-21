@@ -9,31 +9,29 @@
     formatDurationMs,
     formatTimestamp,
     formatTps,
-    formatUsd,
+    formatUsdFixed,
+    shortRequestId,
   } from "$lib/format";
   import { locale, t } from "$lib/i18n";
   import TokensCell from "./TokensCell.svelte";
 
   // The portal's request list rows: the SAME two-line design as the admin list
   // (apps/admin/src/lib/components/RequestsTable.svelte), over the portal's own row shape.
-  // Rows are two lines: a card while the LIST is narrow, columns with a header once it is
-  // wide (container query, `.req-list` in the shared helm.css). Everything shown is a
-  // recorded field; nothing is recomputed. The request / trace ids and the session ride the
-  // time cell's tooltip; the serving provider, fallbacks and session label sit under the
-  // model so a key holder can still tell which session a row belongs to.
+  // A row is two lines while the LIST is narrow (time · result · cost, then model · lane;
+  // a phone keeps only those) and columns with a header once it is wide (container query,
+  // `.req-list` in the shared helm.css). Everything shown is a recorded field; nothing is
+  // recomputed. The full request / trace ids and the session ride the time cell's tooltip;
+  // the session label sits under the model so a key holder can still tell which session a
+  // row belongs to.
   let {
     items,
     detailHref,
-    onSelect,
-    selectedId,
   }: {
     items: PortalRequestRow[];
     detailHref: (requestId: string) => string;
-    onSelect?: (item: PortalRequestRow) => void;
-    selectedId?: string | null;
   } = $props();
 
-  const COLUMNS = ["time", "result", "model", "route", "tokens", "cost", "perf"] as const;
+  const COLUMNS = ["time", "result", "model", "route", "tokens", "cost", "perf", "cache"] as const;
   type ColumnId = (typeof COLUMNS)[number];
   // Tracks of the shared grid (see `.req-list` in helm.css): time, result, tokens, cost and
   // speed are at least as wide as their widest cell and every track takes a share of spare
@@ -46,8 +44,14 @@
     tokens: "minmax(max-content,0.6fr)",
     cost: "minmax(max-content,0.5fr)",
     perf: "minmax(max-content,0.6fr)",
+    cache: "minmax(max-content,0.4fr)",
   };
-  const template = COLUMNS.map((c) => WIDTHS[c]).join(" ");
+  // The cache hit column only exists on a very wide list; it is the last track, so the
+  // narrower template is the wide one without it.
+  const template = COLUMNS.filter((c) => c !== "cache")
+    .map((c) => WIDTHS[c])
+    .join(" ");
+  const templateWide = COLUMNS.map((c) => WIDTHS[c]).join(" ");
   const colOf = (id: ColumnId): number => COLUMNS.indexOf(id) + 1;
   const HEADER: Record<ColumnId, string> = {
     time: "Time",
@@ -57,14 +61,16 @@
     tokens: "Tokens",
     cost: "Cost",
     perf: "Duration",
+    cache: "Cache hit",
   };
+  // Numbers line up on the right edge, under a right-aligned header.
+  const NUMERIC = new Set<ColumnId>(["tokens", "cost", "perf", "cache"]);
 
-  // Open (or preview) the request when the row is clicked, EXCEPT when the click starts on
-  // an inner control that handles itself.
+  // Open the request when the row is clicked, EXCEPT when the click starts on an inner
+  // control that handles itself.
   function onRowClick(event: MouseEvent, row: PortalRequestRow): void {
     if ((event.target as HTMLElement).closest("a, button")) return;
-    if (onSelect) onSelect(row);
-    else void goto(detailHref(row.request_id));
+    void goto(detailHref(row.request_id));
   }
 
   const decidedByClass: Record<DecidedBy, string> = {
@@ -88,6 +94,13 @@
     return row.requested_model;
   }
 
+  // The share of the input that came from the prompt cache, as a whole percent.
+  function cacheHit(row: PortalRequestRow): string {
+    const { input, cached } = toTokenUsageView(row.usage);
+    if (input === null || cached === null || input <= 0) return "—";
+    return `${Math.min(100, Math.round((cached / input) * 100))}%`;
+  }
+
   function timeTip(row: PortalRequestRow): string {
     const lines = [`${$t("Request ID")}: ${row.request_id}`];
     if (row.trace_id && row.trace_id !== row.request_id) {
@@ -105,11 +118,18 @@
   aria-label={$t("Requests")}
   data-testid="requests-table"
 >
- <div class="req-grid" role="rowgroup" style:--req-cols={template}>
+ <div
+   class="req-grid"
+   role="rowgroup"
+   style:--req-cols={template}
+   style:--req-cols-wide={templateWide}
+ >
   <div class="req-head" role="row">
     {#each COLUMNS as id (id)}
       <div
-        class="req-cell {id === 'cost' ? 'text-right' : ''}"
+        class="req-cell {NUMERIC.has(id) ? 'text-right' : ''} {id === 'cache'
+          ? 'req-cell-wide'
+          : ''}"
         role="columnheader"
         style:--col={colOf(id)}
       >
@@ -128,7 +148,6 @@
       tabindex="-1"
       data-testid="request-row"
       class="req-row"
-      aria-selected={selectedId != null ? selectedId === row.request_id : undefined}
       onclick={(e) => onRowClick(e, row)}
     >
       <div class="req-l1">
@@ -139,12 +158,15 @@
         >
           <a
             data-testid="request-detail-link"
-            class="link-inline req-a whitespace-nowrap text-ink-strong"
+            class="link-inline req-a text-body whitespace-nowrap text-ink-strong"
             href={detailHref(row.request_id)}
             use:tooltip={{ text: timeTip(row), placement: "top" }}
           >
             {formatTimestamp(row.created_at, $locale)}
           </a>
+          <div data-testid="cell-short-id" class="req-b req-b-table font-mono">
+            {shortRequestId(row.request_id)}
+          </div>
         </div>
 
         <div class="req-cell req-fit shrink-0" role="cell" style:--col={colOf("result")}>
@@ -173,6 +195,18 @@
           </div>
         </div>
 
+        <div
+          class="req-cell req-cell-cost req-fit shrink-0 text-right"
+          role="cell"
+          style:--col={colOf("cost")}
+        >
+          <div data-testid="cell-cost" class="text-body tabular-nums text-ink-body">
+            <span class="req-a">{formatUsdFixed(row.cost_usd)}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="req-l2">
         <div class="req-cell req-cell-model" role="cell" style:--col={colOf("model")}>
           <div
             data-testid="cell-model"
@@ -186,7 +220,7 @@
           >
             <div class="req-a flex min-w-0 items-center gap-1.5">
               <span
-                class="min-w-0 truncate font-mono text-sm text-ink-strong"
+                class="min-w-0 truncate font-mono text-body text-ink-strong"
                 title={row.served_model ?? undefined}>{row.served_model ?? "—"}</span
               >
               {#if row.fallback_count > 0}
@@ -213,18 +247,6 @@
           </div>
         </div>
 
-        <div
-          class="req-cell req-cell-cost req-fit shrink-0 text-right"
-          role="cell"
-          style:--col={colOf("cost")}
-        >
-          <div data-testid="cell-cost" class="font-mono tabular-nums text-ink-body">
-            <span class="req-a">{formatUsd(row.cost_usd)}</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="req-l2">
         <div class="req-cell" role="cell" style:--col={colOf("route")}>
           <div
             data-testid="cell-routing"
@@ -243,7 +265,7 @@
               {#if row.decided_by}
                 <span
                   data-testid="decided-by"
-                  class={decidedByClass[row.decided_by]}
+                  class="req-hide-sm {decidedByClass[row.decided_by]}"
                   title={$t("Decided by")}
                 >
                   {$t(enumLabel("decidedBy", row.decided_by))}
@@ -253,20 +275,25 @@
           </div>
         </div>
 
-        <div class="req-cell req-fit" role="cell" style:--col={colOf("tokens")}>
+        <div class="req-cell req-fit req-hide-sm text-right" role="cell" style:--col={colOf("tokens")}>
           <TokensCell usage={toTokenUsageView(row.usage)} compact />
         </div>
 
-        <div class="req-cell req-fit" role="cell" style:--col={colOf("perf")}>
-          <div
-            data-testid="cell-performance"
-            class="font-mono tabular-nums leading-tight"
-          >
+        <div class="req-cell req-fit req-hide-sm text-right" role="cell" style:--col={colOf("perf")}>
+          <div data-testid="cell-performance" class="tabular-nums leading-tight">
             <span class="req-a text-ink-body">{formatDurationMs(row.latency_ms)}</span>
             <span data-testid="cell-tps" class="req-b">
               {formatTps(row.tps, (value) => $t("{value} tok/s", { value }))}
             </span>
           </div>
+        </div>
+
+        <div
+          class="req-cell req-cell-wide req-fit text-right"
+          role="cell"
+          style:--col={colOf("cache")}
+        >
+          <span data-testid="cell-cache" class="tabular-nums text-ink-body">{cacheHit(row)}</span>
         </div>
       </div>
     </div>

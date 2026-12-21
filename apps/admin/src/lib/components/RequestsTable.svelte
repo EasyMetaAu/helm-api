@@ -11,28 +11,33 @@
     formatDurationMs,
     formatTimestamp,
     formatTps,
-    formatUsd,
+    formatUsdFixed,
+    shortRequestId,
   } from '$lib/format.js';
   import { locale, t } from '$lib/i18n';
   import TokensCell from './TokensCell.svelte';
 
   // Shared request list (docs/07 columns) for the dashboard, /requests and key detail.
-  // Rows are at most two lines: a two-line card while the LIST is narrow, columns with a
-  // header once it is wide (container query, see `.req-list` in helm.css). The recorded
-  // trail is only projected, never recomputed (Principle 1); a key shows by prefix only
-  // (Principle 7); `decided_by` (classification) stays distinct from `fallback_count`
-  // (execution) (Principle 5).
+  // A row is two lines while the LIST is narrow (time · result · cost, then model · lane,
+  // with the rest of the facts folded away on a phone) and columns with a header once it is
+  // wide (container query, see `.req-list` in helm.css). The recorded trail is only
+  // projected, never recomputed (Principle 1); a key shows by prefix only (Principle 7);
+  // `decided_by` (classification) stays distinct from `fallback_count` (execution)
+  // (Principle 5).
   //
-  // Detail that no longer fits a row rides tooltips: request / trace / session ids on the
-  // time cell, upstream provider + account on the model cell, task and complexity on the
-  // route cell, cached tokens on the tokens cell, request size on the duration cell.
+  // One type scale: 14px for the main fact of a cell, 12px muted for its second line. Mono
+  // is for ids, prefixes and model names only; numbers are tabular and right-aligned.
+  //
+  // Detail that no longer fits a row rides tooltips: the full request / trace / session
+  // ids on the time cell, upstream provider + account on the model cell, task and
+  // complexity on the route cell, cached tokens on the tokens cell, request size on the
+  // duration cell.
   //
   // Per-caller knobs: `detailHref` builds the row link. The Key cell filters by key two
   // ways: `onKeyFilter` makes it an in-page filter <button> (the /requests list updates its
   // own querystring), `keyHref` makes it an <a> to the filtered list (the dashboard) — pass
   // one or the other. The Key column is dropped on a page already scoped to one key
-  // (`showKey={false}`); the key-detail list shows Session in its place. `onSelect` turns a
-  // row click into "preview here" (the XL list + pane) instead of navigating.
+  // (`showKey={false}`); the key-detail list shows Session in its place.
   let {
     items,
     detailHref,
@@ -40,8 +45,6 @@
     keyHref,
     onSessionFilter,
     sessionHref,
-    onSelect,
-    selectedId,
     showKey,
     variant = 'full',
   }: {
@@ -51,8 +54,6 @@
     keyHref?: (keyId: string) => string;
     onSessionFilter?: (sessionRef: string) => void;
     sessionHref?: (sessionRef: string) => string;
-    onSelect?: (item: RequestListItem) => void;
-    selectedId?: string | null;
     showKey?: boolean;
     variant?: 'recent' | 'full' | 'key';
   } = $props();
@@ -60,8 +61,8 @@
   const visibleKey = $derived(showKey ?? variant !== 'key');
   // The key-detail list swaps the (already scoped) Key column for Session.
   const sessionColumn = $derived(!visibleKey && variant === 'key');
-  // The global list keeps Session as a clickable second line under the time.
-  const sessionUnderTime = $derived(visibleKey && variant === 'full');
+  // The global list keeps Session as a clickable second line under the routing chips.
+  const sessionUnderRoute = $derived(visibleKey && variant === 'full');
 
   type ColumnId =
     | 'time'
@@ -72,7 +73,8 @@
     | 'route'
     | 'tokens'
     | 'cost'
-    | 'perf';
+    | 'perf'
+    | 'cache';
   // Tracks of the shared grid (see `.req-list` in helm.css): time, result, tokens, cost and
   // speed are at least as wide as their widest cell; every track also takes a share of any
   // spare width (model the most, it is the main fact of a row), so on a wide screen the
@@ -87,7 +89,10 @@
     tokens: 'minmax(max-content,0.6fr)',
     cost: 'minmax(max-content,0.5fr)',
     perf: 'minmax(max-content,0.6fr)',
+    cache: 'minmax(max-content,0.4fr)',
   };
+  // The cache hit column only exists on a very wide list (it is the last track, so the
+  // narrower template is simply the wide one without it).
   const columns = $derived<ColumnId[]>([
     'time',
     'result',
@@ -97,9 +102,16 @@
     'tokens',
     'cost',
     'perf',
+    'cache',
   ]);
   const colOf = (id: ColumnId): number => columns.indexOf(id) + 1;
-  const template = $derived(columns.map((c) => WIDTHS[c]).join(' '));
+  const template = $derived(
+    columns
+      .filter((c) => c !== 'cache')
+      .map((c) => WIDTHS[c])
+      .join(' '),
+  );
+  const templateWide = $derived(columns.map((c) => WIDTHS[c]).join(' '));
   const HEADER: Record<ColumnId, string> = {
     time: 'Time',
     result: 'Result',
@@ -110,14 +122,16 @@
     tokens: 'Tokens',
     cost: 'Cost',
     perf: 'Duration',
+    cache: 'Cache hit',
   };
+  // Numbers line up on the right edge, under a right-aligned header.
+  const NUMERIC = new Set<ColumnId>(['tokens', 'cost', 'perf', 'cache']);
 
-  // Navigate (or preview) when the row is clicked, EXCEPT when the click originates on an
-  // inner control (the time <a> and the filter buttons handle their own click).
+  // Navigate when the row is clicked, EXCEPT when the click originates on an inner control
+  // (the time <a> and the filter buttons handle their own click).
   function onRowClick(event: MouseEvent, r: RequestListItem): void {
     if ((event.target as HTMLElement).closest('a, button')) return;
-    if (onSelect) onSelect(r);
-    else void goto(detailHref(r.request_id));
+    void goto(detailHref(r.request_id));
   }
 
   function formatTs(ts: string): string {
@@ -171,10 +185,17 @@
   }
 
   function requestCost(r: RequestListItem): string {
-    const rendered = formatUsd(r.cost_usd);
+    const rendered = formatUsdFixed(r.cost_usd);
     return r.cost_usd !== null && r.usage.measurement === 'estimated_partial'
       ? `≈${rendered}`
       : rendered;
+  }
+
+  // The share of the input that came from the prompt cache, as a whole percent.
+  function cacheHit(r: RequestListItem): string {
+    const { input, cached } = r.usage;
+    if (input === null || cached === null || input <= 0) return '—';
+    return `${Math.min(100, Math.round((cached / input) * 100))}%`;
   }
 
   // ── Tooltips ────────────────────────────────────────────────────────────────
@@ -224,11 +245,18 @@
 {/snippet}
 
 <div class="req-list" role="table" aria-label={$t('Requests')} data-testid="requests-table">
-  <div class="req-grid" role="rowgroup" style:--req-cols={template}>
+  <div
+    class="req-grid"
+    role="rowgroup"
+    style:--req-cols={template}
+    style:--req-cols-wide={templateWide}
+  >
     <div class="req-head" role="row">
       {#each columns as id (id)}
         <div
-          class="req-cell {id === 'cost' ? 'text-right' : ''}"
+          class="req-cell {NUMERIC.has(id) ? 'text-right' : ''} {id === 'cache'
+            ? 'req-cell-wide'
+            : ''}"
           role="columnheader"
           style:--col={colOf(id)}
         >
@@ -246,7 +274,6 @@
         tabindex="-1"
         data-testid="request-row"
         class="req-row"
-        aria-selected={selectedId != null ? selectedId === r.request_id : undefined}
         onclick={(e) => onRowClick(e, r)}
       >
         <div class="req-l1">
@@ -257,32 +284,15 @@
           >
             <a
               data-testid="request-detail-link"
-              class="link-inline req-a whitespace-nowrap text-ink-strong"
+              class="link-inline req-a text-body whitespace-nowrap text-ink-strong"
               href={detailHref(r.request_id)}
               use:tooltip={{ text: timeTip(r), placement: 'top' }}
             >
               {formatTs(r.ts)}
             </a>
-            {#if sessionUnderTime && r.session}
-              <div data-testid="cell-session" class="req-b req-b-table">
-                {#if onSessionFilter}
-                  <button
-                    type="button"
-                    data-testid="session-filter"
-                    class="max-w-full truncate text-left hover:underline"
-                    onclick={() => onSessionFilter(r.session!.ref)}>{r.session.label}</button
-                  >
-                {:else if sessionHref}
-                  <a
-                    data-testid="session-filter"
-                    class="max-w-full truncate hover:underline"
-                    href={sessionHref(r.session.ref)}>{r.session.label}</a
-                  >
-                {:else}
-                  {r.session.label}
-                {/if}
-              </div>
-            {/if}
+            <div data-testid="cell-short-id" class="req-b req-b-table font-mono">
+              {shortRequestId(r.request_id)}
+            </div>
           </div>
 
           <div class="req-cell req-fit shrink-0" role="cell" style:--col={colOf('result')}>
@@ -309,6 +319,25 @@
             </div>
           </div>
 
+          <div
+            class="req-cell req-cell-cost req-fit shrink-0 text-right"
+            role="cell"
+            style:--col={colOf('cost')}
+          >
+            <div
+              data-testid="cell-cost"
+              class="text-body tabular-nums text-ink-body"
+              use:tooltip={{ text: costTip(r), placement: 'top' }}
+            >
+              <span class="req-a">{requestCost(r)}</span>
+              {#if r.usage.measurement === 'estimated_partial' && r.serving_account}
+                <span class="req-b req-b-table">{$t('API-equivalent')}</span>
+              {/if}
+            </div>
+          </div>
+        </div>
+
+        <div class="req-l2">
           <div class="req-cell req-cell-model" role="cell" style:--col={colOf('model')}>
             <div
               data-testid="cell-model"
@@ -317,7 +346,7 @@
             >
               <div class="req-a flex min-w-0 items-center gap-1.5">
                 <span
-                  class="min-w-0 truncate font-mono text-sm text-ink-strong"
+                  class="min-w-0 truncate font-mono text-body text-ink-strong"
                   title={r.final_model ?? undefined}>{servedModel(r)}</span
                 >
                 {#if r.fallback_count > 0}
@@ -338,27 +367,49 @@
             </div>
           </div>
 
-          <div
-            class="req-cell req-cell-cost req-fit shrink-0 text-right"
-            role="cell"
-            style:--col={colOf('cost')}
-          >
+          <div class="req-cell" role="cell" style:--col={colOf('route')}>
             <div
-              data-testid="cell-cost"
-              class="font-mono tabular-nums text-ink-body"
-              use:tooltip={{ text: costTip(r), placement: 'top' }}
+              data-testid="cell-routing"
+              class="leading-tight"
+              use:tooltip={{ text: routeTip(r), placement: 'top' }}
             >
-              <span class="req-a">{requestCost(r)}</span>
-              {#if r.usage.measurement === 'estimated_partial' && r.serving_account}
-                <span class="req-b req-b-table">{$t('API-equivalent')}</span>
+              <div class="req-a flex min-w-0 flex-wrap items-center gap-1.5">
+                <span class="badge-neutral max-w-[9rem] truncate"
+                  >{$t(enumLabel('lane', r.lane))}</span
+                >
+                <span
+                  data-testid="decided-by"
+                  class="req-hide-sm {decidedByClass(r.decided_by)}"
+                  title={$t('Classification-stage decision source')}
+                >
+                  {$t(enumLabel('decidedBy', r.decided_by))}
+                </span>
+              </div>
+              {#if sessionUnderRoute && r.session}
+                <div data-testid="cell-session" class="req-b req-b-table">
+                  {#if onSessionFilter}
+                    <button
+                      type="button"
+                      data-testid="session-filter"
+                      class="max-w-full truncate text-left hover:underline"
+                      onclick={() => onSessionFilter(r.session!.ref)}>{r.session.label}</button
+                    >
+                  {:else if sessionHref}
+                    <a
+                      data-testid="session-filter"
+                      class="max-w-full truncate hover:underline"
+                      href={sessionHref(r.session.ref)}>{r.session.label}</a
+                    >
+                  {:else}
+                    {r.session.label}
+                  {/if}
+                </div>
               {/if}
             </div>
           </div>
-        </div>
 
-        <div class="req-l2">
           {#if visibleKey}
-            <div class="req-cell" role="cell" style:--col={colOf('key')}>
+            <div class="req-cell req-hide-sm" role="cell" style:--col={colOf('key')}>
               <div data-testid="cell-key" class="leading-tight">
                 {#if r.key_id && onKeyFilter}
                   <button
@@ -385,7 +436,7 @@
               </div>
             </div>
           {:else if sessionColumn}
-            <div class="req-cell" role="cell" style:--col={colOf('session')}>
+            <div class="req-cell req-hide-sm" role="cell" style:--col={colOf('session')}>
               <div data-testid="cell-session" class="leading-tight">
                 {#if r.session}
                   {@const label = r.session.label}
@@ -412,35 +463,22 @@
             </div>
           {/if}
 
-          <div class="req-cell" role="cell" style:--col={colOf('route')}>
-            <div
-              data-testid="cell-routing"
-              class="leading-tight"
-              use:tooltip={{ text: routeTip(r), placement: 'top' }}
-            >
-              <div class="req-a flex min-w-0 flex-wrap items-center gap-1.5">
-                <span class="badge-neutral max-w-[9rem] truncate"
-                  >{$t(enumLabel('lane', r.lane))}</span
-                >
-                <span
-                  data-testid="decided-by"
-                  class={decidedByClass(r.decided_by)}
-                  title={$t('Classification-stage decision source')}
-                >
-                  {$t(enumLabel('decidedBy', r.decided_by))}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div class="req-cell req-fit" role="cell" style:--col={colOf('tokens')}>
+          <div
+            class="req-cell req-fit req-hide-sm text-right"
+            role="cell"
+            style:--col={colOf('tokens')}
+          >
             <TokensCell usage={r.usage} compact />
           </div>
 
-          <div class="req-cell req-fit" role="cell" style:--col={colOf('perf')}>
+          <div
+            class="req-cell req-fit req-hide-sm text-right"
+            role="cell"
+            style:--col={colOf('perf')}
+          >
             <div
               data-testid="cell-performance"
-              class="font-mono tabular-nums leading-tight"
+              class="tabular-nums leading-tight"
               use:tooltip={{ text: perfTip(r), placement: 'top' }}
             >
               <span class="req-a text-ink-body">{formatDurationMs(r.latency_ms)}</span>
@@ -448,6 +486,14 @@
                 {formatTps(r.tps, (value) => $t('{value} tok/s', { value }))}
               </span>
             </div>
+          </div>
+
+          <div
+            class="req-cell req-cell-wide req-fit text-right"
+            role="cell"
+            style:--col={colOf('cache')}
+          >
+            <span data-testid="cell-cache" class="tabular-nums text-ink-body">{cacheHit(r)}</span>
           </div>
         </div>
       </div>
