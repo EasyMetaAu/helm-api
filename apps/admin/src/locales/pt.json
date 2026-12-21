@@ -1514,5 +1514,13 @@
   "The provider account is out of credit. Top it up to continue.": "A conta do provedor ficou sem crédito. Recarregue para continuar.",
   "The provider is limiting requests for now. It recovers by itself.": "O provedor está limitando as requisições por enquanto. Ele se recupera sozinho.",
   "The provider rejected this key or login. Replace the key or sign in again.": "O provedor recusou esta chave ou login. Troque a chave ou entre novamente.",
-  "View usage history": "Ver histórico de uso"
+  "View usage history": "Ver histórico de uso",
+  "Next retry {time}": "Próxima tentativa {time}",
+  "Usage trend": "Tendência de uso",
+  "+{n} more": "+{n} mais",
+  "View all models": "Ver todos os modelos",
+  "Edit settings": "Editar configurações",
+  "Lower priority numbers get more traffic.": "Números de prioridade menores recebem mais tráfego.",
+  "Favors accounts with more unused quota that resets soon.": "Prioriza contas com mais cota sem uso que será renovada em breve.",
+  "Favors the account that has streamed fastest recently.": "Prioriza a conta que respondeu mais rápido recentemente."
 }

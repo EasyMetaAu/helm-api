@@ -1514,5 +1514,13 @@
   "The provider account is out of credit. Top it up to continue.": "供應商帳號的餘額已用完，儲值後才能繼續使用。",
   "The provider is limiting requests for now. It recovers by itself.": "供應商暫時在限制請求，會自動恢復。",
   "The provider rejected this key or login. Replace the key or sign in again.": "供應商拒絕了這個金鑰或登入，請更換金鑰或重新登入。",
-  "View usage history": "檢視用量歷史"
+  "View usage history": "檢視用量歷史",
+  "Next retry {time}": "下次重試 {time}",
+  "Usage trend": "用量趨勢",
+  "+{n} more": "另有 {n} 個",
+  "View all models": "查看全部模型",
+  "Edit settings": "編輯設定",
+  "Lower priority numbers get more traffic.": "優先級數字越小，分到的請求越多。",
+  "Favors accounts with more unused quota that resets soon.": "優先使用剩餘額度多、即將重置的帳號。",
+  "Favors the account that has streamed fastest recently.": "優先使用最近回應最快的帳號。"
 }

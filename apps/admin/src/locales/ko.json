@@ -1514,5 +1514,13 @@
   "The provider account is out of credit. Top it up to continue.": "제공업체 계정의 크레딧이 소진되었습니다. 충전하면 다시 사용할 수 있습니다.",
   "The provider is limiting requests for now. It recovers by itself.": "제공업체가 일시적으로 요청을 제한하고 있습니다. 자동으로 복구됩니다.",
   "The provider rejected this key or login. Replace the key or sign in again.": "제공업체가 이 키 또는 로그인을 거부했습니다. 키를 바꾸거나 다시 로그인하세요.",
-  "View usage history": "사용 내역 보기"
+  "View usage history": "사용 내역 보기",
+  "Next retry {time}": "다음 재시도 {time}",
+  "Usage trend": "사용량 추이",
+  "+{n} more": "외 {n}개",
+  "View all models": "모든 모델 보기",
+  "Edit settings": "설정 편집",
+  "Lower priority numbers get more traffic.": "우선순위 숫자가 작을수록 더 많은 요청을 받습니다.",
+  "Favors accounts with more unused quota that resets soon.": "남은 한도가 많고 곧 초기화되는 계정을 우선합니다.",
+  "Favors the account that has streamed fastest recently.": "최근 응답이 가장 빠른 계정을 우선합니다."
 }

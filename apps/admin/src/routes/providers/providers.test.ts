@@ -431,9 +431,9 @@ describe('providers page', () => {
     renderPage();
 
     expect(shownLabel(screen.getByLabelText('Account usage strategy'))).toBe('Balanced');
-    expect(
-      screen.getByTitle('Spread new sessions across accounts while keeping sessions sticky.'),
-    ).toBeInTheDocument();
+    expect(screen.getByTestId('strategy-description')).toHaveTextContent(
+      'Spread new sessions across accounts while keeping sessions sticky.',
+    );
     const row = screen.getByTestId('provider-account-row');
     expect(within(row).getByText('Anthropic (Claude Pro/Max)')).toBeInTheDocument();
     expect(within(row).getByTestId('provider-type-cell')).toHaveTextContent(/^\s*Subscription\s*$/);
@@ -792,6 +792,31 @@ describe('providers page', () => {
       expect(requestOAuthRefresh).toHaveBeenCalledOnce();
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it('shows a failed background refresh inline and in the active language, not as a page banner', async () => {
+    const { setLocale } = await import('$lib/i18n');
+    await setLocale('en');
+    requestOAuthRefresh.mockRejectedValue(new TypeError('Failed to fetch'));
+    renderPage({ quota: [] });
+
+    // The refresh starts on its own (stale quota), so nothing was clicked.
+    const inline = await screen.findByTestId('provider-refresh-problem');
+    expect(inline).toHaveTextContent('Cannot reach the gateway');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    // The text was produced while English was active; it must follow the language switch.
+    await setLocale('zh-hans');
+    try {
+      await waitFor(() =>
+        expect(screen.getByTestId('provider-refresh-problem')).toHaveTextContent(
+          '无法连接到网关，请检查网络后重试',
+        ),
+      );
+      expect(screen.getByTestId('provider-refresh-problem')).not.toHaveTextContent('Cannot reach');
+    } finally {
+      await setLocale('en');
     }
   });
 
@@ -2276,6 +2301,39 @@ describe('providers page', () => {
       );
     });
 
+    it('keeps the action row in the right column of a phone card, with or without usage', () => {
+      fleet();
+      const cells = screen.getAllByTestId('provider-actions-cell');
+      expect(cells.length).toBeGreaterThan(0);
+      for (const cell of cells) expect(cell.className).toContain('col-start-2');
+      for (const name of screen.getAllByTestId('provider-account-cell')) {
+        // A long name wraps on a phone instead of being cut off.
+        expect(name.firstElementChild!.className).not.toMatch(/(^|\s)truncate/);
+      }
+    });
+
+    it('gives every quota window a readable width instead of stretching it', () => {
+      fleet();
+      const grids = screen.getAllByTestId('provider-quota-windows');
+      expect(grids.length).toBeGreaterThan(0);
+      for (const grid of grids) expect(grid.className).toContain('minmax(14rem,24rem)');
+    });
+
+    it('keeps the strategy sentence short and left-aligned, with the long detail one hover away', async () => {
+      renderPage({ selectionStrategy: 'use_expiring' });
+      const bar = screen.getByTestId('provider-summary');
+      const sentence = within(bar).getByTestId('strategy-description');
+      expect(sentence).toHaveTextContent(
+        'Favors accounts with more unused quota that resets soon.',
+      );
+      expect(sentence.className).not.toContain('text-right');
+      expect(within(bar).getByTestId('strategy-block').className).not.toContain('items-end');
+      await fireEvent.focus(within(bar).getByRole('button', { name: 'Details' }));
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(
+        'New requests are assigned at random by expiring quota.',
+      );
+    });
+
     it('opens the exact quota figures from the Details popover', async () => {
       fleet();
       const row = screen.getAllByTestId('provider-account-row')[2]!;
@@ -2311,7 +2369,7 @@ describe('providers page', () => {
                       state: 'quota_exhausted',
                       reason: 'quota',
                       reasonMessage: 'Your credit balance is too low to access the Anthropic API.',
-                      nextRetryAt: null,
+                      nextRetryAt: Date.now() + 3_600_000,
                       probeUntil: null,
                       deniedModels: [],
                     },
@@ -2329,6 +2387,17 @@ describe('providers page', () => {
         'The provider account is out of credit. Top it up to continue.',
       );
       expect(row).not.toHaveTextContent('credit balance is too low');
+      // Fixed reading order: name, then status · type · provider and key, then the muted
+      // line with the reason followed by when it is tried again.
+      expect(within(row).getByTestId('provider-reason')).toHaveTextContent(
+        /Top it up to continue\. · Next retry .+/,
+      );
+      const order = ['provider-status-cell', 'provider-type-cell', 'provider-reason'].map((id) =>
+        within(row).getByTestId(id),
+      );
+      expect(order[0]!.compareDocumentPosition(order[1]!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(order[1]!.compareDocumentPosition(order[2]!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(within(row).getByTestId('provider-account-cell')).toHaveTextContent('••••1234');
       const settings = await openSettings(row);
       expect(within(settings).getByTestId('provider-reason-raw')).toHaveTextContent(
         'Your credit balance is too low to access the Anthropic API.',

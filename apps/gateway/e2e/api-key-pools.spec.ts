@@ -120,7 +120,7 @@ test("API key provider import, pause, edit and delete through the real admin UI"
       await page.reload();
       const paused = section.getByRole("row").filter({ hasText: "API 1" });
       await expect(
-        paused.getByText("Provider reports insufficient credit for this request.", { exact: true }),
+        paused.getByText("Provider reports insufficient credit for this request."),
       ).toBeVisible();
       await paused.locator("summary.menu-trigger").click();
       await paused.getByRole("button", { name: "Batch test and recover", exact: true }).click();

@@ -1514,5 +1514,13 @@
   "The provider account is out of credit. Top it up to continue.": "プロバイダーアカウントのクレジットが尽きました。チャージすると再開できます。",
   "The provider is limiting requests for now. It recovers by itself.": "プロバイダーが一時的にリクエストを制限しています。自動的に回復します。",
   "The provider rejected this key or login. Replace the key or sign in again.": "プロバイダーがこのキーまたはログインを拒否しました。キーを交換するか、もう一度サインインしてください。",
-  "View usage history": "使用履歴を見る"
+  "View usage history": "使用履歴を見る",
+  "Next retry {time}": "次回の再試行 {time}",
+  "Usage trend": "使用量の推移",
+  "+{n} more": "ほか {n} 件",
+  "View all models": "すべてのモデルを見る",
+  "Edit settings": "設定を編集",
+  "Lower priority numbers get more traffic.": "優先度の数字が小さいほど、多くのリクエストが割り当てられます。",
+  "Favors accounts with more unused quota that resets soon.": "未使用の上限が多く、まもなくリセットされるアカウントを優先します。",
+  "Favors the account that has streamed fastest recently.": "最近もっとも速く応答したアカウントを優先します。"
 }

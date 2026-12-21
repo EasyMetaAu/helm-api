@@ -24,6 +24,7 @@
     resolveAccountTab,
   } from '$lib/providers/account-tabs';
   import { activeCodexQuota, usageLimitStatus } from '$lib/providers/quota';
+  import { resetInLabel } from '$lib/providers/relative-time';
   import RefreshControl from '$lib/components/RefreshControl.svelte';
   import {
     formatCount,
@@ -67,18 +68,8 @@
     return 'bg-indigo-500';
   }
 
-  // "resets in 3h 12m" / "" when unknown or elapsed.
-  function resetIn(ms: number | null): string {
-    if (ms == null) return '';
-    const left = ms - Date.now();
-    if (left <= 0) return '';
-    const mins = Math.floor(left / 60_000);
-    const d = Math.floor(mins / 1440);
-    const h = Math.floor((mins % 1440) / 60);
-    const m = mins % 60;
-    const parts = [d ? `${d}d` : '', h ? `${h}h` : '', !d && m ? `${m}m` : ''].filter(Boolean);
-    return parts.join(' ');
-  }
+  // The same "resets in 8h 36m" wording the account list uses; "" when unknown or elapsed.
+  const resetIn = (ms: number | null): string => resetInLabel(ms, $t);
 
   // Reset-window keys present in the current summary/history (Anthropic: 5h then 7d…).
   // Natural calendar day/week views remain account-wide.
@@ -205,6 +196,18 @@
     models: $t('Models'),
     settings: $t('Settings'),
   });
+
+  // Compact trend for the overview: the same period rows the usage tab loads, for the
+  // active reset window, oldest first, newest 12 at most.
+  const overviewTrend = $derived(
+    [...data.periods.current, ...data.periods.periods]
+      .filter((p) => p.windowKey === activeKey)
+      .slice(0, 12)
+      .reverse(),
+  );
+  // Last day of a period, clipped to today for the one still running.
+  const periodLastDay = (p: OAuthUsagePeriod): number => Math.min(p.periodEndMs, Date.now()) - 1;
+  const overviewTrendMax = $derived(Math.max(1, ...overviewTrend.map((p) => p.tokens)));
 
   // Quota as the account list shows it (Codex: without retired limits).
   const listQuota = $derived(
@@ -374,7 +377,7 @@
     />
   {/if}
   {#if actionError}<p class="alert-error mb-3" role="alert">
-      {$accountPrivacy ? $t('Failed') : actionError}
+      {$accountPrivacy ? $t('Failed') : $t(actionError)}
     </p>{/if}
   {#if actionNotice}<p class="alert-success mb-3" role="status">{actionNotice}</p>{/if}
 
@@ -388,11 +391,8 @@
 
   <div role="tabpanel" id="account-panel" aria-labelledby="account-tab-{activeTab}" class="pt-5">
     {#if activeTab === 'overview'}
-      <div
-        class="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3"
-        data-testid="account-overview"
-      >
-        <section class="card flex flex-col gap-3">
+      <div class="grid grid-cols-1 gap-4 lg:grid-cols-3" data-testid="account-overview">
+        <section class="card flex flex-col gap-3 lg:col-span-3">
           <div class="flex items-center justify-between gap-2">
             <h2 class="section-header">{$t('Quota and balance')}</h2>
             {#if listQuota}
@@ -406,8 +406,11 @@
           {#if overviewWindows.length === 0}
             <p class="text-sm text-ink-muted">{$t('Quota unavailable')}</p>
           {:else}
+            <!-- Each window keeps a readable width (14–24rem): its label, percentage and
+                 reset time stay together, and a wide screen shows more windows per row. -->
             <div
-              class="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-[repeat(auto-fit,minmax(12rem,1fr))]"
+              class="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-[repeat(auto-fill,minmax(14rem,24rem))]"
+              data-testid="account-quota-windows"
             >
               {#each overviewWindows as w (w.key)}
                 <div class="min-w-0">
@@ -424,9 +427,7 @@
                     ></div>
                   </div>
                   {#if w.resetText}
-                    <div class="text-xs text-ink-muted">
-                      {$t('resets in {t}', { t: w.resetText })}
-                    </div>
+                    <div class="text-xs text-ink-muted">{w.resetText}</div>
                   {/if}
                 </div>
               {/each}
@@ -434,14 +435,57 @@
           {/if}
         </section>
 
-        {#if currentPeriod}
-          <section class="card flex flex-col gap-2" data-testid="account-current-period">
-            <div class="flex items-center justify-between gap-2">
-              <h2 class="section-header">{$t('Current period')}</h2>
-              <button type="button" class="btn-secondary" onclick={() => selectTab('usage')}
-                >{$t('View usage history')}</button
+        <section
+          class={`card flex flex-col gap-3 ${currentPeriod ? 'lg:col-span-2' : 'lg:col-span-3'}`}
+          data-testid="account-trend"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="section-header">
+              {$t('Usage trend')}
+              {#if activeKey}
+                <span class="badge-neutral ml-1 align-middle"
+                  >{windowLabel(
+                    activeKey,
+                    data.quota?.windows.find((w) => w.key === activeKey)?.windowMinutes ?? null,
+                  )}</span
+                >
+              {/if}
+            </h2>
+            <button type="button" class="btn-secondary" onclick={() => selectTab('usage')}
+              >{$t('View usage history')}</button
+            >
+          </div>
+          {#if overviewTrend.length === 0}
+            <div class="empty-state">{$t('No usage recorded for this account yet.')}</div>
+          {:else}
+            <div class="flex h-28 items-end gap-1">
+              {#each overviewTrend as p, i (i)}
+                <div class="flex h-full flex-1 items-end">
+                  <div
+                    data-testid="account-trend-bar"
+                    class={`w-full rounded-t ${p.partial ? 'bg-slate-300' : 'bg-indigo-400'}`}
+                    style={`height: ${Math.max(2, (p.tokens / overviewTrendMax) * 100)}%`}
+                    title={`${formatDate(p.periodStartMs, $locale)} – ${formatDate(periodLastDay(p), $locale)} · ${formatTokens(p.tokens)}`}
+                  ></div>
+                </div>
+              {/each}
+            </div>
+            <div class="flex justify-between text-xs text-ink-muted">
+              <span>{formatDate(overviewTrend[0]!.periodStartMs, $locale)}</span>
+              <span>{formatTokens(overviewTrendMax)} {$t('Tokens')}</span>
+              <span
+                >{formatDate(
+                  periodLastDay(overviewTrend[overviewTrend.length - 1]!),
+                  $locale,
+                )}</span
               >
             </div>
+          {/if}
+        </section>
+
+        {#if currentPeriod}
+          <section class="card flex flex-col gap-2" data-testid="account-current-period">
+            <h2 class="section-header">{$t('Current period')}</h2>
             <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
               <dt class="text-ink-muted">{$t('Requests')}</dt>
               <dd class="tabular-nums text-ink-body">{formatCount(currentPeriod.requests)}</dd>
@@ -454,9 +498,42 @@
         {/if}
 
         {#if manageable && accountRow}
-          <section class="card flex flex-col gap-2">
+          <section class="card flex flex-col gap-3" data-testid="account-models-summary">
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="section-header">{$t('Models')}</h2>
+              <span class="text-2xl font-semibold tabular-nums text-ink-body"
+                >{accountRow.models.length}</span
+              >
+            </div>
+            {#if accountRow.models.length === 0}
+              <p class="text-sm text-ink-muted">{$t('No models')}</p>
+            {:else}
+              <ul class="flex flex-wrap gap-2">
+                {#each accountRow.models.slice(0, 5) as model (model)}
+                  <li class="badge-neutral max-w-full truncate font-mono">{model}</li>
+                {/each}
+                {#if accountRow.models.length > 5}
+                  <li class="text-xs text-ink-muted self-center" aria-hidden="true">
+                    {$t('+{n} more', { n: accountRow.models.length - 5 })}
+                  </li>
+                {/if}
+              </ul>
+            {/if}
+            <div>
+              <button type="button" class="btn-secondary" onclick={() => selectTab('models')}
+                >{$t('View all models')}</button
+              >
+            </div>
+          </section>
+
+          <section
+            class="card flex flex-col gap-3 lg:col-span-2"
+            data-testid="account-settings-summary"
+          >
             <h2 class="section-header">{$t('Account')}</h2>
-            <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+            <dl
+              class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm sm:grid-cols-[auto_auto_auto_auto] sm:justify-start sm:gap-x-8"
+            >
               <dt class="text-ink-muted">{$t('Provider')}</dt>
               <dd class="text-ink-body">{provider?.name}</dd>
               {#if !$accountPrivacy && accountRow.email && accountRow.email !== accountRow.account}
@@ -467,9 +544,16 @@
               <dd class="tabular-nums text-ink-body">{accountRow.priority}</dd>
               <dt class="text-ink-muted">{$t('Connection')}</dt>
               <dd class="text-ink-body">{proxyView ? proxyView.label : $t('Direct')}</dd>
-              <dt class="text-ink-muted">{$t('Models')}</dt>
-              <dd class="tabular-nums text-ink-body">{accountRow.models.length}</dd>
+              {#each settingOptions() as option (option.id)}
+                <dt class="text-ink-muted">{option.label}</dt>
+                <dd class="text-ink-body">{option.on ? $t('On') : $t('Off')}</dd>
+              {/each}
             </dl>
+            <div>
+              <button type="button" class="btn-secondary" onclick={() => selectTab('settings')}
+                >{$t('Edit settings')}</button
+              >
+            </div>
           </section>
         {/if}
       </div>
@@ -582,9 +666,7 @@
                 >{/if}
             </h2>
             {#if quotaWindow && !snapshotStale && resetIn(quotaWindow.resetsAtMs)}
-              <span class="text-sm text-ink-muted"
-                >{$t('resets in {t}', { t: resetIn(quotaWindow.resetsAtMs) })}</span
-              >
+              <span class="text-sm text-ink-muted">{resetIn(quotaWindow.resetsAtMs)}</span>
             {/if}
           </div>
           <div class="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">

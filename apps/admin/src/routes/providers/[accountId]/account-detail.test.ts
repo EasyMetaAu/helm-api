@@ -129,7 +129,7 @@ describe('provider account detail', () => {
       });
 
       expect(screen.queryByRole('tablist', { name: 'Reset window' })).toBeNull();
-      expect(screen.getByText('resets in 3d')).toBeInTheDocument();
+      expect(screen.getByText('resets in 3d 0h')).toBeInTheDocument();
       const table = screen.getByRole('table');
       expect(within(table).getByText('383M')).toBeInTheDocument();
       expect(within(table).getByText('80%')).toBeInTheDocument();
@@ -142,6 +142,33 @@ describe('provider account detail', () => {
       expect(within(table).getByText('42K')).toBeInTheDocument();
     },
   );
+
+  it('writes a reset countdown the same way as the account list, in the active language', async () => {
+    const { setLocale } = await import('$lib/i18n');
+    await setLocale('zh-hans');
+    try {
+      const now = Date.now();
+      render(AccountDetailPage, {
+        data: {
+          ...data,
+          quota: {
+            ...data.quota!,
+            windows: [
+              {
+                key: 'primary',
+                usedPercent: 80,
+                resetsAtMs: now + (8 * 60 + 36) * 60_000 + 30_000,
+                windowMinutes: 10_080,
+              },
+            ],
+          },
+        },
+      });
+      expect(screen.getByText('8 小时 36 分后重置')).toBeInTheDocument();
+    } finally {
+      await setLocale('en');
+    }
+  });
 
   it('includes the live current period in the period history', () => {
     render(AccountDetailPage, { data });
@@ -210,6 +237,67 @@ describe('provider account detail', () => {
       await fireEvent.click(screen.getByRole('tab', { name: 'Usage' }));
       expect(vi.mocked(replaceState)).toHaveBeenLastCalledWith('?tab=usage', {});
       expect(screen.getByRole('table')).toBeInTheDocument();
+    });
+
+    it('fills the overview with a usage trend, a models summary and a settings summary', async () => {
+      setMockPage({ path: '/providers/x' });
+      const many = {
+        ...overview,
+        providers: [
+          {
+            ...overview.providers[0]!,
+            accounts: [
+              {
+                ...overview.providers[0]!.accounts[0]!,
+                models: ['m-1', 'm-2', 'm-3', 'm-4', 'm-5', 'm-6', 'm-7'],
+              },
+            ],
+          },
+        ],
+      } as unknown as OAuthOverview;
+      const older = data.periods.current[0]!;
+      render(AccountDetailPage, {
+        data: {
+          ...data,
+          overview: many,
+          periods: {
+            ...data.periods,
+            periods: [1, 2, 3].map((n) => ({
+              ...older,
+              periodStartMs: older.periodStartMs - n * 7 * 86_400_000,
+              periodEndMs: older.periodEndMs - n * 7 * 86_400_000,
+              tokens: n * 1_000_000,
+            })),
+          },
+        },
+      });
+
+      const trend = screen.getByTestId('account-trend');
+      expect(within(trend).getAllByTestId('account-trend-bar')).toHaveLength(4);
+
+      const models = screen.getByTestId('account-models-summary');
+      expect(within(models).getByText('7')).toBeInTheDocument();
+      expect(within(models).getAllByRole('listitem')).toHaveLength(5);
+      expect(within(models).getByText('+2 more')).toBeInTheDocument();
+      await fireEvent.click(within(models).getByRole('button', { name: 'View all models' }));
+      expect(vi.mocked(replaceState)).toHaveBeenLastCalledWith('?tab=models', {});
+    });
+
+    it('summarises the settings on the overview and links to the settings tab', async () => {
+      setMockPage({ path: '/providers/x' });
+      render(AccountDetailPage, { data: { ...data, overview } });
+      const summary = screen.getByTestId('account-settings-summary');
+      expect(within(summary).getByText('20')).toBeInTheDocument();
+      expect(within(summary).getByText('Auto-reset')).toBeInTheDocument();
+      await fireEvent.click(within(summary).getByRole('button', { name: 'Edit settings' }));
+      expect(vi.mocked(replaceState)).toHaveBeenLastCalledWith('?tab=settings', {});
+    });
+
+    it('lays the quota windows out at a readable width', () => {
+      setMockPage({ path: '/providers/x' });
+      render(AccountDetailPage, { data: { ...data, overview } });
+      const grid = screen.getByTestId('account-quota-windows');
+      expect(grid.className).toContain('minmax(14rem,24rem)');
     });
 
     it('shows status and the same actions as the row, and the models and settings tabs', async () => {

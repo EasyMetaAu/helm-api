@@ -16,6 +16,7 @@
   import ProviderSummaryBar from '$lib/providers/ProviderSummaryBar.svelte';
   import QuotaDetails from '$lib/providers/QuotaDetails.svelte';
   import { friendlyUpstreamError } from '$lib/providers/friendly-error';
+  import { resetInLabel } from '$lib/providers/relative-time';
   import {
     activeCodexQuota,
     usageLimitStatus as computeUsageLimitStatus,
@@ -90,6 +91,9 @@
 
   let overview = $state<OAuthOverview & { loadError?: string }>(untrack(() => ({ ...data })));
   let error = $state<string | null>(untrack(() => data.loadError ?? null));
+  // A refresh the page started by itself (stale quota) failed. The list is still fine, so
+  // this shows as one quiet line next to the refresh status, not as a banner over the list.
+  let refreshProblem = $state<string | null>(null);
   // One global account-pool strategy applies across every subscription provider pool.
   // Account priority/schedulable remain per-account controls in each row.
   let savingStrategy = $state<boolean>(false);
@@ -109,33 +113,41 @@
   const strategyOptions: Array<{
     value: OAuthSelectionStrategy;
     label: string;
+    /** One short sentence, always visible. */
+    summary: string;
+    /** The full explanation, in the tooltip. */
     description: string;
   }> = [
     {
       value: 'balanced',
       label: 'Balanced',
+      summary: 'Spread new sessions across accounts while keeping sessions sticky.',
       description: 'Spread new sessions across accounts while keeping sessions sticky.',
     },
     {
       value: 'manual_priority',
       label: 'Manual priority',
+      summary: 'Lower priority numbers get more traffic.',
       description:
         'New requests are assigned at random by priority. Lower numbers receive more traffic. Existing sessions keep their available account.',
     },
     {
       value: 'low_risk',
       label: 'Low risk',
+      summary: 'Prefer accounts with lower quota pressure to reduce 429 risk.',
       description: 'Prefer accounts with lower quota pressure to reduce 429 risk.',
     },
     {
       value: 'use_expiring',
       label: 'Avoid waste',
+      summary: 'Favors accounts with more unused quota that resets soon.',
       description:
         'New requests are assigned at random by expiring quota. More unused quota and an earlier reset increase the odds. Codex reset credits also count.',
     },
     {
       value: 'fastest',
       label: 'Speed first',
+      summary: 'Favors the account that has streamed fastest recently.',
       description:
         'Use recent streamed response speed within the same model and priority; keep account and quota limits.',
     },
@@ -266,18 +278,8 @@
     return 'bg-indigo-500';
   }
 
-  // "resets in 4d 16h" countdown from an absolute reset timestamp; null/elapsed ⇒ "".
-  // Shares `durationParts` with `expiryLabel` so the coarsening (a 7-day window reads
-  // "4d 16h", not "112h 2m") stays identical across every duration label.
-  function resetIn(ms: number | null): string {
-    if (ms == null) return '';
-    const left = ms - Date.now();
-    if (left <= 0) return '';
-    const p = durationParts(left);
-    if (p.unit === 'dh') return $t('resets in {d}d {h}h', { d: p.d, h: p.h });
-    if (p.unit === 'hm') return $t('resets in {h}h {m}m', { h: p.h, m: p.m });
-    return $t('resets in {m}m', { m: p.m });
-  }
+  // "resets in 4d 16h" countdown; the account home uses the same formatter.
+  const resetIn = (ms: number | null): string => resetInLabel(ms, $t);
 
   function rateLimitReachedLabel(type: OAuthQuotaSnapshot['rateLimitReachedType']): string | null {
     switch (type) {
@@ -399,7 +401,7 @@
       scheduleProviderRevalidation();
       return;
     }
-    await refresh();
+    await refresh(true);
     scheduleProviderRevalidation();
   }
 
@@ -434,6 +436,7 @@
       if (!destroyed) {
         overview = next;
         error = null;
+        refreshProblem = null;
         scheduleProviderRevalidation();
       }
       return next;
@@ -461,8 +464,9 @@
 
   // Explicit click enqueues upstream work and returns immediately. The latest cache
   // is rendered at once, then cache-only polling picks up the completed snapshot.
-  async function refresh(): Promise<void> {
+  async function refresh(background = false): Promise<void> {
     error = null;
+    refreshProblem = null;
     lastProviderRefreshAttemptAt = Date.now();
     try {
       const queued = await requestOAuthRefresh();
@@ -470,7 +474,9 @@
       const next = await refreshCachedOverview();
       if (next && refreshActive(next.refresh)) void pollRefresh(next.refresh.jobId);
     } catch (e) {
-      error = errorText(e, $t('Failed to refresh providers'));
+      const message = errorText(e, $t('Failed to refresh providers'));
+      if (background) refreshProblem = message;
+      else error = message;
     }
   }
 
@@ -801,7 +807,9 @@
     }
     const title = [account.reason, account.reasonMessage].filter(Boolean).join('\n');
     const detail = account.nextRetryAt
-      ? `${$t('Next recovery attempt')}: ${formatTimestamp(account.nextRetryAt, $locale, { seconds: false })}`
+      ? $t('Next retry {time}', {
+          time: formatTimestamp(account.nextRetryAt, $locale, { seconds: false }),
+        })
       : '';
     if (!account.enabled)
       return { tone: 'neutral', label: $t('Paused'), detail: '', title, group: 'paused' };
@@ -1230,6 +1238,7 @@
               value: option.value,
               label: $t(option.label),
             })),
+            summary: $t(selectedStrategy.summary),
             description: $t(selectedStrategy.description),
             saving: savingStrategy,
             onchange: (value) => saveSelectionStrategy(value as OAuthSelectionStrategy),
@@ -1340,8 +1349,15 @@
         {refreshStatusLabel(overview.refresh)}
       </p>
     {/if}
+    {#if refreshProblem}
+      <p data-testid="provider-refresh-problem" class="field-help">
+        {$accountPrivacy
+          ? $t('Failed')
+          : $t('Provider refresh failed: {error}', { error: $t(refreshProblem) })}
+      </p>
+    {/if}
     {#if error}
-      <p class="alert-error" role="alert">{$accountPrivacy ? $t('Failed') : error}</p>
+      <p class="alert-error" role="alert">{$accountPrivacy ? $t('Failed') : $t(error)}</p>
     {/if}
 
     {#if resetNotice}
@@ -1423,13 +1439,13 @@
                 >
                   {#if row.href}
                     <a
-                      class="block truncate font-medium text-ink-body hover:underline"
+                      class="block font-medium text-ink-body [overflow-wrap:anywhere] hover:underline table-mode:truncate"
                       href={row.href}
                       title={row.accountTitle || row.accountLabel}>{row.accountLabel}</a
                     >
                   {:else}
                     <div
-                      class="truncate font-medium text-ink-body"
+                      class="font-medium text-ink-body [overflow-wrap:anywhere] table-mode:truncate"
                       title={row.accountTitle || row.accountLabel}
                     >
                       {row.accountLabel}
@@ -1453,9 +1469,6 @@
                           >{row.status.label}</span
                         >
                       {/if}
-                      {#if row.status.detail}
-                        <span class="text-ink-muted">{row.status.detail}</span>
-                      {/if}
                     {/if}
                     <span
                       class="shrink-0 whitespace-nowrap text-ink-muted"
@@ -1465,15 +1478,21 @@
                       >{row.providerLabel}</span
                     >
                   </div>
-                  {#if row.status && row.status.tone !== 'ok' && (row.reason || row.reasonRaw)}
-                    <!-- Why an account stopped, in plain words; the provider's own text is
-                         the tooltip and sits in the expand area. -->
+                  {#if row.status && row.status.tone !== 'ok' && (row.reason || row.reasonRaw || row.status.detail)}
+                    <!-- Third line, always in this order: why it stopped, in plain words,
+                         then when it is tried again. The provider's own text is the tooltip
+                         and sits in the expand area. -->
                     <div
-                      class="mt-0.5 line-clamp-2 text-xs text-ink-muted"
+                      class="mt-0.5 line-clamp-3 text-xs text-ink-muted table-mode:line-clamp-2"
                       data-testid="provider-reason"
                       use:tooltip={row.reasonRaw}
                     >
-                      {row.reason ? $t(row.reason) : row.reasonRaw.split('\n').at(-1)}
+                      {[
+                        row.reason ? $t(row.reason) : row.reasonRaw.split('\n').at(-1),
+                        row.status.detail,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </div>
                   {/if}
                 </td>
@@ -1521,7 +1540,8 @@
                   {:else}
                     <div class="flex items-start gap-3">
                       <div
-                        class="grid min-w-0 flex-1 grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))]"
+                        data-testid="provider-quota-windows"
+                        class="grid min-w-0 flex-1 grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-[repeat(auto-fill,minmax(14rem,24rem))]"
                       >
                         {#each row.windows as w (w.key)}
                           <div class="min-w-0">
@@ -1544,7 +1564,7 @@
                         {/each}
                         {#if row.balances.length > 0}
                           <dl
-                            class="grid min-w-0 grid-cols-[auto_1fr] content-start gap-x-2 gap-y-0.5 text-xs"
+                            class="grid min-w-0 grid-cols-[auto_auto] content-start justify-start gap-x-4 gap-y-0.5 text-xs"
                           >
                             {#each row.balances as b (b.label)}
                               <dt class="text-ink-muted">{b.label}</dt>
@@ -1601,7 +1621,8 @@
 
                 <!-- Actions: Test stays visible, everything else in one menu. -->
                 <td
-                  class="order-5 justify-self-end table-mode:order-none table-mode:w-px table-mode:text-right"
+                  data-testid="provider-actions-cell"
+                  class="order-5 col-start-2 justify-self-end table-mode:order-none table-mode:col-auto table-mode:w-px table-mode:text-right"
                 >
                   <div class="flex items-center justify-end gap-2">
                     {#if row.oauth}

@@ -1514,5 +1514,13 @@
   "The provider account is out of credit. Top it up to continue.": "提供商账号的余额已用完，充值后才能继续使用。",
   "The provider is limiting requests for now. It recovers by itself.": "提供商暂时在限制请求，会自动恢复。",
   "The provider rejected this key or login. Replace the key or sign in again.": "提供商拒绝了这个密钥或登录，请更换密钥或重新登录。",
-  "View usage history": "查看用量历史"
+  "View usage history": "查看用量历史",
+  "Next retry {time}": "下次重试 {time}",
+  "Usage trend": "用量趋势",
+  "+{n} more": "另有 {n} 个",
+  "View all models": "查看全部模型",
+  "Edit settings": "编辑设置",
+  "Lower priority numbers get more traffic.": "优先级数字越小，分到的请求越多。",
+  "Favors accounts with more unused quota that resets soon.": "优先使用剩余额度多、即将重置的账号。",
+  "Favors the account that has streamed fastest recently.": "优先使用最近响应最快的账号。"
 }

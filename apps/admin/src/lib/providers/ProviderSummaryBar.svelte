@@ -6,6 +6,7 @@
   // sentence about what the chosen strategy does.
   import { Select } from '@helm/ui';
   import { t } from '$lib/i18n';
+  import { tooltip } from '$lib/tooltip';
   import type { StatusCounts } from '../../routes/providers/account-list';
 
   type Status = 'all' | 'ok' | 'attention' | 'paused';
@@ -23,6 +24,9 @@
     strategy?: {
       value: string;
       options: Array<{ value: string; label: string }>;
+      /** One short sentence, always visible. */
+      summary: string;
+      /** The longer explanation, shown in a tooltip. */
       description: string;
       saving: boolean;
       onchange: (value: string) => void;
@@ -43,7 +47,7 @@
 </script>
 
 <div
-  class="flex flex-col gap-3 rounded-lg border border-border-hair bg-surface px-4 py-3 lg:flex-row lg:items-center lg:justify-between"
+  class="flex flex-col gap-3 rounded-lg border border-border-hair bg-surface px-4 py-3 min-[112rem]:flex-row min-[112rem]:flex-wrap min-[112rem]:items-center min-[112rem]:gap-x-10"
   data-testid="provider-summary"
 >
   <div class="flex flex-wrap items-center gap-2" role="group" aria-label={$t('Account status')}>
@@ -65,7 +69,12 @@
     {/each}
   </div>
   {#if strategy}
-    <div class="flex min-w-0 flex-col gap-1 lg:items-end" title={strategy.description}>
+    <!-- One left-aligned block: label, select, one short sentence, and an info button
+         that holds the longer explanation. -->
+    <div
+      class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-border-hair pt-3 min-[112rem]:border-l min-[112rem]:border-t-0 min-[112rem]:pl-10 min-[112rem]:pt-0"
+      data-testid="strategy-block"
+    >
       <label class="flex items-center gap-2 text-sm text-ink-muted">
         <span class="shrink-0">{$t('Subscription account usage')}</span>
         <Select
@@ -77,9 +86,30 @@
           onchange={(value) => strategy.onchange(value)}
         />
       </label>
-      <p class="field-help lg:max-w-xl lg:text-right" data-testid="strategy-description">
-        {strategy.description}
+      <p class="field-help min-w-0" data-testid="strategy-description">
+        {strategy.summary}
       </p>
+      <button
+        type="button"
+        class="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-muted hover:bg-canvas hover:text-ink-body focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+        aria-label={$t('Details')}
+        use:tooltip={strategy.description}
+      >
+        <svg
+          class="h-4 w-4"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke-width="1.8"
+          stroke="currentColor"
+          aria-hidden="true"
+        >
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d="m11.25 11.25.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z"
+          />
+        </svg>
+      </button>
     </div>
   {/if}
 </div>

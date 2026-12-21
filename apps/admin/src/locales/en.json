@@ -1514,5 +1514,13 @@
   "The provider account is out of credit. Top it up to continue.": "The provider account is out of credit. Top it up to continue.",
   "The provider is limiting requests for now. It recovers by itself.": "The provider is limiting requests for now. It recovers by itself.",
   "The provider rejected this key or login. Replace the key or sign in again.": "The provider rejected this key or login. Replace the key or sign in again.",
-  "View usage history": "View usage history"
+  "View usage history": "View usage history",
+  "Next retry {time}": "Next retry {time}",
+  "Usage trend": "Usage trend",
+  "+{n} more": "+{n} more",
+  "View all models": "View all models",
+  "Edit settings": "Edit settings",
+  "Lower priority numbers get more traffic.": "Lower priority numbers get more traffic.",
+  "Favors accounts with more unused quota that resets soon.": "Favors accounts with more unused quota that resets soon.",
+  "Favors the account that has streamed fastest recently.": "Favors the account that has streamed fastest recently."
 }
