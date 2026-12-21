@@ -130,14 +130,15 @@ test.describe("admin row action menu", () => {
   test("the ⋯ menu closes on a click outside it and on Escape", async ({ page }) => {
     await page.goto(`${BASE}/admin/keys`);
     const menu = page.getByTestId("key-actions").first();
-    const panel = menu.locator(".menu-panel");
+    // The menu is a popover in the top layer, so its panel is not inside the row.
+    const panel = page.getByTestId("key-actions-panel");
 
-    await menu.locator("summary").click();
+    await menu.click();
     await expect(panel).toBeVisible();
     await page.getByRole("heading", { level: 1 }).click();
     await expect(panel).toBeHidden();
 
-    await menu.locator("summary").click();
+    await menu.click();
     await expect(panel).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(panel).toBeHidden();
@@ -491,8 +492,8 @@ test("client policy persists through the admin UI and gates the public API", asy
     keyId = minted.key_id;
     await page.goto(`${BASE}/admin/keys`);
     const row = page.locator("tr").filter({ hasText: "e2e client policy" });
-    await row.getByTestId("key-actions").locator("summary").click();
-    await row.getByRole("button", { name: "Edit", exact: true }).click();
+    await row.getByTestId("key-actions").click();
+    await page.getByTestId("key-actions-panel").getByRole("button", { name: "Edit", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Restrict clients", { exact: true }).check({ force: true });
     await dialog.getByLabel("Codex App", { exact: true }).check({ force: true });
@@ -517,8 +518,8 @@ test("client policy persists through the admin UI and gates the public API", asy
         (await api.get("/portal/api/me", { headers: { "User-Agent": "curl/8" } })).status(),
       ).toBe(200);
       await page.reload();
-      await row.getByTestId("key-actions").locator("summary").click();
-      await row.getByRole("button", { name: "Edit", exact: true }).click();
+      await row.getByTestId("key-actions").click();
+      await page.getByTestId("key-actions-panel").getByRole("button", { name: "Edit", exact: true }).click();
       await expect(dialog.getByLabel("Restrict clients", { exact: true })).toBeChecked();
       await expect(dialog.getByLabel("Codex App", { exact: true })).toBeChecked();
       await page.screenshot({ path: "/tmp/helm-client-policy-desktop.png" });
@@ -563,7 +564,10 @@ test("admin disables and re-enables an API key without changing its secret", asy
     await page.goto(`${BASE}/admin/keys`);
     await expect(page).toHaveTitle(/Helm/i);
     const row = page.getByTestId("key-row").filter({ hasText: "Temporary access" });
-    await row.getByRole("button", { name: "禁用", exact: true }).click();
+    // Pause and resume live in the row's ⋯ menu (a popover outside the row).
+    const menuItem = (name: string) => page.getByTestId("key-actions-panel").getByRole("button", { name, exact: true });
+    await row.getByTestId("key-actions").click();
+    await menuItem("禁用").click();
     await expect(row.getByText("已禁用", { exact: true })).toBeVisible();
     expect((await checkAuth()).status()).toBe(401);
     const headers = { Authorization: `Bearer ${key.plaintext}` };
@@ -572,21 +576,66 @@ test("admin disables and re-enables an API key without changing its secret", asy
     }
     expect((await request.get(`${BASE}/portal/api/me`, { headers })).status()).toBe(401);
     await page.reload();
-    await expect(row.getByRole("button", { name: "启用", exact: true })).toBeVisible();
+    await expect(row.getByText("已禁用", { exact: true })).toBeVisible();
     await row.scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath("key-disabled.png"), fullPage: false });
-    await row.getByRole("button", { name: "启用", exact: true }).click();
-    await expect(row.getByRole("button", { name: "禁用", exact: true })).toBeVisible();
+    await row.getByTestId("key-actions").click();
+    await menuItem("启用").click();
+    await expect(row.getByText("已禁用", { exact: true })).toBeHidden();
     expect((await checkAuth()).status()).toBe(200);
     await page.reload();
-    await expect(row.getByRole("button", { name: "禁用", exact: true })).toBeVisible();
+    await expect(row.getByText("已禁用", { exact: true })).toBeHidden();
     await row.scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath("key-enabled.png"), fullPage: false });
     await page.setViewportSize({ width: 390, height: 844 });
     await row.scrollIntoViewIfNeeded();
-    await expect(row.getByRole("button", { name: "禁用", exact: true })).toBeInViewport();
+    // On a phone the row still shows its ⋯ menu button inside the screen.
+    await expect(row.getByTestId("key-actions")).toBeInViewport();
     await expect(page.locator("vite-error-overlay")).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath("key-mobile.png"), fullPage: false });
+    expect(errors).toEqual([]);
+  } finally {
+    await request.delete(`${BASE}/admin/api/keys/${key.key_id}`);
+    await request.delete(`${BASE}/admin/api/keys/${key.key_id}?purge=true`);
+  }
+});
+
+test("keys: search narrows the list, a row opens the key page, and its tabs live in the URL", async ({
+  page,
+  request,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const name = `e2e key page ${Date.now()}`;
+  const created = await request.post(`${BASE}/admin/api/keys`, {
+    data: { role: "user", name, allowed_lanes: ["economy"] },
+  });
+  expect(created.status()).toBe(201);
+  const key = (await created.json()) as { key_id: string };
+  try {
+    await page.goto(`${BASE}/admin/keys`);
+    await page.getByTestId("keys-search").fill(name);
+    await expect(page.getByTestId("key-row")).toHaveCount(1);
+    // The search is in the URL, and a restricted key shows its limit as a small tag.
+    await expect(page).toHaveURL(/[?&]q=/);
+    await expect(page.getByTestId("key-row").getByTestId("key-tags")).toContainText("economy");
+    await expect(page.getByTestId("key-row").getByRole("button")).toHaveCount(1);
+
+    // Clicking anywhere on the row opens the key's own page.
+    await page.getByTestId("key-row").getByText(/helm_/).click();
+    await expect(page).toHaveURL(new RegExp(`/admin/keys/${key.key_id}$`));
+    await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+    await expect(page.getByTestId("key-action-bar").getByRole("button", { name: "Edit" })).toBeVisible();
+
+    await page.getByTestId("key-tab-requests").click();
+    await expect(page).toHaveURL(/tab=requests/);
+    await expect(page.getByTestId("key-requests")).toBeVisible();
+    await page.getByTestId("key-tab-usage").click();
+    await expect(page).toHaveURL(/tab=usage/);
+    // A key with no traffic gets one friendly message, not a wall of zero cards.
+    await expect(page.getByTestId("key-usage-empty")).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId("key-tab-usage")).toHaveAttribute("aria-selected", "true");
     expect(errors).toEqual([]);
   } finally {
     await request.delete(`${BASE}/admin/api/keys/${key.key_id}`);

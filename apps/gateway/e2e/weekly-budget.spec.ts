@@ -61,7 +61,8 @@ test("weekly quota can be created, edited and read back through the real admin U
   expect(portal.budget.current_cycle.requests.used).toBe(1);
   await page.goto("/admin/keys");
   const row = page.getByTestId("key-row").filter({ hasText: name });
-  await row.getByRole("button", { name: /^edit$/i }).click();
+  await row.getByTestId("key-actions").click();
+  await page.getByTestId("key-actions-panel").getByRole("button", { name: /^edit$/i }).click();
   const edit = page.getByRole("dialog", { name: "Edit key" });
   await expect(edit.getByLabel("Budget period")).toHaveAttribute("data-value", "weekly");
   await edit.getByRole("button", { name: "Save changes" }).click();
@@ -73,11 +74,8 @@ test("weekly quota can be created, edited and read back through the real admin U
   expect(unchanged.weekly_budget.requests.used).toBe(1);
   await page.evaluate(() => localStorage.setItem("helm_admin_locale", "zh-hans"));
   await page.reload();
-  await page
-    .getByTestId("key-row")
-    .filter({ hasText: name })
-    .getByRole("button", { name: "编辑", exact: true })
-    .click();
+  await page.getByTestId("key-row").filter({ hasText: name }).getByTestId("key-actions").click();
+  await page.getByTestId("key-actions-panel").getByRole("button", { name: "编辑", exact: true }).click();
   const chineseDialog = page.getByRole("dialog");
   await expect(chineseDialog.getByLabel("配额周期")).toHaveAttribute("data-value", "weekly");
   await page.setViewportSize({ width: 1280, height: 900 });

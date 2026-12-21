@@ -1,20 +1,31 @@
 <script lang="ts">
-  import { CHART_COLORS, groupTopSlices, PageHeader, sliceColor } from '@helm/ui';
+  import {
+    createPagedLoader,
+    DetailTabs,
+    InfiniteSentinel,
+    modelShareRows,
+    PageHeader,
+    type PagedState,
+    trendPoints,
+  } from '@helm/ui';
   import { untrack } from 'svelte';
-  import { AreaChart, PieChart, Tooltip } from 'layerchart';
   import { goto } from '$app/navigation';
   import { base } from '$app/paths';
-  import type { ApiKeyView } from '$lib/api/keys.js';
-  import type { RequestsPage } from '$lib/api/requests.js';
+  import type { ApiKeyView, KeyUsage } from '$lib/api/keys.js';
+  import { listRequests, type RequestListItem } from '$lib/api/requests.js';
   import type { DashboardStats } from '$lib/api/stats.js';
-  import RangeFilter from '$lib/components/RangeFilter.svelte';
-  import DayRangePicker from '$lib/components/DayRangePicker.svelte';
+  import ConnectClientDialog from '$lib/components/ConnectClientDialog.svelte';
+  import KeyActionsMenu from '$lib/components/KeyActionsMenu.svelte';
+  import KeyDialogs from '$lib/components/KeyDialogs.svelte';
+  import KeyMemoryTab from '$lib/components/KeyMemoryTab.svelte';
+  import KeyStatus from '$lib/components/KeyStatus.svelte';
+  import ModelShareCard from '$lib/components/ModelShareCard.svelte';
+  import RangeBar from '$lib/components/RangeBar.svelte';
   import RequestsTable from '$lib/components/RequestsTable.svelte';
-  import { formatTrendTick, trendAxisTicks, type TrendBucket } from '$lib/dashboard-chart.js';
+  import TokenTrendChart from '$lib/components/TokenTrendChart.svelte';
+  import type { TrendBucket } from '$lib/dashboard-chart.js';
   import {
-    durationParts,
     formatCount,
-    formatDate,
     formatDurationMs,
     formatNumber,
     formatTimestamp,
@@ -22,13 +33,23 @@
     formatTps,
     formatUsd,
   } from '$lib/format.js';
+  import { enumLabel } from '$lib/format/enum-labels.js';
+  import { keyActionsFor } from '$lib/key-actions.js';
+  import { budgetParts, limitLabel, memoryText, overBudgetText } from '$lib/key-caps.js';
   import {
     KEY_DETAIL_DEFAULT_RANGE,
+    KEY_DETAIL_TABS,
     type KeyDetailFilters,
+    type KeyDetailTab,
     keyDetailFiltersToSearch,
+    resolveKeyDetailWindow,
   } from '$lib/key-detail-filters.js';
-  import { type RangeKey, filtersToSearch, todayLocalDate } from '$lib/requests-filters.js';
-  import { enumLabel } from '$lib/format/enum-labels.js';
+  import {
+    filtersToSearch,
+    REQUESTS_BATCH_SIZE,
+    type RangeKey,
+    todayLocalDate,
+  } from '$lib/requests-filters.js';
   import { locale, t } from '$lib/i18n';
 
   type Stats = {
@@ -56,158 +77,138 @@
       bucket: TrendBucket;
       stats: Stats;
       agg: DashboardStats;
-      requests: RequestsPage;
+      todayUsage: KeyUsage | null;
+      lanes: string[];
     };
   } = $props();
 
-  const key = $derived(data.key);
+  // A page is ABOUT one key. The key record comes from the loader; a change made here
+  // (pause, rotate, revoke, edit) is merged on top at once and replaced by the fresh
+  // record whenever the page loads again.
+  let patch = $state<Partial<ApiKeyView>>({});
+  $effect(() => {
+    void data.key;
+    patch = {};
+  });
+  const key = $derived<ApiKeyView>({ ...data.key, ...patch });
   const stats = $derived(data.stats);
+  const can = $derived(keyActionsFor(key));
+  const tab = $derived<KeyDetailTab>(data.filters.tab ?? 'overview');
 
-  // ── Filter navigation (URL is the source of truth; loader re-runs) ───────────
-  // Custom date inputs mirror the loaded filters, re-synced on navigation so the
-  // back button / a shared link populate them.
+  let dialogs = $state<KeyDialogs>();
+  let showConnect = $state(false);
+
+  function onChange(_keyId: string, next: Partial<ApiKeyView>): void {
+    patch = { ...patch, ...next };
+  }
+  // A permanently deleted key has no page any more: go back to the list.
+  function onRemove(): void {
+    void goto(`${base}/keys`);
+  }
+
+  // ── URL state: tab + window (the loader re-runs on every change) ──────────────────
+  function go(next: KeyDetailFilters): void {
+    const qs = keyDetailFiltersToSearch(next);
+    void goto(qs ? `?${qs}` : '?', { keepFocus: true, noScroll: true });
+  }
+  function selectTab(id: string): void {
+    go({ ...data.filters, tab: id as KeyDetailTab });
+  }
+  const TAB_LABELS: Record<KeyDetailTab, string> = {
+    overview: 'Overview',
+    usage: 'Usage',
+    requests: 'Requests',
+    memory: 'Memory',
+  };
+  const tabs = $derived(
+    KEY_DETAIL_TABS.map((id) => ({ id, label: $t(TAB_LABELS[id]), testid: `key-tab-${id}` })),
+  );
+
+  // Custom day inputs mirror the loaded filters, re-synced on navigation so the back
+  // button / a shared link populate them.
   let customStart = $state(untrack(() => data.filters.startDate) ?? '');
   let customEnd = $state(untrack(() => data.filters.endDate) ?? '');
-  // Re-sync the inputs whenever the loaded filters change (back button / shared
-  // link) — the initial value is captured above via untrack; this keeps it live.
   $effect(() => {
     customStart = data.filters.startDate ?? '';
     customEnd = data.filters.endDate ?? '';
   });
   // Future days have no data → cap both pickers at the viewer's local today.
   const today = todayLocalDate();
+  const customActive = $derived(Boolean(data.filters.startDate && data.filters.endDate));
 
-  function applyFilters(next: KeyDetailFilters): void {
-    const qs = keyDetailFiltersToSearch(next);
-    void goto(qs ? `?${qs}` : '?', { keepFocus: true, noScroll: true });
-  }
-
-  function sessionHref(sessionRef: string): string {
-    const search = filtersToSearch({
-      range: 'all',
-      sessionRef,
-    });
-    return `${base}/requests?${search}`;
-  }
-  // Picking a preset clears any custom range and resets to page 1.
+  // Picking a preset clears any custom range.
   function selectRange(range: RangeKey): void {
-    applyFilters({ range, page: 1 });
+    go({ range, tab: data.filters.tab });
   }
-  // Apply the custom day range (only when both ends are set); resets to page 1.
   function applyCustom(): void {
     if (!customStart || !customEnd) return;
-    applyFilters({
+    go({
       range: data.filters.range,
       startDate: customStart,
       endDate: customEnd,
-      page: 1,
+      tab: data.filters.tab,
     });
   }
-  // Drop back to the default preset.
   function clearCustom(): void {
-    applyFilters({ range: KEY_DETAIL_DEFAULT_RANGE, page: 1 });
+    go({ range: KEY_DETAIL_DEFAULT_RANGE, tab: data.filters.tab });
   }
-  const customActive = $derived(Boolean(data.filters.startDate && data.filters.endDate));
 
-  // ── Charts (derived from the key-scoped SQL aggregate) ───────────────────────
-  type TrendPoint = {
-    date: Date;
-    input: number;
-    output: number;
-    cached: number;
-    cost: number | null;
-  };
-  // `others` is set on the grouped "Other" bucket: how many models it folds together.
-  type ModelSlice = { model: string; tokens: number; cost: number | null; others?: number };
-
-  const trend = $derived<TrendPoint[]>(
-    data.agg.series.map((b) => ({
-      date: new Date(b.bucketStartMs),
-      input: b.promptTokens,
-      output: b.completionTokens,
-      cached: b.cachedTokens,
-      cost: b.costUsd,
-    })),
-  );
-  const trendTicks = $derived(trendAxisTicks(trend));
-  const TREND_SERIES = $derived([
-    {
-      key: 'input',
-      label: $t('Input tokens'),
-      value: (d: TrendPoint) => d.input,
-      color: CHART_COLORS[0],
-    },
-    {
-      key: 'output',
-      label: $t('Output tokens'),
-      value: (d: TrendPoint) => d.output,
-      color: CHART_COLORS[2],
-    },
-    {
-      key: 'cached',
-      label: $t('Cached tokens'),
-      value: (d: TrendPoint) => d.cached,
-      color: CHART_COLORS[3],
-    },
-  ]);
-  const byModel = $derived<ModelSlice[]>(
-    data.agg.byModel
-      .filter((m) => m.totalTokens > 0)
-      .map((m) => ({
-        model: m.servedModel ?? $t('unknown'),
+  // ── Usage tab: the same cards and charts as the Overview page, for this key ───────
+  const avgTps = $derived(formatTps(stats.avgTps, (value) => value));
+  const trend = $derived(trendPoints(data.agg.series));
+  const modelRows = $derived(
+    modelShareRows(
+      data.agg.byModel.map((m) => ({
+        name: m.servedModel ?? $t('unknown'),
         tokens: m.totalTokens,
         cost: m.costUsd,
       })),
-  );
-  // Donut: the top 5 models by tokens keep a colour each, everything smaller folds into one
-  // grey "Other" slice (presentation only — the numbers are unchanged). The legend and
-  // the slice colours are driven by the same list, so item i is always slice i.
-  const donutSlices = $derived<ModelSlice[]>(
-    groupTopSlices(byModel, {
-      value: (m) => m.tokens,
-      other: (rest) => ({
-        model: $t('Other'),
-        tokens: rest.reduce((sum, m) => sum + m.tokens, 0),
-        cost: rest.some((m) => m.cost !== null)
-          ? rest.reduce((sum, m) => sum + (m.cost ?? 0), 0)
-          : null,
-        others: rest.length,
-      }),
-    }),
-  );
-  const SLICE_COLORS = $derived(
-    donutSlices.map((slice, i) => sliceColor(i, Boolean(slice.others))),
+      { otherLabel: $t('Other') },
+    ),
   );
 
-  // Axis ticks and tooltip header follow the active app locale (re-derived on a
-  // language switch so the chart re-renders): zh `11:00` / `12月21日`, never `12:00 AM`.
-  const formatTrendAxisValue = $derived.by(() => {
-    const loc = $locale;
-    return (value: unknown): string => {
-      const date = value instanceof Date ? value : new Date(value as string | number);
-      return Number.isNaN(date.getTime())
-        ? String(value ?? '')
-        : formatTrendTick(date, data.bucket, loc);
-    };
+  // ── Requests tab: this key's requests, loaded batch by batch as you scroll ────────
+  // The window is fixed when a list (re)starts so every batch shares it.
+  let paged = $state<PagedState<RequestListItem>>({
+    items: [],
+    total: null,
+    loading: true,
+    error: false,
+    done: false,
   });
-  // The tooltip names the full moment (an hourly tick alone hides which day).
-  const formatTrendTooltipValue = $derived.by(() => {
-    const loc = $locale;
-    return (value: unknown): string => {
-      const date = value instanceof Date ? value : new Date(value as string | number);
-      return Number.isNaN(date.getTime())
-        ? String(value ?? '')
-        : data.bucket === 'day'
-          ? formatDate(date, loc)
-          : formatTimestamp(date, loc, { seconds: false });
-    };
+  let activeWindow: { start: number; end: number } = { start: 0, end: 0 };
+  let activeKeyId = untrack(() => data.keyId);
+  const loader = createPagedLoader<RequestListItem>({
+    pageSize: REQUESTS_BATCH_SIZE,
+    key: (r) => r.request_id,
+    onChange: (s) => (paged = s),
+    fetchPage: async (page, pageSize) => {
+      const res = await listRequests({
+        keyId: activeKeyId,
+        start: activeWindow.start,
+        end: activeWindow.end,
+        page,
+        pageSize,
+      });
+      return { items: res.items, total: res.total };
+    },
   });
 
-  // ── Request list (scoped to this key) ────────────────────────────────────────
-  // Only the most-recent page is shown here (no in-page pager); a "view all" link
-  // hands the current window off to the global requests list, pre-filtered to this
-  // key. `hasMore` decides whether that link is worth showing.
-  const hasMore = $derived(data.requests.total > data.requests.items.length);
+  // The list starts over whenever the window or the key changes, and only while its tab
+  // is the one on screen (the other tabs never fetch it).
+  const requestsScope = $derived(
+    tab === 'requests' ? `${data.keyId}|${keyDetailFiltersToSearch(data.filters)}` : '',
+  );
+  $effect(() => {
+    if (!requestsScope) return;
+    untrack(() => {
+      activeKeyId = data.keyId;
+      activeWindow = resolveKeyDetailWindow(data.filters, Date.now());
+      void loader.reset();
+    });
+  });
+
+  // The way "all requests" of this key opens the global list on the same window.
   const viewAllRequestsHref = $derived.by(() => {
     const qs = filtersToSearch({
       range: data.filters.range,
@@ -218,400 +219,410 @@
     return `${base}/requests${qs ? `?${qs}` : ''}`;
   });
 
-  // Carry THIS key page (its window/range filters) as `from`, so the request
-  // detail's Back link returns here — not to the global requests list.
+  // A request opened from here carries THIS tab as `from`, so its Back link and its
+  // previous / next arrows return to (and walk) this key's list, not the global one.
   function detailHref(traceId: string): string {
-    const qs = keyDetailFiltersToSearch(data.filters);
+    const qs = keyDetailFiltersToSearch({ ...data.filters, tab: 'requests' });
     const from = `${base}/keys/${encodeURIComponent(data.keyId)}${qs ? `?${qs}` : ''}`;
     return `${base}/requests/${encodeURIComponent(traceId)}?from=${encodeURIComponent(from)}`;
   }
-  // ── Config card helpers (mirror the list view's labels) ──────────────────────
-  function limitLabel(v: number | null): string {
-    if (v === null) return $t('Default');
-    return v === 0 ? $t('Unlimited') : formatCount(v);
+  function sessionHref(sessionRef: string): string {
+    return `${base}/requests?${filtersToSearch({ range: 'all', sessionRef })}`;
   }
-  function windowText(seconds: number): string {
-    const p = durationParts(seconds * 1000);
-    if (p.unit === 'dh') return p.h > 0 ? `${p.d}d ${p.h}h` : `${p.d}d`;
-    if (p.unit === 'hm') return p.m > 0 ? `${p.h}h ${p.m}m` : `${p.h}h`;
-    return `${p.m}m`;
-  }
-  function budgetParts(k: ApiKeyView): string[] {
-    const parts: string[] = [];
-    if (k.budget_requests !== null) parts.push(`${formatCount(k.budget_requests)} req`);
-    if (k.budget_tokens !== null) parts.push(`${formatTokens(k.budget_tokens)} ${$t('tok')}`);
-    if (k.budget_spend_usd !== null) parts.push(formatUsd(k.budget_spend_usd));
-    if (parts.length > 0 && k.budget_weekly_anchor != null) {
-      parts.push($t('Every 7 days'));
-    } else if (parts.length > 0 && k.budget_window_seconds !== null) {
-      parts.push(windowText(k.budget_window_seconds));
-    }
-    return parts;
-  }
+
+  // ── Overview ──────────────────────────────────────────────────────────────────────
+  const lanesText = $derived(
+    key.allowed_lanes === null
+      ? $t('All lanes')
+      : key.allowed_lanes.length === 0
+        ? $t('None')
+        : key.allowed_lanes.join(', '),
+  );
+  const budget = $derived(budgetParts(key, $t));
+  const memory = $derived(memoryText(key, $t));
+  const memoryHref = $derived(`${base}/memory?key=${encodeURIComponent(data.keyId)}`);
+  const usageTabHref = $derived(`?${keyDetailFiltersToSearch({ ...data.filters, tab: 'usage' })}`);
 </script>
 
-<div class="w-full px-4 py-6 md:px-8">
-  <PageHeader class="mb-4" title={key.name || $t('Unnamed')}>
+<!-- The page root is the size container: layout answers to the room the content has
+     (the sidebar included), not the window. -->
+<div class="@container w-full px-4 py-6 md:px-8 md:py-8" data-testid="key-page">
+  <PageHeader
+    class="mb-4"
+    title={key.name || $t('Unnamed')}
+    description={key.role === 'root'
+      ? $t('Management plane only — do not feed production traffic.')
+      : undefined}
+  >
     {#snippet titleExtra()}
       <code class="font-mono text-sm text-ink-muted">{key.prefix}</code>
-      {#if key.disabled}
-        <span class="badge-neutral">{$t('revoked')}</span>
-      {:else if key.suspended}
-        <span class="badge-neutral">{$t('disabled')}</span>
-      {:else}
-        <span class="badge-ok">{$t('active')}</span>
-      {/if}
+      <KeyStatus {key} />
+      <span class={key.role === 'root' ? 'badge-warning' : 'badge-neutral'}
+        >{$t(enumLabel('role', key.role))}</span
+      >
+    {/snippet}
+    {#snippet secondary()}
+      <div class="flex flex-wrap items-center gap-2" data-testid="key-action-bar">
+        {#if can.edit}
+          <button type="button" class="btn-secondary" onclick={() => dialogs?.edit(key)}
+            >{$t('Edit')}</button
+          >
+        {/if}
+        {#if can.toggle}
+          <button
+            type="button"
+            class="btn-secondary"
+            disabled={dialogs?.busy().changing != null}
+            onclick={() => void dialogs?.toggleSuspended(key)}
+            >{key.suspended ? $t('Enable') : $t('Disable')}</button
+          >
+        {/if}
+        {#if can.rotate}
+          <button type="button" class="btn-secondary" onclick={() => dialogs?.askRotate(key.key_id)}
+            >{$t('Rotate')}</button
+          >
+        {/if}
+        {#if can.revoke}
+          <button
+            type="button"
+            class="btn-danger-outline"
+            onclick={() => dialogs?.askRevoke(key.key_id)}>{$t('Revoke')}</button
+          >
+        {/if}
+        <KeyActionsMenu {key} {dialogs} scope="more" onconnect={() => (showConnect = true)} />
+      </div>
     {/snippet}
   </PageHeader>
 
-  <!-- Key configuration: the per-key caps recorded for this key (prefix only — the
-       full key is never stored/shown; Principle 7). -->
-  <section class="card mb-6">
-    <h2 class="section-header mb-3">{$t('Configuration')}</h2>
-    <dl class="grid grid-cols-2 gap-x-6 gap-y-3 text-sm md:grid-cols-3 lg:grid-cols-4">
-      <div>
-        <dt class="text-xs uppercase tracking-wide text-slate-400">{$t('Role')}</dt>
-        <dd class="mt-0.5 text-ink-body">{$t(enumLabel('role', key.role))}</dd>
-      </div>
-      <div>
-        <dt class="text-xs uppercase tracking-wide text-slate-400">{$t('Allowed lanes')}</dt>
-        <dd class="mt-0.5 text-ink-body">
-          {key.allowed_lanes === null
-            ? $t('No cap')
-            : key.allowed_lanes.length === 0
-              ? $t('None')
-              : key.allowed_lanes.join(', ')}
-        </dd>
-      </div>
-      <div>
-        <dt class="text-xs uppercase tracking-wide text-slate-400">{$t('Custom model')}</dt>
-        <dd class="mt-0.5 text-ink-body">{key.allow_custom_model ? $t('yes') : $t('no')}</dd>
-      </div>
-      <div>
-        <dt class="text-xs uppercase tracking-wide text-slate-400">{$t('Fast mode')}</dt>
-        <dd class="mt-0.5 text-ink-body">{key.allow_fast_mode ? $t('yes') : $t('no')}</dd>
-      </div>
-      <div>
-        <dt class="text-xs uppercase tracking-wide text-slate-400">{$t('Rate limit')}</dt>
-        <dd class="mt-0.5 text-ink-body">
-          {$t('RPM')}: {limitLabel(key.rate_limit_rpm)} · {$t('TPM')}: {limitLabel(
-            key.rate_limit_tpm,
-          )}
-        </dd>
-      </div>
-      <div>
-        <dt class="text-xs uppercase tracking-wide text-slate-400">{$t('Concurrency')}</dt>
-        <dd class="mt-0.5 text-ink-body">{key.concurrency_limit ?? $t('Unlimited')}</dd>
-      </div>
-      <div>
-        <dt class="text-xs uppercase tracking-wide text-slate-400">{$t('Budget')}</dt>
-        <dd class="mt-0.5 text-ink-body">
-          {#if budgetParts(key).length > 0}
-            {budgetParts(key).join(' · ')}
-            ({key.budget_weekly_anchor != null || key.over_budget_behavior === 'reject'
-              ? $t('reject')
-              : `→ ${key.degrade_lane ?? 'economy'}`})
-            {#if key.weekly_budget}
-              <div class="mt-1">
-                {$t('Next reset')}: {formatTimestamp(key.weekly_budget.resets_at, $locale)}
-              </div>
-              {#each [{ label: $t('Requests'), unit: key.weekly_budget.requests }, { label: $t('Tokens'), unit: key.weekly_budget.tokens }, { label: $t('Spend (USD)'), unit: key.weekly_budget.spend_usd }] as item (item.label)}
-                {#if item.unit}
-                  <div class="mt-1">
-                    {item.label}: {$t('{used} used, {remaining} remaining of {limit}', {
-                      used: formatNumber(Number(item.unit.used.toFixed(6)), $locale),
-                      remaining: formatNumber(
-                        Number(Math.max(0, item.unit.remaining).toFixed(6)),
-                        $locale,
-                      ),
-                      limit: formatNumber(item.unit.limit, $locale),
-                    })}
-                  </div>
-                {/if}
-              {/each}
-            {/if}
-          {:else}
-            {$t('None')}
-          {/if}
-        </dd>
-      </div>
-      <div>
-        <dt class="text-xs uppercase tracking-wide text-slate-400">{$t('Memory')}</dt>
-        <dd class="mt-0.5 text-ink-body">
-          {#if key.memory_mode === 'off'}
-            {$t('Off')}
-          {:else}
-            {$t(enumLabel('memoryMode', key.memory_mode))}
-            {#if key.memory_project_id}
-              · {key.memory_project_id}
-            {/if}
-          {/if}
-          <!-- Jump to this key's memory (its account + default project scope) so an
-               operator can browse/curate the facts & reflections it has learned. Shown
-               even when memory is OFF: switching observe off doesn't erase what the key
-               already learned, and the memory page resolves the scope from the key's
-               config (account + memory_project_id) regardless of mode — without this a
-               switched-off key has no path to its accumulated memory. -->
-          <a class="link-inline ml-1" href={`${base}/memory?key=${encodeURIComponent(data.keyId)}`}
-            >{$t('Manage memory')} →</a
-          >
-        </dd>
-      </div>
-      <div>
-        <dt class="text-xs uppercase tracking-wide text-slate-400">
-          {$t('Request content storage')}
-        </dt>
-        <dd class="mt-0.5 text-ink-body">
-          {key.request_content_mode === 'none'
-            ? $t('Metadata only')
-            : key.request_content_mode === 'payload'
-              ? $t('Full payload for every request')
-              : key.request_content_mode === 'session'
-                ? $t('Incremental transcript per session')
-                : $t('Inherit system setting')}
-        </dd>
-      </div>
-    </dl>
-  </section>
+  <KeyDialogs
+    bind:this={dialogs}
+    lanes={data.lanes}
+    findKey={() => key}
+    onchange={onChange}
+    onremove={onRemove}
+  />
+  {#if showConnect}
+    <ConnectClientDialog onclose={() => (showConnect = false)} />
+  {/if}
 
-  <!-- Usage stats. The window is set by a preset (RangeFilter) OR a custom day
-       range; the active control re-runs the loader via the URL. -->
-  <section class="mb-5">
-    <h2 class="section-header mb-3">{$t('Usage')}</h2>
-    <div class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-      <div class:opacity-50={customActive}>
-        <RangeFilter value={data.filters.range} onChange={selectRange} />
+  <DetailTabs {tabs} active={tab} onselect={selectTab} label={$t('Key sections')} idPrefix="key" />
+
+  <div
+    role="tabpanel"
+    id="key-panel"
+    aria-labelledby="key-tab-{tab}"
+    class="mt-4 flex min-w-0 flex-col gap-4"
+  >
+    {#if tab === 'overview'}
+      <!-- Settings, in plain sentences, next to today's numbers. -->
+      <div class="grid grid-cols-1 gap-4 @min-[64rem]:grid-cols-12">
+        <section class="card @min-[64rem]:col-span-8" data-testid="key-settings">
+          <h2 class="section-header mb-3">{$t('Configuration')}</h2>
+          <div class="grid grid-cols-1 gap-x-8 gap-y-5 @min-[48rem]:grid-cols-2">
+            <div>
+              <h3 class="mb-2 text-caption font-semibold text-ink-muted">{$t('Access')}</h3>
+              <dl class="flex flex-col gap-3 text-sm">
+                <div>
+                  <dt class="text-caption text-ink-muted">{$t('Role')}</dt>
+                  <dd class="mt-0.5 text-ink-body">{$t(enumLabel('role', key.role))}</dd>
+                </div>
+                <div>
+                  <dt class="text-caption text-ink-muted">{$t('Allowed lanes')}</dt>
+                  <dd class="mt-0.5 text-ink-body">{lanesText}</dd>
+                </div>
+                <div>
+                  <dt class="text-caption text-ink-muted">{$t('Models')}</dt>
+                  <dd class="mt-0.5 text-ink-body">
+                    {key.allow_custom_model
+                      ? $t('Can use any model directly')
+                      : $t('Only through lanes')}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-caption text-ink-muted">{$t('Fast mode')}</dt>
+                  <dd class="mt-0.5 text-ink-body">{key.allow_fast_mode ? $t('yes') : $t('no')}</dd>
+                </div>
+              </dl>
+            </div>
+
+            <div>
+              <h3 class="mb-2 text-caption font-semibold text-ink-muted">{$t('Limits')}</h3>
+              <dl class="flex flex-col gap-3 text-sm">
+                <div>
+                  <dt class="text-caption text-ink-muted">{$t('Rate limit')}</dt>
+                  <dd class="mt-0.5 text-ink-body">
+                    {$t('RPM')}: {limitLabel(key.rate_limit_rpm, $t)} · {$t('TPM')}: {limitLabel(
+                      key.rate_limit_tpm,
+                      $t,
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-caption text-ink-muted">{$t('Concurrency')}</dt>
+                  <dd class="mt-0.5 text-ink-body">{key.concurrency_limit ?? $t('Unlimited')}</dd>
+                </div>
+                <div>
+                  <dt class="text-caption text-ink-muted">{$t('Max reasoning effort')}</dt>
+                  <dd class="mt-0.5 text-ink-body">
+                    {key.max_reasoning_effort
+                      ? $t(enumLabel('effort', key.max_reasoning_effort))
+                      : $t('No cap')}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-caption text-ink-muted">{$t('Budget')}</dt>
+                  <dd class="mt-0.5 text-ink-body" data-testid="key-budget">
+                    {#if budget.length > 0}
+                      {budget.join(' · ')}
+                      <div class="text-ink-muted">{overBudgetText(key, $t)}</div>
+                      {#if key.weekly_budget}
+                        <div class="mt-1">
+                          {$t('Next reset')}: {formatTimestamp(
+                            key.weekly_budget.resets_at,
+                            $locale,
+                          )}
+                        </div>
+                        {#each [{ label: $t('Requests'), unit: key.weekly_budget.requests }, { label: $t('Tokens'), unit: key.weekly_budget.tokens }, { label: $t('Spend (USD)'), unit: key.weekly_budget.spend_usd }] as item (item.label)}
+                          {#if item.unit}
+                            <div class="mt-1">
+                              {item.label}: {$t('{used} used, {remaining} remaining of {limit}', {
+                                used: formatNumber(Number(item.unit.used.toFixed(6)), $locale),
+                                remaining: formatNumber(
+                                  Number(Math.max(0, item.unit.remaining).toFixed(6)),
+                                  $locale,
+                                ),
+                                limit: formatNumber(item.unit.limit, $locale),
+                              })}
+                            </div>
+                          {/if}
+                        {/each}
+                      {/if}
+                    {:else}
+                      {$t('None')}
+                    {/if}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            <div class="@min-[48rem]:col-span-2">
+              <h3 class="mb-2 text-caption font-semibold text-ink-muted">
+                {$t('Content and memory')}
+              </h3>
+              <dl class="grid grid-cols-1 gap-3 text-sm @min-[48rem]:grid-cols-2">
+                <div>
+                  <dt class="text-caption text-ink-muted">{$t('Request content storage')}</dt>
+                  <dd class="mt-0.5 text-ink-body">
+                    {key.request_content_mode === 'none'
+                      ? $t('Metadata only')
+                      : key.request_content_mode === 'payload'
+                        ? $t('Full payload for every request')
+                        : key.request_content_mode === 'session'
+                          ? $t('Incremental transcript per session')
+                          : $t('Inherit system setting')}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-caption text-ink-muted">{$t('Memory')}</dt>
+                  <dd class="mt-0.5 text-ink-body">
+                    {memory ?? $t('Off')}
+                    <!-- Jump to this key's memory (its account + default project scope) so an
+                         operator can browse/curate what it has learned. Shown even when memory
+                         is OFF: switching it off doesn't erase what the key already learned,
+                         and the memory page resolves the scope from the key's config
+                         regardless of mode. -->
+                    <a class="link-inline ml-1" href={memoryHref}>{$t('Manage memory')} →</a>
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+        </section>
+
+        <section class="card @min-[64rem]:col-span-4" data-testid="key-today">
+          <div class="mb-3 flex items-center justify-between gap-2">
+            <h2 class="section-header">{$t('Today')}</h2>
+            <a class="link-inline text-sm" href={usageTabHref}>{$t('See usage')} →</a>
+          </div>
+          {#if data.todayUsage}
+            <div class="grid grid-cols-2 gap-4">
+              <div class="kpi" data-testid="today-requests">
+                <div class="kpi-label">{$t('Requests')}</div>
+                <div class="kpi-value">{formatCount(data.todayUsage.requests)}</div>
+              </div>
+              <div class="kpi" data-testid="today-errors">
+                <div class="kpi-label">{$t('Errors')}</div>
+                <div class="kpi-value" class:text-danger-fg={data.todayUsage.error_count > 0}>
+                  {formatCount(data.todayUsage.error_count)}
+                </div>
+              </div>
+              <div class="kpi" data-testid="today-spend">
+                <div class="kpi-label">{$t('Spend')}</div>
+                <div class="kpi-value">{formatUsd(data.todayUsage.cost_usd)}</div>
+              </div>
+              <div class="kpi" data-testid="today-tokens">
+                <div class="kpi-label">{$t('Total tokens')}</div>
+                <div class="kpi-value">{formatTokens(data.todayUsage.total_tokens)}</div>
+              </div>
+            </div>
+          {:else}
+            <div class="empty-state" data-testid="today-empty">
+              {$t('No requests from this key today.')}
+            </div>
+          {/if}
+        </section>
       </div>
-      <DayRangePicker
+    {:else if tab === 'usage'}
+      <RangeBar
+        range={data.filters.range}
         bind:start={customStart}
         bind:end={customEnd}
         active={customActive}
         max={today}
+        onselect={selectRange}
         onapply={applyCustom}
         onclear={clearCustom}
       />
-    </div>
-  </section>
 
-  <!-- Stat cards: one 5-column grid so the 5-up and 4-up rows line up -->
-  <div class="grid grid-cols-2 gap-3 lg:grid-cols-5 lg:gap-4">
-    <div class="card">
-      <div class="text-xs font-medium uppercase tracking-wide text-slate-400">{$t('Requests')}</div>
-      <div class="mt-1 text-2xl font-semibold text-slate-900">{formatCount(stats.total)}</div>
-    </div>
-    <div class="card">
-      <div class="text-xs font-medium uppercase tracking-wide text-slate-400">
-        {$t('Success rate')}
-      </div>
-      <div class="mt-1 text-2xl font-semibold text-slate-900">
-        {stats.successRate === null ? '—' : `${stats.successRate}%`}
-      </div>
-      <div class="mt-0.5 text-xs text-slate-400">
-        {$t('Errors: {count}', { count: formatCount(stats.errors) })}
-      </div>
-    </div>
-    <div class="card">
-      <div class="text-xs font-medium uppercase tracking-wide text-slate-400">
-        {$t('Avg latency')}
-      </div>
-      <div class="mt-1 text-2xl font-semibold text-slate-900">
-        {stats.avgLatency === null ? '—' : formatDurationMs(stats.avgLatency)}
-      </div>
-    </div>
-    <div class="card">
-      <div class="text-xs font-medium uppercase tracking-wide text-slate-400">{$t('Avg TPS')}</div>
-      <div class="mt-1 text-2xl font-semibold text-slate-900">
-        {formatTps(stats.avgTps, (value) => $t('{value} tok/s', { value }))}
-      </div>
-    </div>
-    <div class="card">
-      <div class="text-xs font-medium uppercase tracking-wide text-slate-400">{$t('Spend')}</div>
-      <div class="mt-1 text-2xl font-semibold text-slate-900">{formatUsd(stats.totalCost)}</div>
-    </div>
-
-    <!-- Token stat cards -->
-    <div class="card">
-      <div
-        class="text-xs font-medium tracking-wide text-slate-400"
-        class:uppercase={$locale === 'en'}
-      >
-        {$t('Total tokens')}
-      </div>
-      <div class="mt-1 text-2xl font-semibold text-slate-900">
-        {formatTokens(stats.totalTokens)}
-      </div>
-    </div>
-    <div class="card">
-      <div
-        class="text-xs font-medium tracking-wide text-slate-400"
-        class:uppercase={$locale === 'en'}
-      >
-        {$t('Input tokens')}
-      </div>
-      <div class="mt-1 text-2xl font-semibold text-slate-900">
-        {formatTokens(stats.inputTokens)}
-      </div>
-    </div>
-    <div class="card">
-      <div
-        class="text-xs font-medium tracking-wide text-slate-400"
-        class:uppercase={$locale === 'en'}
-      >
-        {$t('Output tokens')}
-      </div>
-      <div class="mt-1 text-2xl font-semibold text-slate-900">
-        {formatTokens(stats.outputTokens)}
-      </div>
-    </div>
-    <div class="card col-span-2 lg:col-span-1">
-      <div
-        class="text-xs font-medium tracking-wide text-slate-400"
-        class:uppercase={$locale === 'en'}
-      >
-        {$t('Cached tokens')}
-      </div>
-      <div class="mt-1 text-2xl font-semibold text-slate-900">
-        {formatTokens(stats.cachedTokens)}
-      </div>
-      <!-- Cache hit rate: cached ÷ input tokens (matches the dashboard card).
-           Hidden when the window had no input tokens (rate is null). -->
-      {#if stats.cacheHitRate !== null}
-        <div class="mt-0.5 text-xs text-slate-400">
-          {$t('Hit rate: {rate}', { rate: `${stats.cacheHitRate}%` })}
-        </div>
-      {/if}
-    </div>
-  </div>
-
-  <!-- Token charts (client-only; SSR off) -->
-  <div class="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
-    <section class="card lg:col-span-2">
-      <h2 class="section-header mb-3">{$t('Token usage over time')}</h2>
-      {#if trend.length > 0}
-        <div class="h-64">
-          <!-- Same rich tooltip as the dashboard: each token series plus the
-               bucket's total spend (the default tooltip is tokens-only). -->
-          <!-- LayerChart reads series labels and axis formatters once at mount, so a
-               locale change (or the dictionary arriving after first paint) must remount
-               it or the legend stays in English. -->
-          {#key $locale}
-            <AreaChart
-              data={trend}
-              x={(d) => d.date}
-              series={TREND_SERIES}
-              legend
-              props={{
-                xAxis: { ticks: trendTicks, format: formatTrendAxisValue },
-                yAxis: { format: formatTokens },
-              }}
-            >
-              <svelte:fragment slot="tooltip" let:x>
-                <Tooltip.Root let:data>
-                  <Tooltip.Header value={x(data)} format={formatTrendTooltipValue} />
-                  <Tooltip.List>
-                    {#each TREND_SERIES as s (s.key)}
-                      <Tooltip.Item
-                        label={s.label}
-                        value={s.value(data)}
-                        color={s.color}
-                        format={formatTokens}
-                        valueAlign="right"
-                      />
-                    {/each}
-                    <Tooltip.Separator />
-                    <Tooltip.Item label={$t('Total cost')} valueAlign="right">
-                      {formatUsd(data.cost)}
-                    </Tooltip.Item>
-                  </Tooltip.List>
-                </Tooltip.Root>
-              </svelte:fragment>
-            </AreaChart>
-          {/key}
+      {#if stats.total === 0}
+        <!-- One calm message, not nine cards of "0" and "—". -->
+        <div class="empty-state" data-testid="key-usage-empty">
+          <p class="font-medium text-ink-body">
+            {$t('This key has no requests in the selected period.')}
+          </p>
+          <p class="mt-1 text-ink-muted">{$t('Try a longer period to see its earlier usage.')}</p>
         </div>
       {:else}
-        <div class="empty-state">{$t('No token usage recorded in this window yet.')}</div>
-      {/if}
-    </section>
-
-    <section class="card">
-      <h2 class="section-header mb-3">{$t('Tokens by model')}</h2>
-      {#if byModel.length > 0}
-        <div class="h-56">
-          <!-- Slice-hover tooltip shows the model's token total plus its spend —
-               same as the dashboard donut (the default tooltip is tokens-only). -->
-          <PieChart
-            data={donutSlices}
-            key={(d: ModelSlice) => d.model}
-            value={(d: ModelSlice) => d.tokens}
-            innerRadius={-40}
-            cRange={SLICE_COLORS}
-          >
-            <svelte:fragment slot="tooltip" let:c let:cScale>
-              <Tooltip.Root let:data>
-                <Tooltip.List>
-                  <Tooltip.Item
-                    label={data.others
-                      ? $t('Other models ({count})', { count: data.others })
-                      : data.model}
-                    value={data.tokens}
-                    color={cScale?.(c(data))}
-                    format={formatTokens}
-                    valueAlign="right"
-                  />
-                  <Tooltip.Item label={$t('Cost')} valueAlign="right">
-                    {formatUsd(data.cost)}
-                  </Tooltip.Item>
-                </Tooltip.List>
-              </Tooltip.Root>
-            </svelte:fragment>
-          </PieChart>
+        <div class="grid grid-cols-2 gap-3 @3xl:grid-cols-3 @min-[96rem]:grid-cols-6 lg:gap-4">
+          <div class="card kpi" data-testid="stat-requests">
+            <div class="kpi-label">{$t('Requests')}</div>
+            <div class="kpi-value">{formatCount(stats.total)}</div>
+          </div>
+          <div class="card kpi" data-testid="stat-success">
+            <div class="kpi-label">{$t('Success rate')}</div>
+            <div class="kpi-value">
+              {stats.successRate === null ? '—' : `${stats.successRate}%`}
+            </div>
+            <div class="kpi-delta">
+              {$t('Errors: {count}', { count: formatCount(stats.errors) })}
+            </div>
+          </div>
+          <div class="card kpi" data-testid="stat-latency">
+            <div class="kpi-label">{$t('Avg latency')}</div>
+            <div class="kpi-value">
+              {stats.avgLatency === null ? '—' : formatDurationMs(stats.avgLatency)}
+            </div>
+          </div>
+          <div class="card kpi">
+            <div class="kpi-label">{$t('Avg TPS')}</div>
+            <div data-testid="stat-avg-tps" class="kpi-value">
+              {avgTps}{#if avgTps !== '—'}<span class="kpi-unit">{$t('tok/s')}</span>{/if}
+            </div>
+          </div>
+          <div class="card kpi" data-testid="stat-spend">
+            <div class="kpi-label">{$t('Spend')}</div>
+            <div class="kpi-value">{formatUsd(stats.totalCost)}</div>
+          </div>
+          <div class="card kpi col-span-2 @3xl:col-span-1" data-testid="stat-tokens">
+            <div class="kpi-label">{$t('Total tokens')}</div>
+            <div class="kpi-value">{formatTokens(stats.totalTokens)}</div>
+            <div class="kpi-delta flex flex-wrap gap-x-2">
+              <span>{$t('Input')} {formatTokens(stats.inputTokens)}</span>
+              <span>{$t('Output')} {formatTokens(stats.outputTokens)}</span>
+              <span>{$t('Cached')} {formatTokens(stats.cachedTokens)}</span>
+            </div>
+            {#if stats.cacheHitRate !== null}
+              <div class="kpi-delta">
+                {$t('Hit rate: {rate}', { rate: `${stats.cacheHitRate}%` })}
+              </div>
+            {/if}
+          </div>
         </div>
-        <ul class="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1.5">
-          {#each donutSlices as slice, i (slice.model)}
-            <li class="flex items-start gap-1.5 text-xs text-slate-600">
-              <span
-                class="mt-0.5 size-2.5 shrink-0 rounded-full"
-                style:background-color={SLICE_COLORS[i]}
-              ></span>
-              <span class="max-w-[10rem] break-words leading-tight">{slice.model}</span>
-            </li>
-          {/each}
-        </ul>
-      {:else}
-        <div class="empty-state">{$t('No token usage recorded in this window yet.')}</div>
+
+        <div class="grid grid-cols-1 gap-4 @min-[64rem]:grid-cols-12">
+          <section class="card @min-[64rem]:col-span-8" data-testid="trend-card">
+            <h2 class="section-header mb-3">{$t('Token usage over time')}</h2>
+            {#if trend.length > 0}
+              <TokenTrendChart points={trend} bucket={data.bucket} />
+            {:else}
+              <div class="empty-state">{$t('No token usage recorded in this window yet.')}</div>
+            {/if}
+          </section>
+          <section class="card @min-[64rem]:col-span-4" data-testid="model-share-card">
+            <h2 class="section-header mb-3">{$t('Tokens by model')}</h2>
+            {#if modelRows.length > 0}
+              <ModelShareCard rows={modelRows} />
+            {:else}
+              <div class="empty-state">{$t('No token usage recorded in this window yet.')}</div>
+            {/if}
+          </section>
+        </div>
       {/if}
-    </section>
-  </div>
-
-  <!-- This key's requests (scoped) -->
-  <section class="mt-8">
-    <div class="mb-1 flex items-center justify-between">
-      <h2 class="section-header">{$t('Requests')}</h2>
-      <span class="text-sm text-slate-400">
-        {$t('{count} in window', { count: formatCount(data.requests.total) })}
-      </span>
-    </div>
-
-    {#if data.requests.items.length === 0}
-      <div class="empty-state">{$t('No requests for this key in the selected window.')}</div>
-    {:else}
-      <RequestsTable
-        items={data.requests.items}
-        {detailHref}
-        {sessionHref}
-        showKey={false}
-        variant="key"
+    {:else if tab === 'requests'}
+      <RangeBar
+        range={data.filters.range}
+        bind:start={customStart}
+        bind:end={customEnd}
+        active={customActive}
+        max={today}
+        onselect={selectRange}
+        onapply={applyCustom}
+        onclear={clearCustom}
       />
 
-      {#if hasMore}
-        <!-- Only the most-recent page is shown here. The full current window lives
-             in the global requests list, still pre-filtered to this key. -->
-        <div class="mt-4 text-sm">
-          <a data-testid="view-all-requests" class="link-inline" href={viewAllRequestsHref}
+      <section class="flex min-w-0 flex-col gap-3" data-testid="key-requests">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          {#if paged.total !== null}
+            <p data-testid="key-requests-total" class="text-sm text-ink-muted">
+              {$t('{count} in window', { count: formatNumber(paged.total, $locale) })}
+            </p>
+          {:else}
+            <span></span>
+          {/if}
+          <a data-testid="view-all-requests" class="link-inline text-sm" href={viewAllRequestsHref}
             >{$t('View all requests for this key')} →</a
           >
         </div>
-      {/if}
+
+        {#if paged.items.length > 0}
+          <RequestsTable
+            items={paged.items}
+            {detailHref}
+            {sessionHref}
+            showKey={false}
+            variant="key"
+          />
+        {:else if !paged.loading && !paged.error}
+          <div class="empty-state" data-testid="key-requests-empty">
+            {$t('No requests for this key in the selected window.')}
+          </div>
+        {/if}
+
+        {#if paged.loading}
+          <div
+            data-testid="key-requests-loading"
+            class="flex items-center justify-center gap-2 py-4 text-sm text-ink-muted"
+            role="status"
+          >
+            {$t('Loading…')}
+          </div>
+        {:else if paged.error}
+          <div class="flex flex-col items-center gap-2 py-4 text-sm text-ink-muted">
+            <p class="alert-error" data-testid="key-requests-error">
+              {$t('Could not load requests.')}
+            </p>
+            <button type="button" class="btn-secondary" onclick={() => void loader.retry()}
+              >{$t('Retry')}</button
+            >
+          </div>
+        {/if}
+
+        {#if !paged.done && !paged.error}
+          <InfiniteSentinel watch={paged.items.length} onvisible={() => void loader.loadMore()} />
+        {/if}
+      </section>
+    {:else}
+      <KeyMemoryTab {key} />
     {/if}
-  </section>
+  </div>
 </div>

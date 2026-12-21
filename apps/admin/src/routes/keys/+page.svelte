@@ -351,7 +351,9 @@
                 <td data-label={$t('Status')} class="px-3 py-2">
                   <KeyStatus {key} />
                 </td>
-                <td class="px-3 py-2 table-mode:text-right">
+                <td
+                  class="col-span-full px-3 py-0 table-mode:col-auto table-mode:py-2 table-mode:text-right"
+                >
                   <div class="flex items-center justify-end">
                     <KeyActionsMenu {key} {dialogs} onconnect={() => (showConnect = true)} />
                   </div>
