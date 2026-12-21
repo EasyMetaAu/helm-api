@@ -44,10 +44,11 @@ describe('setting group styles', () => {
     );
   });
 
-  it('flows groups into two columns only when each column is at least 792px', () => {
-    // 2 columns of 792px + a 3rem gap + 2.5rem page padding on both sides = 107rem.
+  it('flows groups into two columns only when each column is at least 760px', () => {
+    // 2 columns of 760px + a 3rem gap + 2.5rem page padding on both sides = 103rem (1648px):
+    // a 1920 screen with the sidebar open gives the page 1696px, a 1440 laptop at most ~1370px.
     expect(css).toMatch(
-      /@container page \(width >= 107rem\)\s*\{\s*\.setting-groups\s*\{[^}]*column-count:\s*2/,
+      /@container page \(width >= 103rem\)\s*\{\s*\.setting-groups\s*\{[^}]*column-count:\s*2/,
     );
   });
 });

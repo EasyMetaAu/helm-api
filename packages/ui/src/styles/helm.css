@@ -894,8 +894,8 @@
       align-items: start;
     }
   }
-  /* Groups of one section: one column, or two balanced columns once each is >= 792px
-     (2 x 792 + a 3rem gap + 2.5rem page padding on both sides = 107rem). */
+  /* Groups of one section: one column, or two balanced columns once each is >= 760px
+     (2 x 760 + a 3rem gap + 2.5rem page padding on both sides = 103rem). */
   .setting-groups {
     column-gap: 3rem;
   }
@@ -906,7 +906,7 @@
   .setting-groups > .setting-group:last-child {
     margin-bottom: 0;
   }
-  @container page (width >= 107rem) {
+  @container page (width >= 103rem) {
     .setting-groups {
       column-count: 2;
     }
