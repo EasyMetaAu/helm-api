@@ -25,7 +25,7 @@
   aria-label={label}
   title={label}
   aria-pressed={active}
-  class="inline-flex h-9 w-9 items-center justify-center rounded border border-border bg-surface text-ink-muted hover:bg-canvas md:h-7 md:w-7"
+  class="inline-flex h-11 w-11 items-center justify-center rounded border border-border bg-surface text-ink-muted hover:bg-canvas fine:h-7 fine:w-7"
   onclick={() => (active = !active)}
 >
   {#if active}

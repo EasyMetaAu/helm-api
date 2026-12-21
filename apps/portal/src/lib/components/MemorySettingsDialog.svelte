@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Checkbox, Select } from "@helm/ui";
   import { t } from "$lib/i18n";
   import { updateMemorySettings, type Me } from "$lib/api/portal";
   import {
@@ -81,37 +82,37 @@
           >{$t("Record useful context across sessions")}</span
         >
       </span>
-      <input
-        type="checkbox"
+      <Checkbox
         bind:checked={enabled}
         disabled={me.role === "root"}
         aria-label={$t("Memory")}
-        class="h-4 w-4 accent-indigo-600"
       />
     </label>
 
     <label class="flex flex-col gap-1 text-sm">
       <span class="field-label">{$t("Memory mode")}</span>
-      <select
-        class="select"
+      <Select
+        fullWidth
         bind:value={activeMode}
+        options={[
+          { value: "observe", label: $t("Observe (record only)") },
+          { value: "inject", label: $t("Inject (record + hydrate)") },
+        ]}
         disabled={!enabled || me.role === "root"}
-      >
-        <option value="observe">{$t("Observe (record only)")}</option>
-        <option value="inject">{$t("Inject (record + hydrate)")}</option>
-      </select>
+      />
     </label>
 
     <label class="flex flex-col gap-1 text-sm">
       <span class="field-label">{$t("Thread source")}</span>
-      <select
-        class="select"
+      <Select
+        fullWidth
         bind:value={threadSource}
+        options={[
+          { value: "auto", label: $t("Auto (derive from client signals)") },
+          { value: "header", label: $t("Header only (x-thread-id)") },
+        ]}
         disabled={me.role === "root"}
-      >
-        <option value="auto">{$t("Auto (derive from client signals)")}</option>
-        <option value="header">{$t("Header only (x-thread-id)")}</option>
-      </select>
+      />
     </label>
 
     <label class="flex flex-col gap-1 text-sm">

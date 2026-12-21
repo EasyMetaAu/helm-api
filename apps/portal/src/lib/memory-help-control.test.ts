@@ -5,7 +5,11 @@ const page = readFileSync(
   new URL("../routes/memory/+page.svelte", import.meta.url),
   "utf8",
 );
-const css = readFileSync(new URL("../app.css", import.meta.url), "utf8");
+// Recipes live in the shared @helm/ui stylesheet.
+const css = readFileSync(
+  new URL("../../../../packages/ui/src/styles/helm.css", import.meta.url),
+  "utf8",
+);
 
 function cssRule(selector: string): string {
   return (

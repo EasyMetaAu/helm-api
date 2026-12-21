@@ -1,4 +1,10 @@
 <script lang="ts">
+  import {
+    CHART_COLORS,
+    CHART_OTHER_COLOR,
+    groupTopSlices,
+    sliceColor,
+  } from "@helm/ui";
   import { AreaChart, PieChart, Tooltip } from "layerchart";
   import { base } from "$app/paths";
   import { goto } from "$app/navigation";
@@ -119,17 +125,23 @@
       key: "input",
       label: $t("Input tokens"),
       value: (d: TrendPoint) => d.input,
-      color: "hsl(217 91% 60%)",
+      color: CHART_COLORS[0],
     },
     {
       key: "output",
       label: $t("Output tokens"),
       value: (d: TrendPoint) => d.output,
-      color: "hsl(160 84% 39%)",
+      color: CHART_COLORS[2],
     },
   ]);
 
-  type ModelSlice = { model: string; tokens: number; cost: number | null };
+  // `others` is set on the grouped "Other" bucket: how many models it folds together.
+  type ModelSlice = {
+    model: string;
+    tokens: number;
+    cost: number | null;
+    others?: number;
+  };
   const byModel = $derived<ModelSlice[]>(
     (stats?.by_model ?? [])
       .filter((m) => m.total_tokens > 0)
@@ -188,14 +200,30 @@
         }))
       : [],
   );
-  const SLICE_COLORS = [
-    "hsl(var(--color-primary))",
-    "hsl(var(--color-secondary))",
-    "hsl(var(--color-info))",
-    "hsl(var(--color-success))",
-    "hsl(var(--color-warning))",
-    "hsl(var(--color-danger))",
-  ];
+  // Donut: the top 5 models by tokens keep a colour each, everything smaller folds
+  // into one grey "Other" slice (presentation only — the numbers are unchanged). The
+  // legend and the slice colours are driven by the same list.
+  const donutSlices = $derived<ModelSlice[]>(
+    groupTopSlices(byModel, {
+      value: (m) => m.tokens,
+      other: (rest) => ({
+        model: $t("Other"),
+        tokens: rest.reduce((sum, m) => sum + m.tokens, 0),
+        cost: rest.some((m) => m.cost !== null)
+          ? rest.reduce((sum, m) => sum + (m.cost ?? 0), 0)
+          : null,
+        others: rest.length,
+      }),
+    }),
+  );
+  const SLICE_COLORS = $derived(donutSlices.map((_, i) => sliceColor(i)));
+  // The "By model" table lists every model: colour each by its donut rank (grey when it
+  // is folded into "Other").
+  const modelColor = $derived(
+    new Map(
+      donutSlices.map((slice, i) => [slice.model, sliceColor(i)] as const),
+    ),
+  );
 
   // Re-derived on a language switch so axis/tooltip re-render: zh `11:00` /
   // `12月21日`, never `12:00 AM`.
@@ -497,7 +525,7 @@
       {#if byModel.length > 0}
         <div class="h-56">
           <PieChart
-            data={byModel}
+            data={donutSlices}
             key={(d: ModelSlice) => d.model}
             value={(d: ModelSlice) => d.tokens}
             innerRadius={-40}
@@ -507,7 +535,9 @@
               <Tooltip.Root let:data>
                 <Tooltip.List>
                   <Tooltip.Item
-                    label={data.model}
+                    label={data.others
+                      ? $t("Other models ({count})", { count: data.others })
+                      : data.model}
                     value={data.tokens}
                     color={cScale?.(c(data))}
                     format={formatTokens}
@@ -522,11 +552,11 @@
           </PieChart>
         </div>
         <ul class="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1.5">
-          {#each byModel as slice, i (i)}
+          {#each donutSlices as slice, i (i)}
             <li class="flex items-start gap-1.5 text-xs text-ink-body">
               <span
                 class="mt-0.5 size-2.5 shrink-0 rounded-full"
-                style:background-color={SLICE_COLORS[i % SLICE_COLORS.length]}
+                style:background-color={SLICE_COLORS[i]}
               ></span>
               <span class="max-w-[10rem] break-words leading-tight"
                 >{slice.model}</span
@@ -560,14 +590,13 @@
             </tr>
           </thead>
           <tbody>
-            {#each modelRows as row, i (row.model)}
+            {#each modelRows as row (row.model)}
               <tr>
                 <td data-label={$t("Model")}>
                   <span
                     class="mr-1.5 inline-block size-2.5 rounded-full align-middle"
-                    style:background-color={SLICE_COLORS[
-                      i % SLICE_COLORS.length
-                    ]}
+                    style:background-color={modelColor.get(row.model) ??
+                      CHART_OTHER_COLOR}
                   ></span>
                   <span class="align-middle">{row.model}</span>
                 </td>

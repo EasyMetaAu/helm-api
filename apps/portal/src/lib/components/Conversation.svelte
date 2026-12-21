@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Checkbox } from "@helm/ui";
   import { t } from "$lib/i18n";
   import {
     extractConversation,
@@ -143,8 +144,7 @@
       {/if}
 
       <label class="flex cursor-pointer items-center gap-1.5 text-ink-muted">
-        <input
-          type="checkbox"
+        <Checkbox
           bind:checked={showReasoning}
           data-testid="conversation-toggle-reasoning"
         />

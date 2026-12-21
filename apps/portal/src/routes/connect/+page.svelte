@@ -187,7 +187,7 @@ args = ["-y", "mcp-remote", "${mcpUrl}", "--header", "Authorization:Bearer <KEY>
       type="button"
       role="tab"
       aria-selected={tab === ct.id}
-      class="min-h-11 rounded-md px-3 py-1.5 text-sm font-medium transition-colors md:min-h-0"
+      class="min-h-11 rounded-md px-3 py-1.5 text-sm font-medium transition-colors fine:min-h-0"
       class:bg-white={tab === ct.id}
       class:text-ink={tab === ct.id}
       class:shadow-sm={tab === ct.id}
@@ -304,35 +304,35 @@ args = ["-y", "mcp-remote", "${mcpUrl}", "--header", "Authorization:Bearer <KEY>
       <button
         type="button"
         role="tab"
-        class="tab-btn min-h-11 shrink-0 whitespace-nowrap md:min-h-0"
+        class="tab-btn min-h-11 shrink-0 whitespace-nowrap fine:min-h-0"
         aria-selected={mcpTab === "chatgpt"}
         onclick={() => (mcpTab = "chatgpt")}>{$t("ChatGPT")}</button
       >
       <button
         type="button"
         role="tab"
-        class="tab-btn min-h-11 shrink-0 whitespace-nowrap md:min-h-0"
+        class="tab-btn min-h-11 shrink-0 whitespace-nowrap fine:min-h-0"
         aria-selected={mcpTab === "claude"}
         onclick={() => (mcpTab = "claude")}>{$t("Claude Code")}</button
       >
       <button
         type="button"
         role="tab"
-        class="tab-btn min-h-11 shrink-0 whitespace-nowrap md:min-h-0"
+        class="tab-btn min-h-11 shrink-0 whitespace-nowrap fine:min-h-0"
         aria-selected={mcpTab === "json"}
         onclick={() => (mcpTab = "json")}>{$t("JSON config")}</button
       >
       <button
         type="button"
         role="tab"
-        class="tab-btn min-h-11 shrink-0 whitespace-nowrap md:min-h-0"
+        class="tab-btn min-h-11 shrink-0 whitespace-nowrap fine:min-h-0"
         aria-selected={mcpTab === "codex"}
         onclick={() => (mcpTab = "codex")}>{$t("Codex CLI")}</button
       >
       <button
         type="button"
         role="tab"
-        class="tab-btn min-h-11 shrink-0 whitespace-nowrap md:min-h-0"
+        class="tab-btn min-h-11 shrink-0 whitespace-nowrap fine:min-h-0"
         aria-selected={mcpTab === "curl"}
         onclick={() => (mcpTab = "curl")}>{$t("curl")}</button
       >

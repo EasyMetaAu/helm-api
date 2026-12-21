@@ -125,7 +125,7 @@
 
 {#if open}
   <Modal label={label ?? $t("View image")} onclose={close} wide>
-    <div class="flex max-h-[80vh] flex-col">
+    <div class="flex max-h-[80dvh] flex-col">
       <div class="mb-3 flex items-center justify-between gap-2">
         <h2 class="truncate font-mono text-sm text-ink-body">
           {label ?? $t("View image")}
