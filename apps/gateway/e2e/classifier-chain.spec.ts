@@ -99,9 +99,9 @@ test.describe("classifier chain", () => {
     await expect(
       page.getByRole("main").getByRole("heading", { name: "Classification", exact: true }),
     ).toBeVisible();
-    // The candidate list lives on the small-model review tab (?tab=review).
-    await page.getByRole("tab", { name: "Small-model review" }).click();
-    await expect(page).toHaveURL(/[?&]tab=review\b/);
+    // The candidate list lives in the small-model review section (?section=review).
+    await page.getByRole("link", { name: "Small-model review" }).click();
+    await expect(page).toHaveURL(/[?&]section=review\b/);
     await page.getByRole("button", { name: "Add Jev", exact: true }).click();
     await expect(page.getByLabel("Classifier model 1", { exact: true })).toHaveValue(
       "typesafe/jev-1.13",
@@ -110,7 +110,7 @@ test.describe("classifier chain", () => {
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("status")).toHaveText("Saved");
     await page.reload();
-    // A reload keeps the tab: the address carries ?tab=review.
+    // A reload keeps the section: the address carries ?section=review.
     await expect(page.getByLabel("Classifier model 1", { exact: true })).toHaveValue(
       "typesafe/jev-1.13",
     );

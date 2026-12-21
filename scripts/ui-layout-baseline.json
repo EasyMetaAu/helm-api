@@ -1,33 +1,18 @@
 {
-  "G2": {
-    "apps/admin/src/routes/classifier/+page.svelte": 5,
-    "apps/admin/src/routes/lanes/+page.svelte": 1,
-    "apps/portal/src/routes/connect/+page.svelte": 4,
-    "apps/portal/src/routes/login/+page.svelte": 1
-  },
-  "G3": {
-    "apps/admin/src/lib/components/LaneEditor.svelte": 1,
-    "apps/portal/src/routes/connect/+page.svelte": 1
-  },
-  "G4": {
-    "apps/portal/src/routes/connect/+page.svelte": 1
-  },
+  "G2": {},
+  "G3": {},
+  "G4": {},
   "G5": {
     "apps/admin/src/lib/components/ConversationTurn.svelte": 4,
     "apps/admin/src/lib/components/JsonTree.svelte": 3,
     "apps/admin/src/lib/components/JsonViewer.svelte": 1,
-    "apps/admin/src/lib/components/LaneEditor.svelte": 3,
     "apps/admin/src/lib/components/StreamViewer.svelte": 6,
-    "apps/admin/src/routes/classifier/+page.svelte": 2,
-    "apps/admin/src/routes/lanes/+page.svelte": 2,
     "apps/portal/src/lib/components/ConversationTurn.svelte": 4,
     "apps/portal/src/lib/components/JsonTree.svelte": 3,
     "apps/portal/src/lib/components/JsonViewer.svelte": 1,
     "apps/portal/src/lib/components/StreamViewer.svelte": 6
   },
-  "G6": {
-    "apps/admin/src/routes/classifier/+page.svelte": 12
-  },
+  "G6": {},
   "G7": {},
   "G8": {
     "apps/admin/src/lib/components/AddFactDialog.svelte": 3,
@@ -36,16 +21,11 @@
     "apps/admin/src/lib/components/EditFactDialog.svelte": 3,
     "apps/admin/src/lib/components/EditReflectionDialog.svelte": 1,
     "apps/admin/src/lib/components/JsonViewer.svelte": 4,
-    "apps/admin/src/lib/components/LaneEditor.svelte": 5,
     "apps/admin/src/lib/components/ModelShareCard.svelte": 1,
-    "apps/admin/src/lib/components/PolicyRow.svelte": 3,
     "apps/admin/src/lib/components/RefreshControl.svelte": 3,
     "apps/admin/src/lib/components/StreamViewer.svelte": 13,
     "apps/admin/src/lib/components/TokensCell.svelte": 1,
-    "apps/admin/src/routes/classifier/+page.svelte": 5,
-    "apps/admin/src/routes/lanes/+page.svelte": 2,
     "apps/admin/src/routes/memory/+page.svelte": 3,
-    "apps/admin/src/routes/policies/+page.svelte": 2,
     "apps/portal/src/lib/components/AddFactDialog.svelte": 3,
     "apps/portal/src/lib/components/Conversation.svelte": 3,
     "apps/portal/src/lib/components/ConversationTurn.svelte": 11,
@@ -61,24 +41,15 @@
     "apps/portal/src/lib/components/TextPreview.svelte": 2,
     "apps/portal/src/lib/components/TokensCell.svelte": 1,
     "apps/portal/src/routes/+layout.svelte": 1,
-    "apps/portal/src/routes/connect/+page.svelte": 19,
-    "apps/portal/src/routes/login/+page.svelte": 1,
     "apps/portal/src/routes/memory/+page.svelte": 3
   },
   "G9": {
     "apps/admin/src/lib/components/ConversationTurn.svelte": 2,
-    "apps/admin/src/lib/components/LaneEditor.svelte": 10,
     "apps/admin/src/lib/components/PageSkeleton.svelte": 7,
-    "apps/admin/src/lib/components/PolicyRow.svelte": 4,
     "apps/admin/src/lib/components/RefreshControl.svelte": 7,
-    "apps/admin/src/routes/classifier/+page.svelte": 3,
-    "apps/admin/src/routes/lanes/+page.svelte": 1,
     "apps/portal/src/lib/components/ConversationTurn.svelte": 2,
     "apps/portal/src/lib/components/LocaleSwitcher.svelte": 1,
-    "apps/portal/src/lib/components/RefreshControl.svelte": 7,
-    "apps/portal/src/routes/connect/+page.svelte": 2
+    "apps/portal/src/lib/components/RefreshControl.svelte": 7
   },
-  "G13": {
-    "apps/admin/src/routes/classifier/+page.svelte": 1
-  }
+  "G13": {}
 }

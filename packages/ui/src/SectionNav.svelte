@@ -102,7 +102,12 @@
 
   onMount(() => {
     // A link opened with ?section=x lands on x.
-    if (active) document.getElementById(active)?.scrollIntoView({ block: 'start' });
+    // A short page cannot bring the last sections to the top, so the spy would otherwise
+    // pick an earlier one right after the jump and overwrite the link that was opened.
+    if (active) {
+      lockUntil = Date.now() + 800;
+      document.getElementById(active)?.scrollIntoView({ block: 'start' });
+    }
     // `scroll` does not bubble from an element, so listen in the capture phase to catch the
     // page's own scroll area (the app shell scrolls <main>, not the window).
     document.addEventListener('scroll', spy, { capture: true, passive: true });

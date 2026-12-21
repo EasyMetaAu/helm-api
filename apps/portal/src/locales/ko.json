@@ -620,7 +620,7 @@
   "parked": "보류됨",
   "Password (optional)": "비밀번호 (선택 사항)",
   "Paste the authorization code": "인증 코드 붙여넣기",
-  "Paste your API key to view your usage and connect your clients.": "API 키를 붙여 넣으면 사용량을 확인하고 클라이언트를 연결할 수 있습니다.",
+  "Show key": "키 표시",
   "Payload capture is available for this call. Large bodies are loaded on demand.": "이 호출에 대해 페이로드 캡처를 사용할 수 있습니다. 큰 본문은 필요할 때 불러옵니다.",
   "Payload capture is available for this call. Large bodies are loaded only when you open a section.": "이 호출에 대해 페이로드 캡처를 사용할 수 있습니다. 큰 본문은 섹션을 열 때만 불러옵니다.",
   "Payload was not available.": "페이로드를 사용할 수 없었습니다.",

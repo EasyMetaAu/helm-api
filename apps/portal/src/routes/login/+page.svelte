@@ -1,12 +1,14 @@
 <script lang="ts">
   import { base } from "$app/paths";
   import { goto } from "$app/navigation";
+  import { Callout } from "@helm/ui";
   import { t } from "$lib/i18n";
   import { setKey, getKey } from "$lib/auth";
   import LocaleSwitcher from "$lib/components/LocaleSwitcher.svelte";
   import Logo from "$lib/components/Logo.svelte";
 
   let value = $state("");
+  let show = $state(false);
   let busy = $state(false);
   let error = $state("");
 
@@ -44,47 +46,61 @@
   });
 </script>
 
-<div class="flex min-h-dvh items-center justify-center bg-canvas px-4">
-  <div class="w-full max-w-sm">
-    <div class="mb-6 flex items-center justify-between">
-      <div class="flex items-center gap-2 text-lg font-semibold text-ink">
-        <Logo /> Helm
-      </div>
-      <LocaleSwitcher compact />
+<div
+  class="relative flex min-h-dvh items-center justify-center bg-surface px-4 py-10"
+>
+  <div class="absolute right-4 top-4"><LocaleSwitcher compact /></div>
+
+  <div class="flex w-full max-w-sm flex-col gap-6">
+    <div class="flex items-center gap-2 text-heading font-semibold text-ink">
+      <Logo /> Helm
     </div>
 
-    <div class="card">
-      <h1 class="page-title mb-1">{$t("Sign in")}</h1>
-      <p class="section-desc mb-4">
-        {$t("Paste your API key to view your usage and connect your clients.")}
-      </p>
-
-      <form onsubmit={submit} class="space-y-3">
-        <input
-          class="input font-mono"
-          type="password"
-          autocomplete="off"
-          placeholder="helm_..."
-          bind:value
-          disabled={busy}
-        />
-        {#if error}
-          <p class="alert-error">{error}</p>
-        {/if}
-        <button
-          class="btn-primary w-full"
-          type="submit"
-          disabled={busy || !value.trim()}
+    <form onsubmit={submit} class="flex flex-col gap-4">
+      <h1 class="text-section font-semibold text-ink">{$t("Sign in")}</h1>
+      <div class="flex flex-col gap-1">
+        <label class="text-label text-ink-muted" for="login-key"
+          >{$t("Your API key")}</label
         >
-          {busy ? $t("Verifying…") : $t("Continue")}
-        </button>
-      </form>
+        <div class="flex gap-2">
+          <input
+            id="login-key"
+            data-testid="login-key"
+            class="input min-w-0 flex-1 font-mono"
+            type={show ? "text" : "password"}
+            autocomplete="off"
+            placeholder="helm_..."
+            bind:value
+            disabled={busy}
+          />
+          <button
+            type="button"
+            class="btn-secondary shrink-0"
+            data-testid="login-toggle"
+            aria-pressed={show}
+            onclick={() => (show = !show)}
+          >
+            {show ? $t("Hide") : $t("Show key")}
+          </button>
+        </div>
+      </div>
+      {#if error}
+        <Callout tone="danger">{error}</Callout>
+      {/if}
+      <button
+        class="btn-primary w-full"
+        data-testid="login-submit"
+        type="submit"
+        disabled={busy || !value.trim()}
+      >
+        {busy ? $t("Verifying…") : $t("Continue")}
+      </button>
+    </form>
 
-      <p class="field-help mt-4">
-        {$t(
-          "Your key stays in this browser tab only and is sent over HTTPS with each request. Closing the tab signs you out.",
-        )}
-      </p>
-    </div>
+    <p class="field-help">
+      {$t(
+        "Your key stays in this browser tab only and is sent over HTTPS with each request. Closing the tab signs you out.",
+      )}
+    </p>
   </div>
 </div>

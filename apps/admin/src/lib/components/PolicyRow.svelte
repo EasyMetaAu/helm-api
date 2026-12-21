@@ -111,13 +111,21 @@
       .join(' · ') || $t('any request'),
   );
 
-  // The card is one line; the editor opens on click. A rule that was just added, or the
+  // The row is one line; the editor opens on click. A rule that was just added, or the
   // one a request detail linked to, starts open.
   let expanded = $state(untrack(() => open));
   $effect(() => {
     if (highlight) expanded = true;
   });
   const bodyId = `policy-body-${uid}`;
+
+  // A click anywhere on the row's head opens the editor; a control inside it (the grip, the
+  // summary button, remove) keeps its own click.
+  function onheaderclick(event: MouseEvent): void {
+    const target = event.target as Element | null;
+    if (target?.closest('a, button, input, select, textarea, label')) return;
+    expanded = !expanded;
+  }
 
   function handleDragKeydown(event: KeyboardEvent): void {
     if (event.key === 'ArrowUp') {
@@ -132,10 +140,12 @@
   }
 </script>
 
+<!-- One rule is one hairline row: grip, priority number, the one-line summary, remove. The whole
+     row opens the editor below it. -->
 <div
-  class={`card @container flex flex-col gap-0 p-0 transition-shadow ${
-    dragging ? 'opacity-60 ring-2 ring-slate-300' : ''
-  } ${dropTarget ? 'ring-2 ring-slate-400' : ''} ${highlight ? 'ring-2 ring-info' : ''}`}
+  class={`@container border-b border-border-hair transition-colors ${
+    dragging ? 'bg-canvas opacity-60' : ''
+  } ${dropTarget ? 'bg-canvas' : ''} ${highlight ? 'bg-info-soft' : ''}`}
   data-testid="policy-row"
   data-highlighted={highlight ? 'true' : undefined}
   role="group"
@@ -143,10 +153,15 @@
   ondragover={(event) => ondragover(index, event)}
   ondrop={(event) => ondrop(index, event)}
 >
-  <header class="flex items-center gap-2 px-3 py-2">
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <header
+    class="flex cursor-pointer items-center gap-2 px-1 py-1 hover:bg-canvas"
+    data-testid="policy-header"
+    onclick={onheaderclick}
+  >
     <button
       type="button"
-      class="btn-icon shrink-0 cursor-grab text-slate-400 hover:text-slate-700 active:cursor-grabbing"
+      class="btn-icon shrink-0 cursor-grab text-ink-faint hover:text-ink-strong active:cursor-grabbing"
       aria-label={$t('drag to reorder policy')}
       use:tooltip={$t('drag to reorder policy')}
       disabled={total < 2}
@@ -163,7 +178,7 @@
       </svg>
     </button>
     <span
-      class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-900 text-xs font-semibold text-white"
+      class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-action text-caption font-semibold text-white"
       data-testid="policy-index"
       aria-label={$t('priority')}>{index + 1}</span
     >
@@ -177,7 +192,7 @@
     >
       <span
         data-testid="policy-summary"
-        class="grid min-w-0 flex-1 grid-cols-1 items-center gap-x-4 gap-y-1 text-sm text-ink-body @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(0,2fr)]"
+        class="grid min-w-0 flex-1 grid-cols-1 items-center gap-x-4 gap-y-1 text-body text-ink-body @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(0,2fr)]"
       >
         <span class="min-w-0 truncate">
           <span class="text-ink-muted">{$t('When')}</span>
@@ -208,7 +223,7 @@
     </button>
     <button
       type="button"
-      class="btn-icon shrink-0 hover:bg-red-50 hover:text-red-600"
+      class="btn-icon shrink-0 hover:bg-danger-soft hover:text-danger-fg"
       aria-label={$t('remove')}
       use:tooltip={$t('remove')}
       onclick={() => onremove(index)}>✕</button
@@ -216,7 +231,7 @@
   </header>
 
   {#if isCatchAll}
-    <p class="alert-warn mx-3 mb-2 text-xs" data-testid="catch-all-warning" role="note">
+    <p class="alert-warn mx-1 mb-2 text-caption" data-testid="catch-all-warning" role="note">
       {$t(
         'Empty match = catch-all. It matches every request and, by first-match order, swallows any rule below it — keep it last.',
       )}
@@ -225,7 +240,7 @@
 
   <div
     id={bodyId}
-    class="flex flex-col gap-3 border-t border-border-hair px-4 py-4"
+    class="flex flex-col gap-3 px-1 pt-2 pb-4"
     data-testid="policy-body"
     hidden={!expanded}
   >
@@ -281,7 +296,7 @@
       </fieldset>
 
       <fieldset
-        class="flex flex-col gap-2 border-t border-slate-100 pt-3 @4xl:border-t-0 @4xl:border-l @4xl:pl-8 @4xl:pt-0"
+        class="flex flex-col gap-2 border-t border-border-hair pt-3 @4xl:border-t-0 @4xl:border-l @4xl:pl-8 @4xl:pt-0"
       >
         <legend class="field-label">{$t('Then apply actions:')}</legend>
 

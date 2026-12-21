@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { tick } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClassifierConfig } from '$lib/api/classifier.js';
-import { replaceState } from '$lib/test/app-navigation.mock';
+import { pushState, replaceState } from '$lib/test/app-navigation.mock';
 import { reemitMockPage, resetMockPage, setMockPage } from '$lib/test/app-stores.mock';
 import ClassifierPage from './+page.svelte';
 
@@ -39,17 +39,29 @@ function config(overrides: Partial<ClassifierConfig> = {}): ClassifierConfig {
   };
 }
 
-// The page has two tabs in the address (`?tab=`): the rules (default) and the small-model
-// review. Tests that touch the review settings open that tab first.
-function renderPage(cfg: ClassifierConfig, tab: 'rules' | 'review' = 'rules') {
-  setMockPage({ path: tab === 'review' ? '/classifier?tab=review' : '/classifier' });
+// The page is one flat column with two sections, the rules layer and the small-model review.
+// The current one lives in the address (`?section=`, or the older `?tab=`). The page reads
+// the address bar (`location.search`), so the test moves both the router mock and `location`.
+function openAddress(path: string): void {
+  setMockPage({ path });
+  history.replaceState({}, '', path);
+}
+
+function renderPage(
+  cfg: ClassifierConfig,
+  section: 'rules' | 'review' = 'rules',
+  path = section === 'review' ? '/classifier?section=review' : '/classifier',
+) {
+  openAddress(path);
   return render(ClassifierPage, { data: { classifier: cfg } });
 }
 
 describe('classifier page', () => {
   beforeEach(() => {
     resetMockPage();
+    history.replaceState({}, '', '/classifier');
     replaceState.mockClear();
+    pushState.mockClear();
     saveClassifier.mockReset();
     // Echo a fresh config reflecting the patch (mirrors the real client).
     saveClassifier.mockImplementation(
@@ -142,24 +154,44 @@ describe('classifier page', () => {
     expect(table.querySelectorAll('input, select, textarea, button')).toHaveLength(0);
   });
 
-  it('keeps the rule dimensions collapsed by default with title + intro + toggle always visible', () => {
+  it('shows every dimension of a short list at once, with the title, the intro and no toggle', () => {
     renderPage(config());
-    const table = screen.getByTestId('dimension-table');
-    const details = table.closest('details') as HTMLDetailsElement;
-    expect(details).not.toBeNull();
-    // Collapsed by default: the table is hidden behind the disclosure.
-    expect(details.open).toBe(false);
-    // The summary (always visible) carries the title, the intro paragraph, and a
-    // clear toggle affordance with the dimension count — so the operator knows the
-    // section is expandable even while it is collapsed.
-    const summary = details.querySelector('summary') as HTMLElement;
-    expect(summary).not.toBeNull();
-    expect(within_text(summary, 'Rule dimensions')).toBe(true);
-    expect(within_text(summary, 'How Layer-1 scores each request')).toBe(true);
-    // 2 dimensions in the mock config → "Show all 2 dimensions".
-    expect(within_text(summary, 'Show all 2 dimensions')).toBe(true);
-    // The table itself lives outside the summary (in the toggled body).
-    expect(summary.contains(table)).toBe(false);
+    const heading = screen.getByRole('heading', { name: 'Rule dimensions' });
+    const section = heading.closest('section') as HTMLElement;
+    expect(within_text(section, 'How Layer-1 scores each request')).toBe(true);
+    expect(within_text(section, 'classifier.yaml')).toBe(true);
+    expect(screen.getAllByTestId('dimension-row')).toHaveLength(2);
+    expect(screen.queryByTestId('dimensions-toggle')).not.toBeInTheDocument();
+    // Nothing is folded away behind a bare triangle.
+    expect(document.querySelector('details')).toBeNull();
+  });
+
+  it('shows the first 12 of a long dimension list and a button that expands the rest in place', async () => {
+    const many = config();
+    many.rules.dimensions = Array.from({ length: 42 }, (_, i) => ({
+      name: `dimension_${i + 1}`,
+      weight: 0.1,
+      direction: 'up' as const,
+    }));
+    renderPage(many);
+    expect(screen.getAllByTestId('dimension-row')).toHaveLength(12);
+    expect(screen.getByText('dimension_12')).toBeInTheDocument();
+    expect(screen.queryByText('dimension_13')).not.toBeInTheDocument();
+    // The section header carries the full count.
+    const heading = screen.getByRole('heading', { name: 'Rule dimensions' });
+    expect(within(heading.closest('section') as HTMLElement).getByTestId('section-count')).toHaveTextContent(
+      '42',
+    );
+
+    const toggle = screen.getByRole('button', { name: 'Show all 42 dimensions' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await fireEvent.click(toggle);
+    expect(screen.getAllByTestId('dimension-row')).toHaveLength(42);
+    expect(screen.getByText('dimension_42')).toBeInTheDocument();
+    expect(screen.getByTestId('dimensions-toggle')).toHaveAttribute('aria-expanded', 'true');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Collapse' }));
+    expect(screen.getAllByTestId('dimension-row')).toHaveLength(12);
   });
 
   it('shows eval details read-only (model, temperature=0, timeout, on_failure, cache ttl)', () => {
@@ -216,85 +248,112 @@ describe('classifier page', () => {
     expect(screen.getByTestId('save-bar')).toContainElement(screen.getByRole('alert'));
     expect(screen.getByRole('button', { name: /^save$/i })).toBeEnabled();
     // The saved settings are unchanged on failure.
-    await fireEvent.click(screen.getByRole('tab', { name: 'Small-model review' }));
     const evalToggle = screen.getByRole('switch', { name: /eval/i });
     expect(evalToggle).not.toBeChecked();
   });
 });
 
-describe('classifier tabs (?tab=)', () => {
+describe('classifier sections (?section=)', () => {
   beforeEach(() => {
     resetMockPage();
+    history.replaceState({}, '', '/classifier');
     replaceState.mockClear();
+    pushState.mockClear();
   });
 
-  it('opens on the rules tab by default and shows only that tab', () => {
+  const navLink = (name: string) =>
+    within(screen.getByRole('navigation', { name: 'Classification sections' })).getByRole('link', {
+      name,
+    });
+
+  it('is one flat page: both sections are on it at once, no tabs, no side-by-side panes', () => {
     renderPage(config());
-    expect(screen.getByRole('tab', { name: 'Layer-1 rules' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
-    expect(screen.getByRole('tab', { name: 'Small-model review' })).toHaveAttribute(
-      'aria-selected',
-      'false',
-    );
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
+    expect(document.getElementById('rules')).toHaveAttribute('data-ui', 'section');
+    expect(document.getElementById('review')).toHaveAttribute('data-ui', 'section');
+    // Settings of both layers and the read-only tables are all there without a click.
     expect(screen.getByLabelText(/confidence threshold/i)).toBeInTheDocument();
-    expect(screen.queryByRole('switch', { name: /eval/i })).not.toBeInTheDocument();
-    expect(screen.queryByTestId('classifier-candidate')).not.toBeInTheDocument();
-  });
-
-  it('opens the review tab from the address and treats an unknown value as the rules tab', () => {
-    renderPage(config(), 'review');
-    expect(screen.getByRole('tab', { name: 'Small-model review' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    expect(screen.getByRole('switch', { name: /eval/i })).toBeInTheDocument();
     expect(screen.getAllByTestId('classifier-candidate')).toHaveLength(1);
-    expect(screen.queryByLabelText(/confidence threshold/i)).not.toBeInTheDocument();
-    cleanup();
-    setMockPage({ path: '/classifier?tab=bogus' });
-    render(ClassifierPage, { data: { classifier: config() } });
-    expect(screen.getByRole('tab', { name: 'Layer-1 rules' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    expect(screen.getByTestId('dimension-table')).toBeInTheDocument();
+    expect(screen.getByTestId('eval-details')).toBeInTheDocument();
   });
 
-  it('switching tabs writes ?tab= into the address and keeps unsaved edits', async () => {
+  it('marks the rules section as current by default, with one nav entry per section', () => {
+    renderPage(config());
+    expect(navLink('Layer-1 rules')).toHaveAttribute('aria-current', 'location');
+    expect(navLink('Small-model review')).not.toHaveAttribute('aria-current');
+    expect(screen.getByTestId('tab-rules')).toBe(navLink('Layer-1 rules'));
+    expect(screen.getByTestId('tab-review')).toBe(navLink('Small-model review'));
+    // Nothing to rewrite on the plain address.
+    expect(replaceState).not.toHaveBeenCalled();
+  });
+
+  it('opens the review section from ?section= and treats an unknown value as the rules', () => {
+    renderPage(config(), 'review');
+    expect(navLink('Small-model review')).toHaveAttribute('aria-current', 'location');
+    cleanup();
+    renderPage(config(), 'rules', '/classifier?section=bogus');
+    expect(navLink('Layer-1 rules')).toHaveAttribute('aria-current', 'location');
+  });
+
+  it('maps a legacy ?tab=review link to ?section=review and rewrites the address', () => {
+    renderPage(config(), 'rules', '/classifier?tab=review');
+    expect(navLink('Small-model review')).toHaveAttribute('aria-current', 'location');
+    expect(replaceState).toHaveBeenCalledWith('?section=review', {});
+  });
+
+  it('a legacy ?tab=rules link opens the rules section and still drops ?tab=', () => {
+    renderPage(config(), 'rules', '/classifier?tab=rules');
+    expect(navLink('Layer-1 rules')).toHaveAttribute('aria-current', 'location');
+    expect(replaceState).toHaveBeenCalledWith('?section=rules', {});
+  });
+
+  it('clicking a section writes ?section= into the address and keeps unsaved edits', async () => {
     renderPage(config());
     await fireEvent.input(screen.getByLabelText(/confidence threshold/i), {
       target: { value: '0.7' },
     });
-    await fireEvent.click(screen.getByRole('tab', { name: 'Small-model review' }));
-    expect(replaceState).toHaveBeenLastCalledWith('?tab=review', {});
-    expect(screen.getAllByTestId('classifier-candidate')).toHaveLength(1);
-    // The unsaved threshold change is still counted while the other tab is open.
+    await fireEvent.click(navLink('Small-model review'));
+    expect(pushState).toHaveBeenLastCalledWith('?section=review', {});
+    expect(navLink('Small-model review')).toHaveAttribute('aria-current', 'location');
+    // The unsaved threshold change is still counted and still in the field.
     expect(screen.getByTestId('save-bar-count')).toHaveTextContent('1 unsaved change');
-    await fireEvent.click(screen.getByRole('tab', { name: 'Layer-1 rules' }));
-    expect(replaceState).toHaveBeenLastCalledWith('?tab=rules', {});
     expect(screen.getByLabelText(/confidence threshold/i)).toHaveValue(0.7);
+    await fireEvent.click(navLink('Layer-1 rules'));
+    expect(pushState).toHaveBeenLastCalledWith('?section=rules', {});
   });
 
-  it('keeps the chosen tab when the page store fires again with the old URL (shallow routing)', async () => {
+  it('keeps other query params when it writes the section', async () => {
+    renderPage(config(), 'rules', '/classifier?x=1');
+    await fireEvent.click(navLink('Small-model review'));
+    expect(pushState).toHaveBeenLastCalledWith('?x=1&section=review', {});
+  });
+
+  it('keeps the chosen section when the page store fires again with the old URL (shallow routing)', async () => {
     renderPage(config());
-    await fireEvent.click(screen.getByRole('tab', { name: 'Small-model review' }));
+    await fireEvent.click(navLink('Small-model review'));
     reemitMockPage();
     await tick();
-    expect(screen.getByRole('tab', { name: 'Small-model review' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    expect(navLink('Small-model review')).toHaveAttribute('aria-current', 'location');
+    expect(location.search).toBe('?section=review');
   });
 
-  it('the sidebar entry (/classifier with no tab) returns to the rules tab', async () => {
+  it('the sidebar entry (/classifier with no section) returns to the first section', async () => {
     renderPage(config());
-    await fireEvent.click(screen.getByRole('tab', { name: 'Small-model review' }));
-    setMockPage({ path: '/classifier' });
+    await fireEvent.click(navLink('Small-model review'));
+    openAddress('/classifier');
     await tick();
-    expect(screen.getByRole('tab', { name: 'Layer-1 rules' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    expect(navLink('Layer-1 rules')).toHaveAttribute('aria-current', 'location');
+    expect(navLink('Small-model review')).not.toHaveAttribute('aria-current');
+  });
+
+  it('Back (the address returns to the first section) restores it', async () => {
+    renderPage(config(), 'review');
+    openAddress('/classifier');
+    await tick();
+    expect(navLink('Layer-1 rules')).toHaveAttribute('aria-current', 'location');
   });
 });
 
@@ -316,7 +375,6 @@ describe('classifier edit shell', () => {
     expect(screen.getByTestId('save-bar-count')).toHaveTextContent('1 unsaved change');
     await fireEvent.click(screen.getByRole('button', { name: 'Add chat classifier' }));
     expect(screen.getByTestId('save-bar-count')).toHaveTextContent('2 unsaved changes');
-    await fireEvent.click(screen.getByRole('tab', { name: 'Layer-1 rules' }));
     await fireEvent.input(screen.getByLabelText(/confidence threshold/i), {
       target: { value: '0.5' },
     });
@@ -334,12 +392,11 @@ describe('classifier edit shell', () => {
     expect(saveClassifier).not.toHaveBeenCalled();
   });
 
-  it('says what is wrong when the threshold blocks Save from the other tab', async () => {
+  it('says what is wrong when the threshold blocks Save, in the bar', async () => {
     renderPage(config());
     await fireEvent.input(screen.getByLabelText(/confidence threshold/i), {
       target: { value: '2' },
     });
-    await fireEvent.click(screen.getByRole('tab', { name: 'Small-model review' }));
     const bar = screen.getByTestId('save-bar');
     expect(within(bar).getByRole('button', { name: /^save$/i })).toBeDisabled();
     expect(

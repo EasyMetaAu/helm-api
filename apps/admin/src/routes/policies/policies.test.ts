@@ -62,6 +62,28 @@ describe('policies page', () => {
     expect(explainer.textContent ?? '').not.toMatch(/score|scoring/i);
   });
 
+  it('is flat: one muted explainer line, then a Rules section with the count and hairline rows', () => {
+    renderPage([policy(), policy({ match: { task_type: 'math' } })]);
+    const explainer = screen.getByTestId('first-match-explainer');
+    expect(explainer.tagName).toBe('P');
+    expect(explainer.className).toContain('text-ink-muted');
+    const heading = screen.getByRole('heading', { name: 'Rules', level: 2 });
+    const section = heading.closest('section') as HTMLElement;
+    expect(section).toHaveAttribute('data-ui', 'section');
+    expect(within(section).getByTestId('section-count')).toHaveTextContent('2');
+    expect(within(section).getAllByTestId('policy-row')).toHaveLength(2);
+    // No card boxes anywhere on the page.
+    expect(document.querySelector('.card')).toBeNull();
+  });
+
+  it('shows an empty list as one muted sentence with the way forward, not a dashed box', () => {
+    renderPage([]);
+    const empty = screen.getByTestId('policies-empty');
+    expect(empty).toHaveTextContent('No policies yet');
+    expect(empty.className).not.toMatch(/empty-state|border-dashed/);
+    expect(screen.getByRole('button', { name: /add policy/i })).toBeInTheDocument();
+  });
+
   it("editing a row's match and saving PUTs the whole ordered list", async () => {
     renderPage([policy({ match: { task_type: 'chat' } })]);
     await chooseValue(screen.getByLabelText(/task type/i), 'coding');

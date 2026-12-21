@@ -107,18 +107,16 @@ describe('lanes page', () => {
     const summary = within(card).getByTestId('lane-summary');
     const primary = within(card).getByLabelText(/primary/i);
     await fireEvent.click(summary);
-    await fireEvent(card, new Event('toggle'));
-    expect(card).toHaveAttribute('open');
+    expect(summary).toHaveAttribute('aria-expanded', 'true');
 
     for (const value of ['gpt-5.6-lun', '', 'gpt-5.6-luna']) {
       await fireEvent.input(primary, { target: { value } });
-      expect(card).toHaveAttribute('open');
+      expect(summary).toHaveAttribute('aria-expanded', 'true');
       expect(primary).toHaveValue(value);
     }
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     await fireEvent.click(summary);
-    await fireEvent(card, new Event('toggle'));
-    expect(card).not.toHaveAttribute('open');
+    expect(summary).toHaveAttribute('aria-expanded', 'false');
     // Typed back to the saved value: nothing is left to save, so there is no save bar.
     expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument();
   });
@@ -255,6 +253,10 @@ describe('lanes page groups', () => {
     lane('team-lane'),
   ];
 
+  // Lanes named like a vendor model land in the "By vendor" group.
+  const vendorLanes = (count: number) =>
+    Array.from({ length: count }, (_, i) => lane(`claude-model-${i + 1}`));
+
   it('groups lanes by purpose and counts them', () => {
     renderPage(mixed());
     const groups = screen.getAllByTestId('lane-group');
@@ -266,33 +268,97 @@ describe('lanes page groups', () => {
     ]);
     expect(within(groups[0]).getAllByTestId('lane-card')).toHaveLength(2);
     expect(within(groups[2]).getAllByTestId('lane-card')).toHaveLength(1);
-    expect(within(groups[0]).getByTestId('lane-group-count')).toHaveTextContent('2');
+    expect(within(groups[0]).getByTestId('section-count')).toHaveTextContent('2');
+    // Each group is a flat section with a heading, not a box and not a native disclosure.
+    expect(within(groups[0]).getByRole('heading', { level: 2 })).toHaveTextContent('General tiers');
+    expect(document.querySelector('details')).toBeNull();
   });
 
-  it('opens the general group and collapses the specialised and vendor ones at first', () => {
+  it('shows every group of 12 or fewer lanes open, with no show-all button', () => {
     renderPage(mixed());
-    const open = Object.fromEntries(
-      screen
-        .getAllByTestId('lane-group')
-        .map((g) => [g.getAttribute('data-group'), (g as HTMLDetailsElement).open]),
-    );
-    expect(open).toEqual({ general: true, specialized: false, vendor: false, other: true });
+    expect(screen.getAllByTestId('lane-card')).toHaveLength(5);
+    expect(screen.queryByTestId('lane-group-toggle')).not.toBeInTheDocument();
   });
 
-  it('opens the group of the lane a request detail links to', () => {
-    setMockPage({ path: '/lanes?lane=claude-opus' });
-    renderPage(mixed());
+  it('starts a group of more than 12 lanes collapsed, behind a labelled show-all button', async () => {
+    renderPage([lane('economy'), ...vendorLanes(13)]);
     const vendor = screen
       .getAllByTestId('lane-group')
-      .find((g) => g.getAttribute('data-group') === 'vendor') as HTMLDetailsElement;
-    expect(vendor.open).toBe(true);
+      .find((g) => g.getAttribute('data-group') === 'vendor') as HTMLElement;
+    // The heading, the count and the description stay; the rows wait behind the button.
+    expect(within(vendor).getByTestId('section-count')).toHaveTextContent('13');
+    expect(within(vendor).queryAllByTestId('lane-card')).toHaveLength(0);
+    const toggle = within(vendor).getByRole('button', { name: 'Show all 13 lanes' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    // The short group next to it is open.
+    expect(screen.getAllByTestId('lane-card')).toHaveLength(1);
+
+    await fireEvent.click(toggle);
+    expect(within(vendor).getAllByTestId('lane-card')).toHaveLength(13);
+    expect(within(vendor).getByTestId('lane-group-toggle')).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(within(vendor).getByRole('button', { name: 'Collapse' })).toBeInTheDocument();
+
+    await fireEvent.click(within(vendor).getByRole('button', { name: 'Collapse' }));
+    expect(within(vendor).queryAllByTestId('lane-card')).toHaveLength(0);
   });
 
-  it('shows the default fallback lane at the top with a link to its setting', () => {
+  it('keeps a group of exactly 12 lanes open', () => {
+    renderPage(vendorLanes(12));
+    expect(screen.getAllByTestId('lane-card')).toHaveLength(12);
+    expect(screen.queryByTestId('lane-group-toggle')).not.toBeInTheDocument();
+  });
+
+  it('keeps an edit made in a long group when the group is collapsed and opened again', async () => {
+    renderPage(vendorLanes(13));
+    await fireEvent.click(screen.getByTestId('lane-group-toggle'));
+    const first = screen.getAllByTestId('lane-card')[0];
+    await fireEvent.input(first.querySelector("input[name='primary']") as HTMLInputElement, {
+      target: { value: 'edited_model' },
+    });
+    expect(screen.getByTestId('save-bar-count')).toHaveTextContent('1 unsaved change');
+    await fireEvent.click(screen.getByTestId('lane-group-toggle'));
+    await fireEvent.click(screen.getByTestId('lane-group-toggle'));
+    expect(
+      (screen.getAllByTestId('lane-card')[0].querySelector("input[name='primary']") as HTMLInputElement)
+        .value,
+    ).toBe('edited_model');
+    expect(screen.getByTestId('save-bar-count')).toHaveTextContent('1 unsaved change');
+  });
+
+  it('opens the group of the lane a request detail links to, and that lane', () => {
+    setMockPage({ path: '/lanes?lane=claude-model-13' });
+    renderPage([lane('economy'), ...vendorLanes(13)]);
+    const vendor = screen
+      .getAllByTestId('lane-group')
+      .find((g) => g.getAttribute('data-group') === 'vendor') as HTMLElement;
+    expect(within(vendor).getAllByTestId('lane-card')).toHaveLength(13);
+    const target = within(vendor)
+      .getAllByTestId('lane-card')
+      .find((card) => card.getAttribute('data-lane-name') === 'claude-model-13') as HTMLElement;
+    expect(within(target).getByTestId('lane-summary')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('shows the default lane as one muted line with a link to its setting, not a framed box', () => {
     renderPage(mixed(), [], 'balanced');
     const note = screen.getByTestId('default-lane-note');
+    expect(note).toHaveTextContent('Default fallback lane');
     expect(note).toHaveTextContent('balanced');
+    expect(note).toHaveTextContent('Used when the classifier cannot decide or no rule matches.');
     expect(within(note).getByRole('link')).toHaveAttribute('href', '/settings?section=traffic');
+    expect(note.className).not.toMatch(/\bcard\b|border/);
+    expect(note.tagName).toBe('P');
+  });
+
+  it('shows each lane as a row with its model chain inline, primary first', () => {
+    renderPage([
+      lane('economy', { primary: 'gpt-luna', fallback: ['gpt-sol', 'claude-haiku', 'kimi', 'glm'] }),
+    ]);
+    const chain = screen.getByTestId('lane-chain');
+    expect(chain).toHaveTextContent('gpt-luna → gpt-sol → claude-haiku');
+    expect(screen.getByRole('button', { name: 'Show 2 more models' })).toHaveTextContent('+2');
   });
 
   it('shows the translated text of a shipped description and a custom one as written', () => {
@@ -313,7 +379,9 @@ describe('lanes page deep link (?lane=)', () => {
     renderPage([lane('economy'), lane('balanced'), lane('premium')]);
     const open = screen
       .getAllByTestId('lane-card')
-      .filter((card) => (card as HTMLDetailsElement).open)
+      .filter(
+        (card) => within(card).getByTestId('lane-summary').getAttribute('aria-expanded') === 'true',
+      )
       .map((card) => card.getAttribute('data-lane-name'));
     expect(open).toEqual(['premium']);
   });
@@ -322,7 +390,9 @@ describe('lanes page deep link (?lane=)', () => {
     setMockPage({ path: '/lanes?lane=nope' });
     renderPage([lane('economy'), lane('premium')]);
     expect(
-      screen.getAllByTestId('lane-card').some((card) => (card as HTMLDetailsElement).open),
+      screen
+        .getAllByTestId('lane-summary')
+        .some((summary) => summary.getAttribute('aria-expanded') === 'true'),
     ).toBe(false);
   });
 });

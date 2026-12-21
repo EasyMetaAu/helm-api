@@ -262,9 +262,7 @@ test("the lane picker lists the key's lanes and explains auto", async ({ page })
   await expect(page.getByText('"auto" lets Helm pick the lane', { exact: false })).toBeVisible();
 });
 
-test("three steps sit side by side on a wide screen and stack on a narrow one", async ({
-  page,
-}) => {
+test("the three steps are numbered, one under the other, at every width", async ({ page }) => {
   await page.addInitScript(() => sessionStorage.setItem("helm_portal_key", "helm_fixture_key"));
   await mockMe(page);
   await page.route("**/mcp", (route) => route.fulfill({ status: 404 }));
@@ -273,22 +271,66 @@ test("three steps sit side by side on a wide screen and stack on a narrow one", 
       x: number;
       y: number;
     };
+  for (const width of [390, 820, 1440, 3440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/portal/connect");
+    const [one, two, three] = [
+      await box("1. Choose a client"),
+      await box("2. Apply the configuration"),
+      await box("3. Test and verify"),
+    ];
+    // Same left edge, strictly top to bottom: never a column split of the page.
+    expect(Math.abs(two.x - one.x), `${width}: step 2 x`).toBeLessThan(2);
+    expect(Math.abs(three.x - one.x), `${width}: step 3 x`).toBeLessThan(2);
+    expect(two.y, `${width}: step 2 under 1`).toBeGreaterThan(one.y + 40);
+    expect(three.y, `${width}: step 3 under 2`).toBeGreaterThan(two.y + 40);
+    // Step 2 is one column too: the commands start at the same left edge, below the key.
+    const code = (await page.locator("pre").boundingBox()) as { x: number; y: number };
+    const keyRow = (await page.getByText("Your API key", { exact: true }).boundingBox()) as {
+      y: number;
+    };
+    expect(Math.abs(code.x - one.x), `${width}: code x`).toBeLessThan(2);
+    expect(code.y, `${width}: code under the key`).toBeGreaterThan(keyRow.y + 20);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      `${width}: no sideways scroll`,
+    ).toBe(true);
+  }
+});
+
+test("the clients are one row of options with their one-line hint, and the pick stays in the URL", async ({
+  page,
+}) => {
+  await page.addInitScript(() => sessionStorage.setItem("helm_portal_key", "helm_fixture_key"));
+  await mockMe(page);
+  await page.route("**/mcp", (route) => route.fulfill({ status: 404 }));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/portal/connect");
-  const [one, two, three] = [
-    await box("1. Choose a client"),
-    await box("2. Apply the configuration"),
-    await box("3. Test and verify"),
-  ];
-  expect(two.x).toBeGreaterThan(one.x + 100);
-  expect(three.x).toBeGreaterThan(two.x + 100);
-  expect(Math.abs(one.y - three.y)).toBeLessThan(4);
-  await page.setViewportSize({ width: 820, height: 900 });
-  const [a, b, c] = [
-    await box("1. Choose a client"),
-    await box("2. Apply the configuration"),
-    await box("3. Test and verify"),
-  ];
-  expect(b.y).toBeGreaterThan(a.y + 40);
-  expect(c.y).toBeGreaterThan(b.y + 40);
+  const claude = page.getByTestId("client-claude");
+  const sdk = page.getByTestId("client-sdk");
+  await expect(claude).toContainText("Terminal coding agent from Anthropic");
+  const [a, b] = [await claude.boundingBox(), await sdk.boundingBox()];
+  expect(Math.abs((a?.y ?? 0) - (b?.y ?? 99))).toBeLessThan(2);
+  await sdk.click();
+  await expect(page).toHaveURL(/\/portal\/connect\?client=openai-sdk$/);
+  await page.reload();
+  await expect(page.getByTestId("client-sdk")).toHaveAttribute("aria-selected", "true");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByTestId("client-claude")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(
+    true,
+  );
+});
+
+test("the sign-in page is one centred form and shows or hides the key", async ({ page }) => {
+  await page.goto("/portal/login");
+  const key = page.getByTestId("login-key");
+  await expect(page.getByRole("heading", { name: "Sign in", level: 1 })).toBeVisible();
+  await expect(key).toHaveAttribute("type", "password");
+  await key.fill("helm_typed_key");
+  await page.getByTestId("login-toggle").click();
+  await expect(key).toHaveAttribute("type", "text");
+  await page.getByTestId("login-toggle").click();
+  await expect(key).toHaveAttribute("type", "password");
+  await expect(page.getByTestId("login-submit")).toBeEnabled();
 });
