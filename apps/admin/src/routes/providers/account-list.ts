@@ -92,10 +92,27 @@ export function providerListFiltersToSearch(f: ProviderListFilters): string {
   return qs.toString();
 }
 
+/** A normal account with this little quota left (or less) is worth a look before it runs dry. */
+export const LOW_QUOTA_PERCENT = 10;
+
+/** 0 = needs action now, 1 = about to, 2 = fine or deliberately paused. Order only; never filters. */
+function attentionRank(row: AccountListRow): number {
+  if (row.statusGroup === 'attention') return 0;
+  if (
+    row.statusGroup === 'ok' &&
+    row.remainingPercent !== null &&
+    row.remainingPercent <= LOW_QUOTA_PERCENT
+  ) {
+    return 1;
+  }
+  return 2;
+}
+
 function compareGroup(a: AccountListRow, b: AccountListRow): number {
   return (
     a.family.order - b.family.order ||
     a.family.label.localeCompare(b.family.label) ||
+    attentionRank(a) - attentionRank(b) ||
     KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
     (a.priority ?? Number.MAX_SAFE_INTEGER) - (b.priority ?? Number.MAX_SAFE_INTEGER)
   );
@@ -147,6 +164,26 @@ export function filterAndSortRows<T extends AccountListRow>(
       }
       return a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
     });
+}
+
+export interface StatusCounts {
+  all: number;
+  ok: number;
+  attention: number;
+  paused: number;
+}
+
+/**
+ * How many accounts fall in each status, for the summary bar. Type and search narrow the
+ * counts, the chosen status does not — so every chip shows what clicking it would list.
+ */
+export function statusCounts(rows: AccountListRow[], f: ProviderListFilters): StatusCounts {
+  const counts: StatusCounts = { all: 0, ok: 0, attention: 0, paused: 0 };
+  for (const row of filterAndSortRows(rows, { ...f, status: 'all' })) {
+    counts.all += 1;
+    counts[row.statusGroup] += 1;
+  }
+  return counts;
 }
 
 /** The quota window with the least room left — the one that limits the account first. */

@@ -120,10 +120,13 @@ test("API key provider import, pause, edit and delete through the real admin UI"
       await page.reload();
       const paused = section.getByRole("row").filter({ hasText: "API 1" });
       await expect(
-        paused.getByText("Provider reports insufficient credit for this request.", { exact: true }),
+        paused.getByText("Provider reports insufficient credit for this request."),
       ).toBeVisible();
-      await paused.locator("summary.menu-trigger").click();
-      await paused.getByRole("button", { name: "Batch test and recover", exact: true }).click();
+      await paused.getByRole("button", { name: "More actions", exact: true }).click();
+      await page
+        .getByRole("dialog", { name: "More actions", exact: true })
+        .getByRole("button", { name: "Batch test and recover", exact: true })
+        .click();
       const batch = page.getByRole("dialog", { name: "Batch test and recover", exact: true });
       await batch.getByRole("button", { name: "Run test", exact: true }).click();
       await expect(batch.getByText(/Test passed/)).toHaveCount(2);
@@ -138,19 +141,31 @@ test("API key provider import, pause, edit and delete through the real admin UI"
     await expect(
       row.getByRole("button", { name: "Delete account", exact: true }),
     ).not.toBeVisible();
-    await row.locator("summary.menu-trigger").click();
-    await row.getByRole("button", { name: "Pause", exact: true }).click();
+    await row.getByRole("button", { name: "More actions", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "More actions", exact: true })
+      .getByRole("button", { name: "Pause", exact: true })
+      .click();
     await expect(row.getByText("Paused", { exact: true })).toBeVisible();
-    await expect(row.getByRole("button", { name: "Try recovery" })).toHaveCount(0);
-    await row.getByRole("button", { name: "Manage", exact: true }).click();
+    await row.getByRole("button", { name: "More actions", exact: true }).click();
+    const menu = page.getByRole("dialog", { name: "More actions", exact: true });
+    await expect(menu.getByRole("button", { name: "Try recovery" })).toHaveCount(0);
+    await menu.getByRole("button", { name: "Manage", exact: true }).click();
     await page.getByRole("dialog").getByLabel("Name", { exact: true }).fill("Primary account");
     await page.getByRole("dialog").getByRole("button", { name: "Save", exact: true }).click();
     row = section.getByRole("row").filter({ hasText: "Primary account" });
     await expect(row).toBeVisible();
-    await row.locator("summary.menu-trigger").click();
-    await row.getByRole("button", { name: "Resume", exact: true }).click();
+    await row.getByRole("button", { name: "More actions", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "More actions", exact: true })
+      .getByRole("button", { name: "Resume", exact: true })
+      .click();
     await expect(row.getByText("Normal", { exact: true })).toBeVisible();
-    await row.getByRole("button", { name: "Manage", exact: true }).click();
+    await row.getByRole("button", { name: "More actions", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "More actions", exact: true })
+      .getByRole("button", { name: "Manage", exact: true })
+      .click();
     await chooseOption(
       page.getByRole("dialog").getByLabel("API key rotation strategy"),
       "manual_priority",
@@ -167,8 +182,11 @@ test("API key provider import, pause, edit and delete through the real admin UI"
     expect(text).not.toContain("sk-proj-ui-test");
     expect(JSON.parse(text).pools[0].accounts).toHaveLength(2);
     expect(JSON.parse(text).pools[0].strategy).toBe("manual_priority");
-    await row.locator("summary.menu-trigger").click();
-    await row.getByRole("button", { name: "Delete account", exact: true }).click();
+    await row.getByRole("button", { name: "More actions", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "More actions", exact: true })
+      .getByRole("button", { name: "Delete account", exact: true })
+      .click();
     await page.getByRole("button", { name: "Confirm delete" }).click();
     await expect(section.getByText("Primary account", { exact: true })).toHaveCount(0);
     await section
