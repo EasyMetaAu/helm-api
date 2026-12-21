@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { PageHeader } from '@helm/ui';
   import { tick, untrack } from 'svelte';
   import { type Policy, savePolicies, TASK_TYPE_OPTIONS } from '$lib/api/policies.js';
   import PolicyRow from '$lib/components/PolicyRow.svelte';
+  import RoutingFlow from '$lib/components/RoutingFlow.svelte';
   import { t } from '$lib/i18n';
 
   // Data comes from `+page.ts`'s load (mocked via the `data` prop in tests).
@@ -246,23 +248,20 @@
 </script>
 
 <section class="page">
-  <header class="flex flex-col gap-2">
-    <div class="min-w-0">
-      <h1 class="page-title">{$t('Routing rules')}</h1>
-      <p class="section-desc">
-        {$t(
-          'Server-side routing rules. Each is a condition → action (force a lane). Policies override task lanes but never the execution fallback chain.',
-        )}
-      </p>
-    </div>
-    <p class="text-sm text-ink-body" data-testid="first-match-explainer">
-      {$t('Rules are evaluated top to bottom; the')}
-      <strong>{$t('first matching')}</strong>
-      {$t(
-        'rule wins (first-match). Order is the priority — drag a rule up to give it precedence. Rules apply in plain order, not by any weighting.',
-      )}
-    </p>
-  </header>
+  <PageHeader
+    title={$t('Routing rules')}
+    description={$t(
+      'Server-side routing rules. Each is a condition → action (force a lane). Policies override task lanes but never the execution fallback chain.',
+    )}
+  />
+  <RoutingFlow current="policies" />
+  <p class="text-sm text-ink-body" data-testid="first-match-explainer">
+    {$t('Rules are evaluated top to bottom; the')}
+    <strong>{$t('first matching')}</strong>
+    {$t(
+      'rule wins (first-match). Order is the priority — drag a rule up to give it precedence. Rules apply in plain order, not by any weighting.',
+    )}
+  </p>
 
   {#if error}
     <p class="alert-error" role="alert">

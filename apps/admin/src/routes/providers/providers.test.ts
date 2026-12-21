@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/sve
 import { chooseValue, shownLabel } from '$lib/test/select';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invalidateAll } from '$app/navigation';
+import { setAccountPrivacy } from '$lib/account-privacy';
 import type {
   OAuthAdminRefreshStatus,
   OAuthOverview,
@@ -135,29 +136,37 @@ function renderPage(
 }
 
 describe('providers page', () => {
-  it('masks account names, identifying tooltips and detail links until manually disabled', async () => {
+  it('masks account names, identifying tooltips and detail links while privacy mode (set in the header menu) is on', async () => {
     const data = provider();
     data.accounts[0].email = 'stream-test@example.com';
+    // The switch moved to the header account menu; the page just follows the shared store.
+    expect(screen.queryByRole('switch', { name: 'Privacy mode' })).not.toBeInTheDocument();
     const page = renderPage({ providers: [data] });
-    const toggle = screen.getByRole('switch', { name: 'Privacy mode' });
-    await fireEvent.click(toggle);
-    const row = screen.getByTestId('provider-account-row');
-    expect(toggle).toHaveAttribute('aria-checked', 'true');
-    expect(row.innerHTML).not.toMatch(/acct-claude|stream-test@example.com|10\.0\.0\.1/);
+    expect(screen.queryByRole('switch', { name: 'Privacy mode' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('privacy-hint')).not.toBeInTheDocument();
+    setAccountPrivacy(true);
+    const row = await screen.findByTestId('provider-account-row');
+    await waitFor(() =>
+      expect(row.innerHTML).not.toMatch(/acct-claude|stream-test@example.com|10\.0\.0\.1/),
+    );
+    expect(screen.getByTestId('privacy-hint')).toHaveTextContent('Privacy mode is on');
     expect(within(row).getByRole('link')).toHaveAttribute(
       'href',
       expect.stringContaining('/providers/private-'),
     );
     expect(within(row).getByText('Normal')).toBeInTheDocument();
     page.unmount();
+    // The saved preference survives a reload of the page.
     renderPage({ providers: [data] });
-    const saved = screen.getByRole('switch', { name: 'Privacy mode' });
-    expect(saved).toHaveAttribute('aria-checked', 'true');
-    await fireEvent.click(saved);
-    expect(screen.getByRole('link', { name: 'acct-claude' })).toHaveAttribute(
-      'title',
-      expect.stringContaining('stream-test@example.com'),
+    expect(screen.getByTestId('privacy-hint')).toBeInTheDocument();
+    setAccountPrivacy(false);
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: 'acct-claude' })).toHaveAttribute(
+        'title',
+        expect.stringContaining('stream-test@example.com'),
+      ),
     );
+    expect(screen.queryByTestId('privacy-hint')).not.toBeInTheDocument();
   });
 
   it('omits upstream usage when no upstream is configured', async () => {
@@ -170,7 +179,10 @@ describe('providers page', () => {
     );
     expect(screen.queryByText('Upstream usage')).not.toBeInTheDocument();
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    setAccountPrivacy(false);
+  });
   beforeEach(() => {
     vi.stubGlobal(
       'fetch',

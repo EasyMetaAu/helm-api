@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CHART_COLORS, groupTopSlices, sliceColor } from '@helm/ui';
+  import { CHART_COLORS, groupTopSlices, PageHeader, sliceColor } from '@helm/ui';
   import { untrack } from 'svelte';
   import { AreaChart, PieChart, Tooltip } from 'layerchart';
   import { goto } from '$app/navigation';
@@ -260,10 +260,8 @@
 </script>
 
 <div class="w-full px-4 py-6 md:px-8">
-  <header class="mb-5">
-    <a class="link-inline text-sm" href={`${base}/keys`}>← {$t('API Keys')}</a>
-    <div class="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-      <h1 class="page-title">{key.name || $t('Unnamed')}</h1>
+  <PageHeader class="mb-4" title={key.name || $t('Unnamed')}>
+    {#snippet titleExtra()}
       <code class="font-mono text-sm text-ink-muted">{key.prefix}</code>
       {#if key.disabled}
         <span class="badge-neutral">{$t('revoked')}</span>
@@ -272,8 +270,8 @@
       {:else}
         <span class="badge-ok">{$t('active')}</span>
       {/if}
-    </div>
-  </header>
+    {/snippet}
+  </PageHeader>
 
   <!-- Key configuration: the per-key caps recorded for this key (prefix only — the
        full key is never stored/shown; Principle 7). -->

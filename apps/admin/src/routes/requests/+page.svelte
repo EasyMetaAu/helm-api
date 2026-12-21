@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Select } from '@helm/ui';
+  import { PageHeader, Select } from '@helm/ui';
   import { untrack } from 'svelte';
   import { goto, invalidateAll } from '$app/navigation';
   import { base } from '$app/paths';
@@ -188,21 +188,18 @@
 </script>
 
 <section class="page">
-  <header class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-    <div class="min-w-0">
-      <h1 class="page-title">{$t('Requests')}</h1>
-      <p class="section-desc">
-        {$t(
-          'Routing trail for each request — classification layer, lane, served model, fallbacks, cost and errors. Keys are shown by prefix only.',
-        )}
-      </p>
-    </div>
-    <!-- Refresh now + auto-refresh cadence. Re-runs the loader (invalidateAll),
-         which re-reads the URL filters and refetches the current page. -->
-    <div class="shrink-0">
+  <PageHeader
+    title={$t('Requests')}
+    description={$t(
+      'Routing trail for each request — classification layer, lane, served model, fallbacks, cost and errors. Keys are shown by prefix only.',
+    )}
+  >
+    {#snippet secondary()}
+      <!-- Refresh now + auto-refresh cadence. Re-runs the loader (invalidateAll),
+           which re-reads the URL filters and refetches the current page. -->
       <RefreshControl onRefresh={() => invalidateAll()} />
-    </div>
-  </header>
+    {/snippet}
+  </PageHeader>
 
   <!-- Date-range window: presets (the shared RangeFilter — identical to the
        dashboard) OR a custom From/To day range. The active control applies

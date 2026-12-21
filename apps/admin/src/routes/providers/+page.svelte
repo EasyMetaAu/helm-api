@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { Checkbox, Select, Switch } from '@helm/ui';
+  import { Checkbox, PageHeader, Select, Switch } from '@helm/ui';
   import {
     accountAlias,
     accountPrivacy,
     displayAccount,
-    setAccountPrivacy,
+    privacyStorageFailed,
   } from '$lib/account-privacy';
   import UpstreamProviderUsage from '$lib/components/UpstreamProviderUsage.svelte';
   import ManagedProviders from '$lib/components/ManagedProviders.svelte';
@@ -956,11 +956,15 @@
     });
   });
 
-  let persistenceError = $state(false);
-  function togglePrivacy(value: boolean): void {
-    persistenceError = !setAccountPrivacy(value);
+  // Privacy mode itself is switched in the header account menu. A search typed while it
+  // was on is private, so it is dropped whenever the mode flips (either way).
+  let lastPrivacy = $accountPrivacy;
+  $effect(() => {
+    const next = $accountPrivacy;
+    if (next === lastPrivacy) return;
+    lastPrivacy = next;
     privateQuery = '';
-  }
+  });
 
   function sortBy(key: SortKey): void {
     // The account header cycles name ↑ → name ↓ → back to the default vendor grouping.
@@ -1379,17 +1383,33 @@
 </script>
 
 <section class="page">
-  <header class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-    <div class="min-w-0">
-      <h1 class="page-title">{$t('Providers')}</h1>
-      <p class="section-desc">{$t('Manage subscriptions and API key accounts in one place.')}</p>
-    </div>
-    <label class="flex shrink-0 items-center gap-2 text-sm font-medium text-ink-body">
-      {$t('Privacy mode')}
-      <Switch checked={$accountPrivacy} label={$t('Privacy mode')} onchange={togglePrivacy} />
-    </label>
-  </header>
-  {#if persistenceError}<p class="alert-warn" role="alert">
+  <PageHeader
+    title={$t('Providers')}
+    description={$t('Manage subscriptions and API key accounts in one place.')}
+  >
+    {#snippet meta()}
+      <!-- Read-only reminder: the switch lives in the header account menu. -->
+      {#if $accountPrivacy}
+        <span class="inline-flex items-center gap-1.5" data-testid="privacy-hint">
+          <svg
+            class="h-4 w-4 shrink-0"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke-width="1.6"
+            stroke="currentColor"
+            aria-hidden="true"
+            ><path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z"
+            /></svg
+          >
+          {$t('Privacy mode is on')}
+        </span>
+      {/if}
+    {/snippet}
+  </PageHeader>
+  {#if $privacyStorageFailed}<p class="alert-warn" role="alert">
       {$t('Browser storage is unavailable. Account labels are hidden.')}
     </p>{/if}
 

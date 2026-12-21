@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Checkbox, Select } from '@helm/ui';
+  import { Checkbox, PageHeader, Select } from '@helm/ui';
   import { plainOptions } from '$lib/select-options';
   import { onMount, untrack } from 'svelte';
   import {
@@ -177,12 +177,10 @@
 </script>
 
 <section class="page gap-6">
-  <header class="flex flex-col gap-2">
-    <h1 class="page-title">{$t('Settings')}</h1>
-    <p class="section-desc">
-      {$t('Runtime settings that take effect immediately, no restart needed.')}
-    </p>
-  </header>
+  <PageHeader
+    title={$t('Settings')}
+    description={$t('Runtime settings that take effect immediately, no restart needed.')}
+  />
 
   {#if error}
     <p class="alert-error" role="alert">{error}</p>

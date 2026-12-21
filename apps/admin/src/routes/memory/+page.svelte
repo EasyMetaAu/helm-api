@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Select } from '@helm/ui';
+  import { PageHeader, Select } from '@helm/ui';
   import { onMount, untrack } from 'svelte';
   import { listKeys, type ApiKeyView } from '$lib/api/keys.js';
   import {
@@ -422,21 +422,18 @@
 </script>
 
 <section class="page">
-  <header class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-    <div class="flex min-w-0 flex-col gap-1">
-      <h1 class="page-title">{$t('Memory')}</h1>
-      <p class="section-desc">
-        {$t(
-          'Manage the long-term memory the gateway has learned — the discrete facts it remembers and the per-scope reflections it merges. Browse by scope or by key, then edit or remove what it keeps.',
-        )}
-      </p>
-    </div>
-    <div class="flex shrink-0 gap-2">
+  <PageHeader
+    title={$t('Memory')}
+    description={$t(
+      'Manage the long-term memory the gateway has learned — the discrete facts it remembers and the per-scope reflections it merges. Browse by scope or by key, then edit or remove what it keeps.',
+    )}
+  >
+    {#snippet secondary()}
       <button type="button" class="btn-secondary" onclick={() => (showMcp = true)}
         >{$t('Connect via MCP')}</button
       >
-    </div>
-  </header>
+    {/snippet}
+  </PageHeader>
 
   {#if error}
     <p class="alert-error" role="alert">{error}</p>

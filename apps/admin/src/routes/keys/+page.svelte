@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PageHeader } from '@helm/ui';
   import { tooltip } from '$lib/tooltip';
   import { untrack } from 'svelte';
   import { base } from '$app/paths';
@@ -285,24 +286,23 @@
 </script>
 
 <section class="page">
-  <header class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-    <div class="flex min-w-0 flex-col gap-1">
-      <h1 class="page-title">{$t('API Keys')}</h1>
-      <p class="section-desc">
-        {$t(
-          'An API key authenticates a client and can be restricted to a specific set of lanes. Keys authenticate by hash; recoverable rows can be revealed or rotated from this page.',
-        )}
-      </p>
-    </div>
-    <div class="flex shrink-0 gap-2">
+  <PageHeader
+    title={$t('API Keys')}
+    description={$t(
+      'An API key authenticates a client and can be restricted to a specific set of lanes. Keys authenticate by hash; recoverable rows can be revealed or rotated from this page.',
+    )}
+  >
+    {#snippet secondary()}
       <button type="button" class="btn-secondary" onclick={() => (showConnect = true)}
         >{$t('Connect a client')}</button
       >
+    {/snippet}
+    {#snippet primary()}
       <button type="button" class="btn-primary" onclick={() => (showCreate = true)}
         >{$t('New key')}</button
       >
-    </div>
-  </header>
+    {/snippet}
+  </PageHeader>
 
   {#if error}
     <p class="alert-error" role="alert">
