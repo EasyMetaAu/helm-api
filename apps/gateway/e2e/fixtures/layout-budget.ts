@@ -1,0 +1,228 @@
+import type { Page } from "@playwright/test";
+
+// DOM layout budget for the v2 redesign (the runtime half of scripts/ui-layout-guard.test.ts).
+// The @helm/ui primitives emit `data-ui="..."`, so a page's layout can be checked with a few
+// measurements instead of screenshots:
+//
+//   1. no two `[data-ui=section]` share a row (no page-level columns);
+//   2. box budget: at most N bordered boxes start in the first 900px (flat first);
+//   3. every child of a `[data-ui=tile-grid]` has the same width (equal tiles);
+//   4. no horizontal overflow;
+//   5. no rendered text under 12px;
+//   6. a section heading is visible in the first 600px (the page answers something at once).
+//
+// The decision functions are pure (rects in, verdict out) and unit-tested in
+// layout-budget.test.ts; `collectLayout` reads the rects from the browser and `checkLayout`
+// returns one readable line per violation.
+
+export interface Rect {
+  id: string;
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
+export interface Box {
+  id: string;
+  top: number;
+  width: number;
+  height: number;
+}
+
+const ROUNDING = 1;
+
+const contains = (outer: Rect, inner: Rect): boolean =>
+  outer.left <= inner.left + ROUNDING &&
+  outer.right >= inner.right - ROUNDING &&
+  outer.top <= inner.top + ROUNDING &&
+  outer.bottom >= inner.bottom - ROUNDING;
+
+/** Pairs of sections whose vertical ranges overlap: they sit side by side. */
+export function sharedRowPairs(sections: readonly Rect[]): Array<[string, string]> {
+  const pairs: Array<[string, string]> = [];
+  for (let i = 0; i < sections.length; i++) {
+    for (let j = i + 1; j < sections.length; j++) {
+      const a = sections[i] as Rect;
+      const b = sections[j] as Rect;
+      if (contains(a, b) || contains(b, a)) continue; // nesting is not a shared row
+      const overlap = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (overlap > ROUNDING) pairs.push([a.id, b.id]);
+    }
+  }
+  return pairs;
+}
+
+/** How many boxes start above the fold line. */
+export function boxesInFold(boxes: readonly Box[], fold: number): number {
+  return boxes.filter((box) => box.top < fold).length;
+}
+
+/** True when the tiles are not all the same width (within 1px). */
+export function unequalTiles(widths: readonly number[]): boolean {
+  if (widths.length < 2) return false;
+  return Math.max(...widths) - Math.min(...widths) > ROUNDING;
+}
+
+/** True when at least one section heading starts inside the first `limit` px. */
+export function headingInFold(tops: readonly number[], limit: number): boolean {
+  return tops.some((top) => top >= 0 && top < limit);
+}
+
+export interface LayoutSnapshot {
+  sections: Rect[];
+  boxes: Box[];
+  tileGrids: number[][];
+  overflowing: string[];
+  smallText: string[];
+  headingTops: number[];
+}
+
+/** Reads the measurements from the page. Self-contained: it is serialised into the browser. */
+export async function collectLayout(page: Page): Promise<LayoutSnapshot> {
+  return page.evaluate(() => {
+    const visible = (el: Element): boolean => {
+      const style = getComputedStyle(el);
+      return (
+        style.display !== "none" && style.visibility !== "hidden" && el.getClientRects().length > 0
+      );
+    };
+    const name = (el: Element, index: number): string =>
+      el.getAttribute("data-testid") || el.id || `${el.tagName.toLowerCase()}#${index}`;
+
+    const sections = [...document.querySelectorAll("[data-ui=section]")]
+      .filter(visible)
+      .map((el, index) => {
+        const box = el.getBoundingClientRect();
+        const heading = el.querySelector("h2, h3");
+        return {
+          id: heading?.textContent?.trim() || name(el, index),
+          top: box.top + scrollY,
+          bottom: box.bottom + scrollY,
+          left: box.left,
+          right: box.right,
+        };
+      });
+
+    // A "box" is a bordered, rounded surface of real size. Controls (buttons, inputs, chips,
+    // menu triggers) are bordered too but are not surfaces, so they are left out by tag,
+    // role and size.
+    const CONTROLS = new Set([
+      "BUTTON",
+      "A",
+      "INPUT",
+      "SELECT",
+      "TEXTAREA",
+      "SVG",
+      "IMG",
+      "SUMMARY",
+      "TD",
+      "TH",
+      "TR",
+      "TABLE",
+    ]);
+    const boxes = [...document.body.querySelectorAll("*")]
+      .filter((el) => {
+        if (CONTROLS.has(el.tagName.toUpperCase())) return false;
+        if (["tab", "switch", "combobox", "option"].includes(el.getAttribute("role") ?? "")) {
+          return false;
+        }
+        if (!visible(el)) return false;
+        const style = getComputedStyle(el);
+        const bordered = ["Top", "Right", "Bottom", "Left"].some(
+          (side) => parseFloat(style.getPropertyValue(`border-${side.toLowerCase()}-width`)) > 0,
+        );
+        const rounded = parseFloat(style.borderTopLeftRadius) > 0;
+        const rect = el.getBoundingClientRect();
+        return bordered && rounded && rect.width >= 160 && rect.height >= 48;
+      })
+      .map((el, index) => {
+        const rect = el.getBoundingClientRect();
+        return {
+          id: name(el, index),
+          top: rect.top + scrollY,
+          width: rect.width,
+          height: rect.height,
+        };
+      });
+
+    const tileGrids = [...document.querySelectorAll("[data-ui=tile-grid]")]
+      .filter(visible)
+      .map((grid) => [...grid.children].map((child) => child.getBoundingClientRect().width));
+
+    const scrollers = [document.documentElement, document.querySelector("main")].filter(
+      (el): el is HTMLElement => el !== null,
+    );
+    const overflowing = scrollers
+      .filter((el) => el.scrollWidth > el.clientWidth + 1)
+      .map((el) => `${el.tagName.toLowerCase()} ${el.scrollWidth}>${el.clientWidth}`);
+
+    const smallText: string[] = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const parent = node.parentElement;
+      if (!parent || !node.textContent?.trim()) continue;
+      if (["SCRIPT", "STYLE", "NOSCRIPT"].includes(parent.tagName)) continue;
+      if (!visible(parent) || parent.closest(".sr-only")) continue;
+      const size = parseFloat(getComputedStyle(parent).fontSize);
+      if (size < 12) smallText.push(`${size}px "${node.textContent.trim().slice(0, 30)}"`);
+    }
+
+    const headingTops = [...document.querySelectorAll("[data-ui=section] :is(h2, h3)")]
+      .filter(visible)
+      .map((el) => el.getBoundingClientRect().top);
+
+    return {
+      sections,
+      boxes,
+      tileGrids,
+      overflowing,
+      smallText: smallText.slice(0, 10),
+      headingTops,
+    };
+  });
+}
+
+export interface BudgetOptions {
+  /** First-screen height; the box budget counts boxes that start above it. */
+  fold?: number;
+  /** Most bordered boxes allowed in the first screen (4; 5 on request detail). */
+  boxBudget?: number;
+  /** A section heading must start above this line. */
+  headingLimit?: number;
+}
+
+/** One readable line per violated rule; empty means the page is within budget. */
+export function evaluateLayout(snapshot: LayoutSnapshot, options: BudgetOptions = {}): string[] {
+  const { fold = 900, boxBudget = 4, headingLimit = 600 } = options;
+  const violations: string[] = [];
+
+  for (const [a, b] of sharedRowPairs(snapshot.sections)) {
+    violations.push(`sections share a row: ${a} | ${b}`);
+  }
+  const boxCount = boxesInFold(snapshot.boxes, fold);
+  if (boxCount > boxBudget) {
+    violations.push(`${boxCount} bordered boxes in the first ${fold}px (budget ${boxBudget})`);
+  }
+  snapshot.tileGrids.forEach((widths, index) => {
+    if (unequalTiles(widths)) {
+      violations.push(
+        `tile-grid #${index} has unequal tiles: ${widths.map(Math.round).join(", ")}`,
+      );
+    }
+  });
+  for (const item of snapshot.overflowing) violations.push(`horizontal overflow: ${item}`);
+  for (const item of snapshot.smallText) violations.push(`text under 12px: ${item}`);
+  if (snapshot.sections.length > 0 && !headingInFold(snapshot.headingTops, headingLimit)) {
+    violations.push(`no section heading in the first ${headingLimit}px`);
+  }
+  return violations;
+}
+
+/** Measure the page and evaluate it against the budget. */
+export async function checkLayout(page: Page, options?: BudgetOptions): Promise<string[]> {
+  return evaluateLayout(await collectLayout(page), options);
+}
+
+/** The widths every migrated page is checked at: phone, tablet, laptop, ultrawide. */
+export const LAYOUT_WIDTHS = [390, 768, 1440, 3440] as const;
