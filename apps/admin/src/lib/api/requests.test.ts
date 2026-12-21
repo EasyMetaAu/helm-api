@@ -383,6 +383,18 @@ describe('toDetail', () => {
     expect(d.latency_ms).toBe(460);
   });
 
+  it('carries the recorded key_id as-is, so keys sharing name+prefix stay distinguishable', () => {
+    const shared = { key_prefix: 'helm_live_ab12', key_name: 'Production backend' };
+    expect(toDetail(rawRecord({ ...shared, key_id: 'key_a' })).key_id).toBe('key_a');
+    expect(toDetail(rawRecord({ ...shared, key_id: 'key_b' })).key_id).toBe('key_b');
+  });
+
+  it('maps a missing/empty/null key_id to null (never guessed from prefix or name)', () => {
+    expect(toDetail(rawRecord({ key_name: 'Production backend' })).key_id).toBeNull();
+    expect(toDetail(rawRecord({ key_id: '' })).key_id).toBeNull();
+    expect(toDetail(rawRecord({ key_id: null })).key_id).toBeNull();
+  });
+
   it('nulls the identity fields a legacy/unnamed record never carried (never fabricated)', () => {
     const d = toDetail(rawRecord({ key_prefix: null, key_name: '' }));
     expect(d.key_prefix).toBeNull();

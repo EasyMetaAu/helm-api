@@ -163,6 +163,9 @@ export interface RequestDetail {
   // never the plaintext key (Principle 7); null when the record carries none.
   key_prefix: string | null;
   key_name: string | null;
+  // The recorded api_key_id (AdminRequestDetail.key_id) — the exact key to link to;
+  // null when no key id was recorded. Never guessed from prefix or name.
+  key_id: string | null;
   // Body-free session metadata (same as the list row) — the detail page links to the
   // session's requests. Null for legacy or sessionless requests.
   session: SessionView | null;
@@ -724,6 +727,7 @@ export function toDetail(raw: RawDecisionRecord): RequestDetail {
     key_prefix:
       typeof raw.key_prefix === 'string' && raw.key_prefix.length > 0 ? raw.key_prefix : null,
     key_name: typeof raw.key_name === 'string' && raw.key_name.length > 0 ? raw.key_name : null,
+    key_id: typeof raw.key_id === 'string' && raw.key_id.length > 0 ? raw.key_id : null,
     session: normalizeSession(raw),
     requested_model: raw.requested_model ?? null,
     reasoning_effort: nonEmptyString(raw.reasoning_effort),

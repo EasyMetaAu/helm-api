@@ -493,6 +493,20 @@ export const DecisionRecordSchema = z.object({
   generation_ms: z.number().nonnegative().nullable().default(null),
 });
 
+// Admin-only response fields stay out of the stored decision and portal view.
+export const AdminRequestDetailSchema = DecisionRecordSchema.extend({
+  created_at: z.number().int().optional(),
+  key_id: z.string().nullable().default(null),
+  key_name: z.string().nullable().default(null),
+  serving_account: ServingAccountDecisionSchema.extend({
+    kind: z.literal("api_key").optional(),
+    label: z.string().nullable().optional(),
+  })
+    .nullable()
+    .default(null),
+});
+export type AdminRequestDetail = z.infer<typeof AdminRequestDetailSchema>;
+
 export type DecidedBy = z.infer<typeof DecidedBySchema>;
 export type AttemptStatus = z.infer<typeof AttemptStatusSchema>;
 export type ClassifierDecision = z.infer<typeof ClassifierDecisionSchema>;
