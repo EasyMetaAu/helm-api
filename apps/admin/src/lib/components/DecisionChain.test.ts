@@ -19,6 +19,7 @@ function detail(overrides: Partial<RequestDetail> = {}): RequestDetail {
     ts: '',
     key_prefix: 'helm_live_ab12',
     key_name: null,
+    key_id: null,
     session: null,
     requested_model: 'gpt-4o',
     reasoning_effort: null,

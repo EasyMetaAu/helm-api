@@ -15,7 +15,7 @@ import {
   runtimeMemoryBudget,
   runtimeResponseWorkAdmission,
 } from "@helm/core";
-import { type DecisionRecord, RequestsQuerySchema } from "@helm/shared";
+import { type AdminRequestDetail, type DecisionRecord, RequestsQuerySchema } from "@helm/shared";
 import type { Hono } from "hono";
 import type { AppEnv } from "../../app.js";
 import type { AdminApiDeps } from "./deps.js";
@@ -161,13 +161,8 @@ export function registerRequestsRoutes(app: Hono<AppEnv>, deps: AdminApiDeps): v
     });
   });
 
-  // GET /requests/:traceId -> RequestDetail (full decision trail) | 404. The
-  // DecisionRecord has no timestamp field, so we flatten created_at (epoch ms)
-  // onto it exactly like the list endpoint above — the SPA header shows the same
-  // request time as the list "Time" column instead of "time not recorded". We also
-  // join the recorded api_key_id -> the key's human NAME (same as the list), so the
-  // detail's "Request summary" card can show a recognizable label, not just the
-  // prefix the record already carries.
+  // GET /requests/:traceId -> AdminRequestDetail | 404. Like the list, return the
+  // recorded timestamp and key id even if the key no longer has a current name.
   app.get("/admin/api/requests/:traceId", async (c) => {
     const traceId = c.req.param("traceId");
     const rec = await deps.telemetry.getByRequestId(traceId);
@@ -184,7 +179,7 @@ export function registerRequestsRoutes(app: Hono<AppEnv>, deps: AdminApiDeps): v
       rec.session && deps.telemetry.getSessionByRef
         ? await deps.telemetry.getSessionByRef(rec.session.ref)
         : null;
-    const [labeled] = await enrichAccountLabels([rec], deps, (providerId) =>
+    const [labeled = rec] = await enrichAccountLabels([rec], deps, (providerId) =>
       c
         .get("logger")
         ?.log("warn", "admin.request_account_label_unavailable", { provider_id: providerId }),
@@ -193,8 +188,9 @@ export function registerRequestsRoutes(app: Hono<AppEnv>, deps: AdminApiDeps): v
       ...labeled,
       ...(rec.session ? { session: { ...rec.session, label: sessionRow?.externalSessionId } } : {}),
       ...(createdAt ? { created_at: createdAt.getTime() } : {}),
+      key_id: apiKeyId,
       key_name: keyName,
-    });
+    } satisfies AdminRequestDetail);
   });
 
   registerRequestPayloadRoutes(app, deps);

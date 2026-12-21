@@ -27,8 +27,7 @@
     servingAccountLabel,
   } from '$lib/format/serving-account.js';
   import { invalidateAll, replaceState } from '$app/navigation';
-  import { listKeys, type ApiKeyView } from '$lib/api/keys.js';
-  import { buildEntityLinks, resolveKeyId } from '$lib/request-detail-links.js';
+  import { buildEntityLinks } from '$lib/request-detail-links.js';
   import { neighborRequestArgs } from '$lib/request-neighbors.js';
   import { safeBackTo } from '$lib/nav.js';
   import {
@@ -341,25 +340,7 @@
   });
 
   // ── Where did this go? (entity links) ───────────────────────────────────────
-  // The record carries the key's prefix and name, not its id, so the id is looked up in
-  // the key list (read-only). No unique match → the key stays plain text.
-  let keyList = $state<ApiKeyView[]>([]);
-  $effect(() => {
-    const d = data.detail;
-    if (!d || !(d.key_prefix || d.key_name)) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const keys = await listKeys();
-        if (!cancelled && Array.isArray(keys)) keyList = keys;
-      } catch {
-        // The link is optional; the key name still shows as text.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  });
+  // The key links by the recorded key id; no recorded id → the key stays plain text.
   const entityLinks = $derived.by(() => {
     const d = data.detail;
     if (!d) return [];
@@ -374,7 +355,7 @@
         rule: $t('Routing rule'),
         session: $t('Session'),
       },
-      keyId: resolveKeyId(keyList, d),
+      keyId: d.key_id,
       keyName: d.key_name,
       keyPrefix: d.key_prefix,
       account: d.serving_account,
