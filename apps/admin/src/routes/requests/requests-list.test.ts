@@ -228,7 +228,9 @@ describe('requests list: loading', () => {
 
   it('opens an old numbered-page link from the first batch without error', async () => {
     const f = new URLSearchParams('range=7d&page=3&pageSize=100');
-    const result = (await loadList({ url: new URL(`https://admin.test/requests?${f}`) } as never)) as {
+    const result = (await loadList({
+      url: new URL(`https://admin.test/requests?${f}`),
+    } as never)) as {
       filters: RequestsFilters;
     };
     render(ListPage, { data: { filters: result.filters, keys: [] } });
@@ -246,7 +248,9 @@ describe('requests list: rows', () => {
 
   it('carries the active filters into the detail `from` so Back restores them', async () => {
     render(ListPage, {
-      data: pageData({ filters: { ...DEFAULT_FILTERS, range: '7d', status: 'error', model: 'gpt' } }),
+      data: pageData({
+        filters: { ...DEFAULT_FILTERS, range: '7d', status: 'error', model: 'gpt' },
+      }),
     });
     const href = (await screen.findAllByTestId('request-detail-link'))[0]?.getAttribute('href');
     const from = new URL(`http://x${href}`).searchParams.get('from');
@@ -273,7 +277,9 @@ describe('requests list: rows', () => {
 
   it('filters a clicked Session across the full retention window', async () => {
     listRequests.mockResolvedValue({
-      items: [item('tr_s', { session: { ref: 'session_abc', label: 'Support case 42', source: 'h' } })],
+      items: [
+        item('tr_s', { session: { ref: 'session_abc', label: 'Support case 42', source: 'h' } }),
+      ],
       total: 1,
       page: 1,
       pageSize: 50,
@@ -376,7 +382,13 @@ describe('requests list: active filters', () => {
   it('shows each active filter as a removable chip and removes only that one', async () => {
     render(ListPage, {
       data: pageData({
-        filters: { ...DEFAULT_FILTERS, status: 'error', decidedBy: 'eval', model: 'gpt', keyId: 'k_42' },
+        filters: {
+          ...DEFAULT_FILTERS,
+          status: 'error',
+          decidedBy: 'eval',
+          model: 'gpt',
+          keyId: 'k_42',
+        },
         keys: [apiKey('k_42', { name: 'Prod', prefix: 'helm_live_prod' })],
       }),
     });
@@ -385,7 +397,10 @@ describe('requests list: active filters', () => {
     expect(screen.getByTestId('filter-chip-decided-by')).toHaveTextContent('eval');
     expect(screen.getByTestId('filter-chip-model')).toHaveTextContent('gpt');
     await fireEvent.click(screen.getByTestId('filter-chip-status-clear'));
-    expect(goto).toHaveBeenLastCalledWith('?decided_by=eval&model=gpt&key_id=k_42', expect.anything());
+    expect(goto).toHaveBeenLastCalledWith(
+      '?decided_by=eval&model=gpt&key_id=k_42',
+      expect.anything(),
+    );
   });
 
   it('offers "Clear filters" only while something is active, and it resets to the clean URL', async () => {
@@ -465,7 +480,9 @@ describe('requests list: list + preview on very wide screens', () => {
     });
     render(ListPage, { data: pageData({ filters: { ...DEFAULT_FILTERS, trace: 'req_2' } }) });
     const pane = await screen.findByTestId('preview-pane');
-    await waitFor(() => expect(within(pane).getByTestId('preview-headline')).toHaveTextContent('Slow down'));
+    await waitFor(() =>
+      expect(within(pane).getByTestId('preview-headline')).toHaveTextContent('Slow down'),
+    );
     expect(getRequest).toHaveBeenCalledWith('req_2');
     expect(within(pane).getByTestId('preview-open-full')).toHaveAttribute(
       'href',

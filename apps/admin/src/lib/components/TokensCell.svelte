@@ -37,7 +37,10 @@
   <div
     data-testid="tokens-cell"
     class="whitespace-nowrap font-mono text-xs leading-tight tabular-nums"
-    use:tooltip={{ text: `${$t('cached')} ${formatTokens(usage.cached)} · ${tip}`, placement: 'top' }}
+    use:tooltip={{
+      text: `${$t('cached')} ${formatTokens(usage.cached)} · ${tip}`,
+      placement: 'top',
+    }}
   >
     <span data-testid="tokens-input">↑ {formatTokens(usage.input)}</span>
     <span class="ml-2" data-testid="tokens-output">↓ {formatTokens(usage.output)}</span>

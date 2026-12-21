@@ -122,10 +122,12 @@ describe('createPagedLoader', () => {
 
   it('aborts the in-flight request when reset supersedes it', async () => {
     let seen: AbortSignal | undefined;
-    const fetchPage = vi.fn().mockImplementationOnce((_p: number, _s: number, signal: AbortSignal) => {
-      seen = signal;
-      return new Promise(() => {});
-    });
+    const fetchPage = vi
+      .fn()
+      .mockImplementationOnce((_p: number, _s: number, signal: AbortSignal) => {
+        seen = signal;
+        return new Promise(() => {});
+      });
     fetchPage.mockResolvedValueOnce({ items: [], total: 0 });
     const { loader } = setup(fetchPage);
     void loader.reset();

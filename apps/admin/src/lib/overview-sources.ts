@@ -57,7 +57,8 @@ export async function loadOverviewSources(opts: {
 
   const limitedUntil = new Map<string, number>();
   for (const q of overview?.quota ?? []) {
-    if (q.usageLimitedUntilMs != null) limitedUntil.set(`${q.providerId}/${q.account}`, q.usageLimitedUntilMs);
+    if (q.usageLimitedUntilMs != null)
+      limitedUntil.set(`${q.providerId}/${q.account}`, q.usageLimitedUntilMs);
   }
   const oauthAccounts: OAuthAccountInput[] | null = overview
     ? overview.providers.flatMap((provider) =>

@@ -50,7 +50,9 @@ describe('deriveAttention: accounts', () => {
   });
 
   it('an unhealthy paused account still needs attention (sign-in comes first)', () => {
-    const r = deriveAttention(input({ oauthAccounts: [oauth({ healthy: false, schedulable: false })] }));
+    const r = deriveAttention(
+      input({ oauthAccounts: [oauth({ healthy: false, schedulable: false })] }),
+    );
     expect(r.items.find((i) => i.kind === 'accounts')?.count).toBe(1);
   });
 
@@ -125,7 +127,10 @@ describe('deriveAttention: keys over budget', () => {
       input({
         keys: [
           key({ key_id: 'a', weekly_budget: weekly({ spend_usd: dim(10, 10) }) }),
-          key({ key_id: 'b', weekly_budget: weekly({ tokens: dim(100, 40), requests: dim(5, 9) }) }),
+          key({
+            key_id: 'b',
+            weekly_budget: weekly({ tokens: dim(100, 40), requests: dim(5, 9) }),
+          }),
           key({ key_id: 'c', weekly_budget: weekly({ spend_usd: dim(10, 3) }) }),
           key({ key_id: 'd', weekly_budget: null }),
         ],
@@ -157,7 +162,9 @@ describe('deriveAttention: failed sources and the calm state', () => {
   });
 
   it('is calm only when nothing needs attention, with the normal-account count and error rate', () => {
-    const r = deriveAttention(input({ oauthAccounts: [oauth(), oauth()], requests: 500, errors: 0 }));
+    const r = deriveAttention(
+      input({ oauthAccounts: [oauth(), oauth()], requests: 500, errors: 0 }),
+    );
     expect(r.calm).toBe(true);
     expect(r.healthyAccounts).toBe(2);
     expect(r.errorRatePct).toBe(0);
@@ -229,22 +236,37 @@ describe('deriveOnboarding', () => {
 
   it('counts the lanes step done once visited or once traffic has flowed', () => {
     const lanes = (o: Partial<typeof base>) =>
-      deriveOnboarding({ ...base, requestsEver: 0, userKeys: 0, ...o }).steps.find((s) => s.id === 'lanes')?.done;
+      deriveOnboarding({ ...base, requestsEver: 0, userKeys: 0, ...o }).steps.find(
+        (s) => s.id === 'lanes',
+      )?.done;
     expect(lanes({ lanesVisited: true })).toBe(true);
     expect(lanes({})).toBe(false);
     expect(
-      deriveOnboarding({ ...base, requestsEver: 3, accounts: 0 }).steps.find((s) => s.id === 'lanes')?.done,
+      deriveOnboarding({ ...base, requestsEver: 3, accounts: 0 }).steps.find(
+        (s) => s.id === 'lanes',
+      )?.done,
     ).toBe(true);
   });
 
   it('sends each step to its page; the last one opens the connect dialog on Keys', () => {
     const r = deriveOnboarding({ accounts: 0, userKeys: 0, requestsEver: 0, lanesVisited: false });
-    expect(r.steps.map((s) => s.href)).toEqual(['/providers', '/lanes', '/keys', '/keys?connect=1']);
+    expect(r.steps.map((s) => s.href)).toEqual([
+      '/providers',
+      '/lanes',
+      '/keys',
+      '/keys?connect=1',
+    ]);
   });
 
   it('stays hidden while any source is still unknown (null), so a failed read never nags', () => {
-    expect(deriveOnboarding({ accounts: null, userKeys: 0, requestsEver: 0, lanesVisited: false }).show).toBe(false);
-    expect(deriveOnboarding({ accounts: 0, userKeys: null, requestsEver: 0, lanesVisited: false }).show).toBe(false);
-    expect(deriveOnboarding({ accounts: 0, userKeys: 0, requestsEver: null, lanesVisited: false }).show).toBe(false);
+    expect(
+      deriveOnboarding({ accounts: null, userKeys: 0, requestsEver: 0, lanesVisited: false }).show,
+    ).toBe(false);
+    expect(
+      deriveOnboarding({ accounts: 0, userKeys: null, requestsEver: 0, lanesVisited: false }).show,
+    ).toBe(false);
+    expect(
+      deriveOnboarding({ accounts: 0, userKeys: 0, requestsEver: null, lanesVisited: false }).show,
+    ).toBe(false);
   });
 });

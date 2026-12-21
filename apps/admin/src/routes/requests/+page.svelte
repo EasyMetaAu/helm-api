@@ -197,13 +197,13 @@
   const anyActive = $derived(
     Boolean(
       data.filters.status ||
-        data.filters.decidedBy ||
-        data.filters.model ||
-        data.filters.keyId ||
-        data.filters.sessionRef ||
-        data.filters.lane ||
-        customActive ||
-        data.filters.range !== DEFAULT_FILTERS.range,
+      data.filters.decidedBy ||
+      data.filters.model ||
+      data.filters.keyId ||
+      data.filters.sessionRef ||
+      data.filters.lane ||
+      customActive ||
+      data.filters.range !== DEFAULT_FILTERS.range,
     ),
   );
   const moreCount = $derived(
@@ -444,20 +444,16 @@
     {#if anyActive}
       <div class="flex flex-wrap items-center gap-2" data-testid="active-filters">
         {#if data.filters.status}
-          {@render chip(
-            'status',
-            $t(enumLabel('status', data.filters.status)),
-            () => go({ status: undefined }),
+          {@render chip('status', $t(enumLabel('status', data.filters.status)), () =>
+            go({ status: undefined }),
           )}
         {/if}
         {#if data.filters.keyId}
           {@render chip('key', activeKeyLabel, () => go({ keyId: undefined }))}
         {/if}
         {#if data.filters.decidedBy}
-          {@render chip(
-            'decided-by',
-            $t(enumLabel('decidedBy', data.filters.decidedBy)),
-            () => go({ decidedBy: undefined }),
+          {@render chip('decided-by', $t(enumLabel('decidedBy', data.filters.decidedBy)), () =>
+            go({ decidedBy: undefined }),
           )}
         {/if}
         {#if data.filters.model}
@@ -489,8 +485,11 @@
             >
           </span>
         {/if}
-        <button type="button" data-testid="filter-reset" class="link-inline text-sm" onclick={clearAll}
-          >{$t('Clear filters')}</button
+        <button
+          type="button"
+          data-testid="filter-reset"
+          class="link-inline text-sm"
+          onclick={clearAll}>{$t('Clear filters')}</button
         >
       </div>
     {/if}

@@ -118,9 +118,7 @@ describe('custom calendar-day range', () => {
   });
 
   it('ignores a half-filled / inverted custom range (keeps the preset)', () => {
-    expect(filtersToSearch({ range: '7d', startDate: '2026-06-01' })).toBe(
-      'range=7d',
-    );
+    expect(filtersToSearch({ range: '7d', startDate: '2026-06-01' })).toBe('range=7d');
     expect(
       filtersToSearch({
         range: '7d',

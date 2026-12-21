@@ -27,11 +27,7 @@
     type KeyDetailFilters,
     keyDetailFiltersToSearch,
   } from '$lib/key-detail-filters.js';
-  import {
-    type RangeKey,
-    filtersToSearch,
-    todayLocalDate,
-  } from '$lib/requests-filters.js';
+  import { type RangeKey, filtersToSearch, todayLocalDate } from '$lib/requests-filters.js';
   import { enumLabel } from '$lib/format/enum-labels.js';
   import { locale, t } from '$lib/i18n';
 

@@ -21,6 +21,11 @@ export { tooltip } from './tooltip.js';
 export type { TooltipOptions } from './tooltip.js';
 export { floating } from './floating.js';
 export { trendPoints, modelShareRows, formatShare } from './chart/shape.js';
-export type { TrendBucketInput, TrendPoint, ModelShareInput, ModelShareRow } from './chart/shape.js';
+export type {
+  TrendBucketInput,
+  TrendPoint,
+  ModelShareInput,
+  ModelShareRow,
+} from './chart/shape.js';
 export { createPagedLoader } from './infinite.js';
 export type { PagedState, PagedLoader, PagedLoaderOptions } from './infinite.js';

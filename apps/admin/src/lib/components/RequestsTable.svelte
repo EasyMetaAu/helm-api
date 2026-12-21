@@ -63,7 +63,16 @@
   // The global list keeps Session as a clickable second line under the time.
   const sessionUnderTime = $derived(visibleKey && variant === 'full');
 
-  type ColumnId = 'time' | 'result' | 'key' | 'session' | 'model' | 'route' | 'tokens' | 'cost' | 'perf';
+  type ColumnId =
+    | 'time'
+    | 'result'
+    | 'key'
+    | 'session'
+    | 'model'
+    | 'route'
+    | 'tokens'
+    | 'cost'
+    | 'perf';
   const WIDTHS: Record<ColumnId, string> = {
     time: '6.75rem',
     result: '5.5rem',
@@ -308,10 +317,7 @@
               {/if}
             </div>
             {#if requestedModel(r)}
-              <div
-                class="req-b req-b-table font-mono"
-                title={r.requested_model ?? undefined}
-              >
+              <div class="req-b req-b-table font-mono" title={r.requested_model ?? undefined}>
                 {$t('requested:')}
                 {r.requested_model}
                 {#if r.requested_reasoning_effort}
@@ -399,7 +405,9 @@
             use:tooltip={{ text: routeTip(r), placement: 'top' }}
           >
             <div class="req-a flex min-w-0 flex-wrap items-center gap-1.5">
-              <span class="badge-neutral max-w-[9rem] truncate">{$t(enumLabel('lane', r.lane))}</span>
+              <span class="badge-neutral max-w-[9rem] truncate"
+                >{$t(enumLabel('lane', r.lane))}</span
+              >
               <span
                 data-testid="decided-by"
                 class={decidedByClass(r.decided_by)}

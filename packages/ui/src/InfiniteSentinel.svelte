@@ -29,4 +29,9 @@
   });
 </script>
 
-<div bind:this={marker} class="h-px w-full" aria-hidden="true" data-testid="infinite-sentinel"></div>
+<div
+  bind:this={marker}
+  class="h-px w-full"
+  aria-hidden="true"
+  data-testid="infinite-sentinel"
+></div>

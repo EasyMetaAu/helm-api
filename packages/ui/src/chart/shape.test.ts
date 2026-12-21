@@ -4,8 +4,20 @@ import { formatShare, modelShareRows, trendPoints } from './shape.js';
 describe('trendPoints', () => {
   it('turns buckets into dated points in time order, keeping the four numbers', () => {
     const points = trendPoints([
-      { bucketStartMs: 2000, promptTokens: 20, completionTokens: 2, cachedTokens: 10, costUsd: 0.5 },
-      { bucketStartMs: 1000, promptTokens: 10, completionTokens: 1, cachedTokens: 0, costUsd: null },
+      {
+        bucketStartMs: 2000,
+        promptTokens: 20,
+        completionTokens: 2,
+        cachedTokens: 10,
+        costUsd: 0.5,
+      },
+      {
+        bucketStartMs: 1000,
+        promptTokens: 10,
+        completionTokens: 1,
+        cachedTokens: 0,
+        costUsd: null,
+      },
     ]);
     expect(points.map((p) => p.date.getTime())).toEqual([1000, 2000]);
     expect(points[1]).toMatchObject({ input: 20, output: 2, cached: 10, cost: 0.5 });

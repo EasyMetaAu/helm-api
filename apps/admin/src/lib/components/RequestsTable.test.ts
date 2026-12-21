@@ -148,7 +148,10 @@ describe('RequestsTable rows', () => {
     const row = screen.getByTestId('request-row');
     await fireEvent.click(row);
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ request_id: 'req_1' }));
-    expect(within(row).getByTestId('request-detail-link')).toHaveAttribute('href', '/requests/req_1');
+    expect(within(row).getByTestId('request-detail-link')).toHaveAttribute(
+      'href',
+      '/requests/req_1',
+    );
   });
 
   it('does not select the row when an inner control is clicked', async () => {
@@ -373,7 +376,12 @@ describe('RequestsTable variants', () => {
   it('shows Session under the time on the global list and as a filter button', async () => {
     const session = { ref: 'session_abc', label: 'Support case 42', source: 'header' };
     const onSessionFilter = vi.fn();
-    render(RequestsTable, { items: [item({ session })], detailHref, onSessionFilter, variant: 'full' });
+    render(RequestsTable, {
+      items: [item({ session })],
+      detailHref,
+      onSessionFilter,
+      variant: 'full',
+    });
     const button = screen.getByTestId('session-filter');
     expect(button.tagName).toBe('BUTTON');
     expect(button).toHaveTextContent('Support case 42');
@@ -407,7 +415,16 @@ describe('RequestsTable variants', () => {
   it('keeps the metric columns on the dashboard and never adds a request-id column', () => {
     render(RequestsTable, { items: [item()], detailHref, variant: 'recent' });
     const names = screen.getAllByRole('columnheader').map((h) => h.textContent?.trim());
-    expect(names).toEqual(['Time', 'Result', 'Key', 'Model', 'Routing', 'Tokens', 'Cost', 'Duration']);
+    expect(names).toEqual([
+      'Time',
+      'Result',
+      'Key',
+      'Model',
+      'Routing',
+      'Tokens',
+      'Cost',
+      'Duration',
+    ]);
     expect(screen.getByTestId('request-detail-link')).toHaveAttribute('href', '/requests/req_1');
   });
 
