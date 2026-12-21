@@ -95,6 +95,105 @@ test("providers: a copied filter link restores the filters on load", async ({ pa
   await expect(page.getByRole("combobox", { name: "Status" })).toHaveAttribute("data-value", "ok");
 });
 
+// The phone toolbar is "Filters" + search + the needs-attention link. A long language (the
+// Portuguese link is the widest) used to squeeze the Filters button under the search box and
+// could push the link toward the screen edge. Each control must stay whole and on screen.
+const ATTENTION_LOCALES: Array<{ locale: string; linkText: RegExp }> = [
+  { locale: "en", linkText: /need attention/ },
+  { locale: "zh-hans", linkText: /需处理/ },
+  { locale: "pt", linkText: /precisam de atenção/ },
+];
+
+for (const { locale, linkText } of ATTENTION_LOCALES) {
+  test(`providers: the needs-attention link stays inside a 390px screen and still filters (${locale})`, async ({
+    page,
+  }) => {
+    await page.addInitScript((value) => localStorage.setItem("helm_admin_locale", value), locale);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockOneAttentionAccount(page);
+    await page.goto(`${BASE}/admin/providers`);
+
+    const toolbar = page.getByTestId("provider-toolbar");
+    const link = page.getByTestId("provider-attention-link");
+    await expect(link).toBeVisible();
+    await expect(link).toHaveText(linkText); // the language has loaded
+    const box = await link.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+    expect((box?.x ?? 0) + (box?.width ?? 9999)).toBeLessThanOrEqual(390);
+    await expect(link).toBeInViewport({ ratio: 1 });
+
+    // No control sits on top of another: Filters, search and the link are either on
+    // different rows or side by side.
+    const controls = [
+      await toolbar.getByRole("button").first().boundingBox(),
+      await toolbar.getByRole("searchbox").boundingBox(),
+      box,
+    ];
+    for (const control of controls) expect(control).not.toBeNull();
+    for (let i = 0; i < controls.length; i++) {
+      for (let j = i + 1; j < controls.length; j++) {
+        const a = controls[i];
+        const b = controls[j];
+        if (!a || !b) continue;
+        const sameRow = a.y < b.y + b.height && b.y < a.y + a.height;
+        const sideBySide = a.x + a.width <= b.x + 0.5 || b.x + b.width <= a.x + 0.5;
+        expect(sameRow ? sideBySide : true, `control ${i} overlaps control ${j}`).toBe(true);
+      }
+    }
+
+    // It is a working control, not only visible: one tap filters to the accounts that need it.
+    await link.click();
+    await expect(page).toHaveURL(/[?&]status=attention\b/);
+  });
+}
+
+async function mockOneAttentionAccount(page: import("@playwright/test").Page): Promise<void> {
+  // One sign-in-expired subscription account, so the toolbar has something to flag.
+  await page.route("**/admin/api/oauth/overview*", (route) =>
+    route.fulfill({
+      json: {
+        configured: true,
+        selectionStrategy: "balanced",
+        providers: [
+          {
+            id: "anthropic",
+            name: "Anthropic",
+            flow: "manual_paste",
+            accounts: [
+              {
+                account: "attention@example.com",
+                email: "attention@example.com",
+                anthropicPlanType: "max",
+                expiresAt: null,
+                updatedAt: Date.now(),
+                healthy: false,
+                priority: 10,
+                schedulable: true,
+                fastMode: false,
+                proxy: null,
+                models: [],
+              },
+            ],
+          },
+        ],
+        usage: [],
+        quota: [],
+        refresh: {
+          state: "idle",
+          jobId: null,
+          requestedAt: null,
+          startedAt: null,
+          finishedAt: null,
+          lastSuccessAt: null,
+          nextAllowedAt: null,
+          error: null,
+        },
+      },
+    }),
+  );
+}
+
 test("keys: the status filter and sort stay applied and live in the URL", async ({ page }) => {
   await page.goto(`${BASE}/admin/keys`);
   const revoked = page.getByTestId("keys-status-revoked");
