@@ -397,7 +397,7 @@
     }}
   >
     <h2 class="section-header">{$t('Confirm disconnect')}</h2>
-    <p class="mt-3 text-sm text-ink-body">
+    <p class="mt-3 text-body text-ink-body">
       {$t('Disconnect')}
       <code class="font-mono text-ink-strong"
         >{displayAccount($accountPrivacy, confirming.providerId, confirming.account)}</code
@@ -427,7 +427,7 @@
     }}
   >
     <h2 class="section-header">{$t('Confirm reset limit')}</h2>
-    <p class="mt-3 text-sm text-ink-body">
+    <p class="mt-3 text-body text-ink-body">
       {$t('Consume one of {n} reset credits for', { n: confirmingReset.credits })}
       <code class="font-mono text-ink-strong"
         >{displayAccount(
@@ -437,17 +437,17 @@
         )}</code
       >?
     </p>
-    <p class="mt-2 text-sm text-ink-muted">
+    <p class="mt-2 text-body text-ink-muted">
       {$t(
         'This restores the rate-limit window for the entire ChatGPT account. Any other connected account using the same ChatGPT login will also be reset.',
       )}
     </p>
     {#if confirmingReset.creditTitle}
-      <p class="mt-2 text-sm font-medium text-ink-body">{confirmingReset.creditTitle}</p>
+      <p class="mt-2 text-body font-medium text-ink-body">{confirmingReset.creditTitle}</p>
     {/if}
     <label class="checkbox-field mt-4" data-testid="reset-auto-reset-toggle">
       <Checkbox bind:checked={confirmingReset.autoReset} />
-      <span class="text-sm text-ink-body"
+      <span class="text-body text-ink-body"
         >{$t('Also auto-reset this account in the future (at most once per hour)')}</span
       >
     </label>
@@ -483,31 +483,31 @@
         action: $t(RESET_KIND_ACTION[resetKind(confirmingAnthropicReset.grant)]),
       })}
     </h2>
-    <p class="mt-3 text-sm text-ink-body">
+    <p class="mt-3 text-body text-ink-body">
       {$t('Use one Claude reset for')}
       <code class="font-mono text-ink-strong"
         >{displayAccount($accountPrivacy, 'anthropic', confirmingAnthropicReset.account)}</code
       >?
     </p>
-    <p class="mt-2 text-sm text-ink-body" data-testid="anthropic-reset-effect">
+    <p class="mt-2 text-body text-ink-body" data-testid="anthropic-reset-effect">
       {$t(RESET_KIND_EFFECT[resetKind(confirmingAnthropicReset.grant)])}
     </p>
-    <p class="mt-2 text-sm text-ink-muted">
+    <p class="mt-2 text-body text-ink-muted">
       {confirmingAnthropicReset.grant.label ?? confirmingAnthropicReset.grant.id}; {$t(
         '{n} resets remaining',
         { n: confirmingAnthropicReset.grant.resets_left },
       )}
     </p>
-    <p class="mt-2 text-sm text-ink-muted">
+    <p class="mt-2 text-body text-ink-muted">
       {$t('Scope')}: {confirmingAnthropicReset.grant.clears.join(', ')} · {$t('Expires')}: {formatTimestamp(
         confirmingAnthropicReset.grant.ends_at,
         $locale,
       )}
     </p>
-    <p class="mt-2 text-sm text-ink-muted">
+    <p class="mt-2 text-body text-ink-muted">
       {$t('Claude reset affects every connected token in the same Claude organization')}
     </p>
-    {#if confirmingAnthropicReset.status.cooldown_until}<p class="mt-2 text-sm text-ink-muted">
+    {#if confirmingAnthropicReset.status.cooldown_until}<p class="mt-2 text-body text-ink-muted">
         {$t('Claude reset is currently cooling down')}
       </p>{/if}
     <div class="mt-4 flex justify-end gap-2">

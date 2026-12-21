@@ -245,12 +245,12 @@
 {#if unavailableRevealKey}
   <Modal label={$t('Full key unavailable')} onclose={() => (unavailableRevealKey = null)}>
     <h2 class="section-header">{$t('Full key unavailable')}</h2>
-    <p class="mt-2 text-sm text-amber-800">
+    <p class="mt-2 text-body text-amber-800">
       {$t(
         'This key was created before full-key recovery was enabled. Helm only stored a hash, so the old full value cannot be reconstructed.',
       )}
     </p>
-    <p class="mt-2 text-sm text-ink-muted">
+    <p class="mt-2 text-body text-ink-muted">
       <code class="font-mono">{unavailableRevealPrefix}</code>{' '}{$t(
         'can be rotated to generate a new full key for the same key id and request history. The current value will stop working only after the next confirmation step.',
       )}
@@ -269,14 +269,14 @@
 {#if revealedKey && revealMode === 'reveal'}
   <Modal label={$t('Full API key')} onclose={() => (revealedKey = null)}>
     <h2 class="section-header">{$t('Full API key')}</h2>
-    <p class="mt-2 text-sm text-amber-800">
+    <p class="mt-2 text-body text-amber-800">
       {$t('This value grants access as')}
       <code class="font-mono">{revealedKey.prefix}</code>{$t('. Keep it private.')}
     </p>
     <div class="mt-3 flex items-center gap-2">
       <code
         data-testid="revealed-key-value"
-        class="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded bg-slate-100 px-3 py-2 font-mono text-sm text-ink-strong"
+        class="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded bg-surface-300 px-3 py-2 font-mono text-body text-ink-strong"
         >{revealedKey.plaintext}</code
       >
       <button
@@ -302,14 +302,14 @@
 {#if revealedKey && revealMode === 'share'}
   <Modal label={$t('Share with a teammate')} onclose={() => (revealedKey = null)}>
     <h2 class="section-header">{$t('Share with a teammate')}</h2>
-    <p class="mt-2 text-sm text-ink-muted">
+    <p class="mt-2 text-body text-ink-muted">
       {$t(
         'One note with the full key, the portal address and the connect steps. Send it only to the person who will use this key.',
       )}
     </p>
     <pre
       data-testid="share-block"
-      class="mt-3 whitespace-pre-wrap break-words rounded bg-slate-100 px-3 py-2 font-mono text-xs text-ink-strong">{shareBlock}</pre>
+      class="mt-3 whitespace-pre-wrap break-words rounded bg-surface-300 px-3 py-2 font-mono text-caption text-ink-strong">{shareBlock}</pre>
     <div class="mt-4 flex justify-end gap-2">
       <button type="button" class="btn-secondary" onclick={() => (revealedKey = null)}
         >{$t('Close')}</button
@@ -332,7 +332,7 @@
     dismissible={rotating !== confirmingRotate}
   >
     <h2 class="section-header">{$t('Rotate key')}</h2>
-    <p class="mt-2 text-sm text-amber-800">
+    <p class="mt-2 text-body text-amber-800">
       {$t('Rotate key')}
       <code class="font-mono">{confirmingRotatePrefix}</code>{$t(
         '? The current value stops working immediately. Key id, name, caps, and request history stay in place.',
@@ -363,18 +363,18 @@
     dismissible={false}
   >
     <h2 class="section-header">{$t('Replacement key created')}</h2>
-    <p class="mt-2 text-sm text-amber-800">
+    <p class="mt-2 text-body text-amber-800">
       {$t('Copy this new API key. It replaces the previous value for the same key.')}
     </p>
     {#if rotatedKey.recoverable === false}
-      <p class="mt-1 text-sm text-amber-800">
+      <p class="mt-1 text-body text-amber-800">
         {$t('Key reveal encryption is not configured, so this value cannot be recovered later.')}
       </p>
     {/if}
     <div class="mt-3 flex items-center gap-2">
       <code
         data-testid="rotated-key-value"
-        class="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded bg-slate-100 px-3 py-2 font-mono text-sm text-ink-strong"
+        class="min-w-0 flex-1 overflow-x-auto whitespace-nowrap rounded bg-surface-300 px-3 py-2 font-mono text-body text-ink-strong"
         >{rotatedKey.plaintext}</code
       >
       <button
@@ -399,7 +399,7 @@
     dismissible={revoking !== confirmingRevoke}
   >
     <h2 class="section-header">{$t('Confirm revoke')}</h2>
-    <p class="mt-2 text-sm text-amber-800">
+    <p class="mt-2 text-body text-amber-800">
       {$t('Revoke key')}
       <code class="font-mono">{confirmingPrefix}</code>{$t(
         '? This cannot be undone. Use Disable for a temporary pause.',
@@ -430,7 +430,7 @@
     dismissible={deleting !== confirmingDelete}
   >
     <h2 class="section-header">{$t('Confirm delete')}</h2>
-    <p class="mt-2 text-sm text-amber-800">
+    <p class="mt-2 text-body text-amber-800">
       {$t('Delete key')}
       <code class="font-mono">{confirmingDeletePrefix}</code>{$t(
         '? This permanently removes the revoked key. Past request logs keep an anonymized reference.',

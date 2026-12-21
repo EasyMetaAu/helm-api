@@ -3,19 +3,25 @@
   // and the monthly credit limit, in a popover so the row stays one line. It is the
   // detail view of one cached quota snapshot (the same facts the upstream-usage section
   // shows for a remote Helm).
-  import { Popover } from '@helm/ui';
+  import { FactGrid, Popover } from '@helm/ui';
   import { formatTimestamp } from '$lib/format';
   import { locale, t } from '$lib/i18n';
   import type { OAuthQuotaSnapshot, OAuthQuotaWindow } from '$lib/api/oauth.js';
+  import type { ComponentProps } from 'svelte';
+
+  type FactItems = ComponentProps<typeof FactGrid>['items'];
 
   let {
     quota,
     labelOf,
     stale = false,
+    label,
   }: {
     quota: OAuthQuotaSnapshot;
     labelOf: (window: OAuthQuotaWindow) => string;
     stale?: boolean;
+    /** The popover's accessible name; defaults to "Quota details". */
+    label?: string;
   } = $props();
 
   let open = $state(false);
@@ -71,60 +77,73 @@
       ? quota.usageLimitedUntilMs
       : null,
   );
+
+  // Every quota fact as one label/value row. A fact with no value is left out by FactGrid.
+  const facts = $derived.by(() => {
+    const rows: FactItems = [
+      {
+        label: $t('Quota captured at'),
+        value: stale
+          ? `${timestamp(quota.capturedAt)} · ${$t('Stale quota snapshot')}`
+          : timestamp(quota.capturedAt),
+      },
+    ];
+    for (const window of quota.windows) {
+      rows.push({
+        label: labelOf(window),
+        value: `${percent(window.usedPercent)} · ${$t('Resets at')}: ${timestamp(window.resetsAtMs)}`,
+      });
+    }
+    if (limitedUntil) rows.push({ label: $t('Limited until'), value: timestamp(limitedUntil) });
+    if (quota.rateLimitReachedType) {
+      rows.push({ label: $t('Limit reached'), value: rateLimitLabel(quota.rateLimitReachedType) });
+    }
+    if (credits) {
+      const balance = amount(credits.balance);
+      rows.push({
+        label: $t('Credits'),
+        value: credits.unlimited ? $t('Unlimited') : balance.text,
+        title: credits.unlimited ? undefined : balance.full,
+      });
+    }
+    if (quota.resetCredits != null) {
+      rows.push({ label: $t('Reset credits'), value: String(quota.resetCredits) });
+    }
+    if (spend) {
+      rows.push(
+        // Used and limit are two values, each with its exact amount in a tooltip.
+        { label: $t('Monthly credit limit'), content: spendValue },
+        { label: $t('Remaining'), value: percent(spend.remainingPercent) },
+        { label: $t('Resets at'), value: timestamp(spend.resetsAtMs) },
+      );
+    }
+    // FactGrid keys its rows by label: two windows with the same name stay two rows.
+    const seen = new Map<string, number>();
+    return rows.map((row) => {
+      const count = (seen.get(row.label) ?? 0) + 1;
+      seen.set(row.label, count);
+      return count === 1 ? row : { ...row, label: `${row.label} (${count})` };
+    });
+  });
 </script>
 
-<Popover bind:open label={$t('Quota details')} class="max-h-96 w-80 p-3">
+{#snippet spendValue()}
+  {#if spend}
+    {@const used = amount(spend.used)}
+    {@const limit = amount(spend.limit)}
+    <span title={used.full}>{used.text}</span> / <span title={limit.full}>{limit.text}</span>
+  {/if}
+{/snippet}
+
+<Popover bind:open label={label ?? $t('Quota details')} class="max-h-96 w-80 p-3">
   {#snippet trigger(props)}
     <button type="button" class="btn-secondary px-2.5" data-testid="quota-details" {...props}
       >{$t('Details')}</button
     >
   {/snippet}
-  <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs tabular-nums">
-    <dt class="text-ink-muted">{$t('Quota captured at')}</dt>
-    <dd class="text-ink-body">
-      {timestamp(quota.capturedAt)}{#if stale}
-        · {$t('Stale quota snapshot')}{/if}
-    </dd>
-    {#each quota.windows as window (`${window.limitId ?? ''}/${window.key}`)}
-      <dt class="text-ink-muted">{labelOf(window)}</dt>
-      <dd class="text-ink-body">
-        {percent(window.usedPercent)} · {$t('Resets at')}: {timestamp(window.resetsAtMs)}
-      </dd>
-    {/each}
-    {#if limitedUntil}
-      <dt class="text-ink-muted">{$t('Limited until')}</dt>
-      <dd class="text-ink-body">{timestamp(limitedUntil)}</dd>
-    {/if}
-    {#if quota.rateLimitReachedType}
-      <dt class="text-ink-muted">{$t('Limit reached')}</dt>
-      <dd class="text-ink-body">{rateLimitLabel(quota.rateLimitReachedType)}</dd>
-    {/if}
-    {#if credits}
-      {@const balance = amount(credits.balance)}
-      <dt class="text-ink-muted">{$t('Credits')}</dt>
-      <dd class="text-ink-body" title={credits.unlimited ? undefined : balance.full}>
-        {credits.unlimited ? $t('Unlimited') : balance.text}
-      </dd>
-    {/if}
-    {#if quota.resetCredits != null}
-      <dt class="text-ink-muted">{$t('Reset credits')}</dt>
-      <dd class="text-ink-body">{quota.resetCredits}</dd>
-    {/if}
-    {#if spend}
-      {@const used = amount(spend.used)}
-      {@const limit = amount(spend.limit)}
-      <dt class="text-ink-muted">{$t('Monthly credit limit')}</dt>
-      <dd class="text-ink-body">
-        <span title={used.full}>{used.text}</span> / <span title={limit.full}>{limit.text}</span>
-      </dd>
-      <dt class="text-ink-muted">{$t('Remaining')}</dt>
-      <dd class="text-ink-body">{percent(spend.remainingPercent)}</dd>
-      <dt class="text-ink-muted">{$t('Resets at')}</dt>
-      <dd class="text-ink-body">{timestamp(spend.resetsAtMs)}</dd>
-    {/if}
-  </dl>
+  <FactGrid items={facts} layout="rows" />
   {#if resetDetails.length > 0}
-    <ul class="mt-2 flex flex-col gap-1 text-xs tabular-nums text-ink-muted">
+    <ul class="mt-2 flex flex-col gap-1 text-caption tabular-nums text-ink-muted">
       {#each resetDetails as credit (credit.id)}
         <li>
           {credit.title ??

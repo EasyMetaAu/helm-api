@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { expect, it, vi } from 'vitest';
 import ManageAccountDialog from './ManageAccountDialog.svelte';
 const api = vi.hoisted(() => ({
@@ -24,6 +24,34 @@ vi.mock('$lib/api/oauth.js', () => ({
   setAccountProxy: vi.fn(),
   setAccountSchedule: vi.fn(),
 }));
+it('is a fixed-height dialog: title and tabs on top, Save at the bottom, ONE scroll area', async () => {
+  render(ManageAccountDialog, {
+    providerId: 'xai',
+    providerName: 'Grok',
+    account: 'work',
+    onsaved: vi.fn(),
+    onclose: vi.fn(),
+  });
+  const dialog = screen.getByRole('dialog', { name: 'Manage account' });
+  const header = within(dialog).getByTestId('modal-header');
+  const body = within(dialog).getByTestId('modal-body');
+  const footer = within(dialog).getByTestId('modal-footer');
+  expect(dialog.className).toMatch(/\bh-\[min\(46rem/);
+  expect(header).toContainElement(screen.getByRole('tablist'));
+  expect(body.className).toContain('overflow-y-auto');
+  for (const name of ['Proxy', 'Schedule', 'Timezone', 'Models']) {
+    await fireEvent.click(screen.getByRole('tab', { name }));
+    // Every tab keeps its Save button in the fixed footer, never inside the scroll area.
+    await waitFor(() =>
+      expect(within(footer).getByRole('button', { name: 'Save' })).toBeInTheDocument(),
+    );
+    expect(within(body).queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(body.querySelectorAll('.overflow-auto, .overflow-y-auto, [class*="max-h-"]')).toHaveLength(
+      0,
+    );
+  }
+});
+
 it('shows detected timezone, saves manual override and clears to automatic', async () => {
   render(ManageAccountDialog, {
     providerId: 'xai',

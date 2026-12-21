@@ -1,0 +1,67 @@
+import { fireEvent, render, screen } from '@testing-library/svelte';
+import { describe, expect, it } from 'vitest';
+import type { OAuthQuotaSnapshot } from '$lib/api/oauth.js';
+import QuotaDetails from './QuotaDetails.svelte';
+
+// The popover lists every quota fact as a label/value row. It uses the one shared fact
+// grid, so the label column and the type scale match every other fact list.
+
+const quota = {
+  capturedAt: Date.UTC(2026, 11, 21, 10, 0, 0),
+  windows: [{ key: 'primary', usedPercent: 42, resetsAtMs: Date.UTC(2026, 11, 22, 10, 0, 0) }],
+  credits: { balance: '12.5', unlimited: false },
+  resetCredits: 2,
+} as unknown as OAuthQuotaSnapshot;
+
+describe('QuotaDetails', () => {
+  it('shows each quota fact as a row of the shared fact grid', async () => {
+    render(QuotaDetails, { quota, labelOf: () => '5-hour window' });
+    await fireEvent.click(screen.getByTestId('quota-details'));
+
+    const grid = document.querySelector('[data-ui="fact-grid"]');
+    expect(grid).not.toBeNull();
+    const text = grid?.textContent ?? '';
+    expect(text).toContain('Quota captured at');
+    expect(text).toContain('5-hour window');
+    expect(text).toContain('42%');
+    expect(text).toContain('Credits');
+    expect(text).toContain('12.5');
+    expect(text).toContain('Reset credits');
+  });
+
+  it('shows the monthly credit limit with the exact used amount in a tooltip', async () => {
+    render(QuotaDetails, {
+      quota: {
+        ...quota,
+        individualLimit: {
+          used: '87008.6848637500',
+          limit: '100000',
+          remainingPercent: 13,
+          resetsAtMs: Date.UTC(2027, 0, 1),
+        },
+      } as unknown as OAuthQuotaSnapshot,
+      labelOf: () => 'Window',
+      label: 'Details',
+    });
+    await fireEvent.click(screen.getByTestId('quota-details'));
+    expect(screen.getByRole('dialog', { name: 'Details' })).toBeInTheDocument();
+    expect(screen.getByText('87,008.68', { exact: true })).toHaveAttribute(
+      'title',
+      '87008.6848637500',
+    );
+    expect(screen.getByText('13%')).toBeInTheDocument();
+  });
+
+  it('omits a fact that has no value', async () => {
+    render(QuotaDetails, {
+      quota: { ...quota, credits: undefined, resetCredits: undefined } as unknown as OAuthQuotaSnapshot,
+      labelOf: () => 'Window',
+    });
+    await fireEvent.click(screen.getByTestId('quota-details'));
+    const grid = document.querySelector('[data-ui="fact-grid"]');
+    expect(grid).not.toBeNull();
+    const text = grid?.textContent ?? '';
+    expect(text).not.toContain('Credits');
+    expect(text).not.toContain('Reset credits');
+  });
+});

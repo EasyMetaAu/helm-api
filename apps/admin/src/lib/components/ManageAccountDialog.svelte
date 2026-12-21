@@ -338,7 +338,7 @@
   });
 </script>
 
-<Modal label={$t('Manage account')} onclose={close}>
+{#snippet header()}
   <div class="flex flex-col gap-4">
     <header class="flex items-start justify-between gap-3">
       <div class="min-w-0">
@@ -370,7 +370,7 @@
 
     <!-- Section switcher: one tab per control group so the dialog stays compact. -->
     <div
-      class="flex gap-2 border-b border-slate-200"
+      class="flex gap-2 overflow-x-auto border-b border-border [scrollbar-width:thin]"
       role="tablist"
       aria-label={$t('Manage account')}
     >
@@ -409,13 +409,72 @@
         >
       {/if}
     </div>
+  </div>
+{/snippet}
 
+<!-- Each tab's Save (and its Saved / Clear / Pull companions) lives in the fixed footer. -->
+{#snippet footer()}
+  <div class="flex items-center justify-end gap-2">
+    {#if section === 'timezone'}
+      <button type="button" class="btn-primary-sm" disabled={timezoneBusy} onclick={saveTimezone}
+        >{timezoneBusy ? $t('Saving…') : $t('Save')}</button
+      >
+      {#if timezoneSaved}<span class="badge-ok" role="status">{$t('Saved')}</span>{/if}
+    {:else if section === 'models'}
+      {#if !modelsError && !modelsLoading}
+        {#if modelsMode === 'manual' && canPull}
+          <button
+            type="button"
+            class="btn-secondary"
+            disabled={suggestions.length === 0}
+            onclick={pullFromProvider}
+            >{$t('Pull from provider ({n})', { n: suggestions.length })}</button
+          >
+        {/if}
+        {#if modelsSaved}
+          <span class="badge-ok" role="status">{$t('Saved')}</span>
+        {/if}
+        <button type="button" class="btn-primary-sm" disabled={modelsSaving} onclick={saveModels}
+          >{modelsSaving ? $t('Saving…') : $t('Save')}</button
+        >
+      {/if}
+    {:else if section === 'proxy'}
+      {#if !proxyLoading}
+        {#if proxyConfigured}
+          <button
+            type="button"
+            class="btn-danger-outline"
+            disabled={proxySaving}
+            onclick={clearProxy}>{$t('Clear proxy')}</button
+          >
+        {/if}
+        {#if proxySaved}
+          <span class="badge-ok" role="status">{$t('Saved')}</span>
+        {/if}
+        <button type="button" class="btn-primary-sm" disabled={proxySaving} onclick={saveProxy}
+          >{proxySaving ? $t('Saving…') : $t('Save')}</button
+        >
+      {/if}
+    {:else if !scheduleLoading}
+      {#if scheduleSaved}
+        <span class="badge-ok" role="status">{$t('Saved')}</span>
+      {/if}
+      <button type="button" class="btn-primary-sm" disabled={scheduleSaving} onclick={saveSchedule}
+        >{scheduleSaving ? $t('Saving…') : $t('Save')}</button
+      >
+    {/if}
+  </div>
+{/snippet}
+
+<!-- Four tabs of different heights: a fixed-height dialog, so switching never resizes it. -->
+<Modal label={$t('Manage account')} onclose={close} {header} {footer}>
+  <div class="flex flex-col gap-4">
     {#if section === 'timezone'}
       <div class="flex flex-col gap-3">
-        {#if timezoneError}<p role="alert" class="text-sm text-danger">
+        {#if timezoneError}<p role="alert" class="text-body text-danger">
             {$accountPrivacy ? $t('Failed') : timezoneError}
           </p>{/if}
-        <label class="flex flex-col gap-1 text-sm">
+        <label class="flex flex-col gap-1 text-body">
           <span class="field-label">{$t('Timezone override')}</span>
           <input
             class="input"
@@ -426,17 +485,17 @@
             oninput={() => (timezoneSaved = false)}
           />
         </label>
-        <p class="text-xs text-ink-muted">
+        <p class="text-caption text-ink-muted">
           {$t(
             'Leave blank to detect the outbound IP timezone. A manual IANA timezone takes priority.',
           )}
         </p>
-        <p class="text-xs text-ink-muted">
+        <p class="text-caption text-ink-muted">
           {$t(
             'Automatic detection uses IPWho.is and ipapi.is through this account’s proxy. No account credentials or messages are sent.',
           )}
         </p>
-        <p class="text-sm" role="status">
+        <p class="text-body" role="status">
           {$t('Effective timezone')}: {timezoneBusy
             ? $t('Loading…')
             : (timezoneEffective ?? $t('Not detected'))}{timezoneSource &&
@@ -444,32 +503,23 @@
             ? ` (${timezoneSource})`
             : ''}
         </p>
-        <p class="text-xs text-ink-muted">
+        <p class="text-caption text-ink-muted">
           {$t(
             'Only verified client environment fields are converted. Business times and generated responses stay unchanged.',
           )}
         </p>
-        <div class="flex items-center gap-2">
-          <button
-            type="button"
-            class="btn-primary-sm"
-            disabled={timezoneBusy}
-            onclick={saveTimezone}>{timezoneBusy ? $t('Saving…') : $t('Save')}</button
-          >
-          {#if timezoneSaved}<span class="badge-ok" role="status">{$t('Saved')}</span>{/if}
-        </div>
       </div>
     {:else if section === 'models'}
       <div class="flex flex-col gap-3">
         {#if modelsError}
           <p class="alert-error" role="alert">{$accountPrivacy ? $t('Failed') : modelsError}</p>
         {:else if modelsLoading}
-          <p class="text-sm text-ink-muted">{$t('Loading models…')}</p>
+          <p class="text-body text-ink-muted">{$t('Loading models…')}</p>
         {:else}
           <fieldset class="flex flex-col gap-2">
             <legend class="field-label">{$t('Model selection')}</legend>
             <label
-              class="flex cursor-pointer items-start gap-2 rounded-md border border-slate-200 px-3 py-2"
+              class="flex cursor-pointer items-start gap-2 rounded-md border border-border-frame px-3 py-2"
             >
               <input
                 type="radio"
@@ -480,7 +530,7 @@
                 onchange={() => (modelsSaved = false)}
               />
               <span class="min-w-0">
-                <span class="block text-sm font-medium text-ink-body">{$t('Automatic')}</span>
+                <span class="block text-body font-medium text-ink-body">{$t('Automatic')}</span>
                 <span class="field-help">
                   {$t(
                     'Always use this account’s remote model catalog and include newly available models automatically.',
@@ -489,7 +539,7 @@
               </span>
             </label>
             <label
-              class="flex cursor-pointer items-start gap-2 rounded-md border border-slate-200 px-3 py-2"
+              class="flex cursor-pointer items-start gap-2 rounded-md border border-border-frame px-3 py-2"
             >
               <input
                 type="radio"
@@ -500,7 +550,7 @@
                 onchange={() => (modelsSaved = false)}
               />
               <span class="min-w-0">
-                <span class="block text-sm font-medium text-ink-body">{$t('Manual')}</span>
+                <span class="block text-body font-medium text-ink-body">{$t('Manual')}</span>
                 <span class="field-help">
                   {$t(
                     'Use an explicit model list. New remote models are not added until you choose them.',
@@ -522,7 +572,7 @@
                   {/each}
                 </div>
               {:else}
-                <p class="text-sm text-ink-muted">{$t('No models reported yet.')}</p>
+                <p class="text-body text-ink-muted">{$t('No models reported yet.')}</p>
               {/if}
             </div>
           {:else}
@@ -534,11 +584,11 @@
             <div class="flex flex-col gap-0.5">
               {#each models as _model, i (i)}
                 <div
-                  class="-mx-2 flex items-center gap-2 rounded-md px-2 py-1 transition-colors hover:bg-slate-100"
+                  class="-mx-2 flex items-center gap-2 rounded-md px-2 py-1 transition-colors hover:bg-surface-300"
                 >
                   <input
                     type="text"
-                    class="input flex-1 font-mono text-xs"
+                    class="input flex-1 font-mono text-caption"
                     bind:value={models[i]}
                     spellcheck="false"
                     autocomplete="off"
@@ -552,7 +602,7 @@
                 </div>
               {/each}
               {#if models.length === 0}
-                <p class="text-sm text-ink-muted">
+                <p class="text-body text-ink-muted">
                   {$t('No models yet. Add one below or pull from the provider.')}
                 </p>
               {/if}
@@ -561,7 +611,7 @@
             <div class="flex items-center gap-2">
               <input
                 type="text"
-                class="input flex-1 font-mono text-xs"
+                class="input flex-1 font-mono text-caption"
                 placeholder={$t('Add a model id…')}
                 bind:value={newModel}
                 spellcheck="false"
@@ -578,27 +628,6 @@
               >
             </div>
           {/if}
-
-          <div class="card-actions">
-            {#if modelsMode === 'manual' && canPull}
-              <button
-                type="button"
-                class="btn-secondary"
-                disabled={suggestions.length === 0}
-                onclick={pullFromProvider}
-                >{$t('Pull from provider ({n})', { n: suggestions.length })}</button
-              >
-            {/if}
-            {#if modelsSaved}
-              <span class="badge-ok" role="status">{$t('Saved')}</span>
-            {/if}
-            <button
-              type="button"
-              class="btn-primary-sm"
-              disabled={modelsSaving}
-              onclick={saveModels}>{modelsSaving ? $t('Saving…') : $t('Save')}</button
-            >
-          </div>
         {/if}
       </div>
     {:else if section === 'proxy'}
@@ -612,7 +641,7 @@
           <p class="alert-error" role="alert">{$accountPrivacy ? $t('Failed') : proxyError}</p>
         {/if}
         {#if proxyLoading}
-          <p class="text-sm text-ink-muted">{$t('Loading proxy…')}</p>
+          <p class="text-body text-ink-muted">{$t('Loading proxy…')}</p>
         {:else}
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label class="field">
@@ -657,22 +686,6 @@
               />
             </label>
           </div>
-          <div class="card-actions">
-            {#if proxyConfigured}
-              <button
-                type="button"
-                class="btn-danger-outline"
-                disabled={proxySaving}
-                onclick={clearProxy}>{$t('Clear proxy')}</button
-              >
-            {/if}
-            {#if proxySaved}
-              <span class="badge-ok" role="status">{$t('Saved')}</span>
-            {/if}
-            <button type="button" class="btn-primary-sm" disabled={proxySaving} onclick={saveProxy}
-              >{proxySaving ? $t('Saving…') : $t('Save')}</button
-            >
-          </div>
         {/if}
       </div>
     {:else}
@@ -686,7 +699,7 @@
           <p class="alert-error" role="alert">{$accountPrivacy ? $t('Failed') : scheduleError}</p>
         {/if}
         {#if scheduleLoading}
-          <p class="text-sm text-ink-muted">{$t('Loading schedule…')}</p>
+          <p class="text-body text-ink-muted">{$t('Loading schedule…')}</p>
         {:else}
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <label class="field">
@@ -702,13 +715,13 @@
             </label>
             <label class="checkbox-field self-end pb-2">
               <Checkbox bind:checked={schedulable} />
-              <span class="text-sm text-ink-body">{$t('Schedulable (in rotation)')}</span>
+              <span class="text-body text-ink-body">{$t('Schedulable (in rotation)')}</span>
             </label>
           </div>
           {#if isCodex}
             <label class="checkbox-field" data-testid="auto-reset-toggle">
               <Checkbox bind:checked={autoReset} />
-              <span class="text-sm text-ink-body"
+              <span class="text-body text-ink-body"
                 >{$t('Auto-reset the weekly limit when it hits 100%')}</span
               >
             </label>
@@ -721,7 +734,7 @@
           {#if supportsFast}
             <label class="checkbox-field" data-testid="fast-mode-toggle">
               <Checkbox bind:checked={fastMode} />
-              <span class="text-sm text-ink-body">{$t('Fast mode')}</span>
+              <span class="text-body text-ink-body">{$t('Fast mode')}</span>
             </label>
             <p class="field-help">
               {$t(
@@ -731,7 +744,7 @@
           {/if}
           <label class="checkbox-field" data-testid="allow-spend-remaining-credits-toggle">
             <Checkbox bind:checked={allowSpendRemainingCredits} />
-            <span class="text-sm text-ink-body"
+            <span class="text-body text-ink-body"
               >{$t('Keep spending remaining credits when rate-limited')}</span
             >
           </label>
@@ -740,17 +753,6 @@
               'When enabled, Helm keeps routing to this account even after it is rate-limited, so its remaining credits are used instead of the account sitting idle until reset. If the account is truly out of budget the provider still refuses and Helm fails over to another account.',
             )}
           </p>
-          <div class="card-actions">
-            {#if scheduleSaved}
-              <span class="badge-ok" role="status">{$t('Saved')}</span>
-            {/if}
-            <button
-              type="button"
-              class="btn-primary-sm"
-              disabled={scheduleSaving}
-              onclick={saveSchedule}>{scheduleSaving ? $t('Saving…') : $t('Save')}</button
-            >
-          </div>
         {/if}
       </div>
     {/if}
