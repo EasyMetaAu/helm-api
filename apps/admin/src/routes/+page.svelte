@@ -11,7 +11,9 @@
   import { formatTrendTick, trendAxisTicks, type TrendBucket } from '$lib/dashboard-chart.js';
   import {
     formatCount,
+    formatDate,
     formatDurationMs,
+    formatTimestamp,
     formatTokens,
     formatTps,
     formatUsd,
@@ -22,7 +24,7 @@
     type RangeKey,
     todayLocalDate,
   } from '$lib/requests-filters.js';
-  import { t } from '$lib/i18n';
+  import { locale, t } from '$lib/i18n';
 
   type Stats = {
     total: number;
@@ -62,11 +64,13 @@
   const stats = $derived(data.stats);
   const recent = $derived(data.items.slice(0, 10));
 
-  // The delta baseline differs by view: the TODAY view compares against yesterday,
-  // the YESTERDAY view against the day before. Pick the matching badge label (the
-  // tooltip baseline label is chosen inline in the snippet below).
+  // The delta baseline differs by view: the TODAY view compares today-so-far against
+  // yesterday's FULL day, the YESTERDAY view a full day against the full day before.
+  // The label says exactly that so a morning "↓43%" is not misread as an outage.
+  // Pick the matching badge label (the tooltip baseline label is chosen inline in the
+  // snippet below).
   const comparisonLabel = $derived(
-    data.range === 'yesterday' ? $t('vs day before yesterday') : $t('vs yesterday'),
+    data.range === 'yesterday' ? $t('vs the full day before') : $t("vs yesterday's full day"),
   );
 
   // ── Chart data (derived from the SQL aggregate) ──────────────────────────────
@@ -214,10 +218,29 @@
     return `${base}/requests${qs ? `?${qs}` : ''}`;
   }
 
-  function formatTrendAxisValue(value: unknown): string {
-    const date = value instanceof Date ? value : new Date(value as string | number);
-    return Number.isNaN(date.getTime()) ? String(value ?? '') : formatTrendTick(date, data.bucket);
-  }
+  // Axis ticks and tooltip header follow the active app locale (re-derived on a
+  // language switch so the chart re-renders): zh `11:00` / `12月21日`, never `12:00 AM`.
+  const formatTrendAxisValue = $derived.by(() => {
+    const loc = $locale;
+    return (value: unknown): string => {
+      const date = value instanceof Date ? value : new Date(value as string | number);
+      return Number.isNaN(date.getTime())
+        ? String(value ?? '')
+        : formatTrendTick(date, data.bucket, loc);
+    };
+  });
+  // The tooltip names the full moment (an hourly tick alone hides which day).
+  const formatTrendTooltipValue = $derived.by(() => {
+    const loc = $locale;
+    return (value: unknown): string => {
+      const date = value instanceof Date ? value : new Date(value as string | number);
+      return Number.isNaN(date.getTime())
+        ? String(value ?? '')
+        : data.bucket === 'day'
+          ? formatDate(date, loc)
+          : formatTimestamp(date, loc, { seconds: false });
+    };
+  });
 </script>
 
 <div class="w-full px-4 py-6 md:px-8 md:py-8">
@@ -338,7 +361,7 @@
         data-testid="stat-avg-tps"
         class="mt-1 whitespace-nowrap text-xl font-semibold text-slate-900 xl:text-2xl"
       >
-        {formatTps(stats.avgTps)}
+        {formatTps(stats.avgTps, (value) => $t('{value} tok/s', { value }))}
       </div>
     </div>
     <div class="card col-span-2 md:col-span-1">
@@ -354,7 +377,10 @@
        over the selected window (not a sampled client-side reduce). -->
   <div class="mt-3 grid grid-cols-2 gap-3 md:mt-4 lg:grid-cols-4 lg:gap-4">
     <div class="card">
-      <div class="text-xs font-medium uppercase tracking-wide text-slate-400">
+      <div
+        class="text-xs font-medium tracking-wide text-slate-400"
+        class:uppercase={$locale === 'en'}
+      >
         {$t('Total tokens')}
       </div>
       <div class="mt-1 text-2xl font-semibold text-slate-900">
@@ -363,7 +389,10 @@
       {@render deltaBadge(data.compare?.totalTokens, formatTokens)}
     </div>
     <div class="card">
-      <div class="text-xs font-medium uppercase tracking-wide text-slate-400">
+      <div
+        class="text-xs font-medium tracking-wide text-slate-400"
+        class:uppercase={$locale === 'en'}
+      >
         {$t('Input tokens')}
       </div>
       <div class="mt-1 text-2xl font-semibold text-slate-900">
@@ -372,7 +401,10 @@
       {@render deltaBadge(data.compare?.inputTokens, formatTokens)}
     </div>
     <div class="card">
-      <div class="text-xs font-medium uppercase tracking-wide text-slate-400">
+      <div
+        class="text-xs font-medium tracking-wide text-slate-400"
+        class:uppercase={$locale === 'en'}
+      >
         {$t('Output tokens')}
       </div>
       <div class="mt-1 text-2xl font-semibold text-slate-900">
@@ -381,7 +413,10 @@
       {@render deltaBadge(data.compare?.outputTokens, formatTokens)}
     </div>
     <div class="card">
-      <div class="text-xs font-medium uppercase tracking-wide text-slate-400">
+      <div
+        class="text-xs font-medium tracking-wide text-slate-400"
+        class:uppercase={$locale === 'en'}
+      >
         {$t('Cached tokens')}
       </div>
       <div class="mt-1 text-2xl font-semibold text-slate-900">
@@ -410,37 +445,42 @@
                formatTokens; the x-axis already switches hour↔day by bucket
                (formatTrendTick). The tooltip is overridden below to append the
                bucket's total spend, which the default (tokens-only) tooltip omits. -->
-          <AreaChart
-            data={trend}
-            x={(d) => d.date}
-            series={TREND_SERIES}
-            legend
-            props={{
-              xAxis: { ticks: trendTicks, format: formatTrendAxisValue },
-              yAxis: { format: formatTokens },
-            }}
-          >
-            <svelte:fragment slot="tooltip" let:x>
-              <Tooltip.Root let:data>
-                <Tooltip.Header value={x(data)} format={formatTrendAxisValue} />
-                <Tooltip.List>
-                  {#each TREND_SERIES as s (s.key)}
-                    <Tooltip.Item
-                      label={s.label}
-                      value={s.value(data)}
-                      color={s.color}
-                      format={formatTokens}
-                      valueAlign="right"
-                    />
-                  {/each}
-                  <Tooltip.Separator />
-                  <Tooltip.Item label={$t('Total cost')} valueAlign="right">
-                    {formatUsd(data.cost)}
-                  </Tooltip.Item>
-                </Tooltip.List>
-              </Tooltip.Root>
-            </svelte:fragment>
-          </AreaChart>
+          <!-- LayerChart reads series labels and axis formatters once at mount, so a
+               locale change (or the dictionary arriving after first paint) must remount
+               it or the legend stays in English. -->
+          {#key $locale}
+            <AreaChart
+              data={trend}
+              x={(d) => d.date}
+              series={TREND_SERIES}
+              legend
+              props={{
+                xAxis: { ticks: trendTicks, format: formatTrendAxisValue },
+                yAxis: { format: formatTokens },
+              }}
+            >
+              <svelte:fragment slot="tooltip" let:x>
+                <Tooltip.Root let:data>
+                  <Tooltip.Header value={x(data)} format={formatTrendTooltipValue} />
+                  <Tooltip.List>
+                    {#each TREND_SERIES as s (s.key)}
+                      <Tooltip.Item
+                        label={s.label}
+                        value={s.value(data)}
+                        color={s.color}
+                        format={formatTokens}
+                        valueAlign="right"
+                      />
+                    {/each}
+                    <Tooltip.Separator />
+                    <Tooltip.Item label={$t('Total cost')} valueAlign="right">
+                      {formatUsd(data.cost)}
+                    </Tooltip.Item>
+                  </Tooltip.List>
+                </Tooltip.Root>
+              </svelte:fragment>
+            </AreaChart>
+          {/key}
         </div>
       {:else}
         <div class="empty-state">{$t('No token usage recorded in this window yet.')}</div>

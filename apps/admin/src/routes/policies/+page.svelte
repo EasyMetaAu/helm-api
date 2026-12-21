@@ -248,7 +248,7 @@
 <section class="page">
   <header class="flex flex-col gap-2">
     <div class="min-w-0">
-      <h1 class="page-title">{$t('Policies')}</h1>
+      <h1 class="page-title">{$t('Routing rules')}</h1>
       <p class="section-desc">
         {$t(
           'Server-side routing rules. Each is a condition → action (force a lane). Policies override task lanes but never the execution fallback chain.',

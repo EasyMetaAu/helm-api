@@ -3,7 +3,7 @@
   import { getHealth, getVersion, type BuildInfo, type HealthState } from '$lib/api/gateway.js';
   import { formatStars, getStarCount, REPO } from '$lib/api/github.js';
   import { formatTimestamp } from '$lib/format.js';
-  import { t } from '$lib/i18n';
+  import { locale, t } from '$lib/i18n';
   import LocaleSwitcher from './LocaleSwitcher.svelte';
 
   // Unified header status cluster: live gateway health, version, GitHub stars,
@@ -83,7 +83,7 @@
   {#if showVersion && version}
     <span
       class="hidden tabular-nums text-slate-400 sm:inline"
-      title={`${version.gitSha} · ${formatTimestamp(version.builtAt)}`}
+      title={`${version.gitSha} · ${formatTimestamp(version.builtAt, $locale)}`}
       data-testid="gateway-version">v{version.version}</span
     >
   {/if}

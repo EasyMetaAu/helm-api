@@ -26,10 +26,10 @@ const dashboardTokenKeys = [
   // Calendar-day range picker + the day-over-day card delta: every locale
   // must translate these instead of falling back to the English source.
   'Yesterday',
-  'vs yesterday',
+  "vs yesterday's full day",
   'Yesterday: {value}',
   // Yesterday-view delta (yesterday vs the day before — a full-day-vs-full-day read).
-  'vs day before yesterday',
+  'vs the full day before',
   'Day before yesterday: {value}',
 ] as const;
 

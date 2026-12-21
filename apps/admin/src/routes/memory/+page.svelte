@@ -24,8 +24,9 @@
   import Modal from '$lib/components/Modal.svelte';
   import RefreshControl from '$lib/components/RefreshControl.svelte';
   import { formatTimestamp } from '$lib/format.js';
+  import { enumLabel } from '$lib/format/enum-labels.js';
   import { paginationItems } from '$lib/pagination.js';
-  import { t } from '$lib/i18n';
+  import { locale, t } from '$lib/i18n';
 
   // Memory management view (docs/13). Manages the gateway's long-tier memory: the
   // discrete FACTS it has learned plus the per-scope REFLECTIONS it merges. This
@@ -520,27 +521,29 @@
           <div>
             <p class="text-ink-muted">{$t('Last raw message')}</p>
             <p class="text-ink-strong">
-              {stats?.activity.lastMessageAt ? formatTimestamp(stats.activity.lastMessageAt) : '—'}
+              {stats?.activity.lastMessageAt
+                ? formatTimestamp(stats.activity.lastMessageAt, $locale)
+                : '—'}
             </p>
           </div>
           <div>
             <p class="text-ink-muted">{$t('Last observation')}</p>
             <p class="text-ink-strong">
               {stats?.activity.lastObservationAt
-                ? formatTimestamp(stats.activity.lastObservationAt)
+                ? formatTimestamp(stats.activity.lastObservationAt, $locale)
                 : '—'}
             </p>
           </div>
           <div>
             <p class="text-ink-muted">{$t('Last completed job')}</p>
             <p class="text-ink-strong">
-              {stats?.queue.newestDoneAt ? formatTimestamp(stats.queue.newestDoneAt) : '—'}
+              {stats?.queue.newestDoneAt ? formatTimestamp(stats.queue.newestDoneAt, $locale) : '—'}
             </p>
           </div>
           <div>
             <p class="text-ink-muted">{$t('Last refreshed')}</p>
             <p class="text-ink-strong">
-              {stats?.generatedAt ? formatTimestamp(stats.generatedAt) : '—'}
+              {stats?.generatedAt ? formatTimestamp(stats.generatedAt, $locale) : '—'}
             </p>
           </div>
         </div>
@@ -552,7 +555,11 @@
         {:else}
           <div class="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1">
             {#each stats.queue.byType as row (`${row.type}:${row.status}`)}
-              <span class="truncate text-ink-muted">{row.type} · {row.status}</span>
+              <span class="truncate text-ink-muted"
+                >{$t(enumLabel('memoryJobType', row.type))} · {$t(
+                  enumLabel('memoryJobStatus', row.status),
+                )}</span
+              >
               <span class="font-mono text-ink-strong">{compactNumber(row.count)}</span>
             {/each}
           </div>
@@ -629,7 +636,7 @@
                   >{scope.reflectionCount}</td
                 >
                 <td data-label={$t('Last updated')} class="px-3 py-2 text-ink-muted">
-                  {scope.lastUpdated ? formatTimestamp(scope.lastUpdated) : '—'}
+                  {scope.lastUpdated ? formatTimestamp(scope.lastUpdated, $locale) : '—'}
                 </td>
                 <td class="px-3 py-2 table-mode:text-right">
                   <button type="button" class="btn-secondary" onclick={() => pickScopeRow(scope)}
@@ -723,7 +730,7 @@
                     {/if}
                     <span>{$t('Version')} {reflection.version}</span>
                     <span aria-hidden="true">·</span>
-                    <span>{formatTimestamp(reflection.updatedAt)}</span>
+                    <span>{formatTimestamp(reflection.updatedAt, $locale)}</span>
                   </div>
                   <div class="flex shrink-0 gap-2">
                     <button
@@ -842,7 +849,7 @@
                       {fact.importance.toFixed(2)}
                     </td>
                     <td data-label={$t('Updated')} class="px-3 py-2 text-ink-muted">
-                      {formatTimestamp(fact.updatedAt)}
+                      {formatTimestamp(fact.updatedAt, $locale)}
                     </td>
                     <td class="px-3 py-2 table-mode:text-right">
                       <div class="flex justify-end gap-2">

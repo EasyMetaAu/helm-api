@@ -3,6 +3,7 @@
   import { base } from "$app/paths";
   import { goto } from "$app/navigation";
   import { page as pageStore } from "$app/stores";
+  import { enumLabel } from "$lib/format/enum-labels";
   import { locale, t } from "$lib/i18n";
   import {
     formatUsd,
@@ -10,6 +11,8 @@
     formatTimestamp,
     formatDurationMs,
     formatTps,
+    formatNumber,
+    formatDate,
   } from "$lib/format";
   import {
     formatTrendTick,
@@ -43,12 +46,14 @@
     range === "today" || range === "yesterday" ? "hour" : "day",
   );
   // Baseline for the period-over-period delta = the equally-long window immediately
-  // before the selected one (yesterday for today, the prior 7 days for 7d, etc).
+  // before the selected one: for today, the same number of hours just before midnight
+  // (NOT yesterday's whole day); for yesterday, the full day before; 7d/30d, the
+  // previous 7/30 days. The label names that baseline.
   const deltaLabel = $derived(
     range === "today"
-      ? $t("vs yesterday")
+      ? $t("vs the same-length period before")
       : range === "yesterday"
-        ? $t("vs day before")
+        ? $t("vs the full day before")
         : range === "all"
           ? ""
           : $t("vs previous period"),
@@ -192,11 +197,26 @@
     "hsl(var(--color-danger))",
   ];
 
-  function formatTrendAxisValue(value: unknown): string {
-    const date =
-      value instanceof Date ? value : new Date(value as string | number);
-    return formatTrendTick(date, bucket);
-  }
+  // Re-derived on a language switch so axis/tooltip re-render: zh `11:00` /
+  // `12月21日`, never `12:00 AM`.
+  const formatTrendAxisValue = $derived.by(() => {
+    const loc = $locale;
+    return (value: unknown): string => {
+      const date =
+        value instanceof Date ? value : new Date(value as string | number);
+      return formatTrendTick(date, bucket, loc);
+    };
+  });
+  const formatTrendTooltipValue = $derived.by(() => {
+    const loc = $locale;
+    return (value: unknown): string => {
+      const date =
+        value instanceof Date ? value : new Date(value as string | number);
+      return bucket === "day"
+        ? formatDate(date, loc)
+        : formatTimestamp(date, loc, { seconds: false });
+    };
+  });
 
   // Budget: percent used against the cap when there is one (docs/12 §4.3).
   const budget = $derived(stats?.budget ?? null);
@@ -356,7 +376,7 @@
       </div>
       <div class="mt-1 text-2xl font-semibold">
         {formatTps(stats.totals.avg_tps, (value) =>
-          $t("{value} tokens/s", { value }),
+          $t("{value} tok/s", { value }),
         )}
       </div>
     </div>
@@ -385,17 +405,15 @@
     <h2 class="section-header mb-2">{$t("Your budget")}</h2>
     {#if budget?.current_cycle}
       <p class="field-help">
-        {$t("Next reset")}: {new Date(
-          budget.current_cycle.resets_at,
-        ).toLocaleString()}
+        {$t("Next reset")}: {formatTimestamp(budget.current_cycle.resets_at, $locale)}
       </p>
       {#each [{ label: $t("Requests"), unit: budget.current_cycle.requests }, { label: $t("Tokens"), unit: budget.current_cycle.tokens }] as item (item.label)}
         {#if item.unit}
           <p class="mt-1 text-sm">
             {item.label}: {$t("{used} used, {remaining} remaining of {limit}", {
-              used: item.unit.used.toLocaleString(),
-              remaining: Math.max(0, item.unit.remaining).toLocaleString(),
-              limit: item.unit.limit.toLocaleString(),
+              used: formatNumber(item.unit.used, $locale),
+              remaining: formatNumber(Math.max(0, item.unit.remaining), $locale),
+              limit: formatNumber(item.unit.limit, $locale),
             })}
           </p>
         {/if}
@@ -417,7 +435,7 @@
         <p class="field-help mt-1.5">
           {$t("Resets every {hours}h. Over budget: {behavior}.", {
             hours: Math.round((budget.window_seconds ?? 0) / 3600),
-            behavior: budget?.behavior ?? "",
+            behavior: $t(enumLabel("overBudget", budget?.behavior)),
           })}
         </p>
       {/if}
@@ -430,6 +448,10 @@
       <h2 class="section-header mb-3">{$t("Token usage over time")}</h2>
       {#if trend.length > 0}
         <div class="h-64">
+          <!-- LayerChart reads series labels and axis formatters once at mount, so a
+               locale change (or the dictionary arriving after first paint) must remount
+               it or the legend stays in English. -->
+          {#key $locale}
           <AreaChart
             data={trend}
             x={(d) => d.date}
@@ -442,7 +464,7 @@
           >
             <svelte:fragment slot="tooltip" let:x>
               <Tooltip.Root let:data>
-                <Tooltip.Header value={x(data)} format={formatTrendAxisValue} />
+                <Tooltip.Header value={x(data)} format={formatTrendTooltipValue} />
                 <Tooltip.List>
                   {#each TREND_SERIES as s (s.key)}
                     <Tooltip.Item
@@ -461,6 +483,7 @@
               </Tooltip.Root>
             </svelte:fragment>
           </AreaChart>
+          {/key}
         </div>
       {:else}
         <div class="empty-state">
@@ -599,7 +622,7 @@
             {#each dailyRows as row (row.date.getTime())}
               <tr>
                 <td data-label={$t("Date")}>
-                  {formatTrendTick(row.date, "day")}
+                  {formatTrendTick(row.date, "day", $locale)}
                 </td>
                 <td data-label={$t("Requests")} class="table-mode:text-right">
                   {formatTokens(row.requests)}
@@ -652,16 +675,17 @@
                     class="link-inline"
                     href={`${base}/requests/${row.request_id}`}
                   >
-                    {formatTimestamp(new Date(row.created_at).toISOString())}
+                    {formatTimestamp(row.created_at, $locale)}
                   </a>
                 </td>
                 <td data-label={$t("Model")}>{row.served_model ?? "—"}</td>
-                <td data-label={$t("Lane")}>{row.lane}</td>
+                <td data-label={$t("Lane")}>{$t(enumLabel("lane", row.lane))}</td>
                 <td data-label={$t("Status")}>
                   <span
                     class="badge {row.status === 'ok'
                       ? 'badge-ok'
-                      : 'badge-error'}">{row.status}</span
+                      : 'badge-error'}"
+                    >{$t(enumLabel("status", row.status))}</span
                   >
                 </td>
                 <td data-label={$t("Tokens")} class="table-mode:text-right"

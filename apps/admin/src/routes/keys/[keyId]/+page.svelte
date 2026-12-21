@@ -12,7 +12,10 @@
   import {
     durationParts,
     formatCount,
+    formatDate,
     formatDurationMs,
+    formatNumber,
+    formatTimestamp,
     formatTokens,
     formatTps,
     formatUsd,
@@ -28,7 +31,8 @@
     filtersToSearch,
     todayLocalDate,
   } from '$lib/requests-filters.js';
-  import { t } from '$lib/i18n';
+  import { enumLabel } from '$lib/format/enum-labels.js';
+  import { locale, t } from '$lib/i18n';
 
   type Stats = {
     total: number;
@@ -168,10 +172,29 @@
     'hsl(var(--color-danger))',
   ];
 
-  function formatTrendAxisValue(value: unknown): string {
-    const date = value instanceof Date ? value : new Date(value as string | number);
-    return Number.isNaN(date.getTime()) ? String(value ?? '') : formatTrendTick(date, data.bucket);
-  }
+  // Axis ticks and tooltip header follow the active app locale (re-derived on a
+  // language switch so the chart re-renders): zh `11:00` / `12月21日`, never `12:00 AM`.
+  const formatTrendAxisValue = $derived.by(() => {
+    const loc = $locale;
+    return (value: unknown): string => {
+      const date = value instanceof Date ? value : new Date(value as string | number);
+      return Number.isNaN(date.getTime())
+        ? String(value ?? '')
+        : formatTrendTick(date, data.bucket, loc);
+    };
+  });
+  // The tooltip names the full moment (an hourly tick alone hides which day).
+  const formatTrendTooltipValue = $derived.by(() => {
+    const loc = $locale;
+    return (value: unknown): string => {
+      const date = value instanceof Date ? value : new Date(value as string | number);
+      return Number.isNaN(date.getTime())
+        ? String(value ?? '')
+        : data.bucket === 'day'
+          ? formatDate(date, loc)
+          : formatTimestamp(date, loc, { seconds: false });
+    };
+  });
 
   // ── Request list (scoped to this key) ────────────────────────────────────────
   // Only the most-recent page is shown here (no in-page pager); a "view all" link
@@ -211,7 +234,7 @@
   function budgetParts(k: ApiKeyView): string[] {
     const parts: string[] = [];
     if (k.budget_requests !== null) parts.push(`${formatCount(k.budget_requests)} req`);
-    if (k.budget_tokens !== null) parts.push(`${formatTokens(k.budget_tokens)} tok`);
+    if (k.budget_tokens !== null) parts.push(`${formatTokens(k.budget_tokens)} ${$t('tok')}`);
     if (k.budget_spend_usd !== null) parts.push(formatUsd(k.budget_spend_usd));
     if (parts.length > 0 && k.budget_weekly_anchor != null) {
       parts.push($t('Every 7 days'));
@@ -245,7 +268,7 @@
     <dl class="grid grid-cols-2 gap-x-6 gap-y-3 text-sm md:grid-cols-3 lg:grid-cols-4">
       <div>
         <dt class="text-xs uppercase tracking-wide text-slate-400">{$t('Role')}</dt>
-        <dd class="mt-0.5 text-ink-body">{key.role}</dd>
+        <dd class="mt-0.5 text-ink-body">{$t(enumLabel('role', key.role))}</dd>
       </div>
       <div>
         <dt class="text-xs uppercase tracking-wide text-slate-400">{$t('Allowed lanes')}</dt>
@@ -287,17 +310,18 @@
               : `→ ${key.degrade_lane ?? 'economy'}`})
             {#if key.weekly_budget}
               <div class="mt-1">
-                {$t('Next reset')}: {new Date(key.weekly_budget.resets_at).toLocaleString()}
+                {$t('Next reset')}: {formatTimestamp(key.weekly_budget.resets_at, $locale)}
               </div>
               {#each [{ label: $t('Requests'), unit: key.weekly_budget.requests }, { label: $t('Tokens'), unit: key.weekly_budget.tokens }, { label: $t('Spend (USD)'), unit: key.weekly_budget.spend_usd }] as item (item.label)}
                 {#if item.unit}
                   <div class="mt-1">
                     {item.label}: {$t('{used} used, {remaining} remaining of {limit}', {
-                      used: Number(item.unit.used.toFixed(6)).toLocaleString(),
-                      remaining: Number(
-                        Math.max(0, item.unit.remaining).toFixed(6),
-                      ).toLocaleString(),
-                      limit: item.unit.limit.toLocaleString(),
+                      used: formatNumber(Number(item.unit.used.toFixed(6)), $locale),
+                      remaining: formatNumber(
+                        Number(Math.max(0, item.unit.remaining).toFixed(6)),
+                        $locale,
+                      ),
+                      limit: formatNumber(item.unit.limit, $locale),
                     })}
                   </div>
                 {/if}
@@ -314,7 +338,7 @@
           {#if key.memory_mode === 'off'}
             {$t('Off')}
           {:else}
-            {key.memory_mode === 'observe' ? $t('Observe') : $t('Inject')}
+            {$t(enumLabel('memoryMode', key.memory_mode))}
             {#if key.memory_project_id}
               · {key.memory_project_id}
             {/if}
@@ -415,7 +439,9 @@
     </div>
     <div class="card">
       <div class="text-xs font-medium uppercase tracking-wide text-slate-400">{$t('Avg TPS')}</div>
-      <div class="mt-1 text-2xl font-semibold text-slate-900">{formatTps(stats.avgTps)}</div>
+      <div class="mt-1 text-2xl font-semibold text-slate-900">
+        {formatTps(stats.avgTps, (value) => $t('{value} tok/s', { value }))}
+      </div>
     </div>
     <div class="card">
       <div class="text-xs font-medium uppercase tracking-wide text-slate-400">{$t('Spend')}</div>
@@ -424,7 +450,10 @@
 
     <!-- Token stat cards -->
     <div class="card">
-      <div class="text-xs font-medium uppercase tracking-wide text-slate-400">
+      <div
+        class="text-xs font-medium tracking-wide text-slate-400"
+        class:uppercase={$locale === 'en'}
+      >
         {$t('Total tokens')}
       </div>
       <div class="mt-1 text-2xl font-semibold text-slate-900">
@@ -432,7 +461,10 @@
       </div>
     </div>
     <div class="card">
-      <div class="text-xs font-medium uppercase tracking-wide text-slate-400">
+      <div
+        class="text-xs font-medium tracking-wide text-slate-400"
+        class:uppercase={$locale === 'en'}
+      >
         {$t('Input tokens')}
       </div>
       <div class="mt-1 text-2xl font-semibold text-slate-900">
@@ -440,7 +472,10 @@
       </div>
     </div>
     <div class="card">
-      <div class="text-xs font-medium uppercase tracking-wide text-slate-400">
+      <div
+        class="text-xs font-medium tracking-wide text-slate-400"
+        class:uppercase={$locale === 'en'}
+      >
         {$t('Output tokens')}
       </div>
       <div class="mt-1 text-2xl font-semibold text-slate-900">
@@ -448,7 +483,10 @@
       </div>
     </div>
     <div class="card col-span-2 lg:col-span-1">
-      <div class="text-xs font-medium uppercase tracking-wide text-slate-400">
+      <div
+        class="text-xs font-medium tracking-wide text-slate-400"
+        class:uppercase={$locale === 'en'}
+      >
         {$t('Cached tokens')}
       </div>
       <div class="mt-1 text-2xl font-semibold text-slate-900">
@@ -472,37 +510,42 @@
         <div class="h-64">
           <!-- Same rich tooltip as the dashboard: each token series plus the
                bucket's total spend (the default tooltip is tokens-only). -->
-          <AreaChart
-            data={trend}
-            x={(d) => d.date}
-            series={TREND_SERIES}
-            legend
-            props={{
-              xAxis: { ticks: trendTicks, format: formatTrendAxisValue },
-              yAxis: { format: formatTokens },
-            }}
-          >
-            <svelte:fragment slot="tooltip" let:x>
-              <Tooltip.Root let:data>
-                <Tooltip.Header value={x(data)} format={formatTrendAxisValue} />
-                <Tooltip.List>
-                  {#each TREND_SERIES as s (s.key)}
-                    <Tooltip.Item
-                      label={s.label}
-                      value={s.value(data)}
-                      color={s.color}
-                      format={formatTokens}
-                      valueAlign="right"
-                    />
-                  {/each}
-                  <Tooltip.Separator />
-                  <Tooltip.Item label={$t('Total cost')} valueAlign="right">
-                    {formatUsd(data.cost)}
-                  </Tooltip.Item>
-                </Tooltip.List>
-              </Tooltip.Root>
-            </svelte:fragment>
-          </AreaChart>
+          <!-- LayerChart reads series labels and axis formatters once at mount, so a
+               locale change (or the dictionary arriving after first paint) must remount
+               it or the legend stays in English. -->
+          {#key $locale}
+            <AreaChart
+              data={trend}
+              x={(d) => d.date}
+              series={TREND_SERIES}
+              legend
+              props={{
+                xAxis: { ticks: trendTicks, format: formatTrendAxisValue },
+                yAxis: { format: formatTokens },
+              }}
+            >
+              <svelte:fragment slot="tooltip" let:x>
+                <Tooltip.Root let:data>
+                  <Tooltip.Header value={x(data)} format={formatTrendTooltipValue} />
+                  <Tooltip.List>
+                    {#each TREND_SERIES as s (s.key)}
+                      <Tooltip.Item
+                        label={s.label}
+                        value={s.value(data)}
+                        color={s.color}
+                        format={formatTokens}
+                        valueAlign="right"
+                      />
+                    {/each}
+                    <Tooltip.Separator />
+                    <Tooltip.Item label={$t('Total cost')} valueAlign="right">
+                      {formatUsd(data.cost)}
+                    </Tooltip.Item>
+                  </Tooltip.List>
+                </Tooltip.Root>
+              </svelte:fragment>
+            </AreaChart>
+          {/key}
         </div>
       {:else}
         <div class="empty-state">{$t('No token usage recorded in this window yet.')}</div>

@@ -9,7 +9,7 @@
     • lib/components/DecisionChain.svelte  — `decidedBy().key` (decision source),
                                              `evalReasonKey()` (eval fail-open reason)
   Without a static reference, `pnpm i18n:sync` prunes them from every locale and
-  they fall back to raw English (e.g. the nav showing "Dashboard" / English subtitles).
+  they fall back to raw English (e.g. the nav showing "Overview" / English subtitles).
 
   Listing them statically here keeps + translates them through i18n:sync.
   ⚠️  When you add or rename a dynamic nav item, quick-link, or direction, add its
@@ -21,7 +21,9 @@
 
 {#if false}
   <!-- nav + quick-link labels -->
-  {$t('Dashboard')}{$t('Requests')}{$t('Lanes')}{$t('Policies')}{$t('Classifier')}{$t('API Keys')}
+  {$t('Overview')}{$t('Requests')}{$t('Lanes')}{$t('Routing rules')}{$t('Classification')}{$t(
+    'API Keys',
+  )}
   {$t('Memory')}{$t('Providers')}{$t('Settings')}
   <!-- sidebar nav subtitles -->
   {$t('Traffic and health at a glance')}
@@ -64,8 +66,30 @@
   {$t('Reset Fable allowance')}
   {$t('Reset Claude usage')}
   {$t('Resets the whole 7-day limit for this Claude account.')}
-  {$t('Refills the Fable allowance and gives back what Fable used of the weekly limit. It does not reset the whole week.')}
+  {$t(
+    'Refills the Fable allowance and gives back what Fable used of the weekly limit. It does not reset the whole week.',
+  )}
   {$t('Restores the Claude limits listed below.')}
   <!-- Providers list: sortable column labels (sortLabel()) -->
   {$t('Account')}{$t('Remaining')}{$t('Used')}{$t('Calls')}{$t('Priority')}
+  <!-- enum display labels (lib/format/enum-labels.ts, rendered via $t(enumLabel(...))) -->
+  {$t('ok')}{$t('error')}{$t('partial')}{$t('rules')}{$t('eval')}{$t('default')}{$t('fallback')}{$t(
+    'None',
+  )}{$t('Minimal')}{$t('Low')}{$t('Medium')}{$t('High')}{$t('Extra high')}{$t('Max')}{$t(
+    'Pinned model',
+  )}{$t('Off')}{$t('Observe')}{$t('Inject')}{$t('Standard key')}{$t('Admin key')}{$t('degrade')}{$t(
+    'reject',
+  )}{$t('Metadata only')}{$t('Full payload for every request')}{$t(
+    'Incremental transcript per session',
+  )}{$t('Capturing memory')}{$t('Writing summaries')}{$t('Forgetting old memory')}{$t(
+    'Building search index',
+  )}{$t('Compacting history')}{$t('Queued')}{$t('Running')}{$t('Done')}{$t('Job failed')}{$t(
+    'Simple',
+  )}{$t('Standard')}{$t('Complex')}{$t('Needs reasoning')}{$t('Pass-through')}{$t('Chat')}{$t(
+    'Coding',
+  )}{$t('Math')}{$t('Writing')}{$t('Data extraction')}{$t('Tool use')}{$t('Vision')}{$t('Web')}{$t(
+    'Data',
+  )}{$t('Security')}
+  <!-- RangeFilter chips (RangeFilter.svelte, $t(opt.label)) -->
+  {$t('7d')}{$t('30d')}
 {/if}

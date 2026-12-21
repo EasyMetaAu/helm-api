@@ -120,7 +120,7 @@ describe('DecisionChain', () => {
   it('renders classifier output with confidence and matched dimensions', () => {
     render(DecisionChain, { detail: detail() });
     const cls = screen.getByTestId('chain-classifier');
-    expect(within(cls).getByText(/coding/)).toBeInTheDocument();
+    expect(within(cls).getByText(/Coding/)).toBeInTheDocument();
     expect(within(cls).getByText(/high/)).toBeInTheDocument();
     expect(within(cls).getByText(/0\.87/)).toBeInTheDocument();
     expect(within(cls).getByText(/has_code_fence/)).toBeInTheDocument();
@@ -142,7 +142,7 @@ describe('DecisionChain', () => {
     expect(within(evalSec).getByText(/1\.2s/)).toBeInTheDocument();
     // The eval verdict is restated here, attributed, so it is not mistaken for rules.
     const verdict = within(evalSec).getByTestId('eval-verdict');
-    expect(verdict).toHaveTextContent('coding');
+    expect(verdict).toHaveTextContent('Coding');
     expect(verdict).toHaveTextContent('high');
     expect(verdict).toHaveTextContent('0.87');
   });
@@ -325,7 +325,7 @@ describe('DecisionChain', () => {
     });
     const classifier = screen.getByTestId('chain-classifier');
     expect(
-      within(classifier).getAllByText('passthrough', { selector: '.badge-neutral' }),
+      within(classifier).getAllByText('Pass-through', { selector: '.badge-neutral' }),
     ).toHaveLength(1);
   });
 

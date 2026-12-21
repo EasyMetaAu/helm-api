@@ -1,3 +1,4 @@
+import { formatClock, formatDayTick } from '$lib/format.js';
 import { resolveWindow, type RangeKey } from './requests-filters.js';
 
 export type TrendBucket = 'hour' | 'day';
@@ -81,15 +82,10 @@ export function trendAxisTicks<T extends TrendPointLike>(
 export function formatTrendTick(
   date: Date,
   bucket: TrendBucket,
-  locale?: string | string[],
+  locale?: string,
   timeZone?: string,
 ): string {
-  const options: Intl.DateTimeFormatOptions =
-    bucket === 'day'
-      ? { month: 'numeric', day: 'numeric' }
-      : { hour: 'numeric', minute: '2-digit' };
-  if (timeZone) options.timeZone = timeZone;
   return bucket === 'day'
-    ? date.toLocaleDateString(locale, options)
-    : date.toLocaleTimeString(locale, options);
+    ? formatDayTick(date, locale, timeZone)
+    : formatClock(date, locale, timeZone);
 }

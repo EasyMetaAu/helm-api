@@ -177,12 +177,12 @@ test("managed provider UI creates, proxies, edits and removes a real gateway con
       mkdirSync(evidence, { recursive: true });
       await page.evaluate(() => localStorage.setItem("helm_admin_locale", "zh-hans"));
       await page.reload();
-      await expect(page.getByRole("button", { name: "添加供应商", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "添加提供商", exact: true })).toBeVisible();
       await page.screenshot({ path: join(evidence, "providers-overview.png"), fullPage: true });
-      await page.getByRole("button", { name: "添加供应商", exact: true }).click();
+      await page.getByRole("button", { name: "添加提供商", exact: true }).click();
       await page.screenshot({ path: join(evidence, "provider-login-options.png") });
       await page.getByRole("button", { name: "API Key", exact: true }).click();
-      await page.getByRole("combobox", { name: "供应商预设", exact: true }).selectOption("kimi");
+      await page.getByRole("combobox", { name: "提供商预设", exact: true }).selectOption("kimi");
       await page.getByLabel("模型别名", { exact: true }).fill("kimi/k3.1-pro[1m]");
       await page.getByLabel("上游模型 ID", { exact: true }).fill("k3.1-pro");
       await page.screenshot({ path: join(evidence, "provider-connection-form.png") });

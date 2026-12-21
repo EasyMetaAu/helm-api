@@ -97,7 +97,7 @@ test.describe("classifier chain", () => {
     await page.setViewportSize({ width: 1280, height: 1000 });
     await page.goto("/admin/classifier");
     await expect(
-      page.getByRole("main").getByRole("heading", { name: "Classifier", exact: true }),
+      page.getByRole("main").getByRole("heading", { name: "Classification", exact: true }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Add Jev", exact: true }).click();
     await expect(page.getByLabel("Classifier model 1", { exact: true })).toHaveValue(
@@ -114,7 +114,7 @@ test.describe("classifier chain", () => {
     expect(saved.eval.chain.map((c: { type: string }) => c.type)).toEqual(["jev", "chat"]);
     await page.evaluate(() => localStorage.setItem("helm_admin_locale", "zh-hans"));
     await page.reload();
-    await expect(page.getByText("分类器调用顺序", { exact: true })).toBeVisible();
+    await expect(page.getByText("分类模型调用顺序", { exact: true })).toBeVisible();
     await page.screenshot({ path: "/tmp/helm-jev-desktop.png", fullPage: true });
     await page.evaluate(() => localStorage.setItem("helm_admin_locale", "en"));
     await page.reload();
@@ -125,7 +125,7 @@ test.describe("classifier chain", () => {
     await expect(page.getByLabel("Classifier model 1", { exact: true })).toHaveValue("economy");
     await page.evaluate(() => localStorage.setItem("helm_admin_locale", "zh-hans"));
     await page.reload();
-    await expect(page.getByText("分类器调用顺序", { exact: true })).toBeVisible();
+    await expect(page.getByText("分类模型调用顺序", { exact: true })).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),

@@ -14,7 +14,7 @@
     type ManagedProviderView,
   } from '@helm/shared';
   import { t, locale } from '$lib/i18n';
-  import { formatCount, formatTokens, formatUsd } from '$lib/format';
+  import { formatCount, formatTimestamp, formatTokens, formatUsd } from '$lib/format';
   import Modal from './Modal.svelte';
 
   let {
@@ -493,9 +493,10 @@
                             </p>
                           </details>{/if}
                         {#if account.nextRetryAt}<p class="field-help mt-1 whitespace-normal">
-                            {$t('Next recovery attempt')}: {new Date(
+                            {$t('Next recovery attempt')}: {formatTimestamp(
                               account.nextRetryAt,
-                            ).toLocaleString($locale)}
+                              $locale,
+                            )}
                           </p>{/if}
                         {#if account.probeUntil && account.probeUntil > Date.now()}<p
                             class="field-help mt-1"

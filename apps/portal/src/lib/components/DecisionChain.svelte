@@ -5,6 +5,7 @@
   } from '$lib/format/serving-account.js';
   const CHAIN_SHOWN = 5;
   import { attemptCodeLabel } from '$lib/format/attempt-codes.js';
+  import { enumLabel } from '$lib/format/enum-labels.js';
   import type { RequestDetail } from '$lib/api/request-trail.js';
   import { formatDurationMs } from '$lib/format.js';
   import { t } from '$lib/i18n';
@@ -124,9 +125,9 @@
       {$t('The verdict that routed this request — the badge shows which layer decided it.')}
     </p>
     <div class="flex flex-wrap items-center gap-2 text-sm">
-      <span class="badge-neutral">{cls.task_type}</span>
+      <span class="badge-neutral">{$t(enumLabel('taskType', cls.task_type))}</span>
       {#if cls.complexity !== cls.task_type}
-        <span class="badge-neutral">{cls.complexity}</span>
+        <span class="badge-neutral">{$t(enumLabel('complexity', cls.complexity))}</span>
       {/if}
       <span class="text-ink-muted">{$t('confidence')} {cls.confidence.toFixed(2)}</span>
     </div>
@@ -206,8 +207,8 @@
              it here, explicitly attributed, so its provenance is unambiguous. -->
         <p data-testid="eval-verdict" class="mt-2 flex flex-wrap items-center gap-2 text-ink-body">
           <span>{$t('Eval verdict:')}</span>
-          <span class="badge-neutral">{cls.task_type}</span>
-          <span class="badge-neutral">{cls.complexity}</span>
+          <span class="badge-neutral">{$t(enumLabel('taskType', cls.task_type))}</span>
+          <span class="badge-neutral">{$t(enumLabel('complexity', cls.complexity))}</span>
           <span class="text-ink-muted">{$t('confidence')} {cls.confidence.toFixed(2)}</span>
         </p>
       {:else if detail.eval_fallback_reason}

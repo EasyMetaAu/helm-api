@@ -4,6 +4,7 @@
   import { goto } from '$app/navigation';
   import type { RequestListItem } from '$lib/api/requests.js';
   import { attemptCodeLabel } from '$lib/format/attempt-codes.js';
+  import { enumLabel } from '$lib/format/enum-labels.js';
   import {
     formatBytes,
     formatDurationMs,
@@ -11,7 +12,7 @@
     formatTps,
     formatUsd,
   } from '$lib/format.js';
-  import { t } from '$lib/i18n';
+  import { locale, t } from '$lib/i18n';
   import TokensCell from './TokensCell.svelte';
 
   // Shared request-list table (docs/07 columns). Renders the FULL decision trail so
@@ -61,7 +62,7 @@
   }
 
   function formatTs(ts: string): string {
-    return formatTimestamp(ts) || '—';
+    return formatTimestamp(ts, $locale) || '—';
   }
 
   // Distinct label styling per classification-stage decision layer (Principle 5).
@@ -179,7 +180,7 @@
         {$t('requested:')}
         {r.requested_model}
         {#if r.requested_reasoning_effort}
-          {r.requested_reasoning_effort}
+          {$t(enumLabel('effort', r.requested_reasoning_effort))}
         {/if}
       </div>
     {/if}
@@ -190,18 +191,18 @@
 {#snippet routingCell(r: RequestListItem)}
   <div data-testid="cell-routing" class="leading-tight">
     <div class="flex flex-wrap items-center gap-1.5">
-      <span class="badge-neutral">{r.lane || '—'}</span>
+      <span class="badge-neutral">{$t(enumLabel('lane', r.lane))}</span>
       <span
         data-testid="decided-by"
         class={decidedByClass(r.decided_by)}
         title={$t('Classification-stage decision source')}
       >
-        {r.decided_by}
+        {$t(enumLabel('decidedBy', r.decided_by))}
       </span>
     </div>
     <div class="mt-1 text-xs text-ink-muted">
-      {r.task_type || '—'}{#if r.complexity && r.complexity !== r.task_type}
-        · {r.complexity}{/if}
+      {$t(enumLabel('taskType', r.task_type))}{#if r.complexity && r.complexity !== r.task_type}
+        · {$t(enumLabel('complexity', r.complexity))}{/if}
     </div>
     {#if r.reasoning_effort}
       <div
@@ -209,7 +210,7 @@
         class="mt-1 font-mono text-xs text-ink-body"
         title={$t('Reasoning effort')}
       >
-        {r.reasoning_effort}
+        {$t(enumLabel('effort', r.reasoning_effort))}
       </div>
     {/if}
   </div>
@@ -218,7 +219,7 @@
 {#snippet servingCell(r: RequestListItem)}
   <div data-testid="cell-serving" class="mt-1 text-xs leading-tight">
     <div class="flex flex-wrap items-center gap-1.5">
-      <span class="text-ink-faint" aria-hidden="true">via</span>
+      <span class="text-ink-faint" aria-hidden="true">{$t('via')}</span>
       <span
         class="max-w-[12rem] truncate font-mono text-ink-body"
         title={accountTitle(r.serving_account) ?? r.served_provider ?? undefined}
@@ -281,7 +282,9 @@
 {#snippet performanceCell(r: RequestListItem)}
   <div data-testid="cell-performance" class="font-mono text-xs leading-tight">
     <div>{formatDurationMs(r.latency_ms)}</div>
-    <div data-testid="cell-tps" class="text-ink-muted">{formatTps(r.tps)}</div>
+    <div data-testid="cell-tps" class="text-ink-muted">
+      {formatTps(r.tps, (value) => $t('{value} tok/s', { value }))}
+    </div>
     <div data-testid="cell-request-body" class="text-ink-muted" title={$t('Request body')}>
       {formatBytes(r.request_body_bytes)}
     </div>

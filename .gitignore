@@ -56,3 +56,6 @@ apps/admin/tools/.translator.env
 
 # CodeGraph local index (per-machine, rebuilt from source — never committed)
 .codegraph/
+
+# Local UI/acceptance evidence (screenshots, captures — never committed)
+docs/evidence/

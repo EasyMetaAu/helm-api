@@ -10,8 +10,9 @@
   } from '$lib/api/request-trail.js';
   import { deepEqual } from '$lib/deep-equal.js';
   import { attemptCodeLabel } from '$lib/format/attempt-codes.js';
+  import { enumLabel } from '$lib/format/enum-labels.js';
   import { formatBytes, formatDurationMs, formatTimestamp, formatTps } from '$lib/format.js';
-  import { t } from '$lib/i18n';
+  import { locale, t } from '$lib/i18n';
   import Conversation from '$lib/components/Conversation.svelte';
   import CostBreakdown from '$lib/components/CostBreakdown.svelte';
   import DecisionChain from '$lib/components/DecisionChain.svelte';
@@ -259,7 +260,7 @@
           {$t('Follow how this request was classified, routed, and billed — step by step.')}
         </p>
         <p class="mt-1 text-sm text-ink-muted">
-          {formatTimestamp(d.ts) || $t('time not recorded')}
+          {formatTimestamp(d.ts, $locale) || $t('time not recorded')}
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
@@ -364,9 +365,7 @@
             <details class="mt-2 text-sm">
               <summary class="cursor-pointer">{$t('Why this account?')}</summary>
               <p>
-                {selection.strategy} · {selection.reason} · {formatTimestamp(
-                  new Date(selection.captured_at_ms).toISOString(),
-                )}
+                {selection.strategy} · {selection.reason} · {formatTimestamp(selection.captured_at_ms, $locale)}
               </p>
               <div class="cards-table-frame compact">
                 <table class="cards-table">
@@ -420,12 +419,12 @@
         <div>
           <dt class="text-xs uppercase tracking-wide text-slate-400">{$t('Reasoning effort')}</dt>
           <dd data-testid="reasoning-effort" class="mt-0.5 font-mono text-ink-body">
-            {d.reasoning_effort ?? '—'}
+            {$t(enumLabel('effort', d.reasoning_effort))}
           </dd>
         </div>
         <div>
           <dt class="text-xs uppercase tracking-wide text-slate-400">{$t('Lane')}</dt>
-          <dd class="mt-0.5 text-ink-body">{d.lane || '—'}</dd>
+          <dd class="mt-0.5 text-ink-body">{$t(enumLabel('lane', d.lane))}</dd>
         </div>
         <div>
           <dt class="text-xs uppercase tracking-wide text-slate-400">{$t('Latency')}</dt>
@@ -478,7 +477,7 @@
         </p>
         <dl data-testid="throughput" class="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
           <dt class="text-ink-muted">{$t('TPS')}</dt>
-          <dd data-testid="tps" class="text-right font-mono text-ink-strong">{formatTps(d.tps)}</dd>
+          <dd data-testid="tps" class="text-right font-mono text-ink-strong">{formatTps(d.tps, (value) => $t('{value} tok/s', { value }))}</dd>
 
           <dt class="text-ink-muted">{$t('Time to first token')}</dt>
           <dd data-testid="ttfb" class="text-right font-mono text-ink-strong">

@@ -169,7 +169,7 @@ test.describe("admin request debugging", () => {
     await expect(page.getByTestId("chain-attempts")).toBeVisible();
     const bodyText = (await page.locator("body").textContent()) ?? "";
     expect(bodyText).toContain(SEED_TRACE_ID); // trace_id surfaced
-    expect(bodyText).toContain("coding"); // classifier task_type
+    expect(bodyText).toContain("Coding"); // classifier task_type (rendered label; e2e runs in the default en locale)
     expect(bodyText).toContain("premium"); // lane candidate chain head
     expect(bodyText).toContain("best_reasoning_model"); // provider attempt alias
     // cost breakdown block is rendered

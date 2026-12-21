@@ -5,8 +5,14 @@
   import type { OAuthQuotaWindow, UpstreamProviderUsage } from '@helm/shared';
   import { getUpstreamUsage } from '$lib/api/upstream-usage.js';
   import { accountDetailHref } from '$lib/oauth-account-id.js';
-  import { durationParts, formatCount, formatTokens, formatUsd } from '$lib/format';
-  import { t } from '$lib/i18n';
+  import {
+    durationParts,
+    formatCount,
+    formatTimestamp,
+    formatTokens,
+    formatUsd,
+  } from '$lib/format';
+  import { locale, t } from '$lib/i18n';
 
   let result = $state<UpstreamProviderUsage | null>(null);
   let error = $state(false);
@@ -47,7 +53,7 @@
   const numberFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 
   const timestamp = (ms: number | null | undefined) =>
-    ms == null ? $t('Unknown') : new Date(ms).toLocaleString();
+    ms == null ? $t('Unknown') : formatTimestamp(ms, $locale);
 
   function planLabel(plan: string): string {
     return plan
@@ -377,7 +383,7 @@
                         >
                       </div>
                       <div class="text-ink-muted">
-                        <span>{formatTokens(usage.tokens)} tok</span> ·
+                        <span>{formatTokens(usage.tokens)} {$t('tok')}</span> ·
                         <span>{formatUsd(usage.costUsd)}</span>
                       </div>
                     {:else}
@@ -560,7 +566,7 @@
                         {$t('{n} req', { n: formatCount(usage.requests) })}
                       </div>
                       <div class="text-ink-muted">
-                        <span>{formatTokens(usage.tokens)} tok</span> ·
+                        <span>{formatTokens(usage.tokens)} {$t('tok')}</span> ·
                         <span>{formatUsd(usage.costUsd)}</span>
                       </div>
                     {:else}

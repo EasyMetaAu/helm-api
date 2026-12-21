@@ -135,8 +135,8 @@ describe("i18n maintenance workflow", () => {
   );
 
   it.each([
-    ["zh-hans", "兜底", /回退|备用/],
-    ["zh-hant", "備援", /回退|備用/],
+    ["zh-hans", "备用", /回退|兜底/],
+    ["zh-hant", "備用", /回退|備援|兜底/],
   ] as const)(
     "uses one execution-fallback term in %s",
     (locale, expected, rejected) => {
@@ -145,7 +145,6 @@ describe("i18n maintenance workflow", () => {
         "drag to reorder fallback",
         "Each provider/model actually tried, in order. If one fails, Helm falls back to the next.",
         "Execution fallback count",
-        "fallback",
         "Fallback (ordered)",
         "Fallbacks",
         "How many fallback models were tried before one succeeded.",

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import type { ApiKeyView } from '$lib/api/keys.js';
 import type { RequestDetail, RequestListItem } from '$lib/api/requests.js';
+import { formatTimestamp } from '$lib/format.js';
 import { DEFAULT_FILTERS, type RequestsFilters } from '$lib/requests-filters.js';
 import DetailPage from './[traceId]/+page.svelte';
 import { safeBackTo } from '$lib/nav.js';
@@ -214,10 +215,10 @@ describe('requests list page', () => {
     const first = rows[0];
     expect(first).toHaveTextContent('helm_live_ab12'); // key prefix
     expect(first).toHaveTextContent('gpt-4o'); // requested_model
-    expect(first).toHaveTextContent('coding'); // task_type
+    expect(first).toHaveTextContent('Coding'); // task_type
     expect(first).toHaveTextContent('high'); // complexity
     expect(first).toHaveTextContent('rules'); // decided_by
-    expect(within(first).getByTestId('reasoning-effort')).toHaveTextContent('xhigh');
+    expect(within(first).getByTestId('reasoning-effort')).toHaveTextContent('Extra high');
     expect(first).toHaveTextContent('premium'); // lane
     expect(within(first).getByTestId('cell-serving')).toHaveTextContent('anthropic'); // provider
     expect(within(first).getByTestId('cell-serving')).toHaveTextContent('claude-team-a'); // subscription account
@@ -292,7 +293,7 @@ describe('requests list page', () => {
       ]),
     });
     const cells = screen.getByTestId('request-row').querySelectorAll('td');
-    expect(cells[0]).toHaveTextContent('2026'); // time first
+    expect(cells[0]).toHaveTextContent(formatTimestamp('2026-05-31T10:00:00Z', 'en')); // time first
     expect(cells[1]).toHaveTextContent('ok'); // result before diagnostics
     expect(cells[2]).toHaveTextContent('helm_live_ab12'); // key
     expect(cells[2]).toHaveTextContent('Support case 42'); // session label (under the key)
@@ -303,7 +304,7 @@ describe('requests list page', () => {
     expect(cells[3]).toHaveTextContent('claude-team-a'); // concrete subscription account
     expect(cells[3]).toHaveTextContent('exec +1'); // execution fallback count
     expect(cells[4]).toHaveTextContent('premium'); // routing lane
-    expect(cells[4]).toHaveTextContent('coding'); // classifier task
+    expect(cells[4]).toHaveTextContent('Coding'); // classifier task
     expect(cells[4]).toHaveTextContent('high'); // classifier complexity
     // The request id is still one hover/click away on the time link.
     expect(cells[0].querySelector('a')).toHaveAttribute('title', 'tr_first');
@@ -1027,7 +1028,7 @@ describe('requests detail page', () => {
     });
 
     expect(screen.getByText('Reasoning effort')).toBeInTheDocument();
-    expect(screen.getByTestId('reasoning-effort')).toHaveTextContent('xhigh');
+    expect(screen.getByTestId('reasoning-effort')).toHaveTextContent('Extra high');
     expect(screen.getByTestId('payload-summary')).toBeInTheDocument();
   });
 

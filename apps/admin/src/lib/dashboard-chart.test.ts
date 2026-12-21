@@ -48,8 +48,11 @@ describe('dashboard chart helpers', () => {
   it('formats daily ticks as dates and hourly ticks as times', () => {
     const date = new Date(Date.UTC(2026, 5, 16, 13));
 
-    expect(formatTrendTick(date, 'day', 'en-US', 'UTC')).toBe('6/16');
-    expect(formatTrendTick(date, 'hour', 'en-US', 'UTC')).toBe('1:00 PM');
+    expect(formatTrendTick(date, 'day', 'en', 'UTC')).toBe('Jun 16');
+    expect(formatTrendTick(date, 'hour', 'en', 'UTC')).toBe('1:00 PM');
+    // Chinese UI: 24h clock and 月/日, never `12:00 AM` or `6/16`.
+    expect(formatTrendTick(date, 'day', 'zh-hans', 'UTC')).toBe('6月16日');
+    expect(formatTrendTick(date, 'hour', 'zh-hans', 'UTC')).toBe('13:00');
   });
 
   it('keeps hourly dashboard ranges hourly', () => {

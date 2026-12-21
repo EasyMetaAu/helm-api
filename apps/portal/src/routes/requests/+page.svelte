@@ -2,7 +2,8 @@
   import { base } from "$app/paths";
   import { goto } from "$app/navigation";
   import { page as pageStore } from "$app/stores";
-  import { t } from "$lib/i18n";
+  import { enumLabel } from "$lib/format/enum-labels";
+  import { locale, t } from "$lib/i18n";
   import {
     formatUsd,
     formatTimestamp,
@@ -468,7 +469,7 @@
                     href={detailHref(row.request_id)}
                     title={row.request_id}
                   >
-                    {formatTimestamp(new Date(row.created_at).toISOString())}
+                    {formatTimestamp(row.created_at, $locale)}
                   </a>
                 </td>
                 <td data-label={$t("Result")} class="px-3 py-2">
@@ -530,14 +531,16 @@
                 <td data-label={$t("Routing")} class="px-3 py-2">
                   <div data-testid="cell-routing" class="leading-tight">
                     <div class="flex flex-wrap items-center gap-1.5">
-                      <span class="badge-neutral">{row.lane || "—"}</span>
+                      <span class="badge-neutral"
+                        >{$t(enumLabel("lane", row.lane))}</span
+                      >
                       {#if row.decided_by}
                         <span
                           data-testid="decided-by"
                           class={decidedByClass[row.decided_by]}
                           title={$t("Decided by")}
                         >
-                          {$t(row.decided_by)}
+                          {$t(enumLabel("decidedBy", row.decided_by))}
                         </span>
                       {/if}
                     </div>
@@ -560,7 +563,7 @@
                     <div>{formatDurationMs(row.latency_ms)}</div>
                     <div data-testid="cell-tps" class="text-ink-muted">
                       {formatTps(row.tps, (value) =>
-                        $t("{value} tokens/s", { value }),
+                        $t("{value} tok/s", { value }),
                       )}
                     </div>
                   </div>
