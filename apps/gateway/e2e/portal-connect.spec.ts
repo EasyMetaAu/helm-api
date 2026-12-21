@@ -284,6 +284,13 @@ test("the three steps are numbered, one under the other, at every width", async 
     expect(Math.abs(three.x - one.x), `${width}: step 3 x`).toBeLessThan(2);
     expect(two.y, `${width}: step 2 under 1`).toBeGreaterThan(one.y + 40);
     expect(three.y, `${width}: step 3 under 2`).toBeGreaterThan(two.y + 40);
+    // Step 2 is one column too: the commands start at the same left edge, below the key.
+    const code = (await page.locator("pre").boundingBox()) as { x: number; y: number };
+    const keyRow = (await page.getByText("Your API key", { exact: true }).boundingBox()) as {
+      y: number;
+    };
+    expect(Math.abs(code.x - one.x), `${width}: code x`).toBeLessThan(2);
+    expect(code.y, `${width}: code under the key`).toBeGreaterThan(keyRow.y + 20);
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
       `${width}: no sideways scroll`,

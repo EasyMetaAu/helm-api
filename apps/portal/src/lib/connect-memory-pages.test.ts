@@ -24,8 +24,10 @@ describe("Connect page: three vertical steps", () => {
     expect(markup).not.toMatch(/class="[^"]*(?<![-\w])card(?![-\w])/);
   });
 
-  it("only splits inside a step, and only when each column is at least 40rem", () => {
-    expect(markup).toContain("minmax(min(100%,40rem),1fr)");
+  it("does not split a step into columns at any width", () => {
+    expect(markup).not.toMatch(/grid-cols-/);
+    expect(markup).not.toContain("minmax(min(100%,40rem)");
+    expect(markup).not.toMatch(/(?<![-\w])@(?:min-)?\[?[\w.]+\]?:(?:grid|flex-row)/);
   });
 
   it("offers the clients as one wrapping row of selectable options", () => {

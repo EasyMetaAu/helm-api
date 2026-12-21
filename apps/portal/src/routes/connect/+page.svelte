@@ -293,13 +293,9 @@ args = ["-y", "mcp-remote", "${mcpUrl}", "--header", "Authorization:Bearer <KEY>
             : $t("Configuration ready to copy")}</span
         >{/if}
     {/snippet}
-    <!-- Inside this step only: the facts on one side and the commands on the other, once
-         each side can be 40rem wide. A narrower page, and the MCP guide, stay one column. -->
-    <div
-      class={tab === "mcp"
-        ? "flex flex-col gap-6"
-        : "grid grid-cols-[repeat(auto-fit,minmax(min(100%,40rem),1fr))] items-start gap-x-10 gap-y-6"}
-    >
+    <!-- One column at every width: key and choices first, then the warning and commands.
+         A split left a large empty area on a wide screen. -->
+    <div class="flex flex-col gap-6">
       <div class="flex min-w-0 flex-col gap-4">
         <FactGrid
           layout="rows"
