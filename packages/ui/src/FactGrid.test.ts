@@ -1,0 +1,86 @@
+import { render, screen, within } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import FactGridHarness from './test/FactGridHarness.svelte';
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('FactGrid', () => {
+  it('is the one label/value implementation: label left, value right, in a description list', () => {
+    render(FactGridHarness);
+    const grid = screen.getByTestId('facts-under-test');
+    expect(grid).toHaveAttribute('data-ui', 'fact-grid');
+    expect(grid.tagName).toBe('DL');
+    const fact = screen.getByTestId('fact-model');
+    expect(within(fact).getByText('Model').tagName).toBe('DT');
+    expect(within(fact).getByText('Model')).toHaveClass('fact-label');
+    expect(within(fact).getByText('gpt-6.3-astra').closest('dd')).toHaveClass('fact-value');
+  });
+
+  it('omits facts with an empty value (null, undefined, empty string) but keeps 0', () => {
+    render(FactGridHarness);
+    expect(screen.queryByText('Empty')).toBeNull();
+    expect(screen.queryByText('Missing')).toBeNull();
+    expect(screen.getByTestId('fact-zero')).toHaveTextContent('0');
+  });
+
+  it('renders nothing when every fact is empty', () => {
+    render(FactGridHarness, {
+      items: [
+        { label: 'A', value: null },
+        { label: 'B', value: '' },
+      ],
+    });
+    expect(screen.queryByTestId('facts-under-test')).toBeNull();
+  });
+
+  it('a content snippet counts as a value', () => {
+    render(FactGridHarness, { items: [{ label: 'Rich', withContent: true }] });
+    expect(screen.getByTestId('rich')).toBeInTheDocument();
+  });
+
+  it('layout=rows is marked for the single-column hairline variant', () => {
+    render(FactGridHarness, { layout: 'rows' });
+    expect(screen.getByTestId('facts-under-test')).toHaveAttribute('data-layout', 'rows');
+  });
+
+  it('sets the column minimum as a custom property so 1440 gets 3-4 columns', () => {
+    render(FactGridHarness, { min: '15rem' });
+    expect(screen.getByTestId('facts-under-test').getAttribute('style')).toContain(
+      '--fact-min: 15rem',
+    );
+  });
+
+  it('shortens a long mono identifier and keeps the whole value in title', () => {
+    const id = 'fcd01c81-1bff-40cc-9d3a-aa11bb22cc33';
+    render(FactGridHarness, {
+      items: [{ label: 'Trace', value: id, mono: true, testid: 'fact-id' }],
+    });
+    const value = screen.getByTestId('fact-id').querySelector('dd [title]') as HTMLElement;
+    expect(value).toHaveAttribute('title', id);
+    expect(value.textContent).toBe('fcd01c81-1bf…cc33');
+    expect(value.textContent?.length).toBeLessThan(id.length);
+    expect(value).toHaveClass('font-mono');
+  });
+
+  it('does not shorten a short mono value', () => {
+    render(FactGridHarness, {
+      items: [{ label: 'Key', value: 'helm_live_7SLV', mono: true, testid: 'fact-key' }],
+    });
+    expect(screen.getByTestId('fact-key')).toHaveTextContent('helm_live_7SLV');
+  });
+
+  it('links a value that has an href', () => {
+    render(FactGridHarness, { items: [{ label: 'Key', value: 'Lukin', href: '/keys/k1' }] });
+    expect(screen.getByRole('link', { name: 'Lukin' })).toHaveAttribute('href', '/keys/k1');
+  });
+
+  it('copy puts the full value on the clipboard', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    const id = 'fcd01c81-1bff-40cc-9d3a-aa11bb22cc33';
+    render(FactGridHarness, { items: [{ label: 'Trace', value: id, mono: true, copy: true }] });
+    await user.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(writeText).toHaveBeenCalledWith(id);
+  });
+});
