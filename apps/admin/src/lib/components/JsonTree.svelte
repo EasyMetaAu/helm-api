@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Disclosure } from '@helm/ui';
   import { untrack } from 'svelte';
   import { t } from '$lib/i18n';
   import { imageDataUrl } from './imageData';
@@ -9,7 +10,7 @@
 
   // One node of the collapsible JSON tree (ported from llm-router's vanilla-JS
   // detail viewer, src/api/admin/views/detail.ts). Recursive: objects/arrays render
-  // as a native <details> open to DEFAULT_DEPTH; children render lazily on open and
+  // as an inline Disclosure open to DEFAULT_DEPTH; children render lazily on open and
   // are paginated at VISIBLE_LIMIT so a huge payload never blows up the DOM at once.
   // Long strings clip at STRING_LIMIT with an Expand toggle. Read-only — purely a view.
   const DEFAULT_DEPTH = 2;
@@ -89,29 +90,27 @@
 
 {#if isBranch}
   <div class="json-node" data-testid="json-node">
-    <details bind:open>
-      <summary class="cursor-pointer select-none py-1 md:py-0">
+    <Disclosure kind="raw" density="inline" bind:open>
+      {#snippet header()}
         {#if name != null}<span class="text-link">{name}: </span>{/if}<span class="text-ink-muted"
           >{kind === 'array' ? `Array(${entries.length})` : `Object(${entries.length})`}</span
         >
-      </summary>
-      {#if open}
-        <div class="ml-5 border-l border-border pl-3">
-          {#if depth >= MAX_RENDER_DEPTH}
-            <div class="text-ink-muted">{$t('Max depth reached')}</div>
-          {:else}
-            {#each entries.slice(0, visible) as [k, v] (k)}
-              <Self value={v} name={k} depth={depth + 1} />
-            {/each}
-            {#if remaining > 0}
-              <button type="button" class="mt-1 text-link underline" onclick={showMore}
-                >{$t('Show remaining {count} items', { count: remaining })}</button
-              >
-            {/if}
+      {/snippet}
+      <div class="ml-5 border-l border-border pl-3">
+        {#if depth >= MAX_RENDER_DEPTH}
+          <div class="text-ink-muted">{$t('Max depth reached')}</div>
+        {:else}
+          {#each entries.slice(0, visible) as [k, v] (k)}
+            <Self value={v} name={k} depth={depth + 1} />
+          {/each}
+          {#if remaining > 0}
+            <button type="button" class="mt-1 text-link underline" onclick={showMore}
+              >{$t('Show remaining {count} items', { count: remaining })}</button
+            >
           {/if}
-        </div>
-      {/if}
-    </details>
+        {/if}
+      </div>
+    </Disclosure>
   </div>
 {:else}
   <div class="json-node" data-testid="json-node">

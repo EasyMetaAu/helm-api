@@ -5,7 +5,7 @@
     DataTable,
     type DataColumn,
     EmptyState,
-    PageHeader,
+    Page,
     Section,
     Select,
     StatStrip,
@@ -448,39 +448,37 @@
   {/if}
 {/snippet}
 
-<div class="@container flex w-full flex-col gap-10">
-  <div class="flex flex-col gap-4">
-    <PageHeader
-      class="mb-0"
-      title={$t("Memory")}
-      description={$t("Review and curate what Helm remembers across sessions.")}
+<Page
+  title={$t("Memory")}
+  description={$t("Review and curate what Helm remembers across sessions.")}
+  testid="memory-page"
+>
+  {#snippet titleExtra()}
+    <button
+      type="button"
+      class="btn-help"
+      class:btn-help-open={showInfo}
+      aria-label={$t("What is memory?")}
+      aria-expanded={showInfo}
+      title={$t("What is memory?")}
+      onclick={() => setFlag("help", !showInfo)}
     >
-      {#snippet titleExtra()}
-        <button
-          type="button"
-          class="btn-help"
-          class:btn-help-open={showInfo}
-          aria-label={$t("What is memory?")}
-          aria-expanded={showInfo}
-          title={$t("What is memory?")}
-          onclick={() => setFlag("help", !showInfo)}
-        >
-          ?
-        </button>
-      {/snippet}
-      {#snippet secondary()}
-        <button
-          type="button"
-          class="btn-secondary"
-          disabled={!me}
-          onclick={() => setFlag("settings", true)}
-        >
-          {$t("Settings")}
-        </button>
-        <RefreshControl onRefresh={() => load()} />
-      {/snippet}
-    </PageHeader>
+      ?
+    </button>
+  {/snippet}
+  {#snippet secondary()}
+    <button
+      type="button"
+      class="btn-secondary"
+      disabled={!me}
+      onclick={() => setFlag("settings", true)}
+    >
+      {$t("Settings")}
+    </button>
+    <RefreshControl onRefresh={() => load()} />
+  {/snippet}
 
+  <div class="flex flex-col gap-4">
     {#if me && !disabled}
       <!-- Whether memory is on and whose it is, with the switch: no need to open Settings
          for the one thing most people come here to check. -->
@@ -679,7 +677,7 @@
       />
     </Section>
   {/if}
-</div>
+</Page>
 
 {#if showSettings && me}
   <MemorySettingsDialog
@@ -718,10 +716,10 @@
     onclose={() => (confirmingFactDelete = null)}
   >
     <h2 class="section-header">{$t("Delete fact")}</h2>
-    <p class="mt-2 text-sm text-amber-800">
+    <p class="mt-2 text-body text-amber-800">
       {$t("Remove this fact from memory? Helm stops using it.")}
     </p>
-    <p class="mt-2 max-w-full whitespace-normal text-sm text-ink-body">
+    <p class="mt-2 max-w-full whitespace-normal text-body text-ink-body">
       {confirmingFactDelete.factText}
     </p>
     <div class="mt-4 flex justify-end gap-2">
@@ -745,7 +743,7 @@
     onclose={() => (confirmingReflectionDelete = null)}
   >
     <h2 class="section-header">{$t("Delete reflection")}</h2>
-    <p class="mt-2 text-sm text-amber-800">
+    <p class="mt-2 text-body text-amber-800">
       {#if confirmingReflectionDelete.status === "active"}
         {$t("Remove this reflection? Helm stops using it.")}
       {:else}

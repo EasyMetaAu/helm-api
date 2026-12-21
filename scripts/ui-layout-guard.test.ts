@@ -88,7 +88,7 @@ const RULES: Rule[] = [
   {
     id: "G13",
     name: "no viewport grid breakpoints in routes (use container queries)",
-    count: (s) => matches(s, /(?<![-\w])(?:sm|md|lg|xl|2xl):grid-cols/g),
+    count: (s) => matches(s, /(?<![-\w@])(?:sm|md|lg|xl|2xl):grid-cols/g),
     applies: (file) => /^apps\/(?:admin|portal)\/src\/routes\//.test(file),
   },
 ];
@@ -200,6 +200,9 @@ describe("ui layout guard: pattern counters", () => {
   it("counts viewport grid breakpoints, only inside routes", () => {
     const g13 = RULES.find((r) => r.id === "G13")!;
     expect(g13.count('class="md:grid-cols-2 xl:grid-cols-[1fr_2fr] @3xl:grid-cols-2"', "x")).toBe(2);
+    // Container queries are the approved tool: only a viewport prefix counts.
+    expect(g13.count('class="@xl:grid-cols-2 @2xl:grid-cols-3 @sm:grid-cols-1"', "x")).toBe(0);
+    expect(g13.count('class="grid @xl:grid-cols-2 lg:grid-cols-3"', "x")).toBe(1);
     expect(g13.applies?.("apps/admin/src/routes/keys/+page.svelte")).toBe(true);
     expect(g13.applies?.("apps/admin/src/lib/components/Foo.svelte")).toBe(false);
   });

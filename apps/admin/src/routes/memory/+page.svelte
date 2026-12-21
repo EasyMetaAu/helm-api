@@ -1082,12 +1082,12 @@
 {#if confirmingFactDelete}
   <Modal label={$t('Confirm delete')} onclose={() => (confirmingFactDelete = null)}>
     <h2 class="section-header">{$t('Delete fact')}</h2>
-    <p class="mt-2 text-sm text-amber-800">
+    <p class="mt-2 text-body text-amber-800">
       {$t(
         'Remove this fact from memory? It is soft-deleted (pruned) — the gateway stops using it.',
       )}
     </p>
-    <p class="mt-2 max-w-full whitespace-normal text-sm text-ink-body">
+    <p class="mt-2 max-w-full whitespace-normal text-body text-ink-body">
       {confirmingFactDelete.factText}
     </p>
     <div class="mt-4 flex justify-end gap-2">
@@ -1102,7 +1102,7 @@
 {#if confirmingReflectionDelete}
   <Modal label={$t('Confirm delete')} onclose={() => (confirmingReflectionDelete = null)}>
     <h2 class="section-header">{$t('Delete reflection')}</h2>
-    <p class="mt-2 text-sm text-amber-800">
+    <p class="mt-2 text-body text-amber-800">
       {#if confirmingReflectionDelete.status === 'active'}
         {$t(
           'Remove this reflection? It is soft-deleted (archived) — the gateway stops injecting it.',

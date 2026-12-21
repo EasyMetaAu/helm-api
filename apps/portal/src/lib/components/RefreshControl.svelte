@@ -218,25 +218,25 @@
     <div
       data-testid="refresh-menu"
       role="menu"
-      class="absolute right-0 top-full z-20 mt-1 w-32 overflow-hidden rounded-md border border-slate-200 bg-white py-1 shadow-lg"
+      class="absolute right-0 top-full z-20 mt-1 w-32 overflow-hidden rounded-md border border-border bg-surface py-1 shadow-lg"
     >
       <button
         type="button"
         data-testid="refresh-interval-off"
         role="menuitemradio"
         aria-checked={intervalSeconds === 0}
-        class="flex w-full items-center justify-between px-3 py-1.5 text-sm transition-colors hover:bg-slate-50 {intervalSeconds ===
+        class="flex w-full items-center justify-between px-3 py-1.5 text-body transition-colors hover:bg-canvas {intervalSeconds ===
         0
           ? 'font-medium text-indigo-600'
-          : 'text-slate-700'}"
+          : 'text-ink-strong'}"
         onclick={() => selectInterval(0)}
       >
         {$t("Off")}
         {#if intervalSeconds === 0}<span aria-hidden="true">✓</span>{/if}
       </button>
-      <div class="my-1 border-t border-slate-100"></div>
+      <div class="my-1 border-t border-border-hair"></div>
       <p
-        class="px-3 pb-1 text-xs font-medium uppercase tracking-wide text-slate-400"
+        class="px-3 pb-1 text-caption font-medium uppercase tracking-wide text-ink-faint"
       >
         {$t("Auto refresh")}
       </p>
@@ -246,10 +246,10 @@
           data-testid="refresh-interval-{opt.seconds}"
           role="menuitemradio"
           aria-checked={intervalSeconds === opt.seconds}
-          class="flex w-full items-center justify-between px-3 py-1.5 text-sm transition-colors hover:bg-slate-50 {intervalSeconds ===
+          class="flex w-full items-center justify-between px-3 py-1.5 text-body transition-colors hover:bg-canvas {intervalSeconds ===
           opt.seconds
             ? 'font-medium text-indigo-600'
-            : 'text-slate-700'}"
+            : 'text-ink-strong'}"
           onclick={() => selectInterval(opt.seconds)}
         >
           {opt.label}

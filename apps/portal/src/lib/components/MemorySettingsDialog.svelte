@@ -75,7 +75,7 @@
     </div>
 
     <label
-      class="flex items-center justify-between gap-4 rounded-lg border border-border bg-canvas px-3 py-3 text-sm"
+      class="flex items-center justify-between gap-4 rounded-lg border border-border bg-canvas px-3 py-3 text-body"
     >
       <span>
         <span class="block field-label">{$t("Memory")}</span>
@@ -90,7 +90,7 @@
       />
     </label>
 
-    <label class="flex flex-col gap-1 text-sm">
+    <label class="flex flex-col gap-1 text-body">
       <span class="field-label">{$t("Memory mode")}</span>
       <Select
         fullWidth
@@ -103,7 +103,7 @@
       />
     </label>
 
-    <label class="flex flex-col gap-1 text-sm">
+    <label class="flex flex-col gap-1 text-body">
       <span class="field-label">{$t("Thread source")}</span>
       <Select
         fullWidth
@@ -116,7 +116,7 @@
       />
     </label>
 
-    <label class="flex flex-col gap-1 text-sm">
+    <label class="flex flex-col gap-1 text-body">
       <span class="field-label">{$t("Project")}</span>
       <input
         class="input"

@@ -54,7 +54,7 @@
             <a
               href={hrefForSeg(base, item.seg)}
               aria-current={isActive(item.seg) ? "page" : undefined}
-              class="whitespace-nowrap rounded-md px-2 py-1.5 md:px-3 text-sm font-medium transition-colors {isActive(
+              class="whitespace-nowrap rounded-md px-2 py-1.5 md:px-3 text-body font-medium transition-colors {isActive(
                 item.seg,
               )
                 ? 'bg-brand-soft text-ink'

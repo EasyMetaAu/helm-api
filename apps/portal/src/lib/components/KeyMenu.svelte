@@ -15,7 +15,7 @@
     <button
       type="button"
       {...props}
-      class="inline-flex min-h-11 items-center whitespace-nowrap rounded-full border border-border bg-canvas px-3 py-1.5 font-mono text-xs text-ink-body hover:text-ink fine:min-h-0"
+      class="inline-flex min-h-11 items-center whitespace-nowrap rounded-full border border-border bg-canvas px-3 py-1.5 font-mono text-caption text-ink-body hover:text-ink fine:min-h-0"
       data-testid="key-menu"
     >
       <span class="sr-only">{$t("Key menu")}:</span>

@@ -71,6 +71,33 @@ describe('Disclosure', () => {
     expect(screen.getByRole('button', { name: /Raw events/ })).toHaveClass('text-danger-fg');
   });
 
+  it('keeps the row density unless asked for inline (dense data views)', () => {
+    render(DisclosureHarness);
+    expect(screen.getByTestId('disc')).toHaveAttribute('data-density', 'row');
+    expect(screen.getByRole('button', { name: /Raw events/ })).toHaveClass('min-h-11');
+  });
+
+  it('inline density has no divider rule and no 44px row, but is still a real button', () => {
+    render(DisclosureHarness, { density: 'inline', initialOpen: true });
+    const root = screen.getByTestId('disc');
+    expect(root).toHaveAttribute('data-density', 'inline');
+    expect(root.getAttribute('class') ?? '').not.toContain('border-y');
+    const button = screen.getByRole('button', { name: /Raw events/ });
+    expect(button).not.toHaveClass('min-h-11');
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('disc-body')).toBeInTheDocument();
+  });
+
+  it('renders a rich header snippet inside the header button instead of the plain label', async () => {
+    const user = userEvent.setup();
+    render(DisclosureHarness, { rich: true });
+    const button = screen.getByRole('button', { name: /#4 content Hi/ });
+    expect(button).toContainElement(screen.getByTestId('disc-header'));
+    expect(screen.queryByText('Raw events')).toBeNull();
+    await user.click(button);
+    expect(screen.getByTestId('disc-body')).toBeInTheDocument();
+  });
+
   it('can name its header button for tests (triggerTestid) without touching the wrapper', () => {
     render(DisclosureHarness, { triggerTestid: 'disc-trigger' });
     const trigger = screen.getByTestId('disc-trigger');
