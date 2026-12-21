@@ -1,6 +1,6 @@
 import type { CompactionOverrides, Observation, RawMessage } from "@helm/shared";
 import type { ResolvedCompactionPricing } from "../catalog/cost.js";
-import type { MemoryStore } from "../store/ports.js";
+import type { MemoryObserverPage, MemoryStore } from "../store/ports.js";
 import {
   type AutoCompactionInputs,
   chooseAutoCompaction,
@@ -107,47 +107,52 @@ async function maybeEagerExtractFacts(
   }
 }
 
-// Completion-side re-mining — fixes the open-job COALESCING RACE. An observer job
-// snapshots the thread's messages ONCE at claim time; a turn that arrives WHILE it
-// runs is coalesced by the open-job unique index (`status IN (pending,running)`) into
-// this already-snapshotted running job and otherwise lost — no follow-up runs until
-// idle-flush (~1h later, via the lossier compaction→reflector path), defeating the
-// eager fast-path built for exactly "remember X". After the job is marked done, this
-// re-reads the thread and enqueues a FRESH observer job iff a new USER turn appeared
-// SINCE the snapshot (the worker then reads fresh and mines it).
-//
-// COST LEVER — gate on a new USER message, not "any new message": facts come SOLELY
-// from user turns (the eager extractor filters out assistant/tool noise), so an
-// assistant-only late turn would spawn a follow-up that re-runs the (cheap, nano)
-// extractor over the uncovered set for ZERO new facts. Re-enqueuing only on new user
-// content means we pay an extra extraction exactly when the race actually dropped a
-// fact-bearing turn — never for an assistant reply. Compaction of a late assistant-
-// only turn defers to the next user turn / idle-flush; no fact is ever lost.
-//
-// The gate is "new USER message since snapshot", NOT "uncovered history exists": the
-// eager fact path never advances coverage (it writes facts, not observations), so a
-// coverage-based gate would re-enqueue a short thread on EVERY run forever — the same
-// hot-loop that already afflicts idle-flush on some threads. New-since-snapshot is
-// monotonic: each follow-up advances the frontier, so a burst drains and a quiet
-// thread stops — terminating by construction. FAIL-OPEN: any error is swallowed +
-// logged, and the open-job unique index collapses a concurrent enqueue to ONE lock per
-// thread, so a double-fire can never spawn two observers. idle-flush stays as
-// defense-in-depth.
+// Use the same account scope and limits for the snapshot and the completion
+// check. Only legacy stores without a usable paging API read the whole thread.
+async function readObserverPage(
+  job: ObserverJob,
+  store: MemoryStore,
+  bounded: boolean,
+): Promise<MemoryObserverPage> {
+  const scope = { accountId: job.accountId, threadId: job.threadId };
+  if (bounded && store.listObserverMessagesPage !== undefined) {
+    return store.listObserverMessagesPage({
+      ...scope,
+      limit: OBSERVER_PAGE_MESSAGES,
+      maxBytes: OBSERVER_PAGE_BYTES,
+      maxTokens: OBSERVER_PAGE_TOKENS,
+    });
+  }
+  return {
+    messages: await store.listMessages(scope),
+    expectedFrontier: null,
+    nextCursor: null,
+    hasMore: false,
+  };
+}
+
+// An enqueue during extraction coalesces into the running job, whose snapshot
+// cannot see the new turn. Recheck AFTER releasing the open-job lock, so a
+// concurrent enqueue either gets picked up here or creates its own pending job.
+// Only new user messages need mining. Requeuing every uncovered message would
+// loop forever on short threads because eager extraction never moves the frontier.
 async function maybeReenqueueForLateMessages(
   job: ObserverJob,
-  snapshotMessageIds: Set<string>,
+  snapshot: MemoryObserverPage,
+  bounded: boolean,
   deps: ObserverDeps,
 ): Promise<void> {
   try {
-    const current = await deps.memoryStore.listMessages({
-      accountId: job.accountId,
-      threadId: job.threadId,
-    });
-    const lateUserCount = current.reduce(
+    const current = await readObserverPage(job, deps.memoryStore, bounded);
+    const snapshotMessageIds = new Set(snapshot.messages.map((m) => m.id));
+    const lateUserCount = current.messages.reduce(
       (n, m) => (m.role === "user" && !snapshotMessageIds.has(m.id) ? n + 1 : n),
       0,
     );
-    if (lateUserCount === 0) {
+    // A new turn can also push the tail beyond the byte/token limit. The next
+    // run will compact the full page before it can read that tail.
+    const pageOverflowed = current.hasMore && !snapshot.hasMore;
+    if (lateUserCount === 0 && !pageOverflowed) {
       deps.log("memory.observer.recheck_clean", { thread_id: job.threadId });
       return;
     }
@@ -394,26 +399,9 @@ export async function runObserverJob(
       });
       return { observationId: null, sourceMessageRange: null };
     }
-    const observerPage = bounded
-      ? await deps.memoryStore.listObserverMessagesPage?.({
-          accountId: job.accountId,
-          threadId: job.threadId,
-          limit: OBSERVER_PAGE_MESSAGES,
-          maxBytes: OBSERVER_PAGE_BYTES,
-          maxTokens: OBSERVER_PAGE_TOKENS,
-        })
-      : undefined;
-    const all =
-      observerPage?.messages ??
-      (await deps.memoryStore.listMessages({
-        accountId: job.accountId,
-        threadId: job.threadId,
-      }));
-    // The snapshot frontier: the message ids THIS run can see. A turn that lands
-    // after this read — coalesced into this still-running job by the open-job unique
-    // index — is invisible here. The completion re-check compares against this set so
-    // the lost turn gets a fresh job (see maybeReenqueueForLateMessages).
-    const snapshotMessageIds = new Set(all.map((m) => m.id));
+    const observerPage = await readObserverPage(job, deps.memoryStore, bounded);
+    const all = observerPage.messages;
+    const recheck = () => maybeReenqueueForLateMessages(job, observerPage, bounded, deps);
     const existing = bounded
       ? []
       : await deps.memoryStore.listObservations({
@@ -421,7 +409,7 @@ export async function runObserverJob(
           threadId: job.threadId,
         });
     const covered = bounded
-      ? new Set(observerPage?.coveredMessageIds ?? [])
+      ? new Set(observerPage.coveredMessageIds ?? [])
       : alreadyObservedMessageIds(
           all,
           existing.map((o) => o.sourceMessageRange),
@@ -446,7 +434,7 @@ export async function runObserverJob(
     const nowMs = deps.now().getTime();
     const newestMessageMs = all.reduce((max, m) => Math.max(max, m.createdAt.getTime()), 0);
     const idle =
-      observerPage?.hasMore === true ||
+      observerPage.hasMore ||
       (all.length > 0 && nowMs - newestMessageMs >= tunables.idleFlushS * 1000);
     // Context-pressure footprint = the ACTIVE prompt size, not the full raw audit
     // history. Inject suppresses covered raw messages (they are represented by
@@ -512,7 +500,6 @@ export async function runObserverJob(
     if (selected === undefined) {
       const pageFullyCovered =
         atomicBounded &&
-        observerPage !== undefined &&
         observerPage.messages.length > 0 &&
         observerPage.coveredMessageIds?.length === observerPage.messages.length &&
         observerPage.nextCursor !== null;
@@ -535,13 +522,14 @@ export async function runObserverJob(
           deps.log("memory.observer.frontier_stale", { thread_id: job.threadId });
           return { observationId: null, sourceMessageRange: null };
         }
+        if (!observerPage.hasMore) await recheck();
         deps.log("memory.observer.coverage_advanced", { thread_id: job.threadId });
         return { observationId: null, sourceMessageRange: null };
       }
       // No compaction this run → mine the uncovered turns for durable facts.
       await maybeEagerExtractFacts(job, all, covered, deps);
       await updateClaimedJobStatus(deps.memoryStore, job, "done");
-      if (!bounded) await maybeReenqueueForLateMessages(job, snapshotMessageIds, deps);
+      await recheck();
       const lastDecision = decisions.at(-1)?.decision;
       deps.log("memory.observer.noop_compaction_skipped", {
         thread_id: job.threadId,
@@ -561,7 +549,7 @@ export async function runObserverJob(
       // no-compaction run, so the eager fact pass applies.
       await maybeEagerExtractFacts(job, all, covered, deps);
       await updateClaimedJobStatus(deps.memoryStore, job, "done");
-      if (!bounded) await maybeReenqueueForLateMessages(job, snapshotMessageIds, deps);
+      await recheck();
       deps.log("memory.observer.noop_no_old_messages", { thread_id: job.threadId });
       return { observationId: null, sourceMessageRange: null };
     }
@@ -608,7 +596,7 @@ export async function runObserverJob(
       ...(importance !== undefined ? { importance } : {}),
       ...(tags !== undefined ? { tags } : {}),
     };
-    const hasRemainder = observerPage?.hasMore === true || compressed.length < all.length;
+    const hasRemainder = observerPage.hasMore || compressed.length < all.length;
     const observerScope = {
       accountId: job.accountId,
       threadId: job.threadId,
@@ -621,7 +609,7 @@ export async function runObserverJob(
           job: { id: job.jobId, scope: observerScope, leaseGeneration: leaseGeneration ?? 0 },
           action: "observe",
           observation: observationInput,
-          expectedFrontier: observerPage?.expectedFrontier ?? null,
+          expectedFrontier: observerPage.expectedFrontier,
           nextFrontier: {
             createdAtMs: last.createdAt.getTime(),
             id: last.id,
@@ -632,7 +620,7 @@ export async function runObserverJob(
         ? await deps.memoryStore.appendObservationAndAdvanceFrontier?.({
             accountId: job.accountId,
             observation: observationInput,
-            expectedFrontier: observerPage?.expectedFrontier ?? null,
+            expectedFrontier: observerPage.expectedFrontier,
             nextFrontier: {
               createdAtMs: last.createdAt.getTime(),
               id: last.id,
@@ -658,6 +646,8 @@ export async function runObserverJob(
         });
       }
     }
+    // A partial page already scheduled its successor at commit.
+    if (bounded && !hasRemainder) await recheck();
     deps.log("memory.observer.compressed", {
       thread_id: job.threadId,
       observation_id: observationId,

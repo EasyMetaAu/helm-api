@@ -699,6 +699,84 @@ describe("runObserverJob — re-enqueue on a turn that arrives during the run", 
     });
   });
 
+  it("recovers turns coalesced during eager extraction on a leased, paged observer", async () => {
+    const turns = makeMessages(6);
+    let messages = turns.slice(0, 2);
+    const { store } = makeFakeStore([]);
+    store.listObserverMessagesPage = vi.fn(async () => ({
+      messages,
+      expectedFrontier: null,
+      nextCursor: null,
+      hasMore: false,
+    }));
+    store.commitObserverPage = vi.fn(async () => ({ observationId: "obs" }));
+    const deps = makeDeps(store, {
+      extractFactsFromMessages: async () => {
+        // The later requests cross the threshold while the first job is still running.
+        messages = turns;
+        return [];
+      },
+    });
+    const job = { ...JOB, projectId: "proj-x", leaseGeneration: 1 };
+    await runObserverJob(job, deps);
+
+    expect(store.commitObserverPage).not.toHaveBeenCalled();
+    expect(store.updateJobStatus).toHaveBeenCalledWith(JOB.jobId, "done", undefined, 1);
+    expect(store.enqueueJob).toHaveBeenCalledTimes(1);
+    expect(store.updateJobStatus).toHaveBeenCalledBefore(vi.mocked(store.enqueueJob));
+    expect(store.enqueueJob).toHaveBeenCalledWith({
+      type: "observer",
+      scope: { accountId: "acct-a", threadId: "thread-1", projectId: "proj-x" },
+    });
+    expect(store.listMessages).not.toHaveBeenCalled();
+    expect((await runObserverJob({ ...job, jobId: "next" }, deps)).observationId).toBe("obs");
+  });
+
+  it.each([
+    { change: "unchanged", jobs: 0 },
+    { change: "assistant only", jobs: 0 },
+    { change: "overflow into a second page", jobs: 1 },
+  ])("checks a short page at completion ($change)", async ({ change, jobs }) => {
+    const turns = makeShortThread();
+    const { store } = makeFakeStore([]);
+    let completed = false;
+    store.listObserverMessagesPage = vi.fn(async () => ({
+      messages: completed && change === "assistant only" ? turns : turns.slice(0, 1),
+      expectedFrontier: null,
+      nextCursor: null,
+      hasMore: completed && change === "overflow into a second page",
+    }));
+    store.updateJobStatus = vi.fn(async () => {
+      completed = true;
+    });
+    store.commitObserverPage = vi.fn(async () => ({ observationId: "unused" }));
+    await runObserverJob({ ...JOB, leaseGeneration: 1 }, makeDeps(store));
+    expect(store.enqueueJob).toHaveBeenCalledTimes(jobs);
+    expect(store.listMessages).not.toHaveBeenCalled();
+  });
+
+  it("picks up new user turns during an idle summary that consumes its entire page", async () => {
+    const { store } = makeFakeStore([]);
+    const snapshot = makeShortThread();
+    const late = userMsg("late", "new message", 0);
+    let messages = snapshot;
+    store.listObserverMessagesPage = vi.fn(async () => ({
+      messages,
+      expectedFrontier: null,
+      nextCursor: null,
+      hasMore: false,
+    }));
+    store.commitObserverPage = vi.fn(async () => {
+      messages = [late]; // The frontier advanced past the snapshot.
+      return { observationId: "obs" };
+    });
+    const deps = makeDeps(store, { now: () => new Date(NOW.getTime() + 7_200_000) });
+    await runObserverJob({ ...JOB, leaseGeneration: 1 }, deps);
+    expect(store.commitObserverPage).toHaveBeenCalledTimes(1);
+    expect(store.enqueueJob).toHaveBeenCalledTimes(1);
+    expect(store.listMessages).not.toHaveBeenCalled();
+  });
+
   it("does not materialize an oversized thread history", async () => {
     const { store, jobUpdates } = makeFakeStore(makeShortThread());
     store.getThreadMeta = vi.fn(async () => ({

@@ -1,20 +1,21 @@
+import { DatabaseSync } from "node:sqlite";
+import { projectScopedThreadId } from "@helm/core";
 import { expect, test } from "@playwright/test";
 import { CAPTURE_PATH, type UpstreamCapture } from "./fixtures/mock-upstream.js";
 
-// e2e.memory (docs/08 Phase 2) — black-box the inject + background-worker chain
+// e2e.memory (docs/08 Phase 2) — exercise the inject + background-worker chain
 // over real HTTP into a real gateway + the deterministic mock upstream. The unit
 // tests prove inject assembly + the queue + the worker in isolation; this spec
 // proves the SEAMS hold end-to-end:
 //   (1) a streamed inject request still produces a correct SSE stream (inject must
 //       not break protocol translation — CLAUDE.md principle 8 / docs/05);
-//   (2) the assembled memory prefix actually reaches the upstream request;
+//   (2) the assembled memory reminder actually reaches the upstream request;
 //   (3) the background worker drains the enqueued observer job off the request path
 //       (the inject request enqueues; the worker compresses LATER);
 //   (4) inject is fully fail-open — a degenerate inject request still returns 200.
 //
-// Determinism: the mock is offline + fixed; the worker runs on a 250ms interval
-// (playwright.config HELM_MEMORY_WORKER_INTERVAL_MS) so the drain happens inside
-// the test window. Prompts hit the Layer-1 rule classifier (eval OFF).
+// The 250ms worker interval controls scheduling only. Wait for the commit in
+// the fixture database before sending the single follow-up request.
 
 const TEST_KEY = "helm_live_e2e_testkey";
 const OPENAI_AUTH = { Authorization: `Bearer ${TEST_KEY}`, "Content-Type": "application/json" };
@@ -33,6 +34,28 @@ function memHeaders(threadId: string) {
     "x-memory-mode": "inject",
     "x-thread-id": threadId,
   };
+}
+
+async function waitForObservation(threadId: string, marker: string) {
+  // Both compaction cases use the thread id as their private project id.
+  const storedId = projectScopedThreadId("acct_e2e", threadId, threadId);
+  const db = new DatabaseSync(new URL("../.e2e-data/helm.db", import.meta.url), { readOnly: true });
+  try {
+    const observation = db.prepare(`
+      SELECT 1 FROM memory_observations
+      WHERE thread_id = ? AND status = 'active' AND expired_at IS NULL
+        AND instr(observation_text, ?) > 0
+      LIMIT 1
+    `);
+    await expect
+      .poll(() => observation.get(storedId, marker), {
+        message: `Waiting for ${marker} in a committed observation on ${threadId}`,
+        timeout: 10_000,
+      })
+      .toBeDefined();
+  } finally {
+    db.close();
+  }
 }
 
 test.describe("memory inject + worker", () => {
@@ -63,21 +86,16 @@ test.describe("memory inject + worker", () => {
     request,
   }) => {
     const threadId = `t-prefix-${Date.now()}`;
+    // A previous repeat's project reflection can contain the very same marker.
+    const headers = { ...memHeaders(threadId), "x-project-id": threadId };
 
-    // #230 trailing-reminder model: inject NO LONGER re-injects verbatim recent
-    // turns (the client owns the live window). It injects DISTILLED memory —
-    // facts / observations / reflections — as a trailing <system-reminder>. So to
-    // prove the inject seam end-to-end we must first make the deterministic
-    // observer FORM an observation: cross the size trigger (segment_min_tokens =
-    // 2048), which ALWAYS compacts — memory formation is not economically gated
-    // (compaction-policy.ts). Seed with INJECT-mode turns: compaction is enqueued
-    // on the INJECT path (observe is write-only and never enqueues an observer
-    // job — pure-observe threads defer compaction to idle-flush). Large turns
-    // clear the size threshold.
+    // Cross both the 2048-token trigger and the four-message keep floor.
+    // The client owns the live window, so only distilled memory can bring a
+    // dropped turn back in the trailing <system-reminder>.
     const filler = "lorem ipsum dolor sit amet consectetur ".repeat(90); // ~3.5 KB/turn
     for (let i = 0; i < 5; i++) {
       const res = await request.post("/v1/chat/completions", {
-        headers: memHeaders(threadId),
+        headers,
         data: {
           model: "auto",
           messages: [{ role: "user", content: `marker-turn-${i}: ${filler}` }],
@@ -85,14 +103,13 @@ test.describe("memory inject + worker", () => {
       });
       expect(res.status()).toBe(200);
     }
-    // Worker (250ms interval) drains the observer job + compacts the oldest segment.
-    await new Promise((r) => setTimeout(r, 1500));
+    await waitForObservation(threadId, "marker-turn-0");
 
     // A fresh single-turn inject request: the observation covers dropped turns that
     // are NOT in this window, so it is non-redundant and rides upstream as a
     // trailing <system-reminder>, alongside the verbatim current turn.
     const res = await request.post("/v1/chat/completions", {
-      headers: memHeaders(threadId),
+      headers,
       data: { model: "auto", messages: [{ role: "user", content: "what did we discuss?" }] },
     });
     expect(res.status()).toBe(200);
@@ -134,11 +151,7 @@ test.describe("memory inject + worker", () => {
       expect(res.status()).toBe(200);
     }
 
-    // The worker runs on a 250ms interval; give it a few ticks to claim + compress.
-    // Proof the drain happened OFF the request path: the deterministic observation
-    // exists ONLY after the worker ran, and a later inject request surfaces it (the
-    // enqueuing requests above all returned 200 before any compaction).
-    await new Promise((r) => setTimeout(r, 1500));
+    await waitForObservation(threadId, "drain-turn-0");
 
     const res = await request.post("/v1/chat/completions", {
       headers,
