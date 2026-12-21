@@ -1431,5 +1431,10 @@
   "Writing summaries": "Writing summaries",
   "Forgetting old memory": "Forgetting old memory",
   "Building search index": "Building search index",
-  "Compacting history": "Compacting history"
+  "Compacting history": "Compacting history",
+  "Pass-through": "Pass-through",
+  "Standard": "Standard",
+  "Needs reasoning": "Needs reasoning",
+  "7d": "7d",
+  "30d": "30d"
 }

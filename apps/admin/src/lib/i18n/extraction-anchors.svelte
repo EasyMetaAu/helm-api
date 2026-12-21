@@ -85,7 +85,11 @@
     'Building search index',
   )}{$t('Compacting history')}{$t('Queued')}{$t('Running')}{$t('Done')}{$t('Job failed')}{$t(
     'Simple',
-  )}{$t('Complex')}{$t('Chat')}{$t('Coding')}{$t('Math')}{$t('Writing')}{$t('Data extraction')}{$t(
-    'Tool use',
-  )}{$t('Vision')}{$t('Web')}{$t('Data')}{$t('Security')}
+  )}{$t('Standard')}{$t('Complex')}{$t('Needs reasoning')}{$t('Pass-through')}{$t('Chat')}{$t(
+    'Coding',
+  )}{$t('Math')}{$t('Writing')}{$t('Data extraction')}{$t('Tool use')}{$t('Vision')}{$t('Web')}{$t(
+    'Data',
+  )}{$t('Security')}
+  <!-- RangeFilter chips (RangeFilter.svelte, $t(opt.label)) -->
+  {$t('7d')}{$t('30d')}
 {/if}

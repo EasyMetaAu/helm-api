@@ -47,8 +47,16 @@ export const ENUM_LABELS = {
     compactor: 'Compacting history',
   },
   memoryJobStatus: { pending: 'Queued', running: 'Running', done: 'Done', failed: 'Job failed' },
-  complexity: { simple: 'Simple', medium: 'Medium', complex: 'Complex' },
+  complexity: {
+    simple: 'Simple',
+    medium: 'Medium',
+    standard: 'Standard',
+    complex: 'Complex',
+    reasoning: 'Needs reasoning',
+    passthrough: 'Pass-through',
+  },
   taskType: {
+    passthrough: 'Pass-through',
     chat: 'Chat',
     coding: 'Coding',
     math: 'Math',

@@ -325,7 +325,7 @@ describe('DecisionChain', () => {
     });
     const classifier = screen.getByTestId('chain-classifier');
     expect(
-      within(classifier).getAllByText('passthrough', { selector: '.badge-neutral' }),
+      within(classifier).getAllByText('Pass-through', { selector: '.badge-neutral' }),
     ).toHaveLength(1);
   });
 

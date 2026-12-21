@@ -1213,5 +1213,10 @@
   "vs the full day before": "전날 하루 전체 대비",
   "vs the same-length period before": "직전 같은 길이의 기간 대비",
   "via": "경유",
-  "{value} tok/s": "{value} 토큰/초"
+  "{value} tok/s": "{value} 토큰/초",
+  "Pass-through": "직통",
+  "Standard": "표준",
+  "Needs reasoning": "추론 필요",
+  "7d": "7일",
+  "30d": "30일"
 }

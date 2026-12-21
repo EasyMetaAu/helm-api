@@ -1431,5 +1431,10 @@
   "Writing summaries": "Redactando resúmenes",
   "Forgetting old memory": "Olvidando memoria antigua",
   "Building search index": "Creando índice de búsqueda",
-  "Compacting history": "Compactando historial"
+  "Compacting history": "Compactando historial",
+  "Pass-through": "Directo",
+  "Standard": "Estándar",
+  "Needs reasoning": "Requiere razonamiento",
+  "7d": "7 d",
+  "30d": "30 d"
 }

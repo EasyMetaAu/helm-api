@@ -1213,5 +1213,10 @@
   "vs the full day before": "前日の丸1日との比較",
   "vs the same-length period before": "直前の同じ長さの期間との比較",
   "via": "経由",
-  "{value} tok/s": "{value} トークン/秒"
+  "{value} tok/s": "{value} トークン/秒",
+  "Pass-through": "パススルー",
+  "Standard": "標準",
+  "Needs reasoning": "推論が必要",
+  "7d": "7日",
+  "30d": "30日"
 }

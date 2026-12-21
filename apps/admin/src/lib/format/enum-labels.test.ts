@@ -12,6 +12,13 @@ describe('enumLabel — raw backend enums become display labels', () => {
     expect(enumLabel('taskType', 'tool_use')).toBe('Tool use');
   });
 
+  it('labels the real classifier vocabulary, including pass-through requests', () => {
+    expect(enumLabel('taskType', 'passthrough')).toBe('Pass-through');
+    expect(enumLabel('complexity', 'passthrough')).toBe('Pass-through');
+    expect(enumLabel('complexity', 'standard')).toBe('Standard');
+    expect(enumLabel('complexity', 'reasoning')).toBe('Needs reasoning');
+  });
+
   it('keeps unknown values verbatim so a new backend enum member never blanks', () => {
     expect(enumLabel('effort', 'ultra')).toBe('ultra');
     expect(enumLabel('lane', 'balanced')).toBe('balanced');

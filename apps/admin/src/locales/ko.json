@@ -1431,5 +1431,10 @@
   "Writing summaries": "요약 작성 중",
   "Forgetting old memory": "오래된 기억 정리 중",
   "Building search index": "검색 인덱스 생성 중",
-  "Compacting history": "기록 압축 중"
+  "Compacting history": "기록 압축 중",
+  "Pass-through": "직통",
+  "Standard": "표준",
+  "Needs reasoning": "추론 필요",
+  "7d": "7일",
+  "30d": "30일"
 }

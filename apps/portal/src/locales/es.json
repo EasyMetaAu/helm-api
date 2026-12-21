@@ -1213,5 +1213,10 @@
   "vs the full day before": "vs. el día completo anterior",
   "vs the same-length period before": "vs. el periodo anterior de igual duración",
   "via": "vía",
-  "{value} tok/s": "{value} tok/s"
+  "{value} tok/s": "{value} tok/s",
+  "Pass-through": "Directo",
+  "Standard": "Estándar",
+  "Needs reasoning": "Requiere razonamiento",
+  "7d": "7 d",
+  "30d": "30 d"
 }

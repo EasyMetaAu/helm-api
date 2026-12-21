@@ -145,7 +145,6 @@ describe("i18n maintenance workflow", () => {
         "drag to reorder fallback",
         "Each provider/model actually tried, in order. If one fails, Helm falls back to the next.",
         "Execution fallback count",
-        "fallback",
         "Fallback (ordered)",
         "Fallbacks",
         "How many fallback models were tried before one succeeded.",

@@ -17,8 +17,8 @@
   } = $props();
 
   // Calendar-day presets: aggregate by natural day, not a rolling now−N window.
-  // The numeric spans (7d/30d) stay language-neutral literals; the word labels
-  // (Today/Yesterday/All) are translated via their English key.
+  // Every label is translated via its English key — including the 7d/30d spans
+  // ("7 天 / 30 天" in Chinese), which read as code to non-English users.
   const OPTIONS: { key: RangeKey; label: string }[] = [
     { key: 'today', label: 'Today' },
     { key: 'yesterday', label: 'Yesterday' },
@@ -37,7 +37,7 @@
       aria-pressed={value === opt.key}
       onclick={() => onChange(opt.key)}
     >
-      {opt.key === '7d' || opt.key === '30d' ? opt.label : $t(opt.label)}
+      {$t(opt.label)}
     </button>
   {/each}
 </div>

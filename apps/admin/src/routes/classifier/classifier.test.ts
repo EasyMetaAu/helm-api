@@ -203,5 +203,5 @@ describe('classifier page', () => {
 
 // Small helper: does an element's text content contain a substring?
 function within_text(el: HTMLElement, text: string): boolean {
-  return (el.textContent ?? '').includes(text);
+  return (el.textContent ?? '').replace(/\s+/g, ' ').includes(text);
 }

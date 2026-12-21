@@ -1431,5 +1431,10 @@
   "Writing summaries": "要約を作成中",
   "Forgetting old memory": "古い記憶を整理中",
   "Building search index": "検索インデックスを作成中",
-  "Compacting history": "履歴を圧縮中"
+  "Compacting history": "履歴を圧縮中",
+  "Pass-through": "パススルー",
+  "Standard": "標準",
+  "Needs reasoning": "推論が必要",
+  "7d": "7日",
+  "30d": "30日"
 }

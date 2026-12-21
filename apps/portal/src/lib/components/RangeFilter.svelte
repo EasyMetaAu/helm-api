@@ -36,7 +36,7 @@
       aria-pressed={value === opt.key}
       onclick={() => onChange(opt.key)}
     >
-      {opt.key === "7d" || opt.key === "30d" ? opt.label : $t(opt.label)}
+      {$t(opt.label)}
     </button>
   {/each}
 </div>
