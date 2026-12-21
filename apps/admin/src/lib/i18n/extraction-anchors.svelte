@@ -107,4 +107,14 @@
   {$t('7d')}{$t('30d')}
   <!-- lib/network-error.ts: dropped-connection message, passed to translate() as a variable -->
   {$t('Cannot reach the gateway. Check your network and try again.')}
+  <!-- Overview checklist (OnboardingChecklist.svelte LABEL[step.id]) and request list column
+       headers (RequestsTable.svelte HEADER[id]), rendered via $t(variable) -->
+  {$t('Connect a provider')}{$t('Add the model account Helm will send requests to.')}{$t(
+    'Check the lanes',
+  )}{$t('See which models each lane uses.')}{$t('Create a key')}{$t(
+    'A key is what your apps use to call Helm.',
+  )}{$t('Connect a client')}{$t('Copy the settings into Claude Code, Codex or your own app.')}
+  {$t('Time')}{$t('Result')}{$t('Key')}{$t('Session')}{$t('Model')}{$t('Routing')}{$t('Tokens')}{$t(
+    'Cost',
+  )}{$t('Duration')}
 {/if}

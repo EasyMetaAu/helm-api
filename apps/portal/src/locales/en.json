@@ -1236,5 +1236,19 @@
   "We could not find this request. It may have expired, or the link may be wrong.": "We could not find this request. It may have expired, or the link may be wrong.",
   "We could not find this page. The link may be wrong.": "We could not find this page. The link may be wrong.",
   "Cannot reach the gateway. Check your network and try again.": "Cannot reach the gateway. Check your network and try again.",
-  "tok/s": "tok/s"
+  "tok/s": "tok/s",
+  "Trace ID": "Trace ID",
+  "Request preview": "Request preview",
+  "Open on its own page": "Open on its own page",
+  "Duration": "Duration",
+  "Used this cycle": "Used this cycle",
+  "Remaining": "Remaining",
+  "Usage breakdown": "Usage breakdown",
+  "Remove filter: {name}": "Remove filter: {name}",
+  "Succeeded": "Succeeded",
+  "Failures": "Failures",
+  "What does \"Decided by\" mean?": "What does \"Decided by\" mean?",
+  "More filters": "More filters",
+  "Clear filters": "Clear filters",
+  "Select a request to preview it here.": "Select a request to preview it here."
 }

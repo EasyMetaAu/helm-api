@@ -1236,5 +1236,19 @@
   "We could not find this request. It may have expired, or the link may be wrong.": "No encontramos esta solicitud. Puede que haya caducado o que el enlace sea incorrecto.",
   "We could not find this page. The link may be wrong.": "No encontramos esta página. Puede que el enlace sea incorrecto.",
   "Cannot reach the gateway. Check your network and try again.": "No se puede conectar con la pasarela. Revisa tu red e inténtalo de nuevo.",
-  "tok/s": "tok/s"
+  "tok/s": "tok/s",
+  "Trace ID": "ID de traza",
+  "Request preview": "Vista previa de la solicitud",
+  "Open on its own page": "Abrir en su propia página",
+  "Duration": "Duración",
+  "Used this cycle": "Usado en este ciclo",
+  "Remaining": "Restante",
+  "Usage breakdown": "Desglose de uso",
+  "Remove filter: {name}": "Quitar filtro: {name}",
+  "Succeeded": "Correctas",
+  "Failures": "Fallidas",
+  "What does \"Decided by\" mean?": "What does \"Decided by\" mean?",
+  "More filters": "Más filtros",
+  "Clear filters": "Borrar filtros",
+  "Select a request to preview it here.": "Selecciona una solicitud para verla aquí."
 }

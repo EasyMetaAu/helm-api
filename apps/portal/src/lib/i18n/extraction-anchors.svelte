@@ -45,4 +45,8 @@
   {$t("7d")}{$t("30d")}
   <!-- lib/network-error.ts: dropped-connection message, passed to translate() as a variable -->
   {$t("Cannot reach the gateway. Check your network and try again.")}
+  <!-- request list column headers (RequestsTable.svelte HEADER[id], rendered via $t(variable)) -->
+  {$t("Time")}{$t("Result")}{$t("Model")}{$t("Routing")}{$t("Tokens")}{$t("Cost")}{$t(
+    "Duration",
+  )}
 {/if}
