@@ -675,6 +675,30 @@
       display: none;
     }
   }
+  /* `phoneLines`: below table width a row is two lines, not a stack of captioned fields.
+     The primary cell is line one; every other cell flows inline on line two, the
+     row menu last. Captions are dropped (the values explain themselves). */
+  @container ui-table (width < 60rem) {
+    .ui-data-table.phone-lines .cards-table tr {
+      @apply flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2;
+    }
+    .ui-data-table.phone-lines .cards-table td {
+      @apply min-w-0 p-0;
+    }
+    .ui-data-table.phone-lines .cards-table td::before {
+      @apply hidden;
+    }
+    .ui-data-table.phone-lines .cards-table td:first-child {
+      @apply basis-full;
+    }
+    .ui-data-table.phone-lines .cards-table td:empty,
+    .ui-data-table.phone-lines .cards-table td:has([data-empty]):not(:has(button)) {
+      @apply hidden;
+    }
+    .ui-data-table.phone-lines .cards-table td:not([data-label]) {
+      @apply ml-auto self-center;
+    }
+  }
   /* A row can be marked as the answer (tinted, with an accent edge) or as ruled out (muted text). */
   .ui-data-table tr[data-tone='selected'] {
     @apply bg-brand-soft;
@@ -685,6 +709,13 @@
   }
   .ui-data-table tr[data-tone='muted'] td {
     @apply text-ink-muted;
+  }
+  /* A group header row (vendor, status) is a label, not a record: no hover, no divider. */
+  .ui-data-table tr[data-group-row] {
+    @apply border-t-0 py-0 table-mode:hover:bg-transparent;
+  }
+  .ui-data-table tr[data-group-row] td {
+    @apply px-3 pt-4 pb-1 text-caption font-medium text-ink-muted;
   }
   /* The row's ⋯ is borderless until the row is hovered or the menu is in use. */
   .ui-data-table .menu-trigger {

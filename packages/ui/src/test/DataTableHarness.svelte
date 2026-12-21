@@ -15,8 +15,11 @@
     onmenu,
     onRowClick,
     stackBelow,
+    phoneLines = false,
     loading = false,
     withTone = false,
+    withGroups = false,
+    menuOnlyFor,
   }: {
     rows?: Row[];
     withHref?: boolean;
@@ -26,8 +29,12 @@
     onmenu?: (id: string) => void;
     onRowClick?: (row: Row) => void;
     stackBelow?: 'default' | 'mid' | 'compact';
+    phoneLines?: boolean;
     loading?: boolean;
     withTone?: boolean;
+    withGroups?: boolean;
+    /** Only this row gets a ⋯ menu (the others have nothing to offer). */
+    menuOnlyFor?: string;
   } = $props();
 </script>
 
@@ -36,6 +43,9 @@
 {/snippet}
 {#snippet menu(row: Row)}
   <button type="button" class="menu-item" onclick={() => onmenu?.(row.id)}>Edit {row.name}</button>
+{/snippet}
+{#snippet groupHeader(key: string, count: number)}
+  <span data-testid="group-{key}">{key} · {count}</span>
 {/snippet}
 {#snippet empty()}<p data-testid="empty">No keys yet.</p>{/snippet}
 
@@ -52,10 +62,16 @@
   rowMenu={withMenu ? menu : undefined}
   {onRowClick}
   rowMenuLabel="More actions"
+  rowMenuTestid={() => 'menu-trigger'}
+  rowMenuPanelTestid={() => 'menu-panel'}
+  rowHasMenu={menuOnlyFor ? (row: Row) => row.id === menuOnlyFor : undefined}
   rowTestid={(row: Row) => `row-${row.id}`}
   rowTone={withTone ? (row: Row) => (row.id === 'a' ? 'selected' : 'muted') : undefined}
+  groupBy={withGroups ? (row: Row) => row.status : undefined}
+  groupHeader={withGroups ? groupHeader : undefined}
   {onMore}
   {stackBelow}
+  {phoneLines}
   {loading}
   {empty}
   testid="table-under-test"
