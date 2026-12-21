@@ -476,7 +476,8 @@
                         ><div class="font-medium text-ink-strong">
                           {displayAccount($accountPrivacy, pool.id, account.id, account.name)}
                         </div>
-                        <code class="mt-0.5 block text-caption text-ink-muted">{account.mask}</code></td
+                        <code class="mt-0.5 block text-caption text-ink-muted">{account.mask}</code
+                        ></td
                       >
                       <td data-label={$t('Status')}>
                         <span class={statusClass(account)}>{stateLabel(account)}</span>
@@ -702,9 +703,8 @@
         <!-- The last provider message grows the one scroll area; it has no scrollbar of its own. -->
         <div class="text-caption" data-testid="provider-reason-raw">
           <div class="font-medium text-ink-body">{$t('Last message from the provider')}</div>
-          <pre
-            class="mt-1 font-mono break-words whitespace-pre-wrap text-ink-muted">{editing.account
-              .reasonMessage ?? editing.account.reason}</pre>
+          <pre class="mt-1 font-mono break-words whitespace-pre-wrap text-ink-muted">{editing
+              .account.reasonMessage ?? editing.account.reason}</pre>
         </div>
       {/if}
       <label class="block"

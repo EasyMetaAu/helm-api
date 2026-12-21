@@ -391,7 +391,9 @@
                         {/if}
                       </div>
                     {:else}
-                      <span class="text-caption text-ink-muted" title={$t('Quota unavailable')}>—</span>
+                      <span class="text-caption text-ink-muted" title={$t('Quota unavailable')}
+                        >—</span
+                      >
                     {/if}
                     {#if quota?.rateLimitReachedType}
                       <div class="mt-1 text-[10px] text-ink-muted">

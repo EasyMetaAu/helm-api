@@ -54,7 +54,11 @@ describe('QuotaDetails', () => {
 
   it('omits a fact that has no value', async () => {
     render(QuotaDetails, {
-      quota: { ...quota, credits: undefined, resetCredits: undefined } as unknown as OAuthQuotaSnapshot,
+      quota: {
+        ...quota,
+        credits: undefined,
+        resetCredits: undefined,
+      } as unknown as OAuthQuotaSnapshot,
       labelOf: () => 'Window',
     });
     await fireEvent.click(screen.getByTestId('quota-details'));

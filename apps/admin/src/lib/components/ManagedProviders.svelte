@@ -233,8 +233,11 @@
   <div class="flex justify-end gap-2">
     <button type="button" class="btn-secondary" disabled={busy} onclick={close}
       >{$t('Cancel')}</button
-    ><button type="submit" form="managed-provider-form" class="btn-primary" disabled={busy || !available}
-      >{busy ? $t('Saving…') : $t('Save provider')}</button
+    ><button
+      type="submit"
+      form="managed-provider-form"
+      class="btn-primary"
+      disabled={busy || !available}>{busy ? $t('Saving…') : $t('Save provider')}</button
     >
   </div>
 {/snippet}
