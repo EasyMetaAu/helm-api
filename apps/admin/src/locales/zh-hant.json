@@ -1704,5 +1704,13 @@
   "Content": "內容",
   "Cost and usage": "費用與用量",
   "Key prefix": "金鑰前綴",
-  "This request was rebuilt from the session, so it can't be retried exactly.": "這筆請求是依對話重建的，無法精確重試。"
+  "This request was rebuilt from the session, so it can't be retried exactly.": "這筆請求是依對話重建的，無法精確重試。",
+  "Account settings": "帳戶設定",
+  "All limits follow the system default (unlimited).": "所有限制均沿用系統預設（不限）。",
+  "The other limits follow the system default (unlimited).": "其餘限制均沿用系統預設（不限）。",
+  "Requests per minute": "每分鐘請求數",
+  "Tokens per minute": "每分鐘 Token 數",
+  "The period chosen under Usage applies here too.": "這裡同樣使用「用量」中選擇的時間範圍。",
+  "Updated {time}": "更新於 {time}",
+  "of": "/"
 }

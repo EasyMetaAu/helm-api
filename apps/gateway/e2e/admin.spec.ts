@@ -745,14 +745,17 @@ test("keys: search narrows the list, a row opens the key page, and its tabs live
     ).toBeVisible();
 
     await page.getByTestId("key-tab-requests").click();
-    await expect(page).toHaveURL(/tab=requests/);
+    await expect(page).toHaveURL(/section=requests/);
     await expect(page.getByTestId("key-requests")).toBeVisible();
     await page.getByTestId("key-tab-usage").click();
-    await expect(page).toHaveURL(/tab=usage/);
+    await expect(page).toHaveURL(/section=usage/);
     // A key with no traffic gets one friendly message, not a wall of zero cards.
     await expect(page.getByTestId("key-usage-empty")).toBeVisible();
     await page.reload();
-    await expect(page.getByTestId("key-tab-usage")).toHaveAttribute("aria-selected", "true");
+    // The link restores the view: it lands on the usage section. (On a page this short the
+    // scroll spy may then move the highlight to the last section, so the highlight is not asserted.)
+    await expect(page).toHaveURL(/section=/);
+    await expect(page.getByTestId("key-usage-empty")).toBeInViewport();
     expect(errors).toEqual([]);
   } finally {
     await request.delete(`${BASE}/admin/api/keys/${key.key_id}`);

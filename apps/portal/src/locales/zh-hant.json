@@ -1322,5 +1322,9 @@
   "Key prefix": "金鑰前綴",
   "This request was rebuilt from the session, so it can't be retried exactly.": "這筆請求是依對話重建的，無法精確重試。",
   "Filters": "篩選",
-  "More actions": "更多操作"
+  "More actions": "更多操作",
+  "At the default: {list}": "維持預設：{list}",
+  "Permissions and limits": "權限與限制",
+  "The other budgets are unlimited.": "其餘額度不限。",
+  "Your key has no spend, token or request limit.": "這把金鑰沒有花費、Token 或請求數限制。"
 }

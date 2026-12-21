@@ -1322,5 +1322,9 @@
   "Key prefix": "키 접두사",
   "This request was rebuilt from the session, so it can't be retried exactly.": "이 요청은 세션에서 복원한 것이라 정확히 다시 실행할 수 없습니다.",
   "Filters": "필터",
-  "More actions": "더 보기"
+  "More actions": "더 보기",
+  "At the default: {list}": "기본값 유지: {list}",
+  "Permissions and limits": "권한 및 제한",
+  "The other budgets are unlimited.": "나머지 예산은 제한이 없습니다.",
+  "Your key has no spend, token or request limit.": "이 키에는 지출, 토큰, 요청 수 제한이 없습니다."
 }

@@ -12,6 +12,14 @@
 </script>
 
 {#if false}
+  <!-- My key page facts (lib/account-facts.ts, rendered through a passed `tr`) -->
+  {$t("Allowed clients")}{$t("all")}{$t(
+    "No clients allowed. Contact your administrator.",
+  )}{$t("Available lanes")}{$t("Choose any model")}{$t("Fast mode allowed")}{$t(
+    "Rate limit",
+  )}{$t("unlimited")}{$t("Concurrency limit")}{$t("No limit")}{$t(
+    "Not set",
+  )}{$t("Yes")}{$t("No")}{$t("At the default: {list}")}
   <!-- top nav + phone tab bar (lib/shell.ts PORTAL_NAV, rendered via $t(item.label)) -->
   {$t("Overview")}{$t("Requests")}{$t("Memory")}{$t("Connect")}{$t("My key")}
   <!-- error page copy (lib/shell.ts describeError) -->
@@ -46,9 +54,9 @@
   <!-- lib/network-error.ts: dropped-connection message, passed to translate() as a variable -->
   {$t("Cannot reach the gateway. Check your network and try again.")}
   <!-- request list column headers (RequestsTable.svelte HEADER[id], rendered via $t(variable)) -->
-  {$t("Time")}{$t("Result")}{$t("Model")}{$t("Routing")}{$t("Tokens")}{$t("Cost")}{$t(
-    "Duration",
-  )}
+  {$t("Time")}{$t("Result")}{$t("Model")}{$t("Routing")}{$t("Tokens")}{$t(
+    "Cost",
+  )}{$t("Duration")}
   <!-- Request detail conclusion bar (@helm/ui request-detail/conclusion.ts, passed as `t`) -->
   {$t("Lane {lane}")}{$t("Completed by {model}")}{$t("Tried 1 candidate")}{$t(
     "Tried {count} candidates",
@@ -60,7 +68,39 @@
   {$t("The request succeeded; stream completion was not recorded.")}
   {$t("No completion evidence was recorded.")}
   <!-- Request detail route trail (@helm/ui request-detail/RouteTrail, AccountSelection; passed as `t`) -->
-  {$t("Request classification")}{$t("Eval")}{$t("Matched policy")}{$t("Lane candidates")}{$t("Provider attempts")}{$t("Error detail")}{$t("Organization billing restriction")}{$t("confidence")}{$t("constraints:")}{$t("yes")}{$t("no")}{$t("triggered")}{$t("model:")}{$t("cache:")}{$t("n/a")}{$t("hit")}{$t("miss")}{$t("latency:")}{$t("Eval verdict:")}{$t("not triggered")}{$t("— none")}{$t("Provider model")}{$t("wire:")}{$t("skip:")}{$t("No raw upstream body recorded.")}{$t("Account")}{$t("Result")}{$t("Quota used")}{$t("First output")}{$t("additional candidates omitted")}{$t("Selected")}{$t("Eligible")}{$t("Show fewer")}{$t("Show the other {count}")}{$t("Raw upstream response")}{$t("Account choice: by strategy, {strategy}")}{$t("Account choice: {reason} (strategy: {strategy})")}
+  {$t("Request classification")}{$t("Eval")}{$t("Matched policy")}{$t(
+    "Lane candidates",
+  )}{$t("Provider attempts")}{$t("Error detail")}{$t(
+    "Organization billing restriction",
+  )}{$t("confidence")}{$t("constraints:")}{$t("yes")}{$t("no")}{$t(
+    "triggered",
+  )}{$t("model:")}{$t("cache:")}{$t("n/a")}{$t("hit")}{$t("miss")}{$t(
+    "latency:",
+  )}{$t("Eval verdict:")}{$t("not triggered")}{$t("— none")}{$t(
+    "Provider model",
+  )}{$t("wire:")}{$t("skip:")}{$t("No raw upstream body recorded.")}{$t(
+    "Account",
+  )}{$t("Result")}{$t("Quota used")}{$t("First output")}{$t(
+    "additional candidates omitted",
+  )}{$t("Selected")}{$t("Eligible")}{$t("Show fewer")}{$t(
+    "Show the other {count}",
+  )}{$t("Raw upstream response")}{$t(
+    "Account choice: by strategy, {strategy}",
+  )}{$t("Account choice: {reason} (strategy: {strategy})")}
   <!-- Account selection labels (@helm/ui request-detail/selection.ts SELECTION_LABELS, rendered via t(label)) -->
-  {$t("Balanced use")}{$t("Manual priority order")}{$t("Lowest risk first")}{$t("Use quota that expires soonest")}{$t("Fastest first")}{$t("Kept the account this conversation already used")}{$t("Spread across accounts by session")}{$t("Least recently used account")}{$t("Picked by the account strategy")}{$t("Turned off")}{$t("Does not offer this model")}{$t("Quota used up")}{$t("Cooling down after an error")}{$t("Already tried for this request")}{$t("The conversation belongs to another account")}{$t("Busy with other requests")}{$t("Lower priority than the chosen account")}{$t("Paid credits are a last resort")}
+  {$t("Balanced use")}{$t("Manual priority order")}{$t("Lowest risk first")}{$t(
+    "Use quota that expires soonest",
+  )}{$t("Fastest first")}{$t(
+    "Kept the account this conversation already used",
+  )}{$t("Spread across accounts by session")}{$t(
+    "Least recently used account",
+  )}{$t("Picked by the account strategy")}{$t("Turned off")}{$t(
+    "Does not offer this model",
+  )}{$t("Quota used up")}{$t("Cooling down after an error")}{$t(
+    "Already tried for this request",
+  )}{$t("The conversation belongs to another account")}{$t(
+    "Busy with other requests",
+  )}{$t("Lower priority than the chosen account")}{$t(
+    "Paid credits are a last resort",
+  )}
 {/if}

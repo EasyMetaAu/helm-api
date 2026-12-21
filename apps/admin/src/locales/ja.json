@@ -1704,5 +1704,13 @@
   "Content": "内容",
   "Cost and usage": "費用と使用量",
   "Key prefix": "キーのプレフィックス",
-  "This request was rebuilt from the session, so it can't be retried exactly.": "このリクエストはセッションから復元したもので、正確に再試行できません。"
+  "This request was rebuilt from the session, so it can't be retried exactly.": "このリクエストはセッションから復元したもので、正確に再試行できません。",
+  "Account settings": "アカウント設定",
+  "All limits follow the system default (unlimited).": "すべての制限はシステムの既定（無制限）に従います。",
+  "The other limits follow the system default (unlimited).": "その他の制限はシステムの既定（無制限）に従います。",
+  "Requests per minute": "1分あたりのリクエスト数",
+  "Tokens per minute": "1分あたりのトークン数",
+  "The period chosen under Usage applies here too.": "ここでも「使用量」で選んだ期間が適用されます。",
+  "Updated {time}": "{time} に更新",
+  "of": "/"
 }
