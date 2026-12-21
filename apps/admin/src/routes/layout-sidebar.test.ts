@@ -319,3 +319,12 @@ describe('admin header', () => {
     expect(logo).toHaveAttribute('href', '/');
   });
 });
+
+describe('admin page surface', () => {
+  it('is white: the main area uses the surface token, canvas grey is only for table heads and bands', () => {
+    render(Layout, { children });
+    const main = screen.getByRole('main');
+    expect(main).toHaveClass('bg-surface');
+    expect(main).not.toHaveClass('bg-canvas');
+  });
+});

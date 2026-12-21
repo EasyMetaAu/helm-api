@@ -1,0 +1,143 @@
+import { expect, test } from "@playwright/test";
+import { ADMIN_PASSWORD, ADMIN_USER, basicHeader } from "./fixtures/admin.js";
+import { checkLayout, LAYOUT_WIDTHS } from "./fixtures/layout-budget.js";
+
+// Layout budget (v2 redesign). Two parts:
+//
+//  1. "helpers" runs in every e2e run against inline HTML, no gateway page needed. It proves
+//     the measurements themselves: a flat page passes, and each rule catches the mistake it
+//     exists for (side-by-side sections, too many boxes, unequal tiles, overflow, tiny text).
+//
+//  2. "pages" runs the budget against real admin pages at 390 / 768 / 1440 / 3440, but ONLY
+//     pages that already use the @helm/ui `Page` / `Section` primitives. Today none do, so
+//     every entry is a skipped TODO. When a phase migrates a page, flip `migrated` to true
+//     in the same PR; the spec then guards it for good. Keep this list in step with the plan
+//     (docs/evidence/ui-audit-2026-12-21/redesign-plan-v2.md section 6).
+
+const FLAT_PAGE = `
+  <main style="font: 14px/20px sans-serif; width: 100%">
+    <h1 style="font-size: 28px; margin: 24px 0">Keys</h1>
+    <section data-ui="section" style="margin-bottom: 40px">
+      <h2 style="font-size: 20px; margin: 0 0 16px">Today</h2>
+      <div style="height: 80px">numbers</div>
+    </section>
+    <section data-ui="section" style="margin-bottom: 40px">
+      <h2 style="font-size: 20px; margin: 0 0 16px">Settings</h2>
+      <div data-ui="tile-grid" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px">
+        <div>one</div><div>two</div><div>three</div>
+      </div>
+    </section>
+  </main>`;
+
+const BAD_PAGE = `
+  <main style="font: 14px/20px sans-serif; width: 100%">
+    <h1>Keys</h1>
+    <div style="display: flex; gap: 24px">
+      <section data-ui="section" style="flex: 1; height: 300px"><h2>Left</h2></section>
+      <section data-ui="section" style="flex: 1; height: 300px"><h2>Right</h2></section>
+    </div>
+    ${Array.from(
+      { length: 6 },
+      (_, i) =>
+        `<div style="border: 1px solid #ccc; border-radius: 8px; width: 400px; height: 80px; margin: 4px">box ${i}</div>`,
+    ).join("")}
+    <div data-ui="tile-grid" style="display: flex">
+      <div style="width: 100px">a</div><div style="width: 240px">b</div>
+    </div>
+    <p style="font-size: 10px">tiny</p>
+    <div style="width: 5000px; height: 4px"></div>
+  </main>`;
+
+test.describe("layout budget helpers", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("a flat page of stacked sections is within budget", async ({ page }) => {
+    await page.setContent(FLAT_PAGE);
+    expect(await checkLayout(page)).toEqual([]);
+  });
+
+  test("each rule catches its own mistake", async ({ page }) => {
+    await page.setContent(BAD_PAGE);
+    const violations = (await checkLayout(page, { boxBudget: 4 })).join("\n");
+    expect(violations).toContain("sections share a row: Left | Right");
+    expect(violations).toMatch(/6 bordered boxes in the first 900px \(budget 4\)/);
+    expect(violations).toMatch(/tile-grid #0 has unequal tiles: 100, 240/);
+    expect(violations).toMatch(/horizontal overflow/);
+    expect(violations).toMatch(/text under 12px: 10px "tiny"/);
+  });
+
+  test("a page with sections but no heading in the first 600px fails", async ({ page }) => {
+    await page.setContent(
+      `<main style="font: 14px/20px sans-serif"><div style="height: 700px"></div>
+       <section data-ui="section"><h2>Late</h2></section></main>`,
+    );
+    expect(await checkLayout(page)).toContain("no section heading in the first 600px");
+  });
+
+  test("controls are not counted as boxes: a bordered button and chip stay free", async ({
+    page,
+  }) => {
+    await page.setContent(
+      `<main style="font: 14px/20px sans-serif"><section data-ui="section"><h2>Facts</h2>
+       <button style="border: 1px solid #999; border-radius: 4px; width: 200px; height: 60px">Go</button>
+       </section></main>`,
+    );
+    expect(await checkLayout(page, { boxBudget: 0 })).toEqual([]);
+  });
+});
+
+// A page is listed here once a phase migrates it to Page / Section. `boxBudget` is 4 unless
+// the plan allows more (request detail: 5).
+const PAGES: Array<{
+  name: string;
+  path: string;
+  phase: string;
+  migrated: boolean;
+  boxBudget?: number;
+}> = [
+  {
+    name: "request detail",
+    path: "/admin/requests/e2e-admin-trace-1",
+    phase: "B",
+    migrated: false,
+    boxBudget: 5,
+  },
+  { name: "memory", path: "/admin/memory", phase: "B", migrated: false },
+  {
+    name: "provider detail",
+    path: "/admin/providers",
+    phase: "C (needs an account id)",
+    migrated: false,
+  },
+  { name: "key detail", path: "/admin/keys", phase: "C (needs a key id)", migrated: false },
+  { name: "settings", path: "/admin/settings", phase: "D", migrated: false },
+  { name: "overview", path: "/admin/", phase: "D", migrated: false },
+  { name: "keys", path: "/admin/keys", phase: "E", migrated: false },
+  { name: "requests", path: "/admin/requests", phase: "E", migrated: false },
+  { name: "providers", path: "/admin/providers", phase: "E", migrated: false },
+  { name: "classifier", path: "/admin/classifier", phase: "F", migrated: false },
+  { name: "policies", path: "/admin/policies", phase: "F", migrated: false },
+  { name: "lanes", path: "/admin/lanes", phase: "F", migrated: false },
+];
+
+test.describe("layout budget pages", () => {
+  test.use({
+    extraHTTPHeaders: { Authorization: basicHeader(ADMIN_USER, ADMIN_PASSWORD) },
+  });
+
+  for (const entry of PAGES) {
+    for (const width of LAYOUT_WIDTHS) {
+      const title = `${entry.name} at ${width}px stays within the layout budget`;
+      if (!entry.migrated) {
+        test.skip(`${title} (TODO phase ${entry.phase}: migrate to Page/Section first)`, () => {});
+        continue;
+      }
+      test(title, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(entry.path);
+        await expect(page.locator("[data-ui=page]")).toBeVisible();
+        expect(await checkLayout(page, { boxBudget: entry.boxBudget })).toEqual([]);
+      });
+    }
+  }
+});

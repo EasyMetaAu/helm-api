@@ -31,7 +31,8 @@
 {#if onLoginRoute || !$apiKey}
   {@render children()}
 {:else}
-  <div class="min-h-dvh bg-canvas text-ink">
+  <!-- White page surface (v2); canvas grey stays in table heads, the hero band and code. -->
+  <div class="min-h-dvh bg-surface text-ink">
     <header class="border-b border-border bg-surface">
       <div class="flex h-14 items-center gap-2 px-4 md:gap-4 md:px-6 lg:px-8">
         <a

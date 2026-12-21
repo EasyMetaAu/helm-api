@@ -4,6 +4,11 @@ import {
   memorySearch,
   memoryStatusSummary,
   parseMemoryQuery,
+  parseScopeId,
+  pickerMode,
+  scopeId,
+  scopeParts,
+  scopePath,
   type MemoryQuery,
 } from './memory-view.js';
 
@@ -122,7 +127,9 @@ describe('memoryStatusSummary', () => {
       stats({ open: 5, pending: 5, oldestPendingAt: '2026-07-04T03:34:25.000Z' }),
     );
     expect(summary.queueOpen).toBe(5);
-    expect(summary.lagMs).toBe(Date.parse('2026-07-04T03:40:00.000Z') - Date.parse('2026-07-04T03:34:25.000Z'));
+    expect(summary.lagMs).toBe(
+      Date.parse('2026-07-04T03:40:00.000Z') - Date.parse('2026-07-04T03:34:25.000Z'),
+    );
     expect(summary.lastActivityAt).toBe('2026-07-04T03:39:20.000Z');
   });
 
@@ -130,5 +137,60 @@ describe('memoryStatusSummary', () => {
     expect(memoryStatusSummary(stats()).health).toBe('ok');
     expect(memoryStatusSummary(stats({ running: 2, open: 2 })).health).toBe('ok');
     expect(memoryStatusSummary(stats({ staleRunning: 1 })).health).toBe('warn');
+  });
+});
+
+describe('scopeParts / scopePath', () => {
+  it('lists only the levels a scope has, in project / resource / thread order', () => {
+    expect(scopeParts({ accountId: 'a', projectId: 'p', resourceId: null, threadId: 't' })).toEqual(
+      [
+        { kind: 'project', value: 'p' },
+        { kind: 'thread', value: 't' },
+      ],
+    );
+    expect(
+      scopeParts({ accountId: 'a', projectId: null, resourceId: null, threadId: null }),
+    ).toEqual([]);
+  });
+
+  it('joins the present levels without placeholder dashes', () => {
+    expect(scopePath({ accountId: 'a', projectId: 'ww', resourceId: 'repo', threadId: 'th' })).toBe(
+      'ww · repo · th',
+    );
+    const onlyProject = scopePath({
+      accountId: 'a',
+      projectId: 'agentcrew',
+      resourceId: null,
+      threadId: null,
+    });
+    expect(onlyProject).toBe('agentcrew');
+    expect(onlyProject).not.toContain('—');
+  });
+
+  it('is empty for an account-wide scope (the caller shows "Whole account")', () => {
+    expect(scopePath({ accountId: 'a', projectId: null, resourceId: null, threadId: null })).toBe(
+      '',
+    );
+  });
+});
+
+describe('scopeId', () => {
+  it('round-trips a scope through one string (the picker option value)', () => {
+    const s = { accountId: 'a|b', projectId: 'p c', resourceId: null, threadId: 't' };
+    expect(parseScopeId(scopeId(s))).toEqual(s);
+  });
+
+  it('gives different scopes different ids and rejects a malformed id', () => {
+    expect(scopeId(scope)).not.toBe(scopeId({ ...scope, projectId: 'proj-b' }));
+    expect(parseScopeId('nope')).toBeNull();
+  });
+});
+
+describe('pickerMode', () => {
+  it('shows a few items as pills and many as a searchable select', () => {
+    expect(pickerMode(1)).toBe('pills');
+    expect(pickerMode(6)).toBe('pills');
+    expect(pickerMode(7)).toBe('select');
+    expect(pickerMode(200)).toBe('select');
   });
 });
