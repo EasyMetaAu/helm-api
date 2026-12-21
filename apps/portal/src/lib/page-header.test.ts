@@ -14,12 +14,19 @@ const pages = [
   "../routes/memory/+page.svelte",
   "../routes/connect/+page.svelte",
   "../routes/account/+page.svelte",
-  "./components/RequestDetailView.svelte",
 ];
+
+// Pages on the v2 `Page` primitive get the same title block through it.
+const v2Pages = ["./components/RequestDetailView.svelte"];
 
 describe("portal page header", () => {
   it.each(pages)("%s uses PageHeader and no hand-built title", (path) => {
     expect(markup(path)).toContain("<PageHeader");
+    expect(markup(path)).not.toMatch(/<h1\b[^>]*class="[^"]*\bpage-title\b/);
+  });
+
+  it.each(v2Pages)("%s uses Page (the shared PageHeader) and no hand-built title", (path) => {
+    expect(markup(path)).toContain("<Page");
     expect(markup(path)).not.toMatch(/<h1\b[^>]*class="[^"]*\bpage-title\b/);
   });
 

@@ -6,8 +6,9 @@ import type { RequestDetail } from '$lib/api/requests.js';
 import { resetMockPage, setMockPage } from '$lib/test/app-stores.mock';
 import DetailPage from './+page.svelte';
 
-// The request detail layout: conclusion bar, entity links, previous/next, content tabs
-// and the two-column body. The data clients are mocked; nothing here recomputes routing.
+// The request detail layout (one column, no page-level splits): hero band, route trail,
+// details, cost and usage, content tabs, previous/next. The data clients are mocked;
+// nothing here recomputes routing.
 
 const listRequests = vi.fn();
 const listKeys = vi.fn();
@@ -108,8 +109,8 @@ beforeEach(() => {
   resetMockPage();
 });
 
-describe('conclusion bar', () => {
-  it('states the outcome in one sentence with the key numbers beside it', () => {
+describe('hero band', () => {
+  it('states the outcome in one sentence with the key numbers in a stat strip', () => {
     open(detail());
     expect(screen.getByTestId('conclusion-text')).toHaveTextContent(
       'Completed by claude-x · Lane premium',
@@ -118,7 +119,11 @@ describe('conclusion bar', () => {
     expect(screen.getByTestId('metric-duration')).toHaveTextContent('460ms');
     expect(screen.getByTestId('metric-first-token')).toHaveTextContent('460ms');
     expect(screen.getByTestId('metric-cost')).toHaveTextContent('$0.0103');
-    expect(screen.getByTestId('metric-tokens')).toHaveTextContent('1.2K in · 340 out');
+    expect(screen.getByTestId('metric-input')).toHaveTextContent('1.2K');
+    expect(screen.getByTestId('metric-output')).toHaveTextContent('340');
+    expect(screen.getByTestId('reasoning-effort')).toHaveTextContent('—');
+    // 800 cached of 1200 input is known, so the strip says so.
+    expect(screen.getByTestId('metric-cache-hit')).toHaveTextContent('67%');
   });
 
   it('leads an ordinary success with the plain outcome and shows the stream caveat second, muted', () => {
@@ -166,21 +171,34 @@ describe('conclusion bar', () => {
     );
   });
 
-  it('keeps copy and retry in the bar, and explains a disabled retry', () => {
+  it('keeps copy next to the short request id, and retry in the page header', () => {
     open(detail(), { captured: false });
-    const bar = screen.getByTestId('conclusion-bar');
-    expect(within(bar).getByTestId('copy-trace')).toBeInTheDocument();
-    const retry = within(bar).getByTestId('retry-request');
-    expect(retry).toBeDisabled();
-    expect(retry.parentElement).toHaveAttribute(
-      'aria-label',
+    const trace = screen.getByTestId('trace-id');
+    expect(trace).toHaveAttribute('title', 'tr_2');
+    expect(screen.getByTestId('copy-trace')).toBeInTheDocument();
+    expect(within(screen.getByTestId('page-header')).getByTestId('retry-request')).toBeDisabled();
+  });
+
+  it('shows why Retry is unavailable as visible text next to it, not only a tooltip', () => {
+    open(detail(), { captured: false });
+    expect(screen.getByTestId('retry-request')).toBeDisabled();
+    expect(screen.getByTestId('retry-reason')).toHaveTextContent(
       "No full request was saved, so it can't be retried exactly.",
+    );
+    expect(screen.getByTestId('retry-request')).toHaveAttribute('aria-describedby', 'retry-reason');
+  });
+
+  it('says so when the body was only rebuilt from the session', () => {
+    open(detail(), { captured: true, exact: false, source: 'session', request: { model: 'x' } });
+    expect(screen.getByTestId('retry-reason')).toHaveTextContent(
+      "This request was rebuilt from the session, so it can't be retried exactly.",
     );
   });
 
-  it('enables retry when the exact request was saved', () => {
+  it('enables retry, with no reason text, when the exact request was saved', () => {
     open(detail());
     expect(screen.getByTestId('retry-request')).not.toBeDisabled();
+    expect(screen.queryByTestId('retry-reason')).toBeNull();
   });
 });
 
@@ -300,29 +318,116 @@ describe('content tabs', () => {
   });
 });
 
-describe('two-column body', () => {
-  it('goes two columns (5/12 summary, 7/12 route) from 56rem and three only from 140rem', () => {
+describe('one column', () => {
+  it('has no page-level split: sections stack in a fixed order', () => {
     open(detail());
-    const grid = screen.getByTestId('request-detail-grid');
-    expect(grid.className).toContain('@min-[56rem]:grid-cols-[5fr_7fr]');
-    expect(grid.className).toContain('@min-[140rem]:grid-cols-');
-    expect(grid.className).not.toContain('@min-[80rem]');
+    expect(screen.queryByTestId('request-detail-grid')).toBeNull();
+    const page = screen.getByTestId('request-detail');
+    expect(page.innerHTML).not.toMatch(/@min-\[(56|140)rem\]:/);
+    expect(page.innerHTML).not.toMatch(/col-span-/);
+    const order = ['route-panel', 'request-summary', 'usage-summary'].map((id) =>
+      screen.getByTestId(id),
+    );
+    for (let i = 1; i < order.length; i++) {
+      expect(
+        order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+    expect(screen.getByRole('tablist', { name: 'Request content' })).toBeInTheDocument();
   });
 
-  it('packs the summary pairs with an auto-fit grid instead of fixed columns', () => {
-    open(detail());
-    const list = screen.getByTestId('request-summary-list');
-    expect(list.className).toContain('grid-cols-[repeat(auto-fit,minmax(min(12rem,100%),1fr))]');
-    expect(list.className).not.toMatch(/(^|\s)grid-cols-[23](\s|$)/);
+  it('hides nothing behind a bare <details>: the route, the account choice and the facts are open', () => {
+    open(
+      detail({
+        serving_account: {
+          provider_id: 'anthropic',
+          account: 'claude-team-a',
+          selection: {
+            strategy: 'balanced',
+            reason: 'lru',
+            captured_at_ms: 1,
+            omitted_candidates: 0,
+            candidates: [],
+          },
+        },
+      }),
+    );
+    expect(screen.getByTestId('request-detail').querySelector('details')).toBeNull();
+    expect(screen.getByTestId('account-selection')).toBeInTheDocument();
   });
 
-  it('shows the summary, one usage card with three parts, and the route timeline', () => {
+  it('lists the details as label / value facts, with each fact once (nothing the hero shows)', () => {
     open(detail());
-    expect(screen.getByTestId('request-summary')).toBeInTheDocument();
+    const facts = screen.getByTestId('request-summary');
+    for (const label of ['Key', 'Upstream account', 'Lane', 'Routing rule', 'Session']) {
+      expect(within(facts).getByText(label)).toBeInTheDocument();
+    }
+    for (const label of ['Provider', 'Requested model', 'Served model', 'Request body']) {
+      expect(within(facts).getByText(label)).toBeInTheDocument();
+    }
+    for (const repeated of ['Latency', 'Reasoning effort', 'Status', 'Duration']) {
+      expect(within(facts).queryByText(repeated)).toBeNull();
+    }
+    expect(within(facts).getAllByRole('link').length).toBeGreaterThanOrEqual(4);
+    // The links come first.
+    expect(facts.querySelector('dt')).toHaveTextContent('Key');
+  });
+
+  it('shows cost, the token breakdown and throughput once, without the hero numbers again', () => {
+    open(detail());
     const usage = screen.getByTestId('usage-summary');
     expect(within(usage).getByTestId('cost-breakdown')).toBeInTheDocument();
     expect(within(usage).getByTestId('token-usage')).toBeInTheDocument();
     expect(within(usage).getByTestId('throughput')).toBeInTheDocument();
+    expect(within(usage).queryByTestId('tokens-input')).toBeNull();
+    expect(within(usage).getByTestId('tokens-cached')).toHaveTextContent('800');
+  });
+
+  it('splits cost and usage into two titled groups, with the total emphasised', () => {
+    open(detail());
+    const usage = screen.getByTestId('usage-summary');
+    const headings = within(usage)
+      .getAllByRole('heading', { level: 3 })
+      .map((h) => h.textContent?.trim());
+    expect(headings).toEqual(['Cost', 'Usage']);
+    // The provider-reported caption is part of the Usage heading line, not a stray row.
+    const usageHeading = within(usage).getByRole('heading', { level: 3, name: 'Usage' });
+    expect(usageHeading.parentElement).toContainElement(
+      within(usage).getByTestId('usage-measurement'),
+    );
+    expect(within(usage).getByTestId('cost-total').closest('[data-emphasis]')).toHaveAttribute(
+      'data-emphasis',
+      'true',
+    );
+    // Throughput belongs to the Usage group: it follows the token grid directly.
+    const grids = [...usage.querySelectorAll('[data-ui=fact-grid]')].map((g) =>
+      g.getAttribute('data-testid'),
+    );
+    expect(grids).toEqual(['cost-breakdown', 'token-usage', 'throughput']);
+  });
+
+  it('shows the session shortened with the whole id in its tooltip, and a model whole', () => {
+    open(
+      detail({
+        session: {
+          ref: 'ca41bc18-cf05-4e9b-bc9c-0123456789ab',
+          label: 'ca41bc18-cf05-4e9b-bc9c-0123456789ab',
+          source: 'header',
+        },
+        final_model: 'anthropic/claude-opus-5-5-20261101',
+      }),
+    );
+    const link = screen.getByTestId('link-session');
+    expect(link.textContent).toBe('ca41bc18-cf0…89ab');
+    expect(link).toHaveAttribute('title', 'ca41bc18-cf05-4e9b-bc9c-0123456789ab');
+    const facts = screen.getByTestId('request-summary');
+    expect(within(facts).getByText(/claude-opus-5-5-20261101/).textContent).toBe(
+      'anthropic/claude-opus-5-5-20261101',
+    );
+  });
+
+  it('shows the route as the steps of one trail, with the outcome sentence only in the hero', () => {
+    open(detail());
     const route = screen.getByTestId('route-panel');
     for (const id of [
       'chain-classifier',
@@ -332,7 +437,6 @@ describe('two-column body', () => {
       'chain-attempts',
     ])
       expect(within(route).getByTestId(id)).toBeInTheDocument();
-    // The outcome sentence lives in the bar, not repeated inside the route panel.
     expect(within(route).queryByRole('status')).toBeNull();
   });
 });

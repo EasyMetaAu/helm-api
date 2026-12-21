@@ -16,6 +16,7 @@
     onRowClick,
     stackBelow,
     loading = false,
+    withTone = false,
   }: {
     rows?: Row[];
     withHref?: boolean;
@@ -26,6 +27,7 @@
     onRowClick?: (row: Row) => void;
     stackBelow?: 'default' | 'mid' | 'compact';
     loading?: boolean;
+    withTone?: boolean;
   } = $props();
 </script>
 
@@ -51,6 +53,7 @@
   {onRowClick}
   rowMenuLabel="More actions"
   rowTestid={(row: Row) => `row-${row.id}`}
+  rowTone={withTone ? (row: Row) => (row.id === 'a' ? 'selected' : 'muted') : undefined}
   {onMore}
   {stackBelow}
   {loading}

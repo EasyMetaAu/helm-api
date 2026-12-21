@@ -101,25 +101,20 @@ describe('RoutingSummary', () => {
       screen.getByText('This conversation must continue with the provider holding its state.'),
     ).toBeInTheDocument();
   });
-  it.each([
-    ['sticky_hit', 'Account team-a was kept for this conversation.'],
-    ['hash_assign', 'Account team-a was assigned by session distribution.'],
-    ['lru', 'Account team-a was selected by least recent use.'],
-    ['strategy', 'Account team-a was selected by Speed first.'],
-  ] as const)('explains account selection %s from the stored snapshot', (reason, expected) => {
+  it('leaves the account choice to the route trail, which words it under the serving attempt', () => {
     const detail = base();
     detail.serving_account = {
       provider_id: 'anthropic',
       account: 'team-a',
       selection: {
         strategy: 'fastest',
-        reason,
+        reason: 'sticky_hit',
         captured_at_ms: 1,
         omitted_candidates: 0,
         candidates: [],
       },
     };
     render(RoutingSummary, { detail });
-    expect(screen.getByText(expected)).toBeInTheDocument();
+    expect(screen.queryByText(/was kept for this conversation/)).not.toBeInTheDocument();
   });
 });

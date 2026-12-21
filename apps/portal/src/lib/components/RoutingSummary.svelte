@@ -8,8 +8,9 @@
   import { t } from '$lib/i18n';
 
   // `headline` is the one-line outcome. The request detail page shows that sentence in its
-  // conclusion bar instead, so it renders this block with `headline={false}`: only the
-  // explanatory lines remain, without a card around them.
+  // hero band instead, so it renders this block with `headline={false}`: only the
+  // explanatory lines remain. The account choice ("why this account?") is not worded here:
+  // the route trail shows it under the attempt that served the request.
   let { detail: d, headline = true }: { detail: RequestDetail; headline?: boolean } = $props();
   // Explain the recorded trail only. A committed provider attempt is not proof
   // that the client received a complete stream.
@@ -27,18 +28,10 @@
       isCodexCreditPromoRestriction(attempt.error_detail ?? null),
     ),
   );
-  const selection = $derived(d.serving_account?.selection);
-  const strategies = {
-    balanced: 'Balanced',
-    manual_priority: 'Manual priority',
-    low_risk: 'Low risk',
-    use_expiring: 'Avoid waste',
-    fastest: 'Speed first',
-  };
 </script>
 
 <section
-  class="space-y-2 break-words text-sm {headline ? 'card' : ''}"
+  class="space-y-2 break-words text-body"
   aria-labelledby={headline ? 'routing-summary-title' : undefined}
   data-testid="routing-explanation"
 >
@@ -120,26 +113,4 @@
       {$t('Recorded lane: {lane}.', { lane: d.lane })}
     {/if}
   </p>
-  {#if selection && d.serving_account}
-    <p class="text-ink-body" title={d.serving_account.account}>
-      {#if selection.reason === 'sticky_hit'}
-        {$t('Account {account} was kept for this conversation.', {
-          account: servingAccountLabel(d.serving_account, (id) => id),
-        })}
-      {:else if selection.reason === 'hash_assign'}
-        {$t('Account {account} was assigned by session distribution.', {
-          account: servingAccountLabel(d.serving_account, (id) => id),
-        })}
-      {:else if selection.reason === 'lru'}
-        {$t('Account {account} was selected by least recent use.', {
-          account: servingAccountLabel(d.serving_account, (id) => id),
-        })}
-      {:else}
-        {$t('Account {account} was selected by {strategy}.', {
-          account: servingAccountLabel(d.serving_account, (id) => id),
-          strategy: $t(strategies[selection.strategy]),
-        })}
-      {/if}
-    </p>
-  {/if}
 </section>

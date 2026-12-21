@@ -20,11 +20,14 @@ describe("Portal full request-detail parity", () => {
     const ids = [...admin.matchAll(/data-testid="([^"]+)"/g)].map(
       (match) => match[1],
     );
-    for (const id of ids.filter((id) => id !== "retry-request"))
+    const adminOnly = ["retry-request", "retry-reason"];
+    for (const id of ids.filter((id) => !adminOnly.includes(id)))
       expect(view).toContain(`data-testid="${id}"`);
     expect(view).not.toContain("RetryDialog");
     expect(view).not.toContain('data-testid="retry-request"');
     expect(view).toContain('data-testid="replay-request"');
+    // The reason Replay is unavailable is visible text, like the admin's Retry reason.
+    expect(view).toContain('data-testid="replay-reason"');
     expect(view).toContain("<ReplayDialog");
   });
   it("uses the same normalizer and lazy body/session recovery views", () => {
@@ -39,20 +42,28 @@ describe("Portal full request-detail parity", () => {
     expect(api).not.toContain("/admin/api");
     expect(api).not.toContain("rehydratePayloadBlobs");
   });
-  it("uses the same conclusion bar, content tabs and ?tab= state as the admin page", () => {
+  it("uses the same one-column layout, hero band, content tabs and ?tab= state as the admin page", () => {
     for (const piece of [
-      "<ConclusionBar",
-      "<DetailTabs",
-      "<EntityLinks",
+      "<Page",
+      "<Section",
+      "<RequestHero",
+      "<FactGrid",
+      "<Tabs",
       "buildConclusion",
       "resolveDetailTab",
       "tabSearch",
       "findNeighbors",
-      "@min-[56rem]:",
-      "@min-[140rem]:",
     ]) {
       expect(admin).toContain(piece);
       expect(view).toContain(piece);
+    }
+    // One column at every width: no page-level split, no phone-only sub-tabs.
+    for (const source of [admin, view]) {
+      expect(source).not.toMatch(/@min-\[(56|140)rem\]:/);
+      expect(source).not.toContain("request-detail-grid");
+      expect(source).not.toContain("<details");
+      expect(source).not.toContain("<DetailTabs");
+      expect(source).not.toContain("<ConclusionBar");
     }
     for (const testid of ["request-view-chat", "request-view-raw", "tab-request", "`tab-${id}`"]) {
       expect(admin).toContain(testid);

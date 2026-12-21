@@ -31,10 +31,30 @@ export type {
 } from './chart/shape.js';
 export { createPagedLoader } from './infinite.js';
 export type { PagedState, PagedLoader, PagedLoaderOptions } from './infinite.js';
-export { default as ConclusionBar } from './request-detail/ConclusionBar.svelte';
 export { default as DetailTabs } from './request-detail/DetailTabs.svelte';
-export { default as EntityLinks } from './request-detail/EntityLinks.svelte';
-export type { EntityLink } from './request-detail/EntityLinks.svelte';
+export type { EntityLink } from './request-detail/entity-link.js';
+export { default as RequestHero } from './request-detail/RequestHero.svelte';
+export { default as RouteTrail } from './request-detail/RouteTrail.svelte';
+export { default as AccountSelection } from './request-detail/AccountSelection.svelte';
+export {
+  SELECTION_LABELS,
+  describeSelection,
+  retryBlockedReason,
+  selectionLabel,
+  selectionRows,
+} from './request-detail/selection.js';
+export type {
+  RetryPayloadLike,
+  SelectionLike,
+  SelectionRow,
+} from './request-detail/selection.js';
+export type {
+  TrailAttempt,
+  TrailDeps,
+  TrailDetail,
+  TrailErrorDetail,
+  TrailServingAccount,
+} from './request-detail/route-trail.js';
 export { buildConclusion } from './request-detail/conclusion.js';
 export type {
   Conclusion,
@@ -44,8 +64,7 @@ export type {
   ConclusionTone,
 } from './request-detail/conclusion.js';
 export { resolveDetailTab, tabSearch, visibleTabs } from './request-detail/detail-tabs.js';
-export type { ContentTab, DetailTab, PhoneTab } from './request-detail/detail-tabs.js';
-export { mediaQuery } from './request-detail/mediaQuery.js';
+export type { ContentTab, DetailTab } from './request-detail/detail-tabs.js';
 export { findNeighbors, neighborHref, parseFromTarget } from './request-detail/neighbors.js';
 export type { FromTarget, NeighborPage, Neighbors } from './request-detail/neighbors.js';
 export { default as SaveBar } from './SaveBar.svelte';

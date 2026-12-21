@@ -239,7 +239,7 @@ describe('requests detail page', () => {
     expect(summary).not.toHaveTextContent('Subscription account');
   });
 
-  it('renders a Request summary card with identity, routing, latency, and request body size', () => {
+  it('renders the details with identity, routing, the hero latency, and request body size', () => {
     render(DetailPage, {
       data: {
         detail: detail({ latency_ms: 6911, request_body_bytes: 1_572_864 }),
@@ -255,7 +255,8 @@ describe('requests detail page', () => {
     expect(summary).toHaveTextContent('gpt-4o'); // requested model
     expect(summary).toHaveTextContent('claude-x'); // served model
     expect(summary).toHaveTextContent('premium'); // lane
-    expect(summary).toHaveTextContent('6.9s'); // total latency
+    // The latency lives in the hero band, once, not in the details.
+    expect(screen.getByTestId('metric-duration')).toHaveTextContent('6.9s');
     expect(within(summary).getByText('Request body')).toBeInTheDocument();
     expect(within(summary).getByTestId('request-body-size')).toHaveTextContent('1.5 MB');
   });
@@ -273,7 +274,7 @@ describe('requests detail page', () => {
       },
     });
 
-    expect(screen.getByTestId('request-summary')).toHaveTextContent(/partial/i);
+    expect(screen.getByTestId('conclusion-bar')).toHaveTextContent(/client disconnected/i);
     expect(screen.getByTestId('cost-completion')).toHaveTextContent('≈$0.01');
     expect(screen.getAllByTestId('usage-measurement').at(-1)).toHaveTextContent(/estimated/i);
   });
@@ -294,7 +295,7 @@ describe('requests detail page', () => {
     expect(within(summary).getByTestId('request-body-size')).toHaveTextContent('—');
   });
 
-  it('renders the throughput card: true TPS, time-to-first-token, and the generation window', () => {
+  it('renders the throughput facts: true TPS and the generation window (first token is in the hero)', () => {
     render(DetailPage, {
       data: {
         detail: detail({ ttfb_ms: 11_626, generation_ms: 90_000 }),
@@ -304,7 +305,7 @@ describe('requests detail page', () => {
     });
     const tp = screen.getByTestId('throughput');
     expect(within(tp).getByTestId('tps')).toHaveTextContent('200 tok/s');
-    expect(within(tp).getByTestId('ttfb')).toHaveTextContent('11.6s');
+    expect(screen.getByTestId('metric-first-token')).toHaveTextContent('11.6s');
     expect(within(tp).getByTestId('generation-ms')).toHaveTextContent('1.5min');
   });
 
@@ -318,7 +319,7 @@ describe('requests detail page', () => {
     });
     const tp = screen.getByTestId('throughput');
     expect(within(tp).getByTestId('tps')).toHaveTextContent('—');
-    expect(within(tp).getByTestId('ttfb')).toHaveTextContent('—');
+    expect(screen.getByTestId('metric-first-token')).toHaveTextContent('—');
     expect(within(tp).getByTestId('generation-ms')).toHaveTextContent('—');
   });
 

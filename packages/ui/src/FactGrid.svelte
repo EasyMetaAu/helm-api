@@ -8,18 +8,28 @@
   // is one full-width column with a hairline between rows, for long values.
   //
   // A fact with no value (null, undefined or "") is omitted, never shown as a dash; 0 is a
-  // value. A long `mono` identifier is shortened for the eye and keeps the whole text in
-  // `title`; `copy` adds a copy button for the full text.
+  // value. A long `mono` identifier (or any value with `shorten`) is shortened for the eye
+  // and keeps the whole text in `title`; `copy` adds a copy button for the full text.
+  // `whole` is for values that are decision-relevant (a model name): never shortened, and
+  // if the column is too narrow it may only wrap after a `/`. `emphasis` makes the row
+  // stand out (a total).
   type Fact = {
     label: string;
     value?: string | number | null;
     /** Custom value markup (counts as a value). */
     content?: Snippet;
     mono?: boolean;
+    /** Never shortened; wraps only after a `/`. */
+    whole?: boolean;
+    /** Shorten a long value to head…tail even when it is not `mono`. */
+    shorten?: boolean;
+    emphasis?: boolean;
     copy?: boolean;
     href?: string;
     title?: string;
     testid?: string;
+    /** Test id of the link, or of the plain text when the fact has no link. */
+    valueTestid?: string;
   };
 
   // Identifiers longer than this are shortened to head…tail.
@@ -48,10 +58,8 @@
 
   function shown(fact: Fact): { text: string; full: string } {
     const full = String(fact.value ?? '');
-    return {
-      text: fact.mono && full.length > LONG_ID ? shortenIdentifier(full, 12, 4) : full,
-      full,
-    };
+    const shortened = (fact.mono || fact.shorten) && !fact.whole && full.length > LONG_ID;
+    return { text: shortened ? shortenIdentifier(full, 12, 4) : full, full };
   }
 
   let copiedLabel = $state<string | null>(null);
@@ -65,6 +73,14 @@
   }
 </script>
 
+{#snippet text(value: string, fact: Fact)}
+  {#if fact.whole}
+    {#each value.split('/') as part, index (index)}{#if index > 0}/<wbr />{/if}{part}{/each}
+  {:else}
+    {value}
+  {/if}
+{/snippet}
+
 {#if facts.length > 0}
   <dl
     data-ui="fact-grid"
@@ -75,7 +91,11 @@
   >
     {#each facts as fact (fact.label)}
       {@const view = fact.content ? null : shown(fact)}
-      <div class="fact-row" data-testid={fact.testid}>
+      <div
+        class="fact-row"
+        data-testid={fact.testid}
+        data-emphasis={fact.emphasis ? 'true' : undefined}
+      >
         <dt class="fact-label">{fact.label}</dt>
         <dd class="fact-value">
           {#if fact.content}
@@ -84,13 +104,17 @@
             {#if fact.href}
               <a
                 href={fact.href}
+                data-testid={fact.valueTestid}
                 title={fact.title ?? (view.text !== view.full ? view.full : undefined)}
-                class="link-inline break-words {fact.mono ? 'font-mono' : ''}">{view.text}</a
+                class="link-inline break-words {fact.mono ? 'font-mono' : ''}"
+                >{@render text(view.text, fact)}</a
               >
             {:else}
               <span
+                data-testid={fact.valueTestid}
                 title={fact.title ?? (view.text !== view.full ? view.full : undefined)}
-                class="break-words {fact.mono ? 'font-mono' : ''}">{view.text}</span
+                class="break-words {fact.mono ? 'font-mono' : ''}"
+                >{@render text(view.text, fact)}</span
               >
             {/if}
             {#if fact.copy}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { FactGrid } from '@helm/ui';
   import { formatUsd } from '$lib/format.js';
   import type { RequestDetail } from '$lib/api/request-trail.js';
   import { t } from '$lib/i18n';
@@ -23,32 +24,34 @@
     const rendered = usd(value);
     return value !== null && measurement === 'estimated_partial' ? `≈${rendered}` : rendered;
   }
+
+  const items = $derived([
+    { label: $t('Routing'), value: usd(cost.routing_usd), valueTestid: 'cost-routing' },
+    { label: $t('Eval (self-cost)'), value: usd(cost.eval_usd), valueTestid: 'cost-eval' },
+    {
+      label: $t('Completion'),
+      value: completionUsd(cost.completion_usd),
+      valueTestid: 'cost-completion',
+    },
+    {
+      label: $t('Total'),
+      value: completionUsd(cost.total_usd),
+      valueTestid: 'cost-total',
+      emphasis: true,
+    },
+  ]);
 </script>
 
-{#if measurement === 'estimated_partial'}
-  <p data-testid="cost-measurement" class="mb-2 text-xs text-ink-muted">
-    {apiEquivalent
-      ? $t('API-equivalent estimate; subscription has no per-request charge')
-      : $t('Estimated from a partial stream.')}
-  </p>
-{/if}
-
-<dl data-testid="cost-breakdown" class="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
-  <dt class="text-ink-muted">{$t('Routing')}</dt>
-  <dd data-testid="cost-routing" class="text-right tabular-nums text-ink-strong">
-    {usd(cost.routing_usd)}
-  </dd>
-
-  <dt class="text-ink-muted">{$t('Eval (self-cost)')}</dt>
-  <dd data-testid="cost-eval" class="text-right tabular-nums text-ink-strong">{usd(cost.eval_usd)}</dd>
-
-  <dt class="text-ink-muted">{$t('Completion')}</dt>
-  <dd data-testid="cost-completion" class="text-right tabular-nums text-ink-strong">
-    {completionUsd(cost.completion_usd)}
-  </dd>
-
-  <dt class="font-medium text-ink-body">{$t('Total')}</dt>
-  <dd data-testid="cost-total" class="text-right tabular-nums font-semibold text-ink-strong">
-    {completionUsd(cost.total_usd)}
-  </dd>
-</dl>
+<div class="flex flex-col gap-1">
+  <div class="flex flex-wrap items-baseline gap-x-3">
+    <h3 class="text-heading font-semibold text-ink">{$t('Cost')}</h3>
+    {#if measurement === 'estimated_partial'}
+      <span data-testid="cost-measurement" class="text-caption text-ink-muted">
+        {apiEquivalent
+          ? $t('API-equivalent estimate; subscription has no per-request charge')
+          : $t('Estimated from a partial stream.')}
+      </span>
+    {/if}
+  </div>
+  <FactGrid {items} min="13rem" testid="cost-breakdown" />
+</div>

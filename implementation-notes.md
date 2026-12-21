@@ -5,6 +5,18 @@
 >
 > **体积控制规则（必须遵守）**：本文件只保留**最近 10 条**可追踪记录。完整原文可经 git history 回溯。
 
+## 2026-12-21 · UI 改版 B1：请求详情（Admin + Portal）
+
+两端共用 `packages/ui/src/request-detail/` 的 `RequestHero`、`RouteTrail`、`AccountSelection`。页面一列到底：顶部一条无边框的色带（结论句加 6–7 个数字），其后依次是「How it was routed」「Details」「Cost and usage」「Content」。「Content」用 `Tabs`，标签写入 `?tab=`，不再用 `<details>`。所有 `data-testid`、URL 状态、重放/重试对话框都保留。
+
+- 候选模型全部编号；超过 12 个时先显示 8 个，用按钮展开。每次供应商尝试一行；账号选择放在成功的那次尝试下面：一句话说明策略与原因（7 种语言，无原始代码），再接一张表（选中行高亮，被排除的行变灰并写明原因，空列隐藏，用量带迷你进度条）。上游原始响应才放进折叠的「Raw upstream response」，错误摘要是可见文字。
+- 重试不可用时，原因直接显示在按钮旁（`retry-reason`，Portal 为 `replay-reason`）。新增一种原因：请求由会话重建，无法精确重试。
+- 数字只在色带里出现一次：Details 不再重复状态、耗时、通道、强度；费用与用量里不再列输入/输出 token；吞吐表不再列首 token。`RoutingSummary` 的账号选择句子删除，由路由轨迹负责。
+- 手机（390px）上色带改为三列、20px 数字，保证第一个章节标题出现在前 600px 内（布局预算要求）。
+- 基础组件的增量：`FactGrid` 的 `valueTestid`、`DataTable` 的 `rowTone`、`Page` 的 `back.testid`；删除未使用的 `ConclusionBar`、`EntityLinks`、`PhoneTab`、`mediaQuery`。`DetailTabs` 保留，因为分类器、密钥页、供应商页仍在使用。
+- 旧的、现已不用的语言包键（如「Request summary」「Why this account?」）暂留，等下一次 `i18n:sync` 清理。
+- 追溯 id 只有超过 24 个字符时才缩写（完整 id 在 title 和复制按钮里）。
+
 ## 2026-12-21 · UI 改版 P4：通道、路由规则、请求分类、设置（Admin）
 
 共用的编辑外壳放在 `packages/ui`（`SaveBar`、`ReorderList`、`SettingRow`、`changes.ts`、`reorder.ts`）。四个页面只在有未保存改动时显示粘性保存栏（「N 项改动」「放弃」「保存」），离开页面前有确认；保存请求的内容与改版前完全一致。
@@ -86,15 +98,11 @@ Claude Code 启动时使用独立的客户端标识，还会过滤不含 claude 
 
 本次同时校准模型价格。DeepSeek 直连以峰时价格估算，OpenRouter 单独采用其报价，账单字段优先。异步任务在创建时冻结价目，万相 Prime 降档按实际服务型号计价。动态路由、未公开价格和缺少必要用量的情况见[计价说明](docs/model-cost-coverage.md)。未重写历史账单。
 
-## 2026-12-14 · Anthropic 重试与 Claude Code 恢复会话（docs/02、04、05）
-
-Anthropic 的 503、529 重试沿用单次最多等待 10 秒的预算。上游指定更长等待时，在本次调用中保留原错误，避免提前重发。401 只在没有禁止重试或正数等待要求时立即刷新重试。账号池返回明确的 `x-should-retry: false` 后，执行器也停止模型回退。账号池内部选择策略保持原状。
-
-Messages 在首个流事件前已经确认失败并有有效重试提示时，按 HTTP 错误响应返回提示，以便客户端读取。仅接受布尔重试标志和整数秒。Claude Code 2.1.346 的本地恢复测试确认，需要稳定使用自定义别名时可以配置 `modelOverrides`，具体条件见 [Claude 协议兼容说明](docs/claude-protocol-safety.md#恢复使用网关别名的会话)。
-
 ---
 
 ## 更早历史总览
+
+2026-12-14 · Anthropic 重试与 Claude Code 恢复会话（docs/02、04、05）：503/529 重试沿用单次最长 10 秒预算，上游要求更久则保留原错误；401 仅在无禁止重试时立即刷新；明确的 `x-should-retry: false` 也停止模型回退；首个流事件前确认失败且有重试提示时按 HTTP 错误返回。
 
 2026-12-12 · 更新模型和媒体协议（docs/04、05、07）：Gemini Pro、Flash 和图片通道分别选用 Carbon、Hydrogen 和 Nano Banana 3。OpenRouter 的 DeepSeek 回退锁定到已核对的快照。Seedream Pro 采用 5.5，Flash 继续使用 5.0。
 
