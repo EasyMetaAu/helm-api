@@ -36,7 +36,7 @@ describe('SettingGroup', () => {
 });
 
 describe('setting group styles', () => {
-  const css = readFileSync(join(process.cwd(), 'src/styles/helm.css'), 'utf8');
+  const css = readFileSync(join(__dirname, 'styles/helm.css'), 'utf8');
 
   it('puts every control on one 18rem column, set by the page container', () => {
     expect(css).toMatch(
