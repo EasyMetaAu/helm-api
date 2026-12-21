@@ -19,6 +19,7 @@ function detail(overrides: Partial<RequestDetail> = {}): RequestDetail {
     ts: '',
     key_prefix: 'helm_live_ab12',
     key_name: null,
+    session: null,
     requested_model: 'gpt-4o',
     reasoning_effort: null,
     served_provider: 'anthropic',
@@ -296,7 +297,7 @@ describe('DecisionChain', () => {
     expect(screen.getByTestId('chain-policy')).toHaveTextContent('policy_coding_premium');
   });
 
-  it('shows the first candidates and folds a long chain behind "+N more"', () => {
+  it('shows the first three candidates and folds a long chain behind "+N"', () => {
     const many = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
     render(DecisionChain, { detail: detail({ lane_candidates: many }) });
     const lanes = screen.getByTestId('chain-lanes');
@@ -310,7 +311,7 @@ describe('DecisionChain', () => {
     const more = within(lanes).getByTestId('lane-candidates-more');
     expect(more.tagName).toBe('DETAILS');
     expect(more).not.toHaveAttribute('open');
-    expect(within(more).getByText('+3')).toBeInTheDocument();
+    expect(within(more).getByText('+5')).toBeInTheDocument();
   });
 
   it('does not repeat identical task/complexity badges (passthrough · passthrough)', () => {
@@ -407,5 +408,60 @@ describe('DecisionChain', () => {
     expect(screen.getByTestId('chain-classifier')).toBeInTheDocument();
     expect(screen.getByTestId('chain-attempts')).toBeInTheDocument();
     expect(screen.getByTestId('chain-classifier')).not.toBe(screen.getByTestId('chain-attempts'));
+  });
+  it('collapses the steps that did not run into one muted line', () => {
+    render(DecisionChain, {
+      detail: detail({ eval_triggered: false, eval_model: null, matched_policy: null }),
+    });
+    const evalStep = screen.getByTestId('chain-eval');
+    expect(evalStep).toHaveTextContent(/not triggered/i);
+    expect(within(evalStep).queryByText('model:')).toBeNull();
+    expect(within(evalStep).queryByRole('heading')).toBeNull();
+    const policy = screen.getByTestId('chain-policy');
+    expect(policy).toHaveTextContent('— none');
+    expect(within(policy).queryByRole('heading')).toBeNull();
+    // A step that did run keeps its heading.
+    expect(within(screen.getByTestId('chain-classifier')).getByRole('heading')).toBeInTheDocument();
+  });
+
+  it('highlights the attempts step when the request failed, and no step when it succeeded', () => {
+    const { unmount } = render(DecisionChain, {
+      detail: detail({ status: 'error', stream_outcome: null }),
+    });
+    expect(screen.getByTestId('chain-attempts').className).toContain('bg-danger-soft');
+    expect(screen.getByTestId('chain-lanes').className).not.toContain('bg-danger-soft');
+    unmount();
+    render(DecisionChain, { detail: detail() });
+    expect(screen.getByTestId('chain-attempts').className).not.toContain('bg-danger-soft');
+  });
+
+  it('highlights the candidate chain when nothing could be tried', () => {
+    render(DecisionChain, {
+      detail: detail({ status: 'error', stream_outcome: null, provider_attempts: [] }),
+    });
+    expect(screen.getByTestId('chain-lanes').className).toContain('bg-danger-soft');
+  });
+
+  it('links lanes and the matched policy only when the page provides links', () => {
+    const { unmount } = render(DecisionChain, { detail: detail() });
+    expect(within(screen.getByTestId('chain-lanes')).queryByRole('link')).toBeNull();
+    expect(within(screen.getByTestId('chain-policy')).queryByRole('link')).toBeNull();
+    unmount();
+    render(DecisionChain, {
+      detail: detail(),
+      links: {
+        lane: (name: string) => `/lanes?lane=${name}`,
+        policy: (id: string) => `/policies?rule=${id}`,
+      },
+    });
+    expect(
+      within(screen.getByTestId('chain-lanes'))
+        .getAllByRole('link')
+        .map((a) => a.getAttribute('href')),
+    ).toEqual(['/lanes?lane=premium', '/lanes?lane=balanced', '/lanes?lane=economy']);
+    expect(within(screen.getByTestId('chain-policy')).getByRole('link')).toHaveAttribute(
+      'href',
+      '/policies?rule=policy_coding_premium',
+    );
   });
 });

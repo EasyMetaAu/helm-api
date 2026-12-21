@@ -76,6 +76,7 @@ function detail(overrides: Partial<RequestDetail> = {}): RequestDetail {
     ts: '2026-05-31T10:00:00Z',
     key_prefix: 'helm_live_ab12',
     key_name: 'Production backend',
+    session: null,
     requested_model: 'gpt-4o',
     reasoning_effort: null,
     served_provider: 'anthropic',
@@ -177,6 +178,7 @@ describe('requests detail page', () => {
         detail: detail({ request_id: 'req_internal_1', trace_id: 'client_shared_trace' }),
         payload: {
           captured: true,
+          exact: true,
           request: { model: 'gpt-4o', messages: [{ role: 'user', content: 'hi' }] },
         },
         requestId: 'req_internal_1',
@@ -328,10 +330,11 @@ describe('requests detail page', () => {
         requestId: 'tr_1',
       },
     });
-    // The Request panel now defaults to the Conversation lens; the raw JSON tree
-    // lives behind the "Raw" tab. Switch to it to assert the verbatim body.
+    // The content tabs default to the Conversation; the raw request and the response each
+    // have their own tab. Open them to assert the verbatim bodies.
     await fireEvent.click(screen.getByTestId('request-view-raw'));
     expect(screen.getByTestId('request-body')).toHaveTextContent(/"model": "auto"/);
+    await fireEvent.click(screen.getByTestId('tab-response'));
     expect(screen.getByTestId('response-body')).toHaveTextContent(/"ok": true/);
   });
 
@@ -399,6 +402,7 @@ describe('requests detail page', () => {
     expect(await screen.findByTestId('conversation')).toHaveTextContent('question');
     await fireEvent.click(screen.getByTestId('request-view-raw'));
     expect(screen.getByTestId('request-body')).toHaveTextContent(/"model": "auto"/);
+    await fireEvent.click(screen.getByTestId('tab-response'));
     expect(screen.getByTestId('response-body')).toHaveTextContent(/"ok": true/);
     expect(screen.queryByTestId('session-timeline')).not.toBeInTheDocument();
   });
@@ -407,7 +411,7 @@ describe('requests detail page', () => {
   const PNG_B64 =
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 
-  it('surfaces a generated response image up front in the Media overview (Response group only)', () => {
+  it('surfaces a generated response image in the Images tab (Response group only)', async () => {
     // The exact Gemini image-gen shape: image buried at
     // candidates[0].content.parts[0].inlineData.data. The overview makes it visible
     // without expanding the JSON tree. Request is text-only → no Request group.
@@ -426,6 +430,7 @@ describe('requests detail page', () => {
         requestId: 'tr_img',
       },
     });
+    await fireEvent.click(screen.getByTestId('tab-images'));
     const overview = screen.getByTestId('media-overview');
     const groups = within(overview).getAllByTestId('media-group');
     expect(groups).toHaveLength(1);
@@ -434,7 +439,7 @@ describe('requests detail page', () => {
     expect(img.getAttribute('src')).toBe(`data:image/png;base64,${PNG_B64}`);
   });
 
-  it('groups SENT and RECEIVED images separately (Request input image + Response image)', () => {
+  it('groups SENT and RECEIVED images separately (Request input image + Response image)', async () => {
     render(DetailPage, {
       data: {
         detail: detail(),
@@ -463,13 +468,14 @@ describe('requests detail page', () => {
         requestId: 'tr_both',
       },
     });
+    await fireEvent.click(screen.getByTestId('tab-images'));
     const groups = within(screen.getByTestId('media-overview')).getAllByTestId('media-group');
     expect(groups).toHaveLength(2);
     expect(groups[0]).toHaveTextContent('Request');
     expect(groups[1]).toHaveTextContent('Response');
   });
 
-  it('omits the Media overview entirely when no body carries an image', () => {
+  it('hides the Images tab entirely when no body carries an image', () => {
     render(DetailPage, {
       data: {
         detail: detail(),
@@ -477,6 +483,7 @@ describe('requests detail page', () => {
         requestId: 'tr_noimg',
       },
     });
+    expect(screen.queryByTestId('tab-images')).not.toBeInTheDocument();
     expect(screen.queryByTestId('media-overview')).not.toBeInTheDocument();
   });
 
@@ -606,7 +613,7 @@ describe('requests detail page', () => {
     expect(screen.queryByTestId('load-transcript')).not.toBeInTheDocument();
   });
 
-  it('surfaces a structured error with class, status, redacted message and redacted provider_raw', () => {
+  it('surfaces a structured error with class, status, redacted message and redacted provider_raw', async () => {
     render(DetailPage, {
       data: {
         detail: detail({
@@ -622,6 +629,7 @@ describe('requests detail page', () => {
         requestId: 'tr_err',
       },
     });
+    await fireEvent.click(screen.getByTestId('tab-response'));
     const err = screen.getByTestId('request-error');
     expect(err).toHaveTextContent('All providers failed');
     expect(err).toHaveTextContent('502');
@@ -630,7 +638,7 @@ describe('requests detail page', () => {
     expect(screen.getByTestId('copy-trace')).toBeInTheDocument();
   });
 
-  it('shows an in-stream failure without inventing HTTP 0 or claiming every attempt failed', () => {
+  it('shows an in-stream failure without inventing HTTP 0 or claiming every attempt failed', async () => {
     render(DetailPage, {
       data: {
         detail: detail({
@@ -646,6 +654,7 @@ describe('requests detail page', () => {
       },
     });
 
+    await fireEvent.click(screen.getByTestId('tab-response'));
     const err = screen.getByTestId('request-error');
     expect(err).toHaveTextContent('The prompt is invalid.');
     expect(err).toHaveTextContent('Provider HTTP status: —');

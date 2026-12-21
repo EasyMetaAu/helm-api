@@ -1,7 +1,8 @@
 <script lang="ts">
   import { errorText } from '$lib/errors';
   import { PageHeader } from '@helm/ui';
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
+  import { page } from '$app/stores';
   import { saveLanes, type Lane } from '$lib/api/lanes.js';
   import type { ModelOption } from '$lib/api/models.js';
   import LaneEditor from '$lib/components/LaneEditor.svelte';
@@ -55,6 +56,20 @@
       saving = false;
     }
   }
+
+  // A request's detail page links to `?lane=<name>`: open that lane's card and bring it
+  // into view. Read-only; an unknown name simply opens nothing.
+  const focusLane = $derived($page.url.searchParams.get('lane'));
+  $effect(() => {
+    const name = focusLane;
+    if (!name) return;
+    void tick().then(() => {
+      const cards = document.querySelectorAll<HTMLElement>('[data-lane-name]');
+      for (const card of cards) {
+        if (card.dataset.laneName === name) card.scrollIntoView({ block: 'center' });
+      }
+    });
+  });
 </script>
 
 <section class="page">
@@ -82,6 +97,7 @@
       {#each lanes as lane (lane.name)}
         <LaneEditor
           {lane}
+          open={lane.name === focusLane}
           {models}
           {laneNames}
           canDelete={lane.name !== defaultLane}

@@ -96,8 +96,14 @@ test("Portal shows the full owned request trail and loads upstream bodies with b
   await expect(page.getByTestId("chain-attempts")).toContainText("MiniMax team");
   await page.getByTestId("attempt-error-detail").locator("summary").click();
   await expect(page.getByTestId("attempt-error-detail")).toContainText("invalid_api_key");
+  // The failure leads the page: the conclusion bar says what went wrong in plain words.
+  await expect(page.getByTestId("conclusion-bar")).toHaveAttribute("data-tone", "danger");
+  // The full error lives in the Response tab; the chosen tab is kept in the URL.
+  await page.getByTestId("tab-response").click();
+  await expect(page).toHaveURL(/[?&]tab=response/);
   await expect(page.getByTestId("request-error")).toContainText("401");
   expect(parts).toEqual([]);
+  await page.getByTestId("tab-upstream").click();
   await page.getByTestId("load-upstream-request").click();
   await expect(page.getByTestId("upstream-request-body")).toContainText("MiniMax-H3");
   expect(parts.sort()).toEqual(["request", "upstream_request"]);

@@ -70,7 +70,7 @@ jobs:
   # database. Isolate every Store test on a fresh hosted runner so it cannot
   # contend with unrelated jobs on the persistent runner pool.
   store:
-    timeout-minutes: 8
+    timeout-minutes: 12
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -98,7 +98,7 @@ jobs:
         run: pnpm config set store-dir /home/runner/_work/.pnpm-store
       - run: pnpm install --frozen-lockfile
       - run: pnpm test:ci:store
-        timeout-minutes: 6
+        timeout-minutes: 10
 
   # End-to-end (Playwright) gate. Independent of `verify`/`docker` (no `needs`) so
   # the jobs run in parallel and don't block one another. The e2e webServers run

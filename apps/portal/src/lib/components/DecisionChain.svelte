@@ -3,12 +3,14 @@
     isCodexCreditPromoRestriction,
     servingAccountLabel,
   } from '$lib/format/serving-account.js';
-  const CHAIN_SHOWN = 5;
   import { attemptCodeLabel } from '$lib/format/attempt-codes.js';
   import { enumLabel } from '$lib/format/enum-labels.js';
   import type { RequestDetail } from '$lib/api/request-trail.js';
   import { formatDurationMs } from '$lib/format.js';
   import { t } from '$lib/i18n';
+
+  // The head of the chain is what normally served the request; fold the rest behind "+N".
+  const CHAIN_SHOWN = 3;
 
   // Visualises the recorded decision trail in order:
   //   classifier output -> eval -> matched policy -> lane candidates -> provider
@@ -16,7 +18,17 @@
   // CLAUDE.md Principle 5: the classification-stage decision (classifier/eval/policy) and
   // the execution-stage provider fallback (attempts) live in SEPARATE sections and
   // are never conflated. Read-only: nothing here is recomputed.
-  let { detail }: { detail: RequestDetail } = $props();
+  // `links` (admin only) turns the lane and policy names into links to their pages.
+  let {
+    detail,
+    links,
+  }: {
+    detail: RequestDetail;
+    links?: {
+      lane?: (lane: string) => string | undefined;
+      policy?: (id: string) => string | undefined;
+    };
+  } = $props();
 
   const cls = $derived(detail.classifier_output);
 
@@ -105,6 +117,16 @@
     }
   }
 
+  // The step that failed the request gets the soft-red highlight: the attempts when any
+  // were made, else the candidate chain (nothing could be tried).
+  const failStep = $derived(
+    detail.status !== 'error' || detail.stream_outcome === 'client_aborted'
+      ? null
+      : detail.provider_attempts.length > 0
+        ? 'attempts'
+        : 'lanes',
+  );
+
   function accountTitle(
     account: RequestDetail['provider_attempts'][number]['serving_account'],
   ): string {
@@ -112,34 +134,54 @@
   }
 </script>
 
-<div class="flex flex-col gap-4">
+<!-- The route as a vertical timeline: classification -> eval -> routing rule -> lane
+     candidates -> provider attempts. A step that did not run collapses to one muted line;
+     the step that failed the request is highlighted. Principle 5 still holds: the
+     classification stage (first three steps) and the execution fallback (attempts) are
+     separate steps and never merged. -->
+{#snippet dot(tone: 'ran' | 'idle' | 'ok' | 'fail')}
+  <span
+    class="absolute top-2 -left-[1.9rem] size-3 rounded-full ring-4 ring-surface {tone === 'idle'
+      ? 'border border-border-control bg-surface'
+      : tone === 'ok'
+        ? 'bg-success'
+        : tone === 'fail'
+          ? 'bg-danger'
+          : 'bg-ink-faint'}"
+    aria-hidden="true"
+  ></span>
+{/snippet}
+
+{#snippet candidate(lane: string)}
+  {@const href = links?.lane?.(lane)}
+  <li data-testid="lane-candidate" class="badge-neutral">
+    {#if href}<a class="hover:underline" {href}>{lane}</a>{:else}{lane}{/if}
+  </li>
+{/snippet}
+
+<ol class="relative ml-1.5 flex flex-col gap-1 border-l border-border pl-6">
   <!-- 1. Classification stage (Principle 5: NOT execution fallback) -->
-  <section data-testid="chain-classifier" class="card">
-    <h3 class="text-sm font-semibold text-ink-strong">
-      {$t('Classifier (classification stage)')}
-    </h3>
-    <!-- Deliberately NOT described as "Layer-1 rules": when eval decides, the
-         verdict below (incl. its confidence) is the EVAL MODEL's output. The
-         badge + escalation line attribute it; the description stays neutral. -->
-    <p class="field-help mb-2">
-      {$t('The verdict that routed this request — the badge shows which layer decided it.')}
-    </p>
-    <div class="flex flex-wrap items-center gap-2 text-sm">
+  <li data-testid="chain-classifier" class="relative py-2">
+    {@render dot('ran')}
+    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <h3 class="text-body font-semibold text-ink">{$t('Request classification')}</h3>
       <span class="badge-neutral">{$t(enumLabel('taskType', cls.task_type))}</span>
       {#if cls.complexity !== cls.task_type}
         <span class="badge-neutral">{$t(enumLabel('complexity', cls.complexity))}</span>
       {/if}
-      <span class="text-ink-muted">{$t('confidence')} {cls.confidence.toFixed(2)}</span>
-    </div>
-    <!-- Decision source: makes clear WHICH stage produced the verdict above, so an
-         eval-decided verdict is no longer mistaken for a Layer-1 rules verdict. -->
-    <div data-testid="chain-decided-by" class="mt-2">
-      <span class={decidedBy(cls.decided_by).badge}>{$t(decidedBy(cls.decided_by).key)}</span>
+      <span class="text-caption tabular-nums text-ink-muted"
+        >{$t('confidence')} {cls.confidence.toFixed(2)}</span
+      >
+      <!-- Decision source: makes clear WHICH stage produced the verdict above, so an
+           eval-decided verdict is no longer mistaken for a Layer-1 rules verdict. -->
+      <span data-testid="chain-decided-by">
+        <span class={decidedBy(cls.decided_by).badge}>{$t(decidedBy(cls.decided_by).key)}</span>
+      </span>
     </div>
     {#if cls.decided_by === 'eval'}
       <!-- The escalation causality: the confidence above is the EVAL model's —
            Layer-1's own (low) gate value is what sent the request to eval. -->
-      <p data-testid="rules-escalation" class="mt-1 text-xs text-ink-muted">
+      <p data-testid="rules-escalation" class="mt-1 text-caption text-ink-muted">
         {#if cls.rules_confidence !== null}
           {$t(
             'Layer-1 rules were uncertain (confidence {confidence}) — escalated to the eval model; the verdict and confidence above are the eval model’s.',
@@ -155,32 +197,28 @@
       </p>
     {/if}
     {#if cls.matched_dimensions.length > 0}
-      <div class="mt-2 flex flex-wrap gap-1">
+      <div class="mt-1.5 flex flex-wrap gap-1">
         {#each cls.matched_dimensions as dim (dim)}
           <span class="badge-neutral">{dim}</span>
         {/each}
       </div>
     {/if}
     {#if Object.keys(cls.constraints).length > 0}
-      <div class="mt-2 text-xs text-ink-muted">
+      <div class="mt-1 text-caption text-ink-muted">
         {$t('constraints:')}
         {#each Object.entries(cls.constraints) as [name, on] (name)}
           <span class="ml-1">{name}={on ? $t('yes') : $t('no')}</span>
         {/each}
       </div>
     {/if}
-  </section>
+  </li>
 
-  <!-- 2. Eval stage -->
-  <section data-testid="chain-eval" class="card text-sm">
-    <h3 class="text-sm font-semibold text-ink-strong">{$t('Eval')}</h3>
-    <p class="field-help mb-2">
-      {$t(
-        'Optional Layer-2 step: a small model double-checks the lane. Off by default; caching follows runtime configuration.',
-      )}
-    </p>
+  <!-- 2. Eval stage — one muted line when it did not run -->
+  <li data-testid="chain-eval" class="relative py-2 text-body">
     {#if detail.eval_triggered}
+      {@render dot('ran')}
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h3 class="font-semibold text-ink">{$t('Eval')}</h3>
         <span class="badge-eval">{$t('triggered')}</span>
         {#if detail.eval_model}
           <span class="text-ink-body">
@@ -203,9 +241,9 @@
         {/if}
       </div>
       {#if cls.decided_by === 'eval'}
-        <!-- The verdict in the Classifier box above IS this eval's output — restate
+        <!-- The verdict in the classification step above IS this eval's output — restate
              it here, explicitly attributed, so its provenance is unambiguous. -->
-        <p data-testid="eval-verdict" class="mt-2 flex flex-wrap items-center gap-2 text-ink-body">
+        <p data-testid="eval-verdict" class="mt-1 flex flex-wrap items-center gap-2 text-ink-body">
           <span>{$t('Eval verdict:')}</span>
           <span class="badge-neutral">{$t(enumLabel('taskType', cls.task_type))}</span>
           <span class="badge-neutral">{$t(enumLabel('complexity', cls.complexity))}</span>
@@ -213,100 +251,118 @@
         </p>
       {:else if detail.eval_fallback_reason}
         <!-- Eval ran but failed open → routing used the configured terminal; say why. -->
-        <p data-testid="eval-failed" class="mt-2 text-amber-800">
+        <p data-testid="eval-failed" class="mt-1 text-warning-fg">
           {$t('Eval failed open ({reason}) — routing used the terminal fallback lane.', {
             reason: $t(evalReasonKey(detail.eval_fallback_reason)),
           })}
         </p>
       {/if}
     {:else}
-      <span class="text-ink-muted">{$t('not triggered')}</span>
-      {#if detail.eval_fallback_reason === 'rules_and_eval_disabled'}
-        <span data-testid="classification-disabled-note" class="ml-2 text-ink-muted">
-          {$t(
-            '— both Layer-1 rules and Layer-2 eval are disabled, so routing used the terminal fallback lane.',
-          )}
-        </span>
-      {:else if detail.eval_fallback_reason === 'eval_disabled'}
-        <!-- Rules were uncertain but Layer 2 is off — complete the causal chain
-             so the terminal fallback isn't mistaken for a confident decision. -->
-        <span data-testid="eval-disabled-note" class="ml-2 text-ink-muted">
-          {$t(
-            '— eval is disabled; rules were uncertain, so routing used the terminal fallback lane.',
-          )}
-        </span>
-      {/if}
+      {@render dot('idle')}
+      <p class="text-ink-muted">
+        <span class="font-medium">{$t('Eval')}</span>
+        ·
+        <span>{$t('not triggered')}</span>
+        {#if detail.eval_fallback_reason === 'rules_and_eval_disabled'}
+          <span data-testid="classification-disabled-note" class="ml-1">
+            {$t(
+              '— both Layer-1 rules and Layer-2 eval are disabled, so routing used the terminal fallback lane.',
+            )}
+          </span>
+        {:else if detail.eval_fallback_reason === 'eval_disabled'}
+          <!-- Rules were uncertain but Layer 2 is off — complete the causal chain
+               so the terminal fallback isn't mistaken for a confident decision. -->
+          <span data-testid="eval-disabled-note" class="ml-1">
+            {$t(
+              '— eval is disabled; rules were uncertain, so routing used the terminal fallback lane.',
+            )}
+          </span>
+        {/if}
+      </p>
     {/if}
-  </section>
+  </li>
 
-  <!-- 3. Matched policy -->
-  <section data-testid="chain-policy" class="card text-sm">
-    <h3 class="text-sm font-semibold text-ink-strong">
-      {$t('Matched policy')}
-    </h3>
-    <p class="field-help mb-2">
-      {$t('The policy rule that overrode or capped the lane for this request, if any.')}
-    </p>
-    <span class="font-mono text-ink-strong">{detail.matched_policy ?? $t('— none')}</span>
-  </section>
+  <!-- 3. Matched policy — one muted line when none matched -->
+  <li data-testid="chain-policy" class="relative py-2 text-body">
+    {#if detail.matched_policy}
+      {@render dot('ran')}
+      <p class="flex flex-wrap items-center gap-x-2">
+        <span class="font-semibold text-ink">{$t('Matched policy')}</span>
+        {#if links?.policy?.(detail.matched_policy)}
+          <a class="link-inline font-mono" href={links.policy(detail.matched_policy)}
+            >{detail.matched_policy}</a
+          >
+        {:else}
+          <span class="font-mono text-ink-strong">{detail.matched_policy}</span>
+        {/if}
+      </p>
+    {:else}
+      {@render dot('idle')}
+      <p class="text-ink-muted">
+        <span class="font-medium">{$t('Matched policy')}</span> · {$t('— none')}
+      </p>
+    {/if}
+  </li>
 
   <!-- 4. Lane candidate chain -->
-  <section data-testid="chain-lanes" class="card">
-    <h3 class="text-sm font-semibold text-ink-strong">
-      {$t('Lane candidate chain')}
-    </h3>
-    <p class="field-help mb-2">
-      {$t('Lanes considered in order — the first one whose model succeeds handles the request.')}
-    </p>
-    <!-- A long chain (14+ candidates is common) is folded after the first few: the
-         head of the chain is what normally served the request. -->
-    <ol class="flex flex-wrap items-center gap-1 text-sm">
-      {#each detail.lane_candidates.slice(0, CHAIN_SHOWN) as lane, i (lane)}
-        {#if i > 0}<span class="text-ink-faint">→</span>{/if}
-        <li data-testid="lane-candidate" class="badge-neutral">
-          {lane}
-        </li>
-      {/each}
-    </ol>
+  <li
+    data-testid="chain-lanes"
+    class="relative py-2 {failStep === 'lanes' ? '-ml-3 rounded-lg bg-danger-soft px-3' : ''}"
+  >
+    {@render dot(failStep === 'lanes' ? 'fail' : 'ran')}
+    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <h3 class="text-body font-semibold text-ink">{$t('Lane candidates')}</h3>
+      <!-- A long chain (14+ candidates is common) is folded after the first few: the
+           head of the chain is what normally served the request. -->
+      <ol class="flex flex-wrap items-center gap-1 text-body">
+        {#each detail.lane_candidates.slice(0, CHAIN_SHOWN) as lane, i (lane)}
+          {#if i > 0}<span class="text-ink-faint">→</span>{/if}
+          {@render candidate(lane)}
+        {/each}
+      </ol>
+    </div>
     {#if detail.lane_candidates.length > CHAIN_SHOWN}
-      <details data-testid="lane-candidates-more" class="mt-1 text-sm">
-        <summary class="cursor-pointer select-none text-xs text-ink-muted hover:text-ink-strong">
+      <details data-testid="lane-candidates-more" class="mt-1 text-body">
+        <summary
+          class="cursor-pointer select-none text-caption text-ink-muted hover:text-ink-strong"
+        >
           +{detail.lane_candidates.length - CHAIN_SHOWN}
         </summary>
         <ol class="mt-1 flex flex-wrap items-center gap-1">
           {#each detail.lane_candidates.slice(CHAIN_SHOWN) as lane (lane)}
             <span class="text-ink-faint">→</span>
-            <li data-testid="lane-candidate" class="badge-neutral">
-              {lane}
-            </li>
+            {@render candidate(lane)}
           {/each}
         </ol>
       </details>
     {/if}
     {#if pinReason}
-      <p data-testid="lane-pin-reason" class="field-help mt-2">
+      <p data-testid="lane-pin-reason" class="field-help mt-1">
         <span title={pinReason}>{$t(pinReasonLabel(pinReason))}</span>
       </p>
     {/if}
-  </section>
+  </li>
 
   <!-- 5. Execution stage: provider attempts (Principle 5: distinct from classification) -->
-  <section data-testid="chain-attempts" class="card">
-    <h3 class="text-sm font-semibold text-ink-strong">
-      {$t('Provider attempts (execution fallback)')}
-    </h3>
-    <p class="field-help mb-2">
-      {$t(
-        'The execution trail is shown in order. Some errors stop execution; others allow the next candidate.',
-      )}
-    </p>
-    <ul class="flex flex-col gap-2">
+  <li
+    data-testid="chain-attempts"
+    class="relative py-2 {failStep === 'attempts' ? '-ml-3 rounded-lg bg-danger-soft px-3' : ''}"
+  >
+    {@render dot(
+      failStep === 'attempts'
+        ? 'fail'
+        : detail.provider_attempts.some((a) => a.outcome === 'success')
+          ? 'ok'
+          : 'ran',
+    )}
+    <h3 class="text-body font-semibold text-ink">{$t('Provider attempts')}</h3>
+    <ul class="mt-1 flex flex-col divide-y divide-border-hair">
       {#each detail.provider_attempts as a, i (i)}
         {@const partial =
           a.outcome === 'success' &&
           detail.status === 'error' &&
           (detail.stream_outcome === 'failed' || detail.stream_outcome === 'truncated')}
-        <li data-testid="attempt-row" class="flex flex-col gap-1 text-sm">
+        <li data-testid="attempt-row" class="flex flex-col gap-1 py-2 text-body first:pt-1">
           <div class="flex flex-wrap items-center gap-2">
             <span class="font-mono text-ink-strong">{a.provider ?? '—'}</span>
             {#if a.serving_account}
@@ -325,8 +381,8 @@
               title={partial ? detail.stream_outcome : a.outcome}
               >{$t(partial ? 'partial' : attemptCodeLabel(a.outcome))}</span
             >
-            <span class="text-ink-muted">{formatDurationMs(a.latency_ms)}</span>
-            {#if a.error_class}<span class="text-red-600" title={a.error_class}
+            <span class="tabular-nums text-ink-muted">{formatDurationMs(a.latency_ms)}</span>
+            {#if a.error_class}<span class="text-danger" title={a.error_class}
                 >{$t(
                   isCodexCreditPromoRestriction(a.error_detail ?? null)
                     ? 'Organization billing restriction'
@@ -344,9 +400,9 @@
             {@const ed = a.error_detail}
             <details
               data-testid="attempt-error-detail"
-              class="ml-1 rounded border border-red-100 bg-red-50/60 px-2 py-1 text-xs"
+              class="rounded border border-red-100 bg-surface px-2 py-1 text-caption"
             >
-              <summary class="cursor-pointer select-none text-red-700">
+              <summary class="cursor-pointer select-none text-danger-fg">
                 {$t('Error detail')}{ed.upstream_status !== null
                   ? ` · HTTP ${ed.upstream_status}`
                   : ''}{isCodexCreditPromoRestriction(ed)
@@ -357,7 +413,7 @@
               </summary>
               {#if ed.provider_raw !== null || ed.provider_headers !== null || ed.cause !== null || ed.stack !== null}
                 <pre
-                  class="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-all text-red-900">{showRaw(
+                  class="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-all text-danger-fg">{showRaw(
                     {
                       body: ed.provider_raw,
                       headers: ed.provider_headers,
@@ -373,5 +429,5 @@
         </li>
       {/each}
     </ul>
-  </section>
-</div>
+  </li>
+</ol>

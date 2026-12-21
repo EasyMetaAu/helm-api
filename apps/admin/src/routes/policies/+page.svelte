@@ -2,6 +2,7 @@
   import { errorText } from '$lib/errors';
   import { PageHeader } from '@helm/ui';
   import { tick, untrack } from 'svelte';
+  import { page } from '$app/stores';
   import { type Policy, savePolicies, TASK_TYPE_OPTIONS } from '$lib/api/policies.js';
   import PolicyRow from '$lib/components/PolicyRow.svelte';
   import RoutingFlow from '$lib/components/RoutingFlow.svelte';
@@ -214,6 +215,24 @@
     resetDrag();
   }
 
+  // A request's detail page links to `?rule=<policy id>`: highlight the rule that matched
+  // and bring it into view. A number is read as the rule's position (1 = first) when no
+  // rule has that id. Read-only.
+  const focusIndex = $derived.by(() => {
+    const rule = $page.url.searchParams.get('rule');
+    if (!rule) return -1;
+    const byId = policyRows.findIndex((row) => row.policy.id === rule);
+    if (byId !== -1) return byId;
+    const position = /^\d+$/.test(rule) ? Number(rule) - 1 : -1;
+    return position >= 0 && position < policyRows.length ? position : -1;
+  });
+  $effect(() => {
+    if (focusIndex < 0) return;
+    void tick().then(() =>
+      document.querySelector('[data-highlighted="true"]')?.scrollIntoView({ block: 'center' }),
+    );
+  });
+
   async function addRow(): Promise<void> {
     // New rule defaults to a concrete action so it is never a silent no-op
     // (server requires at least one of use_lane/allowed_lanes). Appended LAST so it
@@ -291,6 +310,7 @@
         {lanes}
         dragging={draggingKey === row.key}
         dropTarget={dropTargetKey === row.key}
+        highlight={focusIndex === i}
         onchange={(next) => updateRow(i, next)}
         onremove={removeRow}
         onmove={moveRow}
