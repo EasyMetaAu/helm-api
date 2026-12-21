@@ -3,7 +3,8 @@
 
   `easyi18n extract` only sees STATIC `$t('literal')` calls. A handful of strings
   are referenced ONLY via dynamic `$t(variable)`:
-    • routes/+layout.svelte      — sidebar nav `item.label` / `item.desc`, `activeLabel`
+    • lib/shell.ts (via AdminSidebar / BottomTabBar / MoreSheet) — nav group + item labels / descs,
+                                    breadcrumb labels, error page copy
     • routes/+page.svelte        — dashboard quick-link `c.label` / `c.desc`
     • lib/components/DimensionTable.svelte — `dim.direction` ("up" / "down")
     • lib/components/DecisionChain.svelte  — `decidedBy().key` (decision source),
@@ -25,6 +26,18 @@
     'API Keys',
   )}
   {$t('Memory')}{$t('Providers')}{$t('Settings')}
+  <!-- sidebar group labels (lib/shell.ts NAV_GROUPS) and breadcrumb labels (buildCrumbs) -->
+  {$t('Connect')}{$t('Routing')}{$t('Operate')}{$t('System')}
+  {$t('Request details')}{$t('Unnamed')}
+  <!-- header health label (StatusCluster `$t(healthLabel)`) -->
+  {$t('Online')}{$t('Degraded')}{$t('Offline')}{$t('Checking…')}
+  <!-- error page copy (lib/shell.ts describeError) -->
+  {$t('Page not found')}{$t('Something went wrong')}
+  {$t('We could not find this account. It may have been removed, or the link may be wrong.')}
+  {$t('We could not find this API key. It may have been deleted, or the link may be wrong.')}
+  {$t('We could not find this request. It may have expired, or the link may be wrong.')}
+  {$t('We could not find this page. The link may be wrong.')}
+  {$t('This page could not be loaded. Try again in a moment, or go back to the overview.')}
   <!-- sidebar nav subtitles -->
   {$t('Traffic and health at a glance')}
   {$t('Every request and the lane it took')}

@@ -1,16 +1,21 @@
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-describe('admin shell authentication controls', () => {
-  it('uses a native same-origin logout form that clears the signed session', () => {
-    const layout = readFileSync(
-      resolve(process.cwd(), 'apps/admin/src/routes/+layout.svelte'),
-      'utf8',
-    );
+const here = dirname(fileURLToPath(import.meta.url));
 
-    expect(layout).toContain('method="post"');
-    expect(layout).toContain('action={`${base}/logout`}');
-    expect(layout).toContain("aria-label={$t('Sign out')}");
+describe('admin shell authentication controls', () => {
+  it('signs out through a labelled native same-origin logout form in the account menu', () => {
+    const menu = readFileSync(join(here, '../lib/components/UserMenuPanel.svelte'), 'utf8');
+
+    expect(menu).toContain('method="post"');
+    expect(menu).toContain('action={`${base}/logout`}');
+    expect(menu).toContain("{$t('Sign out')}");
+  });
+
+  it('keeps the header free of a second, icon-only sign-out button', () => {
+    const layout = readFileSync(join(here, '+layout.svelte'), 'utf8');
+    expect(layout).not.toContain('/logout');
   });
 });
