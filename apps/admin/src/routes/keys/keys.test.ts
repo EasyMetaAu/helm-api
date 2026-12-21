@@ -75,6 +75,19 @@ async function choose(name: RegExp | string, index = 0): Promise<void> {
   await fireEvent.click(menu.getByRole('button', { name }));
 }
 
+// The Toolbar measures itself; jsdom has no ResizeObserver.
+beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
+afterEach(() => vi.unstubAllGlobals());
+
 describe('keys page: ?connect=1', () => {
   afterEach(() => resetMockPage());
 
@@ -200,16 +213,6 @@ describe('keys page', () => {
     expect(menu.queryByRole('button', { name: /^delete$/i })).toBeNull();
   });
 
-  it('opens the key page when the row is clicked, but not when a control inside it is', async () => {
-    renderPage([key('k1', { name: 'Prod' })]);
-    const row = screen.getByTestId('key-row');
-    await fireEvent.click(within(row).getByTestId('key-menu'));
-    expect(goto).not.toHaveBeenCalled();
-    await fireEvent.keyDown(window, { key: 'Escape' });
-    await fireEvent.click(within(row).getByText('helm_live_k1'));
-    expect(goto).toHaveBeenCalledWith('/keys/k1');
-  });
-
   it('shows the key name in the row, and an "unnamed" placeholder when null', () => {
     renderPage([key('k1', { name: 'Production backend' }), key('k2', { name: null })]);
     const rows = screen.getAllByTestId('key-row');
@@ -330,18 +333,20 @@ describe('keys page', () => {
     ).toBeInTheDocument();
   });
 
-  it('is a compact card: no per-field captions, name + status + menu on the first line', () => {
+  it('reads name, restrictions, usage, status and the menu in that order', () => {
     renderPage([key('k1', { name: 'Prod', allowed_lanes: ['economy'] })], undefined, [
       { key_id: 'k1', requests: 7, error_count: 1, cost_usd: 0.042, total_tokens: 1500 },
     ]);
     const row = screen.getByTestId('key-row');
-    expect(row.querySelector('[data-label]')).toBeNull();
-    const first = [...row.children].slice(0, 3).map((cell) => cell.getAttribute('data-cell'));
-    expect(first).toEqual(['name', 'status', 'menu']);
-    expect(within(row).getByTestId('key-menu').closest('[data-cell]')).toHaveAttribute(
-      'data-cell',
-      'menu',
-    );
+    const cells = within(row).getAllByRole('cell');
+    expect(cells.map((cell) => cell.getAttribute('data-label'))).toEqual([
+      'Name',
+      'Permissions and limits',
+      'Usage (today)',
+      'Status',
+      null,
+    ]);
+    expect(within(cells[4] as HTMLElement).getByTestId('key-menu')).toBeInTheDocument();
     expect(within(row).getByText('helm_live_k1')).toBeInTheDocument();
   });
 
@@ -672,7 +677,7 @@ describe('keys page', () => {
   it('leaves the row-actions cell without a caption', () => {
     renderPage([key('k1', { role: 'root' })]);
     const row = screen.getByTestId('key-row');
-    const actionsCell = within(row).getByTestId('key-menu').closest('[data-cell]');
+    const actionsCell = within(row).getByTestId('key-menu').closest('td');
     // A data-label would print an "Actions" caption above the buttons in row mode.
     expect(actionsCell).not.toHaveAttribute('data-label');
   });
@@ -691,7 +696,7 @@ describe('keys page: search, status filter and sort', () => {
     { key_id: 'k2', requests: 50, error_count: 9, cost_usd: 0.1, total_tokens: 900 },
   ];
   const names = () =>
-    screen.getAllByTestId('key-row').map((r) => within(r).getAllByRole('link')[0]?.textContent);
+    screen.getAllByTestId('key-row').map((r) => within(r).getByTestId('key-name').textContent);
 
   it('starts from the URL: search, status and sort are restored on load', () => {
     setMockPage({ path: '/keys?q=alpha&status=disabled&sort=name' });
@@ -744,12 +749,61 @@ describe('keys page: search, status filter and sort', () => {
     expect(screen.getAllByTestId('key-row')).toHaveLength(3);
   });
 
-  it('on a phone the status and sort live in a Filter sheet', async () => {
-    renderPage(many);
-    await fireEvent.click(screen.getByTestId('keys-filter-open'));
-    const sheet = screen.getByRole('dialog', { name: 'Filter' });
-    await fireEvent.click(within(sheet).getByTestId('keys-status-active'));
-    expect(names()).toEqual(['Zeta service']);
+  // The phone layout (search + status + sort behind one Filter button) is the shared Toolbar's
+  // job and is covered by its own tests and by the 390px layout-budget run.
+});
+
+describe('keys list (v2)', () => {
+  afterEach(() => resetMockPage());
+
+  it('is a v2 page: one [data-ui=page] root, ONE toolbar row and a framed data table', () => {
+    renderPage([key('k1', { name: 'Prod' })]);
+    expect(document.querySelectorAll('[data-ui="page"]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-ui="toolbar"]')).toHaveLength(1);
+    expect(document.querySelector('[data-ui="data-table"]')).not.toBeNull();
+    const toolbar = screen.getByTestId('keys-toolbar');
+    expect(within(toolbar).getByTestId('keys-search')).toBeInTheDocument();
+    expect(within(toolbar).getByTestId('keys-status')).toBeInTheDocument();
+    expect(within(toolbar).getByTestId('keys-sort')).toBeInTheDocument();
+  });
+
+  it('shows how many keys there are in the toolbar even when nothing is filtered', () => {
+    renderPage([key('k1'), key('k2'), key('k3')]);
+    expect(screen.getByTestId('keys-count')).toHaveTextContent('3 keys');
+  });
+
+  it('opens the key page from any quiet part of the row; the ⋯ and links inside do not double-fire', async () => {
+    renderPage([key('k1', { name: 'Prod' })], undefined, [
+      { key_id: 'k1', requests: 7, error_count: 0, cost_usd: 0.042, total_tokens: 1500 },
+    ]);
+    const row = screen.getByTestId('key-row');
+    const link = within(row).getByRole('link');
+    expect(link.getAttribute('href')).toBe('/keys/k1');
+    const followed = vi.fn((event: Event) => event.preventDefault());
+    link.addEventListener('click', followed);
+    await fireEvent.click(within(row).getByText(/7/));
+    expect(followed).toHaveBeenCalledTimes(1);
+    await fireEvent.click(within(row).getByTestId('key-menu'));
+    expect(followed).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the admin-key warning out of the row: a badge carries it as a tooltip', async () => {
+    renderPage([key('root1', { role: 'root', prefix: 'helm_live_root' })]);
+    const row = screen.getByTestId('key-row');
+    expect(row).not.toHaveTextContent('Management plane only');
+    const badge = within(row).getByTestId('root-warning');
+    expect(badge).toHaveTextContent('Admin');
+    await fireEvent.mouseEnter(badge);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Management plane only — do not feed production traffic.',
+    );
+  });
+
+  it('draws the ⋯ ghost: no outlined box until the row is hovered', () => {
+    renderPage([key('k1')]);
+    const trigger = within(screen.getByTestId('key-row')).getByTestId('key-menu');
+    expect(trigger).toHaveClass('menu-trigger');
+    expect(trigger.closest('[data-ui="data-table"]')).not.toBeNull();
   });
 });
 
