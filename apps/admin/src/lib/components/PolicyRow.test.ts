@@ -44,12 +44,88 @@ describe('PolicyRow', () => {
       onmove: vi.fn(),
     });
     const summary = screen.getByTestId('policy-summary');
-    expect(summary).toHaveTextContent('coding');
-    expect(summary).toHaveTextContent('simple');
+    // Plain-language labels, not the stored values ("Coding", not "coding").
+    expect(summary).toHaveTextContent('When Coding · Simple');
+    expect(summary).toHaveTextContent('→ economy');
     expect(summary).toHaveTextContent('JSON');
-    expect(summary).toHaveTextContent('economy');
-    expect(summary).toHaveTextContent('low');
+    expect(summary).toHaveTextContent('Reasoning effort Low');
     expect(screen.queryByText(/first match wins/i)).toBeNull();
+  });
+
+  it('starts as a one-line card and opens the editor when the summary is clicked', async () => {
+    render(PolicyRow, {
+      policy: makePolicy({ match: { task_type: 'coding' } }),
+      index: 0,
+      total: 1,
+      lanes: LANES,
+      onchange: vi.fn(),
+      onremove: vi.fn(),
+      onmove: vi.fn(),
+    });
+    const toggle = screen.getByTestId('policy-toggle');
+    const body = screen.getByTestId('policy-body');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(body).toHaveAttribute('hidden');
+    await fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(body).not.toHaveAttribute('hidden');
+    await fireEvent.click(toggle);
+    expect(body).toHaveAttribute('hidden');
+  });
+
+  it('opens straight away for a new rule and for the rule a request detail linked to', () => {
+    const { unmount } = render(PolicyRow, {
+      policy: makePolicy(),
+      index: 0,
+      total: 1,
+      lanes: LANES,
+      open: true,
+      onchange: vi.fn(),
+      onremove: vi.fn(),
+      onmove: vi.fn(),
+    });
+    expect(screen.getByTestId('policy-body')).not.toHaveAttribute('hidden');
+    unmount();
+    render(PolicyRow, {
+      policy: makePolicy(),
+      index: 0,
+      total: 1,
+      lanes: LANES,
+      highlight: true,
+      onchange: vi.fn(),
+      onremove: vi.fn(),
+      onmove: vi.fn(),
+    });
+    expect(screen.getByTestId('policy-body')).not.toHaveAttribute('hidden');
+  });
+
+  it('shows no JSON or effort badge for a rule that sets neither', () => {
+    render(PolicyRow, {
+      policy: makePolicy({ match: { task_type: 'chat' } }),
+      index: 0,
+      total: 1,
+      lanes: LANES,
+      onchange: vi.fn(),
+      onremove: vi.fn(),
+      onmove: vi.fn(),
+    });
+    const summary = screen.getByTestId('policy-summary');
+    expect(summary).not.toHaveTextContent('JSON');
+    expect(summary).not.toHaveTextContent('Reasoning effort');
+  });
+
+  it('keeps the catch-all warning visible while the card is collapsed', () => {
+    render(PolicyRow, {
+      policy: makePolicy({ match: {} }),
+      index: 0,
+      total: 2,
+      lanes: LANES,
+      onchange: vi.fn(),
+      onremove: vi.fn(),
+      onmove: vi.fn(),
+    });
+    expect(screen.getByTestId('policy-body')).toHaveAttribute('hidden');
+    expect(screen.getByTestId('catch-all-warning')).toBeVisible();
   });
 
   it('edits match.task_type and match.complexity into the change payload', async () => {

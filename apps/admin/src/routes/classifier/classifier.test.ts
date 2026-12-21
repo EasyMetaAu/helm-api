@@ -1,6 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClassifierConfig } from '$lib/api/classifier.js';
+import { replaceState } from '$lib/test/app-navigation.mock';
+import { resetMockPage, setMockPage } from '$lib/test/app-stores.mock';
 import ClassifierPage from './+page.svelte';
 
 // The page consumes data from `load` (mocked via the `data` prop) and writes
@@ -36,12 +38,17 @@ function config(overrides: Partial<ClassifierConfig> = {}): ClassifierConfig {
   };
 }
 
-function renderPage(cfg: ClassifierConfig) {
+// The page has two tabs in the address (`?tab=`): the rules (default) and the small-model
+// review. Tests that touch the review settings open that tab first.
+function renderPage(cfg: ClassifierConfig, tab: 'rules' | 'review' = 'rules') {
+  setMockPage({ path: tab === 'review' ? '/classifier?tab=review' : '/classifier' });
   return render(ClassifierPage, { data: { classifier: cfg } });
 }
 
 describe('classifier page', () => {
   beforeEach(() => {
+    resetMockPage();
+    replaceState.mockClear();
     saveClassifier.mockReset();
     // Echo a fresh config reflecting the patch (mirrors the real client).
     saveClassifier.mockImplementation(
@@ -59,16 +66,20 @@ describe('classifier page', () => {
     renderPage(config());
     const threshold = screen.getByLabelText(/confidence threshold/i) as HTMLInputElement;
     expect(threshold.value).toBe('0.45');
-    const evalToggle = screen.getByRole('checkbox', { name: /eval/i }) as HTMLInputElement;
-    expect(evalToggle.checked).toBe(false);
+    cleanup();
+    renderPage(config(), 'review');
+    const evalToggle = screen.getByRole('switch', { name: /eval/i });
+    expect(evalToggle).not.toBeChecked();
   });
 
   it('reports the live Layer-1 and eval-cache switches instead of claiming they are always on', () => {
     const enabled = config();
-    const { unmount } = renderPage(enabled);
+    renderPage(enabled);
     expect(screen.getByTestId('rules-runtime-status')).toHaveTextContent(/rules are enabled/i);
+    cleanup();
+    renderPage(enabled, 'review');
     expect(screen.getByTestId('eval-cache-runtime-status')).toHaveTextContent(/cache is enabled/i);
-    unmount();
+    cleanup();
 
     const disabled = config();
     disabled.rules.enabled = false;
@@ -76,13 +87,15 @@ describe('classifier page', () => {
     renderPage(disabled);
     expect(screen.getByTestId('rules-runtime-status')).toHaveTextContent(/rules are disabled/i);
     expect(screen.getByTestId('rules-runtime-status')).toHaveTextContent(/terminal fallback lane/i);
+    cleanup();
+    renderPage(disabled, 'review');
     expect(screen.getByTestId('eval-cache-runtime-status')).toHaveTextContent(/cache is disabled/i);
     expect(screen.getByTestId('eval-cache-runtime-status')).toHaveTextContent(/runs fresh/i);
   });
 
   it('toggling eval on then saving calls saveClassifier({ eval_enabled: true })', async () => {
-    renderPage(config());
-    const evalToggle = screen.getByRole('checkbox', { name: /eval/i });
+    renderPage(config(), 'review');
+    const evalToggle = screen.getByRole('switch', { name: /eval/i });
     await fireEvent.click(evalToggle);
     await fireEvent.click(screen.getByRole('button', { name: /save/i }));
 
@@ -103,9 +116,10 @@ describe('classifier page', () => {
   it('an out-of-range threshold disables save + shows validation, never calls saveClassifier', async () => {
     renderPage(config());
     const threshold = screen.getByLabelText(/confidence threshold/i);
-    const save = screen.getByRole('button', { name: /save/i }) as HTMLButtonElement;
 
+    // The save bar only exists once something changed.
     await fireEvent.input(threshold, { target: { value: '1.5' } });
+    const save = (await screen.findByRole('button', { name: /save/i })) as HTMLButtonElement;
     await waitFor(() => expect(save.disabled).toBe(true));
     expect(screen.getByRole('alert')).toBeInTheDocument();
 
@@ -148,7 +162,7 @@ describe('classifier page', () => {
   });
 
   it('shows eval details read-only (model, temperature=0, timeout, on_failure, cache ttl)', () => {
-    renderPage(config());
+    renderPage(config(), 'review');
     const details = screen.getByTestId('eval-details');
     expect(within_text(details, 'deepseek/deepseek-v4-flash')).toBe(true);
     expect(within_text(details, 'System default lane')).toBe(true);
@@ -161,11 +175,13 @@ describe('classifier page', () => {
   });
 
   it('adds Jev first, reorders it behind chat, and saves both candidates', async () => {
-    renderPage(config());
+    renderPage(config(), 'review');
     await fireEvent.click(screen.getByRole('button', { name: 'Add Jev' }));
     expect(screen.getByLabelText('Classifier model 1')).toHaveValue('typesafe/jev-1.13');
     expect(screen.getByLabelText('Classifier model 2')).toHaveValue('deepseek/deepseek-v4-flash');
-    await fireEvent.click(screen.getByRole('button', { name: 'Move classifier 1 down' }));
+    await fireEvent.keyDown(screen.getByRole('button', { name: 'Reorder classifier 1' }), {
+      key: 'ArrowDown',
+    });
     expect(screen.getByLabelText('Classifier model 2')).toHaveValue('typesafe/jev-1.13');
     await fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
     await waitFor(() =>
@@ -181,7 +197,7 @@ describe('classifier page', () => {
   });
 
   it('blocks saving empty model IDs and duplicate candidates', async () => {
-    renderPage(config());
+    renderPage(config(), 'review');
     await fireEvent.input(screen.getByLabelText('Classifier model 1'), { target: { value: '' } });
     expect(screen.getByRole('button', { name: /^save$/i })).toBeDisabled();
     expect(saveClassifier).not.toHaveBeenCalled();
@@ -195,9 +211,157 @@ describe('classifier page', () => {
     await fireEvent.click(screen.getByRole('button', { name: /save/i }));
 
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
-    // The displayed config is unchanged on failure.
-    const evalToggle = screen.getByRole('checkbox', { name: /eval/i }) as HTMLInputElement;
-    expect(evalToggle.checked).toBe(false);
+    // The failed save stays in the bar, with the edit still unsaved and Save available again.
+    expect(screen.getByTestId('save-bar')).toContainElement(screen.getByRole('alert'));
+    expect(screen.getByRole('button', { name: /^save$/i })).toBeEnabled();
+    // The saved settings are unchanged on failure.
+    await fireEvent.click(screen.getByRole('tab', { name: 'Small-model review' }));
+    const evalToggle = screen.getByRole('switch', { name: /eval/i });
+    expect(evalToggle).not.toBeChecked();
+  });
+});
+
+describe('classifier tabs (?tab=)', () => {
+  beforeEach(() => {
+    resetMockPage();
+    replaceState.mockClear();
+  });
+
+  it('opens on the rules tab by default and shows only that tab', () => {
+    renderPage(config());
+    expect(screen.getByRole('tab', { name: 'Layer-1 rules' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getByRole('tab', { name: 'Small-model review' })).toHaveAttribute(
+      'aria-selected',
+      'false',
+    );
+    expect(screen.getByLabelText(/confidence threshold/i)).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: /eval/i })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('classifier-candidate')).not.toBeInTheDocument();
+  });
+
+  it('opens the review tab from the address and treats an unknown value as the rules tab', () => {
+    renderPage(config(), 'review');
+    expect(screen.getByRole('tab', { name: 'Small-model review' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getAllByTestId('classifier-candidate')).toHaveLength(1);
+    expect(screen.queryByLabelText(/confidence threshold/i)).not.toBeInTheDocument();
+    cleanup();
+    setMockPage({ path: '/classifier?tab=bogus' });
+    render(ClassifierPage, { data: { classifier: config() } });
+    expect(screen.getByRole('tab', { name: 'Layer-1 rules' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+  });
+
+  it('switching tabs writes ?tab= into the address and keeps unsaved edits', async () => {
+    renderPage(config());
+    await fireEvent.input(screen.getByLabelText(/confidence threshold/i), {
+      target: { value: '0.7' },
+    });
+    await fireEvent.click(screen.getByRole('tab', { name: 'Small-model review' }));
+    expect(replaceState).toHaveBeenLastCalledWith('?tab=review', {});
+    expect(screen.getAllByTestId('classifier-candidate')).toHaveLength(1);
+    // The unsaved threshold change is still counted while the other tab is open.
+    expect(screen.getByTestId('save-bar-count')).toHaveTextContent('1 unsaved change');
+    await fireEvent.click(screen.getByRole('tab', { name: 'Layer-1 rules' }));
+    expect(replaceState).toHaveBeenLastCalledWith('?tab=rules', {});
+    expect(screen.getByLabelText(/confidence threshold/i)).toHaveValue(0.7);
+  });
+});
+
+describe('classifier edit shell', () => {
+  beforeEach(() => {
+    resetMockPage();
+    saveClassifier.mockReset();
+    saveClassifier.mockImplementation(() => Promise.resolve(config()));
+  });
+
+  it('shows no save bar until something changes', () => {
+    renderPage(config());
+    expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument();
+  });
+
+  it('counts the threshold, the on/off switch and the candidate list as separate changes', async () => {
+    renderPage(config(), 'review');
+    await fireEvent.click(screen.getByRole('switch', { name: /eval/i }));
+    expect(screen.getByTestId('save-bar-count')).toHaveTextContent('1 unsaved change');
+    await fireEvent.click(screen.getByRole('button', { name: 'Add chat classifier' }));
+    expect(screen.getByTestId('save-bar-count')).toHaveTextContent('2 unsaved changes');
+    await fireEvent.click(screen.getByRole('tab', { name: 'Layer-1 rules' }));
+    await fireEvent.input(screen.getByLabelText(/confidence threshold/i), {
+      target: { value: '0.5' },
+    });
+    expect(screen.getByTestId('save-bar-count')).toHaveTextContent('3 unsaved changes');
+  });
+
+  it('Discard puts the saved values back and sends nothing', async () => {
+    renderPage(config(), 'review');
+    await fireEvent.click(screen.getByRole('switch', { name: /eval/i }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Add Jev' }));
+    await fireEvent.click(screen.getByRole('button', { name: /^discard$/i }));
+    expect(screen.getByRole('switch', { name: /eval/i })).not.toBeChecked();
+    expect(screen.getAllByTestId('classifier-candidate')).toHaveLength(1);
+    expect(screen.queryByTestId('save-bar')).not.toBeInTheDocument();
+    expect(saveClassifier).not.toHaveBeenCalled();
+  });
+
+  it('says what is wrong when the threshold blocks Save from the other tab', async () => {
+    renderPage(config());
+    await fireEvent.input(screen.getByLabelText(/confidence threshold/i), {
+      target: { value: '2' },
+    });
+    await fireEvent.click(screen.getByRole('tab', { name: 'Small-model review' }));
+    const bar = screen.getByTestId('save-bar');
+    expect(within(bar).getByRole('button', { name: /^save$/i })).toBeDisabled();
+    expect(
+      within(bar).getByText('Threshold must be a number between 0 and 1.'),
+    ).toBeInTheDocument();
+  });
+
+  it('sends the candidate list only when it was touched (same payload as before)', async () => {
+    renderPage(config());
+    await fireEvent.input(screen.getByLabelText(/confidence threshold/i), {
+      target: { value: '0.5' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(saveClassifier).toHaveBeenCalledTimes(1));
+    expect(saveClassifier.mock.calls[0][0]).toEqual({
+      eval_enabled: false,
+      confidence_threshold: 0.5,
+    });
+  });
+
+  it('shows Saved after saving a config that carries a candidate list (the real server shape)', async () => {
+    const withChain = (): ClassifierConfig => {
+      const c = config();
+      c.eval.chain = [
+        { type: 'jev', model: 'typesafe/jev-1.13', timeout_ms: 1000, min_confidence: 0.6 },
+        { type: 'chat', model: 'economy', timeout_ms: 5000, min_confidence: 0 },
+      ];
+      return c;
+    };
+    saveClassifier.mockImplementation(() => Promise.resolve(withChain()));
+    renderPage(withChain(), 'review');
+    await fireEvent.click(screen.getByRole('switch', { name: /eval/i }));
+    await fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'));
+    expect(screen.getAllByTestId('classifier-candidate')).toHaveLength(2);
+  });
+
+  it('shows Saved after a successful save and then no bar', async () => {
+    renderPage(config());
+    await fireEvent.input(screen.getByLabelText(/confidence threshold/i), {
+      target: { value: '0.5' },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'));
+    expect(screen.queryByRole('button', { name: /^save$/i })).not.toBeInTheDocument();
   });
 });
 

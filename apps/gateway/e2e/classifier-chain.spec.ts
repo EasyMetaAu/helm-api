@@ -99,6 +99,9 @@ test.describe("classifier chain", () => {
     await expect(
       page.getByRole("main").getByRole("heading", { name: "Classification", exact: true }),
     ).toBeVisible();
+    // The candidate list lives on the small-model review tab (?tab=review).
+    await page.getByRole("tab", { name: "Small-model review" }).click();
+    await expect(page).toHaveURL(/[?&]tab=review\b/);
     await page.getByRole("button", { name: "Add Jev", exact: true }).click();
     await expect(page.getByLabel("Classifier model 1", { exact: true })).toHaveValue(
       "typesafe/jev-1.13",
@@ -107,6 +110,7 @@ test.describe("classifier chain", () => {
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("status")).toHaveText("Saved");
     await page.reload();
+    // A reload keeps the tab: the address carries ?tab=review.
     await expect(page.getByLabel("Classifier model 1", { exact: true })).toHaveValue(
       "typesafe/jev-1.13",
     );
@@ -118,7 +122,9 @@ test.describe("classifier chain", () => {
     await page.screenshot({ path: "/tmp/helm-jev-desktop.png", fullPage: true });
     await page.evaluate(() => localStorage.setItem("helm_admin_locale", "en"));
     await page.reload();
-    await page.getByRole("button", { name: "Move classifier 1 down", exact: true }).click();
+    // Reorder with the keyboard fallback on the drag handle (same result as the old button).
+    await page.getByRole("button", { name: "Reorder classifier 1", exact: true }).focus();
+    await page.keyboard.press("ArrowDown");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByRole("status")).toHaveText("Saved");
     await page.reload();

@@ -7,3 +7,36 @@ export const goto = vi.fn();
 export const invalidate = vi.fn();
 export const invalidateAll = vi.fn();
 export const replaceState = vi.fn();
+
+// `beforeNavigate` registers a callback that the real router calls before every
+// navigation. The mock keeps the callbacks so a test can play a navigation with
+// `fireBeforeNavigate` and check whether the page cancelled it.
+type BeforeNavigateCallback = (navigation: {
+  type: string;
+  willUnload: boolean;
+  from: { url: URL } | null;
+  to: { url: URL } | null;
+  cancel: () => void;
+}) => void;
+let beforeNavigateCallbacks: BeforeNavigateCallback[] = [];
+export const beforeNavigate = vi.fn((callback: BeforeNavigateCallback) => {
+  beforeNavigateCallbacks.push(callback);
+});
+export function resetBeforeNavigate(): void {
+  beforeNavigateCallbacks = [];
+  beforeNavigate.mockClear();
+}
+export function fireBeforeNavigate(init: { type?: string; from?: string; to?: string | null }): {
+  cancel: ReturnType<typeof vi.fn>;
+} {
+  const cancel = vi.fn();
+  const navigation = {
+    type: init.type ?? 'link',
+    willUnload: init.to === null,
+    from: { url: new URL(init.from ?? 'http://localhost/lanes') },
+    to: init.to === null ? null : { url: new URL(init.to ?? 'http://localhost/policies') },
+    cancel,
+  };
+  for (const callback of beforeNavigateCallbacks) callback(navigation);
+  return { cancel };
+}

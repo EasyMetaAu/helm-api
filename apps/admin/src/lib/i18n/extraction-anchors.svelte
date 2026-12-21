@@ -137,6 +137,34 @@
   {$t('OpenAI blocked Codex usage for {account}.')}
   {$t('The request succeeded; stream completion was not recorded.')}
   {$t('No completion evidence was recorded.')}
+  <!-- Lanes page: descriptions of the shipped lanes (lib/lane-purposes.ts, rendered via translate(variable)) -->
+  {$t('Cheap and fast for simple tasks')}
+  {$t('Default quality/cost tradeoff (classification fallback terminal)')}
+  {$t('Strong reasoning and high quality')}
+  {$t('Coding-capable models for code generation / editing')}
+  {$t('Strict structured-output (JSON) responses')}
+  {$t('Reliable function / tool calling')}
+  {$t('Multimodal / image understanding')}
+  {$t('Anthropic Claude Fable 5.1 tier — Mythos-class autonomous work')}
+  {$t('Anthropic Claude Haiku tier — cheap/fast')}
+  {$t('Anthropic Claude Opus tier — strongest Claude')}
+  {$t('Anthropic Claude Sonnet tier — balanced Claude')}
+  {$t('Google Gemini Flash tier — fast multimodal')}
+  {$t('Gemini image — Nano Banana 3 via Google and ZenMux Vertex')}
+  {$t('Google Gemini Pro tier — strong multimodal reasoning')}
+  {$t('OpenAI GPT-6.3 Astra — flagship reasoning/coding')}
+  {$t('ChatGPT gpt-image-2 — requires an account with the image model enabled')}
+  {$t('OpenAI gpt-6-luna — efficient high-volume tasks')}
+  {$t('OpenAI GPT-6.1 Sol — complex coding and agentic workflows')}
+  {$t('OpenAI GPT-6.1 Terra — visual reasoning, computer use, and writing')}
+  {$t('Structured Jev decisions')}
+  {$t('Stable Grok channel; update only this primary when Grok changes version')}
+  {$t('Grok Build Fast channel — higher token prices for faster responses')}
+  {$t('Grok Imagine quality image generation via SuperGrok OAuth')}
+  {$t('Grok Imagine multi-reference video generation via SuperGrok OAuth')}
+  {$t('Grok Imagine single-image video generation via SuperGrok OAuth')}
+  {$t('Ark dedicated media generation')}
+  {$t('Seedance 2.5 Flash video generation')}
   <!-- Providers: plain-words reasons for upstream errors (lib/providers/friendly-error.ts, $t(row.reason)) -->
   {$t('The provider account is out of credit. Top it up to continue.')}
   {$t('The provider is limiting requests for now. It recovers by itself.')}

@@ -46,3 +46,8 @@ export type { ContentTab, DetailTab, PhoneTab } from './request-detail/detail-ta
 export { mediaQuery } from './request-detail/mediaQuery.js';
 export { findNeighbors, neighborHref, parseFromTarget } from './request-detail/neighbors.js';
 export type { FromTarget, NeighborPage, Neighbors } from './request-detail/neighbors.js';
+export { default as SaveBar } from './SaveBar.svelte';
+export { default as ReorderList } from './ReorderList.svelte';
+export { countFieldChanges, countKeyedChanges, isEqual } from './changes.js';
+export { dropIndex, keyboardTarget, moveItem } from './reorder.js';
+export { default as SettingRow } from './SettingRow.svelte';
