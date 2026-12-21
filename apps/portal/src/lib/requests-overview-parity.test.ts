@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 // The portal mirrors the admin's request row and overview widgets (the portal's row shape
@@ -33,6 +33,8 @@ describe("portal request rows follow the admin row design", () => {
     "cell-cost",
     "cell-performance",
     "cell-tps",
+    "cell-short-id",
+    "cell-cache",
   ];
 
   it("exposes the same test ids and the same row recipe", () => {
@@ -62,6 +64,7 @@ describe("portal request rows follow the admin row design", () => {
       "tokens",
       "cost",
       "perf",
+      "cache",
     ]);
     // The admin's global list shows these columns plus the key it belongs to.
     const adminSource = admin("RequestsTable.svelte");
@@ -70,10 +73,24 @@ describe("portal request rows follow the admin row design", () => {
     }
   });
 
-  it("keeps two-line rows: the preview pane, error line and session label are present", () => {
+  it("keeps two-line rows: the fallback badge, error line and session label are present", () => {
     const p = portal("RequestsTable.svelte");
     expect(p).toContain('class="badge-fallback');
     expect(p).toContain("sessionLabel");
-    expect(portal("RequestPreview.svelte")).toContain('data-testid="preview-pane"');
+  });
+
+  it("uses the same short id, cost format and phone rule as the admin row", () => {
+    for (const source of [admin("RequestsTable.svelte"), portal("RequestsTable.svelte")]) {
+      expect(source).toContain("shortRequestId(");
+      expect(source).toContain("formatUsdFixed(");
+      expect(source).toContain("req-hide-sm");
+      expect(source).toContain("--req-cols-wide");
+    }
+  });
+
+  it("has no list|detail preview pane any more", () => {
+    expect(existsSync(new URL("./components/RequestPreview.svelte", import.meta.url))).toBe(
+      false,
+    );
   });
 });

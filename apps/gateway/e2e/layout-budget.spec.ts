@@ -249,7 +249,7 @@ const PAGES: Array<{
   { name: "settings", path: "/admin/settings", phase: "D", migrated: true },
   { name: "overview", path: "/admin/", phase: "D", migrated: true },
   { name: "keys", path: "/admin/keys", phase: "E", migrated: true },
-  { name: "requests", path: "/admin/requests", phase: "E", migrated: false },
+  { name: "requests", path: "/admin/requests", phase: "E", migrated: true },
   { name: "providers", path: "/admin/providers", phase: "E", migrated: true },
   { name: "classifier", path: "/admin/classifier", phase: "F", migrated: false },
   { name: "policies", path: "/admin/policies", phase: "F", migrated: false },
