@@ -32,8 +32,11 @@
   const rows = $derived(selectionRows(selection, { t, accountLabel, accountTitle }));
   const sentence = $derived(describeSelection(selection, t));
   const shown = $derived(selectionColumns(selection.candidates));
+  const compact = $derived(2 + (shown.quota ? 1 : 0) + (shown.ttft ? 1 : 0) <= 3);
   const columns = $derived<DataColumn[]>([
-    { id: 'account', header: t('Account'), primary: true },
+    // With three columns or fewer the account sizes to its text and the result follows it
+    // closely, instead of floating at the far right of a wide page.
+    { id: 'account', header: t('Account'), primary: true, ...(compact ? { width: 'fit' } : {}) },
     { id: 'result', header: t('Result') },
     ...(shown.quota ? [{ id: 'quota', header: t('Quota used'), width: '10rem' }] : []),
     ...(shown.ttft ? [{ id: 'ttft', header: t('First output'), align: 'end' as const }] : []),
@@ -46,39 +49,41 @@
 
 <div data-testid={testid} class="flex flex-col gap-2">
   <p data-testid="account-selection-summary" class="text-body text-ink-body">{sentence}</p>
-  <DataTable
-    {columns}
-    {rows}
-    rowKey={(row: SelectionRow) => row.key}
-    rowTone={(row: SelectionRow) => (row.selected ? 'selected' : row.muted ? 'muted' : undefined)}
-    rowTestid={(row: SelectionRow) => (row.selected ? 'selection-chosen' : 'selection-row')}
-    stackBelow="compact"
-    testid="account-selection-table"
-  >
-    {#snippet cell(row: SelectionRow, column: DataColumn)}
-      {#if column.id === 'account'}
-        <span class="break-all" title={row.title}>{row.account}</span>
-      {:else if column.id === 'result'}
-        {row.result}
-      {:else if column.id === 'quota'}
-        {#if row.quota !== null}
-          <span class="flex items-center gap-2" data-testid="selection-quota">
-            <span class="progress-track w-16 shrink-0" aria-hidden="true"
-              ><span
-                class="progress-bar block {quotaTone(row.quota)}"
-                style:width="{Math.min(100, row.quota)}%"
-              ></span></span
-            >
-            <span class="tabular-nums">{row.quota}%</span>
-          </span>
+  <div class={compact ? 'max-w-3xl' : ''}>
+    <DataTable
+      {columns}
+      {rows}
+      rowKey={(row: SelectionRow) => row.key}
+      rowTone={(row: SelectionRow) => (row.selected ? 'selected' : row.muted ? 'muted' : undefined)}
+      rowTestid={(row: SelectionRow) => (row.selected ? 'selection-chosen' : 'selection-row')}
+      stackBelow="compact"
+      testid="account-selection-table"
+    >
+      {#snippet cell(row: SelectionRow, column: DataColumn)}
+        {#if column.id === 'account'}
+          <span class="break-all" title={row.title}>{row.account}</span>
+        {:else if column.id === 'result'}
+          {row.result}
+        {:else if column.id === 'quota'}
+          {#if row.quota !== null}
+            <span class="flex items-center gap-2" data-testid="selection-quota">
+              <span class="progress-track w-16 shrink-0" aria-hidden="true"
+                ><span
+                  class="progress-bar block {quotaTone(row.quota)}"
+                  style:width="{Math.min(100, row.quota)}%"
+                ></span></span
+              >
+              <span class="tabular-nums">{row.quota}%</span>
+            </span>
+          {:else}
+            <span class="text-ink-faint">—</span>
+          {/if}
         {:else}
-          <span class="text-ink-faint">—</span>
+          <span class="tabular-nums">{row.ttft ?? '—'}</span>
         {/if}
-      {:else}
-        <span class="tabular-nums">{row.ttft ?? '—'}</span>
-      {/if}
-    {/snippet}
-  </DataTable>
+      {/snippet}
+    </DataTable>
+  </div>
   {#if selection.omitted_candidates > 0}
     <p class="text-caption text-ink-muted">
       {selection.omitted_candidates}

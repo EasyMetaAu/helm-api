@@ -95,4 +95,53 @@ describe('FactGrid', () => {
     expect(screen.getByTestId('link-key')).toHaveAttribute('href', '/keys/k1');
     expect(screen.getByTestId('link-lane').tagName).toBe('SPAN');
   });
+
+  it('a `whole` value (a model name) is never shortened and may only wrap after a slash', () => {
+    const model = 'anthropic/claude-opus-5-5-20261101';
+    render(FactGridHarness, {
+      items: [{ label: 'Served model', value: model, mono: true, whole: true, testid: 'fact-m' }],
+    });
+    const value = screen.getByTestId('fact-m').querySelector('dd span') as HTMLElement;
+    expect(value.textContent).toBe(model);
+    expect(value).not.toHaveAttribute('title');
+    // one break opportunity, right after the slash and nowhere else
+    expect(value.querySelectorAll('wbr')).toHaveLength(1);
+    const texts = [...value.childNodes].filter((n) => n.nodeType === 3 || n.nodeName === 'WBR');
+    const marked = texts.map((n) => (n.nodeName === 'WBR' ? '|' : n.textContent)).join('');
+    expect(marked).toBe('anthropic/|claude-opus-5-5-20261101');
+  });
+
+  it('`shorten` shortens a long link text that is not mono, keeps the full text in title, and copies it', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    const id = 'ca41bc18-cf05-4e9b-bc9c-0123456789ab';
+    render(FactGridHarness, {
+      items: [
+        {
+          label: 'Session',
+          value: id,
+          href: '/requests?session_ref=x',
+          shorten: true,
+          copy: true,
+          valueTestid: 'link-session',
+        },
+      ],
+    });
+    const link = screen.getByTestId('link-session');
+    expect(link.textContent).toBe('ca41bc18-cf0…89ab');
+    expect(link).toHaveAttribute('title', id);
+    await user.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(writeText).toHaveBeenCalledWith(id);
+  });
+
+  it('`emphasis` marks the row so the total can stand out', () => {
+    render(FactGridHarness, {
+      items: [
+        { label: 'Routing', value: '$0.1', testid: 'fact-a' },
+        { label: 'Total', value: '$0.3', emphasis: true, testid: 'fact-b' },
+      ],
+    });
+    expect(screen.getByTestId('fact-b')).toHaveAttribute('data-emphasis', 'true');
+    expect(screen.getByTestId('fact-a')).not.toHaveAttribute('data-emphasis');
+  });
 });

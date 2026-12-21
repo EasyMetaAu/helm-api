@@ -99,4 +99,36 @@ describe('AccountSelection', () => {
     });
     expect(screen.getByText(/4\s+additional candidates omitted/)).toBeInTheDocument();
   });
+
+  it('keeps a table of three columns or fewer compact and left-aligned: the account sizes to its content', () => {
+    // no quota, no first-output time: Account | Result only
+    render(AccountSelection, {
+      selection: selection([{ account: 'one@example.com', selected: true }]),
+      t,
+      accountLabel: (a: string) => a,
+    });
+    const frame = screen.getByTestId('account-selection-table');
+    expect(frame.parentElement).toHaveClass('max-w-3xl');
+    const account = within(frame).getByRole('columnheader', { name: 'Account' });
+    expect(account.className).toContain('table-mode:w-px');
+    expect(within(frame).getByRole('columnheader', { name: 'Result' }).className).not.toContain(
+      'table-mode:w-px',
+    );
+  });
+
+  it('lets a four-column table use the full width', () => {
+    render(AccountSelection, {
+      selection: selection(
+        [
+          { account: 'one@example.com', selected: true, quota_fresh: true, quota_pressure: 7, ttft_ms: 900 },
+          { account: 'two@example.com', quota_fresh: true, quota_pressure: 9, ttft_ms: 1200 },
+        ],
+      ),
+      t,
+      accountLabel: (a: string) => a,
+    });
+    const frame = screen.getByTestId('account-selection-table');
+    expect(frame.parentElement).not.toHaveClass('max-w-3xl');
+    expect(within(frame).getAllByRole('columnheader')).toHaveLength(4);
+  });
 });

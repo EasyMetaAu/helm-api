@@ -482,10 +482,19 @@
     grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--fact-min, 17rem)), 1fr));
     column-gap: 2rem;
   }
+  /* The value starts right after its label: the label column is as wide as the label
+     (at least 6rem, at most 12rem), so nothing floats apart on an ultrawide. */
   .fact-row {
     @apply grid min-h-8 items-baseline py-1;
-    grid-template-columns: minmax(4.5rem, 7rem) minmax(0, 1fr);
-    column-gap: 0.75rem;
+    grid-template-columns: fit-content(12rem) minmax(0, 1fr);
+    column-gap: 0.875rem;
+  }
+  .fact-row > .fact-label {
+    min-width: 6rem;
+  }
+  .fact-row[data-emphasis='true'] > .fact-label,
+  .fact-row[data-emphasis='true'] > .fact-value {
+    @apply font-semibold text-ink;
   }
   .fact-grid[data-layout='rows'] {
     grid-template-columns: minmax(0, 1fr);

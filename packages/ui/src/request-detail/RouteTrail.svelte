@@ -259,7 +259,7 @@
       <button
         type="button"
         data-testid="lane-candidates-more"
-        class="link-inline inline-flex min-h-11 cursor-pointer items-center fine:min-h-0"
+        class="link-inline inline-flex min-h-11 cursor-pointer items-center text-body fine:min-h-0"
         aria-expanded={expanded}
         onclick={() => (expanded = !expanded)}
       >

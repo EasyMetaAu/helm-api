@@ -12,6 +12,9 @@
       label: string;
       value?: string | number | null;
       mono?: boolean;
+      whole?: boolean;
+      shorten?: boolean;
+      emphasis?: boolean;
       copy?: boolean;
       href?: string;
       title?: string;
