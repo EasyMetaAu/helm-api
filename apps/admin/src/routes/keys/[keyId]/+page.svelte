@@ -12,7 +12,10 @@
   import {
     durationParts,
     formatCount,
+    formatDate,
     formatDurationMs,
+    formatNumber,
+    formatTimestamp,
     formatTokens,
     formatTps,
     formatUsd,
@@ -28,7 +31,7 @@
     filtersToSearch,
     todayLocalDate,
   } from '$lib/requests-filters.js';
-  import { t } from '$lib/i18n';
+  import { locale, t } from '$lib/i18n';
 
   type Stats = {
     total: number;
@@ -168,10 +171,29 @@
     'hsl(var(--color-danger))',
   ];
 
-  function formatTrendAxisValue(value: unknown): string {
-    const date = value instanceof Date ? value : new Date(value as string | number);
-    return Number.isNaN(date.getTime()) ? String(value ?? '') : formatTrendTick(date, data.bucket);
-  }
+  // Axis ticks and tooltip header follow the active app locale (re-derived on a
+  // language switch so the chart re-renders): zh `11:00` / `12月21日`, never `12:00 AM`.
+  const formatTrendAxisValue = $derived.by(() => {
+    const loc = $locale;
+    return (value: unknown): string => {
+      const date = value instanceof Date ? value : new Date(value as string | number);
+      return Number.isNaN(date.getTime())
+        ? String(value ?? '')
+        : formatTrendTick(date, data.bucket, loc);
+    };
+  });
+  // The tooltip names the full moment (an hourly tick alone hides which day).
+  const formatTrendTooltipValue = $derived.by(() => {
+    const loc = $locale;
+    return (value: unknown): string => {
+      const date = value instanceof Date ? value : new Date(value as string | number);
+      return Number.isNaN(date.getTime())
+        ? String(value ?? '')
+        : data.bucket === 'day'
+          ? formatDate(date, loc)
+          : formatTimestamp(date, loc, { seconds: false });
+    };
+  });
 
   // ── Request list (scoped to this key) ────────────────────────────────────────
   // Only the most-recent page is shown here (no in-page pager); a "view all" link
@@ -287,17 +309,18 @@
               : `→ ${key.degrade_lane ?? 'economy'}`})
             {#if key.weekly_budget}
               <div class="mt-1">
-                {$t('Next reset')}: {new Date(key.weekly_budget.resets_at).toLocaleString()}
+                {$t('Next reset')}: {formatTimestamp(key.weekly_budget.resets_at, $locale)}
               </div>
               {#each [{ label: $t('Requests'), unit: key.weekly_budget.requests }, { label: $t('Tokens'), unit: key.weekly_budget.tokens }, { label: $t('Spend (USD)'), unit: key.weekly_budget.spend_usd }] as item (item.label)}
                 {#if item.unit}
                   <div class="mt-1">
                     {item.label}: {$t('{used} used, {remaining} remaining of {limit}', {
-                      used: Number(item.unit.used.toFixed(6)).toLocaleString(),
-                      remaining: Number(
-                        Math.max(0, item.unit.remaining).toFixed(6),
-                      ).toLocaleString(),
-                      limit: item.unit.limit.toLocaleString(),
+                      used: formatNumber(Number(item.unit.used.toFixed(6)), $locale),
+                      remaining: formatNumber(
+                        Number(Math.max(0, item.unit.remaining).toFixed(6)),
+                        $locale,
+                      ),
+                      limit: formatNumber(item.unit.limit, $locale),
                     })}
                   </div>
                 {/if}
@@ -484,7 +507,7 @@
           >
             <svelte:fragment slot="tooltip" let:x>
               <Tooltip.Root let:data>
-                <Tooltip.Header value={x(data)} format={formatTrendAxisValue} />
+                <Tooltip.Header value={x(data)} format={formatTrendTooltipValue} />
                 <Tooltip.List>
                   {#each TREND_SERIES as s (s.key)}
                     <Tooltip.Item

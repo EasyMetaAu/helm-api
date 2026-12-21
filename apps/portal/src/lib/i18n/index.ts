@@ -3,7 +3,7 @@ import {
   DEFAULT_LOCALE,
   type LocaleCode,
   normalizeLocale,
-} from "$lib/config/languages";
+} from "../config/languages";
 import { loadLocaleDict, type TranslationDict } from "./loaders";
 
 // Client-side i18n for the admin SPA (adapter-static, no SSR/server hooks). Same

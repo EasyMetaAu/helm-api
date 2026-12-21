@@ -1,7 +1,7 @@
 <script lang="ts">
   import { CLIENT_LABELS } from "@helm/shared";
-  import { t } from "$lib/i18n";
-  import { formatUsd, formatTokens } from "$lib/format";
+  import { locale, t } from "$lib/i18n";
+  import { formatUsd, formatTokens, formatNumber } from "$lib/format";
   import { getMe, getUsage, type Me } from "$lib/api/portal";
 
   let me = $state<Me | null>(null);
@@ -98,7 +98,9 @@
           <dd class="text-right">
             {me.concurrency_limit === null
               ? $t("No limit")
-              : (me.concurrency_limit?.toLocaleString() ?? $t("Not set"))}
+              : (me.concurrency_limit === undefined
+                ? $t("Not set")
+                : formatNumber(me.concurrency_limit, $locale))}
           </dd>
           <dt class="text-ink-muted">{$t("Choose any model")}</dt>
           <dd class="text-right">

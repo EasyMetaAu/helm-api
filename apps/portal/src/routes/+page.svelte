@@ -10,6 +10,8 @@
     formatTimestamp,
     formatDurationMs,
     formatTps,
+    formatNumber,
+    formatDate,
   } from "$lib/format";
   import {
     formatTrendTick,
@@ -192,11 +194,26 @@
     "hsl(var(--color-danger))",
   ];
 
-  function formatTrendAxisValue(value: unknown): string {
-    const date =
-      value instanceof Date ? value : new Date(value as string | number);
-    return formatTrendTick(date, bucket);
-  }
+  // Re-derived on a language switch so axis/tooltip re-render: zh `11:00` /
+  // `12月21日`, never `12:00 AM`.
+  const formatTrendAxisValue = $derived.by(() => {
+    const loc = $locale;
+    return (value: unknown): string => {
+      const date =
+        value instanceof Date ? value : new Date(value as string | number);
+      return formatTrendTick(date, bucket, loc);
+    };
+  });
+  const formatTrendTooltipValue = $derived.by(() => {
+    const loc = $locale;
+    return (value: unknown): string => {
+      const date =
+        value instanceof Date ? value : new Date(value as string | number);
+      return bucket === "day"
+        ? formatDate(date, loc)
+        : formatTimestamp(date, loc, { seconds: false });
+    };
+  });
 
   // Budget: percent used against the cap when there is one (docs/12 §4.3).
   const budget = $derived(stats?.budget ?? null);
@@ -385,17 +402,15 @@
     <h2 class="section-header mb-2">{$t("Your budget")}</h2>
     {#if budget?.current_cycle}
       <p class="field-help">
-        {$t("Next reset")}: {new Date(
-          budget.current_cycle.resets_at,
-        ).toLocaleString()}
+        {$t("Next reset")}: {formatTimestamp(budget.current_cycle.resets_at, $locale)}
       </p>
       {#each [{ label: $t("Requests"), unit: budget.current_cycle.requests }, { label: $t("Tokens"), unit: budget.current_cycle.tokens }] as item (item.label)}
         {#if item.unit}
           <p class="mt-1 text-sm">
             {item.label}: {$t("{used} used, {remaining} remaining of {limit}", {
-              used: item.unit.used.toLocaleString(),
-              remaining: Math.max(0, item.unit.remaining).toLocaleString(),
-              limit: item.unit.limit.toLocaleString(),
+              used: formatNumber(item.unit.used, $locale),
+              remaining: formatNumber(Math.max(0, item.unit.remaining), $locale),
+              limit: formatNumber(item.unit.limit, $locale),
             })}
           </p>
         {/if}
@@ -442,7 +457,7 @@
           >
             <svelte:fragment slot="tooltip" let:x>
               <Tooltip.Root let:data>
-                <Tooltip.Header value={x(data)} format={formatTrendAxisValue} />
+                <Tooltip.Header value={x(data)} format={formatTrendTooltipValue} />
                 <Tooltip.List>
                   {#each TREND_SERIES as s (s.key)}
                     <Tooltip.Item
@@ -599,7 +614,7 @@
             {#each dailyRows as row (row.date.getTime())}
               <tr>
                 <td data-label={$t("Date")}>
-                  {formatTrendTick(row.date, "day")}
+                  {formatTrendTick(row.date, "day", $locale)}
                 </td>
                 <td data-label={$t("Requests")} class="table-mode:text-right">
                   {formatTokens(row.requests)}
@@ -652,7 +667,7 @@
                     class="link-inline"
                     href={`${base}/requests/${row.request_id}`}
                   >
-                    {formatTimestamp(new Date(row.created_at).toISOString())}
+                    {formatTimestamp(row.created_at, $locale)}
                   </a>
                 </td>
                 <td data-label={$t("Model")}>{row.served_model ?? "—"}</td>

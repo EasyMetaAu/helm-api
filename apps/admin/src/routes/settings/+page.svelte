@@ -17,7 +17,7 @@
   } from '$lib/api/settings.js';
   import Modal from '$lib/components/Modal.svelte';
   import { formatBytes, formatTimestamp } from '$lib/format.js';
-  import { t } from '$lib/i18n';
+  import { locale, t } from '$lib/i18n';
 
   // System Settings — runtime-mutable config that applies WITHOUT a restart
   // (capture_payloads, payload_retention_days, rate_limit_enabled, log_level).
@@ -777,7 +777,7 @@
       {#if lastRun}
         <div class="rounded border border-slate-100 p-3 text-xs">
           <div class="font-medium">
-            {$t('Last run')}: {formatTimestamp(new Date(lastRun.finishedAtMs).toISOString())}
+            {$t('Last run')}: {formatTimestamp(lastRun.finishedAtMs, $locale)}
             · {lastRun.trigger}
             · {lastRun.ok ? $t('ok') : $t('with errors')}
           </div>
@@ -805,9 +805,7 @@
               <li class="flex flex-wrap items-center gap-2">
                 <a class="link" href={archiveDownloadUrl(a)} download>{a.runId}/{a.file}</a>
                 <span class="field-help"
-                  >{formatBytes(a.bytes)} · {formatTimestamp(
-                    new Date(a.modifiedMs).toISOString(),
-                  )}</span
+                  >{formatBytes(a.bytes)} · {formatTimestamp(a.modifiedMs, $locale)}</span
                 >
               </li>
             {/each}

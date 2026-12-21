@@ -6,8 +6,14 @@
   import { base } from '$app/paths';
   import type { OAuthQuotaWindow, OAuthUsagePeriod } from '$lib/api/oauth.js';
   import RefreshControl from '$lib/components/RefreshControl.svelte';
-  import { formatCount, formatTokens, formatUsd } from '$lib/format.js';
-  import { t } from '$lib/i18n';
+  import {
+    formatCount,
+    formatDate,
+    formatTimestamp,
+    formatTokens,
+    formatUsd,
+  } from '$lib/format.js';
+  import { locale, t } from '$lib/i18n';
   import type { AccountDetailData } from './+page.js';
 
   let { data }: { data: AccountDetailData } = $props();
@@ -137,12 +143,12 @@
   function periodLabel(p: OAuthUsagePeriod): string {
     const start = new Date(p.periodStartMs);
     if (granularity === 'period') {
-      return `${start.toLocaleString()} – ${new Date(p.periodEndMs).toLocaleString()}`;
+      return `${formatTimestamp(start, $locale)} – ${formatTimestamp(p.periodEndMs, $locale)}`;
     }
-    if (granularity === 'day') return start.toLocaleDateString();
+    if (granularity === 'day') return formatDate(start, $locale);
     const endMs = Math.min(p.periodEndMs, Date.now());
     const end = new Date(endMs - 1); // inclusive last day
-    return `${start.toLocaleDateString()} – ${end.toLocaleDateString()}`;
+    return `${formatDate(start, $locale)} – ${formatDate(end, $locale)}`;
   }
 </script>
 

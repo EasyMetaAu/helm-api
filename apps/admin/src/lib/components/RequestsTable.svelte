@@ -11,7 +11,7 @@
     formatTps,
     formatUsd,
   } from '$lib/format.js';
-  import { t } from '$lib/i18n';
+  import { locale, t } from '$lib/i18n';
   import TokensCell from './TokensCell.svelte';
 
   // Shared request-list table (docs/07 columns). Renders the FULL decision trail so
@@ -61,7 +61,7 @@
   }
 
   function formatTs(ts: string): string {
-    return formatTimestamp(ts) || '—';
+    return formatTimestamp(ts, $locale) || '—';
   }
 
   // Distinct label styling per classification-stage decision layer (Principle 5).

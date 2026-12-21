@@ -65,12 +65,15 @@
   import TestAccountDialog from '$lib/components/TestAccountDialog.svelte';
   import {
     durationParts,
+    formatClock,
     formatCount,
+    formatDate,
     formatDurationMs,
+    formatTimestamp,
     formatTokens,
     formatUsd,
   } from '$lib/format';
-  import { t } from '$lib/i18n';
+  import { locale, t } from '$lib/i18n';
   import { tooltip } from '$lib/tooltip';
   import { type ResetKind, resetKind, summarizeResetGrants } from '$lib/anthropic-reset-kinds';
 
@@ -249,7 +252,7 @@
   function anthropicResetButtonMeta(account: string): string {
     const next = anthropicResetSummary(account)?.next;
     if (!next) return '';
-    return `${$t('{n} resets remaining', { n: next.left })} · ${$t('Expires')}: ${new Date(next.endsAt).toLocaleDateString()}`;
+    return `${$t('{n} resets remaining', { n: next.left })} · ${$t('Expires')}: ${formatDate(next.endsAt, $locale)}`;
   }
 
   function anthropicResetAction(account: string): string {
@@ -712,7 +715,7 @@
     }
     if (status.state === 'succeeded' || status.lastSuccessAt !== null) {
       const refreshedAt = status.lastSuccessAt ?? status.finishedAt;
-      const time = refreshedAt === null ? null : new Date(refreshedAt).toLocaleTimeString();
+      const time = refreshedAt === null ? null : formatClock(refreshedAt, $locale);
       const remainingMs = status.nextAllowedAt === null ? 0 : status.nextAllowedAt - Date.now();
       const cooldownMs = remainingMs > 0 ? remainingMs : null;
       const refreshed = time
@@ -1081,7 +1084,7 @@
       for (const r of anthropicResetSummary(account.account)?.byKind ?? []) {
         out.push({
           label: $t(RESET_KIND_LABEL[r.kind]),
-          value: `${r.left} · ${$t('Expires')} ${new Date(r.endsAt).toLocaleDateString(undefined, { month: 'numeric', day: 'numeric' })}`,
+          value: `${r.left} · ${$t('Expires')} ${formatDate(r.endsAt, $locale)}`,
         });
       }
     }
@@ -1147,12 +1150,7 @@
     }
     const title = [account.reason, account.reasonMessage].filter(Boolean).join('\n');
     const detail = account.nextRetryAt
-      ? `${$t('Next recovery attempt')}: ${new Date(account.nextRetryAt).toLocaleString(undefined, {
-          month: 'numeric',
-          day: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-        })}`
+      ? `${$t('Next recovery attempt')}: ${formatTimestamp(account.nextRetryAt, $locale, { seconds: false })}`
       : '';
     if (!account.enabled)
       return { tone: 'neutral', label: $t('Paused'), detail: '', title, group: 'paused' };
@@ -2273,9 +2271,10 @@
         )}
       </p>
       <p class="mt-2 text-sm text-ink-muted">
-        {$t('Scope')}: {confirmingAnthropicReset.grant.clears.join(', ')} · {$t('Expires')}: {new Date(
+        {$t('Scope')}: {confirmingAnthropicReset.grant.clears.join(', ')} · {$t('Expires')}: {formatTimestamp(
           confirmingAnthropicReset.grant.ends_at,
-        ).toLocaleString()}
+          $locale,
+        )}
       </p>
       <p class="mt-2 text-sm text-ink-muted">
         {$t('Claude reset affects every connected token in the same Claude organization')}

@@ -13,7 +13,7 @@
   import { deepEqual } from '$lib/deep-equal.js';
   import { attemptCodeLabel } from '$lib/format/attempt-codes.js';
   import { formatBytes, formatDurationMs, formatTimestamp, formatTps } from '$lib/format.js';
-  import { t } from '$lib/i18n';
+  import { locale, t } from '$lib/i18n';
   import Conversation from '$lib/components/Conversation.svelte';
   import CostBreakdown from '$lib/components/CostBreakdown.svelte';
   import DecisionChain from '$lib/components/DecisionChain.svelte';
@@ -260,7 +260,7 @@
           {$t('Follow how this request was classified, routed, and billed — step by step.')}
         </p>
         <p class="mt-1 text-sm text-ink-muted">
-          {formatTimestamp(d.ts) || $t('time not recorded')}
+          {formatTimestamp(d.ts, $locale) || $t('time not recorded')}
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
@@ -361,9 +361,7 @@
             <details class="mt-2 text-sm">
               <summary class="cursor-pointer">{$t('Why this account?')}</summary>
               <p>
-                {selection.strategy} · {selection.reason} · {new Date(
-                  selection.captured_at_ms,
-                ).toISOString()}
+                {selection.strategy} · {selection.reason} · {formatTimestamp(selection.captured_at_ms, $locale)}
               </p>
               <div class="overflow-x-auto">
                 <table class="table-base text-xs">

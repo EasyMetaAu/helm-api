@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import type { ApiKeyView } from '$lib/api/keys.js';
 import type { RequestDetail, RequestListItem } from '$lib/api/requests.js';
+import { formatTimestamp } from '$lib/format.js';
 import { DEFAULT_FILTERS, type RequestsFilters } from '$lib/requests-filters.js';
 import DetailPage from './[traceId]/+page.svelte';
 import { safeBackTo } from '$lib/nav.js';
@@ -292,7 +293,7 @@ describe('requests list page', () => {
       ]),
     });
     const cells = screen.getByTestId('request-row').querySelectorAll('td');
-    expect(cells[0]).toHaveTextContent('2026'); // time first
+    expect(cells[0]).toHaveTextContent(formatTimestamp('2026-05-31T10:00:00Z', 'en')); // time first
     expect(cells[1]).toHaveTextContent('ok'); // result before diagnostics
     expect(cells[2]).toHaveTextContent('helm_live_ab12'); // key
     expect(cells[2]).toHaveTextContent('Support case 42'); // session label (under the key)

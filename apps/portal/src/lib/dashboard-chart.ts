@@ -1,5 +1,7 @@
 // Trend-chart axis helpers (portal subset of the admin dashboard-chart). Only the
 // two functions the Overview chart needs — self-contained, no requests-filters dep.
+import { formatClock, formatDayTick } from "./format";
+
 export type TrendBucket = "hour" | "day";
 export type TrendPointLike = { date: Date };
 
@@ -50,17 +52,12 @@ export function trendAxisTicks<T extends TrendPointLike>(
 export function formatTrendTick(
   date: Date,
   bucket: TrendBucket,
-  locale?: string | string[],
+  locale?: string,
   timeZone?: string,
 ): string {
-  const options: Intl.DateTimeFormatOptions =
-    bucket === "day"
-      ? { month: "numeric", day: "numeric" }
-      : { hour: "numeric", minute: "2-digit" };
-  if (timeZone) options.timeZone = timeZone;
   return bucket === "day"
-    ? date.toLocaleDateString(locale, options)
-    : date.toLocaleTimeString(locale, options);
+    ? formatDayTick(date, locale, timeZone)
+    : formatClock(date, locale, timeZone);
 }
 
 // Share % for the Overview "by model" table: each model's slice of the total

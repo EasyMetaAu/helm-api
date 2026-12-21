@@ -2,7 +2,7 @@
   import { base } from "$app/paths";
   import { goto } from "$app/navigation";
   import { page as pageStore } from "$app/stores";
-  import { t } from "$lib/i18n";
+  import { locale, t } from "$lib/i18n";
   import {
     formatUsd,
     formatTimestamp,
@@ -468,7 +468,7 @@
                     href={detailHref(row.request_id)}
                     title={row.request_id}
                   >
-                    {formatTimestamp(new Date(row.created_at).toISOString())}
+                    {formatTimestamp(row.created_at, $locale)}
                   </a>
                 </td>
                 <td data-label={$t("Result")} class="px-3 py-2">

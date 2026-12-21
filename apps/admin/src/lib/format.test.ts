@@ -2,8 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   durationParts,
   formatBytes,
+  formatClock,
   formatCount,
+  formatDate,
+  formatDayTick,
   formatDurationMs,
+  formatNumber,
   formatTimestamp,
   formatTokens,
   formatTps,
@@ -149,16 +153,63 @@ describe('durationParts — coarsen a span by magnitude (>24h rolls up to days)'
   });
 });
 
-// formatTimestamp renders a recorded ISO timestamp in the viewer's *local*
-// timezone/locale (the request list column and the detail header both use it).
-// It is a pure passthrough to Date#toLocaleString, so the exact string is
-// environment dependent — we assert behaviour, not a fixed locale rendering.
-describe("formatTimestamp — render recorded UTC in the viewer's local zone", () => {
-  it('formats a valid ISO timestamp into the browser-local string, not raw UTC', () => {
+// Time display uses the ACTIVE APP LOCALE (not the browser default) in the
+// browser-local timezone. The test runner pins TZ so the strings are stable.
+const NOW = new Date(2026, 11, 21, 12, 0, 0); // local Dec 21 2026
+const local = (y: number, mo: number, d: number, h: number, mi: number, s = 0) =>
+  new Date(y, mo - 1, d, h, mi, s).toISOString();
+
+describe('formatTimestamp — natural local time per app locale', () => {
+  it('zh-hans: month/day + 24h clock with seconds, same year', () => {
+    expect(formatTimestamp(local(2026, 12, 21, 11, 47, 48), 'zh-hans', { now: NOW })).toBe(
+      '12月21日 11:47:48',
+    );
+  });
+
+  it('zh-hans: 4 pm is 16:00, never 04:00 PM', () => {
+    expect(formatTimestamp(local(2026, 12, 21, 16, 0, 0), 'zh-hans', { now: NOW })).toBe(
+      '12月21日 16:00:00',
+    );
+  });
+
+  it('en keeps its natural AM/PM clock', () => {
+    expect(formatTimestamp(local(2026, 12, 21, 11, 47, 48), 'en', { now: NOW })).toBe(
+      'Dec 21, 11:47:48 AM',
+    );
+  });
+
+  it('ja uses month/day and a 24h clock', () => {
+    expect(formatTimestamp(local(2026, 12, 21, 11, 47, 48), 'ja', { now: NOW })).toBe(
+      '12月21日 11:47:48',
+    );
+  });
+
+  it('a different year adds the year and drops the seconds', () => {
+    expect(formatTimestamp(local(2025, 12, 21, 11, 47, 48), 'zh-hans', { now: NOW })).toBe(
+      '2025年12月21日 11:47',
+    );
+    expect(formatTimestamp(local(2025, 12, 21, 11, 47, 48), 'en', { now: NOW })).toBe(
+      'Dec 21, 2025, 11:47 AM',
+    );
+  });
+
+  it('seconds can be switched off', () => {
+    expect(
+      formatTimestamp(local(2026, 12, 21, 11, 47, 48), 'zh-hans', { now: NOW, seconds: false }),
+    ).toBe('12月21日 11:47');
+  });
+
+  it('midnight reads 00:00, not 24:00', () => {
+    expect(
+      formatTimestamp(local(2026, 12, 21, 0, 0, 0), 'zh-hans', { now: NOW, seconds: false }),
+    ).toBe('12月21日 00:00');
+  });
+
+  it('never surfaces the raw ISO string or the US numeric format', () => {
     const iso = '2026-06-07T02:27:19.748Z';
-    expect(formatTimestamp(iso)).toBe(new Date(iso).toLocaleString());
-    // The whole point of the fix: never surface the raw UTC ISO string.
-    expect(formatTimestamp(iso)).not.toBe(iso);
+    const out = formatTimestamp(iso, 'zh-hans');
+    expect(out).not.toBe(iso);
+    expect(out).not.toMatch(/AM|PM|\d+\/\d+\/\d+/);
   });
 
   it('returns empty string for empty input (caller supplies the placeholder)', () => {
@@ -167,6 +218,42 @@ describe("formatTimestamp — render recorded UTC in the viewer's local zone", (
 
   it('passes a non-empty but unparseable value through unchanged', () => {
     expect(formatTimestamp('not-a-date')).toBe('not-a-date');
+  });
+
+  it('defaults to the active app locale store, not the browser locale', async () => {
+    const { setLocale } = await import('$lib/i18n');
+    await setLocale('zh-hans');
+    expect(formatTimestamp(local(2026, 12, 21, 11, 47, 48), undefined, { now: NOW })).toBe(
+      '12月21日 11:47:48',
+    );
+    await setLocale('en');
+  });
+});
+
+describe('formatDate / formatClock / formatDayTick', () => {
+  it('formatDate: month/day this year, year when another year', () => {
+    const d = new Date(2026, 11, 21, 9, 0, 0);
+    expect(formatDate(d, 'zh-hans', { now: NOW })).toBe('12月21日');
+    expect(formatDate(new Date(2025, 11, 21), 'zh-hans', { now: NOW })).toBe('2025年12月21日');
+    expect(formatDate(d, 'en', { now: NOW })).toBe('Dec 21');
+  });
+
+  it('formatClock: zh 24h hh:mm, en AM/PM', () => {
+    const d = new Date(2026, 11, 21, 11, 0, 0);
+    expect(formatClock(d, 'zh-hans')).toBe('11:00');
+    expect(formatClock(new Date(2026, 11, 21, 0, 0, 0), 'zh-hans')).toBe('00:00');
+    expect(formatClock(d, 'en')).toBe('11:00 AM');
+  });
+
+  it('formatDayTick: zh 12月21日, en Dec 21, honours an explicit timezone', () => {
+    const d = new Date(Date.UTC(2026, 11, 21, 23, 0, 0));
+    expect(formatDayTick(d, 'zh-hans', 'UTC')).toBe('12月21日');
+    expect(formatDayTick(d, 'en', 'UTC')).toBe('Dec 21');
+  });
+
+  it('formatNumber groups digits per active locale', () => {
+    expect(formatNumber(1234567, 'en')).toBe('1,234,567');
+    expect(formatNumber(1234567, 'zh-hans')).toBe('1,234,567');
   });
 });
 

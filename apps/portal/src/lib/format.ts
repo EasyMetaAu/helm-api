@@ -1,6 +1,9 @@
 // Shared display formatters for the admin UI. Read-only presentation — never
 // re-computes backend figures, only renders them.
 
+import { get } from "svelte/store";
+import { locale as activeLocale } from "./i18n";
+
 // Format a USD cost for the requests table / cost breakdown.
 //
 // WHY adaptive precision: relay models can be extraordinarily cheap (a DeepSeek
@@ -144,21 +147,155 @@ export function formatDurationMs(ms: number): string {
   return `${scaled}${unit}`;
 }
 
-// Render a recorded ISO timestamp in the viewer's local timezone/locale. The
-// gateway records times in UTC (ISO 8601, `…Z`); both the request list column
-// and the detail header show them through this helper so the operator reads the
-// time in their own timezone rather than raw UTC. Empty input → "" so each
-// caller supplies its own placeholder ("—" on the list, "time not recorded" on
-// the detail page); a non-empty but unparseable value passes through unchanged
-// rather than rendering "Invalid Date".
-export function formatTimestamp(ts: string): string {
-  if (!ts) return "";
-  const d = new Date(ts);
-  return Number.isNaN(d.getTime()) ? ts : d.toLocaleString();
+// ---------------------------------------------------------------------------
+// Date / time / number display — the ONLY place allowed to call Intl or
+// `toLocale*String` (enforced by src/lib/no-raw-locale-format.test.ts).
+//
+// Every helper formats with the ACTIVE APP LOCALE (the one chosen in the
+// LocaleSwitcher), NOT the browser default, in the browser's local timezone.
+// Pass `$locale` from a component so the output re-renders on a language
+// switch; omit it in plain TS and the current store value is read.
+// ---------------------------------------------------------------------------
+
+const INTL_TAGS: Record<string, string> = {
+  en: "en-US",
+  "zh-hans": "zh-CN",
+  "zh-hant": "zh-TW",
+  ja: "ja-JP",
+  ko: "ko-KR",
+  es: "es-ES",
+  pt: "pt-BR",
+};
+
+/** Map an app locale code (`zh-hans`) to an Intl BCP-47 tag (`zh-CN`). Unknown tags pass through. */
+export function intlLocale(code?: string): string {
+  const c = code ?? get(activeLocale);
+  return INTL_TAGS[c.toLowerCase()] ?? c;
+}
+
+// English keeps its natural 12-hour AM/PM clock; every other locale reads 24h.
+function clockOptions(tag: string): Intl.DateTimeFormatOptions {
+  return tag.startsWith("en")
+    ? { hour: "numeric" }
+    : { hour: "2-digit", hourCycle: "h23" };
+}
+
+const formatters = new Map<string, Intl.DateTimeFormat>();
+function dtf(
+  tag: string,
+  options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat {
+  const key = `${tag}|${JSON.stringify(options)}`;
+  let f = formatters.get(key);
+  if (!f) {
+    f = new Intl.DateTimeFormat(tag, options);
+    formatters.set(key, f);
+  }
+  return f;
+}
+
+export type DateInput = string | number | Date;
+
+function toDate(v: DateInput): Date | null {
+  const d = v instanceof Date ? v : new Date(v);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+export interface TimeFormatOptions {
+  /** Show seconds (default true) — only applies to dates in the current year. */
+  seconds?: boolean;
+  /** Override "now" (tests) when deciding whether the year is shown. */
+  now?: Date;
+}
+
+// Render a recorded timestamp in the viewer's local timezone and the active app
+// locale, e.g. zh-hans `12月21日 11:47:48`, en `Dec 21, 11:47:48 AM`; a date in
+// another year adds the year and drops the seconds (`2025年12月21日 11:47`).
+// The gateway records UTC (ISO 8601, `…Z`). Empty input → "" so each caller
+// supplies its own placeholder; a non-empty but unparseable string passes
+// through unchanged rather than rendering "Invalid Date".
+export function formatTimestamp(
+  ts: DateInput,
+  loc?: string,
+  options: TimeFormatOptions = {},
+): string {
+  if (ts === "" || ts === null || ts === undefined) return "";
+  const d = toDate(ts);
+  if (!d) return String(ts);
+  const tag = intlLocale(loc);
+  const sameYear =
+    d.getFullYear() === (options.now ?? new Date()).getFullYear();
+  const fmt: Intl.DateTimeFormatOptions = {
+    month: "short",
+    day: "numeric",
+    ...clockOptions(tag),
+    minute: "2-digit",
+  };
+  if (!sameYear) fmt.year = "numeric";
+  else if (options.seconds !== false) fmt.second = "2-digit";
+  return dtf(tag, fmt).format(d);
+}
+
+// Date only (day buckets, reset dates): `12月21日`, other year `2025年12月21日`.
+export function formatDate(
+  v: DateInput,
+  loc?: string,
+  options: { now?: Date } = {},
+): string {
+  const d = toDate(v);
+  if (!d) return typeof v === "string" ? v : "";
+  const tag = intlLocale(loc);
+  const sameYear =
+    d.getFullYear() === (options.now ?? new Date()).getFullYear();
+  return dtf(tag, {
+    ...(sameYear ? {} : { year: "numeric" }),
+    month: "short",
+    day: "numeric",
+  }).format(d);
+}
+
+// Short clock time for hourly chart ticks: zh `11:00`, en `11:00 AM`.
+export function formatClock(
+  v: DateInput,
+  loc?: string,
+  timeZone?: string,
+): string {
+  const d = toDate(v);
+  if (!d) return typeof v === "string" ? v : "";
+  const tag = intlLocale(loc);
+  const fmt: Intl.DateTimeFormatOptions = {
+    ...clockOptions(tag),
+    minute: "2-digit",
+  };
+  if (timeZone) fmt.timeZone = timeZone;
+  return dtf(tag, fmt).format(d);
+}
+
+// Day tick for daily chart axes: zh `12月21日`, en `Dec 21` (no year).
+export function formatDayTick(
+  v: DateInput,
+  loc?: string,
+  timeZone?: string,
+): string {
+  const d = toDate(v);
+  if (!d) return typeof v === "string" ? v : "";
+  const fmt: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
+  if (timeZone) fmt.timeZone = timeZone;
+  return dtf(intlLocale(loc), fmt).format(d);
+}
+
+// Locale-aware number (thousands separators) for counts and limits.
+export function formatNumber(
+  n: number,
+  loc?: string,
+  options?: Intl.NumberFormatOptions,
+): string {
+  return n.toLocaleString(intlLocale(loc), options);
 }
 
 export function formatLatestTimestamp(
   timestamps: Array<string | null>,
+  loc?: string,
 ): string {
   let latest = Number.NEGATIVE_INFINITY;
   for (const timestamp of timestamps) {
@@ -167,7 +304,7 @@ export function formatLatestTimestamp(
     if (ms > latest) latest = ms;
   }
   return Number.isFinite(latest)
-    ? formatTimestamp(new Date(latest).toISOString())
+    ? formatTimestamp(new Date(latest).toISOString(), loc)
     : "—";
 }
 
