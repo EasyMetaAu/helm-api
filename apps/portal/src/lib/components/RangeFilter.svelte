@@ -24,7 +24,7 @@
 </script>
 
 <div
-  class="-mx-1 flex items-center gap-2 overflow-x-auto px-1 py-0.5 sm:flex-wrap sm:overflow-visible"
+  class="flex flex-nowrap items-center gap-2 sm:flex-wrap"
   role="group"
   aria-label={label ?? $t("Date range")}
 >

@@ -7,6 +7,10 @@
   // into a "Filters" sheet behind one button and only the right-hand part stays inline.
   // The URL binding stays in each page's own filter module; this only lays the row out.
   //
+  // The filters snippet gets one argument: `true` while it is drawn inside the sheet, so a
+  // page can swap a popover (fine in a row) for plain fields (a popover inside a sheet is
+  // clumsy).
+  //
   // `collapse="auto"` measures the toolbar itself (not the viewport): under 40rem it
   // collapses. `always` / `never` are for tests and for pages that know better.
   let {
@@ -18,7 +22,7 @@
     closeLabel = 'Close',
     testid,
   }: {
-    start: Snippet;
+    start: Snippet<[boolean]>;
     end?: Snippet;
     collapse?: 'auto' | 'never' | 'always';
     /** How many filters are applied; shown on the collapsed button. */
@@ -53,7 +57,7 @@
         {/if}
       </button>
     {:else}
-      {@render start()}
+      {@render start(false)}
     {/if}
   </div>
   {#if end}
@@ -63,6 +67,6 @@
 
 {#if collapsed && sheetOpen}
   <Sheet label={filtersLabel} {closeLabel} onclose={() => (sheetOpen = false)}>
-    <div class="flex flex-col gap-4 pt-2 pb-4">{@render start()}</div>
+    <div class="flex flex-col gap-4 pt-2 pb-4">{@render start(true)}</div>
   </Sheet>
 {/if}

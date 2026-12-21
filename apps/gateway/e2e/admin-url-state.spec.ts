@@ -26,23 +26,23 @@ test("providers: a type tab and a status filter apply, stay applied, and live in
   const accounts = page.getByTestId("provider-account-cell");
 
   // The mock gateway keys a few API-key providers, so "All" has rows.
-  await expect(all).toHaveAttribute("aria-selected", "true");
+  await expect(all).toHaveAttribute("aria-checked", "true");
   await expect.poll(() => accounts.count()).toBeGreaterThan(0);
 
-  // Subscription tab: selected, in the URL, and the API-key-only rows are gone.
+  // Subscription option: selected, in the URL, and the API-key-only rows are gone.
   await subscription.click();
   await expect(page).toHaveURL(/[?&]type=subscription\b/);
-  await expect(subscription).toHaveAttribute("aria-selected", "true");
-  await expect(all).toHaveAttribute("aria-selected", "false");
+  await expect(subscription).toHaveAttribute("aria-checked", "true");
+  await expect(all).toHaveAttribute("aria-checked", "false");
   await expect(accounts).toHaveCount(0);
   // It must still be selected a moment later: the revert happened one tick after the click.
   await page.waitForTimeout(300);
-  await expect(subscription).toHaveAttribute("aria-selected", "true");
+  await expect(subscription).toHaveAttribute("aria-checked", "true");
 
-  // API-key tab brings the rows back.
+  // API-key option brings the rows back.
   await apiKey.click();
   await expect(page).toHaveURL(/[?&]type=key\b/);
-  await expect(apiKey).toHaveAttribute("aria-selected", "true");
+  await expect(apiKey).toHaveAttribute("aria-checked", "true");
   await expect.poll(() => accounts.count()).toBeGreaterThan(0);
 
   // Status select: the value sticks and reaches the URL.
@@ -78,18 +78,18 @@ test("providers: coming back from another page keeps the filters in the address"
   await expect(page).toHaveURL(/\/admin\/lanes/);
   await page.goBack();
   await expect(page).toHaveURL(/[?&]type=key\b/);
-  await expect(page.getByTestId("provider-type-key")).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("provider-type-key")).toHaveAttribute("aria-checked", "true");
 
   // The sidebar entry returns to the module's entry page: filters cleared, not kept.
   await page.getByRole("link", { name: "Providers" }).first().click();
   await expect(page).not.toHaveURL(/[?&]type=/);
-  await expect(page.getByTestId("provider-type-all")).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("provider-type-all")).toHaveAttribute("aria-checked", "true");
 });
 
 test("providers: a copied filter link restores the filters on load", async ({ page }) => {
   await page.goto(`${BASE}/admin/providers?type=subscription&status=ok`);
   await expect(page.getByTestId("provider-type-subscription")).toHaveAttribute(
-    "aria-selected",
+    "aria-checked",
     "true",
   );
   await expect(page.getByRole("combobox", { name: "Status" })).toHaveAttribute("data-value", "ok");

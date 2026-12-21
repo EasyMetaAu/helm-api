@@ -92,6 +92,47 @@ describe('DataTable', () => {
     expect(screen.getByTestId('table-under-test')).toHaveClass('compact');
   });
 
+  it('phoneLines marks the frame so narrow rows collapse to two lines', () => {
+    const { rerender } = render(DataTableHarness, {});
+    expect(screen.getByTestId('table-under-test')).not.toHaveClass('phone-lines');
+    rerender({ phoneLines: true });
+    expect(screen.getByTestId('table-under-test')).toHaveClass('phone-lines');
+  });
+
+  describe('groups', () => {
+    const rows = [
+      { id: 'a', name: 'Alpha', status: 'ok', used: 12 },
+      { id: 'b', name: 'Beta', status: 'ok', used: 3 },
+      { id: 'c', name: 'Gamma', status: 'paused', used: 1 },
+    ];
+
+    it('puts a quiet header row before each run of rows with the same group key', () => {
+      render(DataTableHarness, { rows, withGroups: true });
+      expect(screen.getByTestId('group-ok')).toHaveTextContent('ok · 2');
+      expect(screen.getByTestId('group-paused')).toHaveTextContent('paused · 1');
+      const body = within(screen.getByTestId('table-under-test')).getAllByRole('row');
+      // head + group + 2 rows + group + 1 row
+      expect(body).toHaveLength(6);
+      expect(body[1]).toHaveAttribute('data-group-row');
+      expect(body[1]!.querySelector('td')).toHaveAttribute('colspan', '3');
+    });
+
+    it('a group header is not a link, a tab stop or a row of its own data', async () => {
+      const user = userEvent.setup();
+      const onRowClick = vi.fn();
+      render(DataTableHarness, { rows, withGroups: true, onRowClick });
+      const header = screen.getByTestId('group-ok').closest('tr')!;
+      expect(header).not.toHaveAttribute('tabindex');
+      await user.click(screen.getByTestId('group-ok'));
+      expect(onRowClick).not.toHaveBeenCalled();
+    });
+
+    it('draws no group rows without groupBy', () => {
+      render(DataTableHarness, { rows });
+      expect(screen.queryByTestId('group-ok')).toBeNull();
+    });
+  });
+
   describe('rowHref', () => {
     it('puts a real link in the primary cell and makes the row a single tab stop', () => {
       render(DataTableHarness, { withHref: true });
@@ -206,6 +247,24 @@ describe('DataTable', () => {
       expect(last).not.toHaveAttribute('data-label');
       await user.click(trigger);
       expect(screen.getByRole('button', { name: 'Edit Alpha' })).toBeInTheDocument();
+    });
+
+    it('draws no ⋯ on a row that has nothing to offer (rowHasMenu), but keeps the cell', () => {
+      render(DataTableHarness, { withMenu: true, menuOnlyFor: 'a' });
+      expect(
+        within(screen.getByTestId('row-a')).getByRole('button', { name: 'More actions' }),
+      ).toBeInTheDocument();
+      expect(within(screen.getByTestId('row-b')).queryByRole('button')).toBeNull();
+      expect(within(screen.getByTestId('row-b')).getAllByRole('cell')).toHaveLength(4);
+    });
+
+    it('puts test ids on the ⋯ trigger and on the panel that holds the items', async () => {
+      const user = userEvent.setup();
+      render(DataTableHarness, { withMenu: true });
+      const trigger = within(screen.getByTestId('row-a')).getByTestId('menu-trigger');
+      await user.click(trigger);
+      const panel = screen.getByTestId('menu-panel');
+      expect(within(panel).getByRole('button', { name: 'Edit Alpha' })).toBeInTheDocument();
     });
 
     it('has no menu column without the snippet', () => {

@@ -377,7 +377,7 @@
                 }}>{$t('Remove')}</button
               >
             </div>
-            <div class="grid min-w-0 grid-cols-1 gap-3 @xl:grid-cols-2 @4xl:grid-cols-4">
+            <div class="grid min-w-0 grid-cols-1 gap-3 @3xl:grid-cols-2 @5xl:grid-cols-4">
               <label class="flex min-w-0 flex-col gap-1">
                 <span class="field-label">{$t('Classifier type')}</span>
                 <Select

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import type { RangeKey } from '$lib/requests-filters.js';
   import DayRangePicker from './DayRangePicker.svelte';
   import RangeFilter from './RangeFilter.svelte';
@@ -15,6 +16,7 @@
     onselect,
     onapply,
     onclear,
+    trailing,
     class: className = '',
   }: {
     range: RangeKey;
@@ -27,13 +29,24 @@
     onselect: (next: RangeKey) => void;
     onapply: () => void;
     onclear: () => void;
+    /** Sits at the end of the row and never scrolls away (the refresh control). */
+    trailing?: Snippet;
     class?: string;
   } = $props();
 </script>
 
-<div class="flex min-w-0 flex-wrap items-center gap-2 {className}">
-  <div class="min-w-0 max-w-full" class:opacity-50={active}>
-    <RangeFilter value={range} onChange={onselect} />
+<!-- On a phone the presets and the custom range are ONE row that scrolls sideways (no wrap),
+     and `trailing` (the refresh control) stays pinned at its end. From `sm` up the chips wrap. -->
+<div class="flex w-full min-w-0 items-center gap-2 sm:w-auto {className}">
+  <div
+    class="flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-x-auto py-1 sm:flex-none sm:flex-wrap sm:overflow-visible"
+  >
+    <div class="shrink-0" class:opacity-50={active}>
+      <RangeFilter value={range} onChange={onselect} />
+    </div>
+    <DayRangePicker class="shrink-0" bind:start bind:end {active} {max} {onapply} {onclear} />
   </div>
-  <DayRangePicker bind:start bind:end {active} {max} {onapply} {onclear} />
+  {#if trailing}
+    <div class="shrink-0">{@render trailing()}</div>
+  {/if}
 </div>

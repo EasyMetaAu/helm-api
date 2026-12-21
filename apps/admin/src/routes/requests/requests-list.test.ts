@@ -10,7 +10,7 @@ import ListPage from './+page.svelte';
 import { load as loadList } from './+page.js';
 
 // The request list is a READ-ONLY consumer of /admin/api/*: filters live in the URL, rows
-// load as you scroll (no pager), and a wide screen previews the open request in a pane.
+// load as you scroll (no pager), and a row always opens its detail page.
 
 const listRequests = vi.fn();
 const getRequest = vi.fn();
@@ -347,18 +347,25 @@ describe('requests list: toolbar', () => {
     expect(goto).toHaveBeenLastCalledWith('?', expect.anything());
   });
 
-  it('applies the decided-by choice on change', async () => {
+  async function openMoreFilters(): Promise<HTMLElement> {
+    await userEvent.click(screen.getByTestId('more-filters'));
+    return screen.findByRole('dialog', { name: 'More filters' });
+  }
+
+  it('applies the decided-by choice on change, from the More filters popover', async () => {
     render(ListPage, { data: pageData() });
-    await chooseValue(screen.getByTestId('filter-decided-by'), 'eval');
+    const popover = await openMoreFilters();
+    await fireEvent.click(within(popover).getByTestId('filter-decided-by-eval'));
     expect(goto).toHaveBeenLastCalledWith('?decided_by=eval', expect.anything());
   });
 
-  it('explains "Decided by" in an info popover instead of a folded block', async () => {
+  it('explains "Decided by" in the popover, in plain sight', async () => {
     render(ListPage, { data: pageData() });
     expect(screen.queryByTestId('decided-by-legend')).toBeNull();
-    await userEvent.click(screen.getByTestId('decided-by-info'));
-    const legend = await screen.findByTestId('decided-by-legend');
-    expect(legend).toHaveTextContent('Layer-1 deterministic rules chose the lane.');
+    const popover = await openMoreFilters();
+    expect(within(popover).getByTestId('decided-by-legend')).toHaveTextContent(
+      'Layer-1 deterministic rules chose the lane.',
+    );
   });
 
   it('submits the model / lane search on Enter and through a search button', async () => {
@@ -369,25 +376,64 @@ describe('requests list: toolbar', () => {
     expect(screen.getByTestId('filter-search')).toHaveAttribute('type', 'submit');
   });
 
-  it('submits the session filter as session_ref', async () => {
+  it('submits the session filter as session_ref, from the More filters popover', async () => {
     render(ListPage, { data: pageData() });
-    await fireEvent.input(screen.getByTestId('filter-session'), {
-      target: { value: 'session_abc' },
-    });
-    await fireEvent.submit(screen.getByTestId('filter-session').closest('form') as HTMLFormElement);
+    const popover = await openMoreFilters();
+    const session = within(popover).getByTestId('filter-session');
+    await fireEvent.input(session, { target: { value: 'session_abc' } });
+    await fireEvent.submit(session.closest('form') as HTMLFormElement);
     expect(goto).toHaveBeenLastCalledWith('?session_ref=session_abc', expect.anything());
   });
+});
 
-  it('puts the phone filters in a "More filters" sheet', async () => {
+describe('requests list: one toolbar row', () => {
+  it('is a Page whose only toolbar holds the key, result, search and More filters, with the count on the right', () => {
     render(ListPage, { data: pageData() });
-    await userEvent.click(screen.getByTestId('more-filters'));
-    const sheet = await screen.findByRole('dialog', { name: 'More filters' });
-    expect(within(sheet).getByTestId('filter-session')).toBeInTheDocument();
+    expect(document.querySelector('[data-ui="page"]')).not.toBeNull();
+    const bars = document.querySelectorAll('[data-ui="toolbar"]');
+    expect(bars).toHaveLength(1);
+    const bar = bars[0] as HTMLElement;
+    expect(within(bar).getByTestId('filter-key')).toBeInTheDocument();
+    expect(within(bar).getByTestId('filter-status')).toBeInTheDocument();
+    expect(within(bar).getByTestId('filter-model')).toBeInTheDocument();
+    expect(within(bar).getByTestId('more-filters')).toBeInTheDocument();
+    // Less-used filters live in the popover, not in the row.
+    expect(within(bar).queryByTestId('filter-decided-by')).toBeNull();
+    expect(within(bar).queryByTestId('filter-session')).toBeNull();
+  });
+
+  it('puts the time range in the page header, next to Refresh, not in a second row', () => {
+    render(ListPage, { data: pageData() });
+    const actions = screen.getByTestId('page-header-actions');
+    expect(within(actions).getByTestId('range-today')).toBeInTheDocument();
+    const bar = document.querySelector('[data-ui="toolbar"]') as HTMLElement;
+    expect(within(bar).queryByTestId('range-today')).toBeNull();
+  });
+
+  it('shows the count inside the toolbar', async () => {
+    serve(120);
+    render(ListPage, { data: pageData() });
+    const bar = document.querySelector('[data-ui="toolbar"]') as HTMLElement;
+    await waitFor(() => expect(within(bar).getByTestId('requests-total')).toHaveTextContent('120'));
+  });
+
+  it('counts the active filters on the More filters button', () => {
+    render(ListPage, {
+      data: pageData({
+        filters: { ...DEFAULT_FILTERS, decidedBy: 'eval', sessionRef: 'session_abc' },
+      }),
+    });
+    expect(screen.getByTestId('more-filters')).toHaveTextContent('2');
+  });
+
+  it('shows no count on the More filters button while nothing in it is active', () => {
+    render(ListPage, { data: pageData({ filters: { ...DEFAULT_FILTERS, status: 'error' } }) });
+    expect(screen.getByTestId('more-filters')).not.toHaveTextContent(/\d/);
   });
 });
 
 describe('requests list: active filters', () => {
-  it('shows each active filter as a removable chip and removes only that one', async () => {
+  it('shows a removable chip only for a filter the toolbar row does not show by itself', async () => {
     render(ListPage, {
       data: pageData({
         filters: {
@@ -400,15 +446,20 @@ describe('requests list: active filters', () => {
         keys: [apiKey('k_42', { name: 'Prod', prefix: 'helm_live_prod' })],
       }),
     });
-    expect(screen.getByTestId('filter-chip-key')).toHaveTextContent('Prod');
-    expect(screen.getByTestId('filter-chip-status')).toHaveTextContent(/error/i);
+    // The key, result and search controls already show their own value.
+    expect(screen.queryByTestId('filter-chip-key')).toBeNull();
+    expect(screen.queryByTestId('filter-chip-status')).toBeNull();
+    expect(screen.queryByTestId('filter-chip-model')).toBeNull();
+    // The decision layer lives in the popover, so it gets a chip.
     expect(screen.getByTestId('filter-chip-decided-by')).toHaveTextContent('eval');
-    expect(screen.getByTestId('filter-chip-model')).toHaveTextContent('gpt');
-    await fireEvent.click(screen.getByTestId('filter-chip-status-clear'));
-    expect(goto).toHaveBeenLastCalledWith(
-      '?decided_by=eval&model=gpt&key_id=k_42',
-      expect.anything(),
-    );
+    await fireEvent.click(screen.getByTestId('filter-chip-decided-by-clear'));
+    expect(goto).toHaveBeenLastCalledWith('?status=error&model=gpt&key_id=k_42', expect.anything());
+  });
+
+  it('shows no chip row while only the row controls are in use', () => {
+    render(ListPage, { data: pageData({ filters: { ...DEFAULT_FILTERS, status: 'error' } }) });
+    expect(screen.queryByTestId('active-filters')).toBeNull();
+    expect(screen.getByTestId('filter-reset')).toBeInTheDocument();
   });
 
   it('offers "Clear filters" only while something is active, and it resets to the clean URL', async () => {
@@ -439,7 +490,7 @@ describe('requests list: active filters', () => {
   });
 });
 
-describe('requests list: list + preview on very wide screens', () => {
+describe('requests list: very wide screens get more columns, not a second pane', () => {
   function widen(px: number): void {
     Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
       configurable: true,
@@ -451,97 +502,21 @@ describe('requests list: list + preview on very wide screens', () => {
     delete HTMLElement.prototype.clientWidth;
   });
 
-  it('opens the request in a pane with ?trace= instead of navigating', async () => {
+  it('opens the detail page on a row click, however wide the screen is', async () => {
     widen(2400);
     render(ListPage, { data: pageData() });
     await fireEvent.click((await screen.findAllByTestId('request-row'))[1]!);
-    expect(goto).toHaveBeenCalledWith('?trace=req_2', expect.anything());
-    expect(goto).not.toHaveBeenCalledWith(expect.stringContaining('/requests/req_2'));
+    expect(goto).toHaveBeenCalledWith('/requests/req_2?from=%2Frequests');
+    expect(goto).not.toHaveBeenCalledWith('?trace=req_2', expect.anything());
   });
 
-  it('restores the open request from the URL and links to the full page', async () => {
+  it('has no list|detail split: an old ?trace= link shows the plain list and no pane', async () => {
     widen(2400);
-    getRequest.mockResolvedValue({
-      request_id: 'req_2',
-      trace_id: 'req_2',
-      ts: '2026-05-31T10:00:00Z',
-      key_prefix: 'helm_live_ab12',
-      key_name: 'Prod',
-      requested_model: 'gpt-4o',
-      reasoning_effort: null,
-      served_provider: 'anthropic',
-      serving_account: null,
-      account_trail: [],
-      final_model: 'claude-x',
-      lane: 'premium',
-      status: 'error',
-      stream_outcome: 'failed',
-      latency_ms: 1200,
-      request_body_bytes: null,
-      classifier_output: { task_type: 'coding', complexity: 'high', decided_by: 'rules' },
-      matched_policy: null,
-      policy_reason: null,
-      error: { error_class: 'rate_limited', upstream_status: 429, message: 'Slow down' },
-      cost_breakdown: { total_usd: 0.002 },
-      usage: { measurement: 'reported', input: 10, output: 5, cached: 0, total: 15 },
-      tps: null,
-    });
-    render(ListPage, { data: pageData({ filters: { ...DEFAULT_FILTERS, trace: 'req_2' } }) });
-    const pane = await screen.findByTestId('preview-pane');
-    await waitFor(() =>
-      expect(within(pane).getByTestId('preview-headline')).toHaveTextContent('Slow down'),
-    );
-    expect(getRequest).toHaveBeenCalledWith('req_2');
-    expect(within(pane).getByTestId('preview-open-full')).toHaveAttribute(
-      'href',
-      expect.stringContaining('/requests/req_2'),
-    );
-    await fireEvent.click(within(pane).getByTestId('preview-close'));
-    expect(goto).toHaveBeenLastCalledWith('?', expect.anything());
-  });
-
-  it('explains the routing reason in plain words instead of the raw code', async () => {
-    widen(2400);
-    getRequest.mockResolvedValue({
-      request_id: 'req_2',
-      trace_id: 'req_2',
-      ts: '2026-05-31T10:00:00Z',
-      key_prefix: 'helm_live_ab12',
-      key_name: 'Prod',
-      requested_model: 'gpt-4o',
-      reasoning_effort: null,
-      served_provider: 'anthropic',
-      serving_account: null,
-      account_trail: [],
-      final_model: 'claude-x',
-      lane: 'premium',
-      status: 'ok',
-      stream_outcome: 'completed',
-      latency_ms: 1200,
-      request_body_bytes: null,
-      classifier_output: { task_type: 'coding', complexity: 'high', decided_by: 'default' },
-      matched_policy: null,
-      policy_reason: 'explicit lane passthrough',
-      error: null,
-      cost_breakdown: { total_usd: 0.002 },
-      usage: { measurement: 'reported', input: 10, output: 5, cached: 0, total: 15 },
-      tps: null,
-    });
-    render(ListPage, { data: pageData({ filters: { ...DEFAULT_FILTERS, trace: 'req_2' } }) });
-    const pane = await screen.findByTestId('preview-pane');
-    await waitFor(() =>
-      expect(within(pane).getByTestId('preview-headline')).toHaveTextContent(
-        'The client chose this lane directly.',
-      ),
-    );
-    expect(pane).not.toHaveTextContent('explicit lane passthrough');
-  });
-
-  it('keeps row clicks as navigation on a normal screen and shows no pane', async () => {
-    widen(1200);
     render(ListPage, { data: pageData({ filters: { ...DEFAULT_FILTERS, trace: 'req_2' } }) });
     await screen.findAllByTestId('request-row');
     expect(screen.queryByTestId('preview-pane')).toBeNull();
+    expect(screen.queryByTestId('preview-empty')).toBeNull();
+    expect(getRequest).not.toHaveBeenCalled();
   });
 });
 

@@ -7,7 +7,8 @@
   }: { collapse?: 'auto' | 'never' | 'always'; activeCount?: number } = $props();
 </script>
 
-{#snippet start()}
+{#snippet start(collapsed: boolean)}
+  <span hidden data-testid="collapsed-flag">{collapsed ? 'sheet' : 'row'}</span>
   <input aria-label="Search" data-testid="search" />
   <button type="button">Status</button>
 {/snippet}

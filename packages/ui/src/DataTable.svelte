@@ -17,6 +17,9 @@
   //    row is one tab stop. `rowHref` wins when both are given.
   //  - `rowMenu`: the shared ⋯ menu as the last cell. Row actions live there; a row has no
   //    inline buttons. Destructive items go last.
+  //  - `groupBy` + `groupHeader`: a quiet header row before each run of rows that share a
+  //    key (vendor, status). The rows must already be sorted by it. The header is not a
+  //    link and not a tab stop; it spans every column.
   //  - `onMore`: infinite scroll through the shared sentinel. No "load more" button.
   //  - `hideBelow` on a column: see DataColumn.
   let {
@@ -29,18 +32,26 @@
     rowMenu,
     rowMenuLabel = 'More actions',
     rowMenuTestid,
+    rowMenuPanelTestid,
+    rowMenuClass = 'w-48',
+    rowHasMenu,
     rowTestid,
     rowTone,
+    groupBy,
+    groupHeader,
+    groupTestid,
     onMore,
     empty,
     stackBelow = 'default',
+    phoneLines = false,
     loading = false,
     testid,
   }: {
     columns: DataColumn[];
     rows: T[];
     rowKey: (row: T) => string;
-    rowHref?: (row: T) => string;
+    /** The row's page. A row that returns `undefined` has no page of its own (see `onRowClick`). */
+    rowHref?: (row: T) => string | undefined;
     /** Called with the row when it is activated and it has no `rowHref` (opens a dialog). */
     onRowClick?: (row: T) => void;
     /** Cell content. Without it a cell shows `row[column.id]` as text. */
@@ -49,17 +60,47 @@
     rowMenu?: Snippet<[T]>;
     rowMenuLabel?: string;
     rowMenuTestid?: (row: T) => string | undefined;
+    /** Test id of the element that holds the menu items (the panel). */
+    rowMenuPanelTestid?: (row: T) => string | undefined;
+    /** Width and other classes of the menu panel. */
+    rowMenuClass?: string;
+    /** A row with nothing to offer returns false: its menu cell stays, the ⋯ does not. */
+    rowHasMenu?: (row: T) => boolean;
     rowTestid?: (row: T) => string | undefined;
     /** Marks one row as the answer (`selected`) or as ruled out (`muted`). */
     rowTone?: (row: T) => 'selected' | 'muted' | undefined;
+    /** Group key of a row; a header row is drawn where the key changes. */
+    groupBy?: (row: T) => string;
+    /** Content of a group header: the key and how many rows follow it. */
+    groupHeader?: Snippet<[string, number]>;
+    groupTestid?: string;
     onMore?: () => void;
     /** Shown instead of the table when there are no rows (use `EmptyState`). */
     empty?: Snippet;
     /** Frame width at which rows become a real table: `default` 64rem, `mid` 60rem, `compact` 40rem. */
     stackBelow?: 'default' | 'mid' | 'compact';
+    /** Below table width, render each row as two lines (primary cell, then the rest inline) instead of captioned cards. */
+    phoneLines?: boolean;
     loading?: boolean;
     testid?: string;
   } = $props();
+
+  // Group header rows: where the key changes, and how many rows the group holds.
+  const groupAt = $derived.by(() => {
+    const out = new Map<number, { key: string; count: number }>();
+    if (!groupBy || !groupHeader) return out;
+    let head: { key: string; count: number } | undefined;
+    rows.forEach((row, i) => {
+      const key = groupBy(row);
+      if (!head || head.key !== key) {
+        head = { key, count: 0 };
+        out.set(i, head);
+      }
+      head.count += 1;
+    });
+    return out;
+  });
+  const columnCount = $derived(columns.length + (rowMenu ? 1 : 0));
 
   const primaryId = $derived((columns.find((c) => c.primary) ?? columns[0])?.id);
 
@@ -115,7 +156,9 @@
     data-ui="data-table"
     data-testid={testid}
     aria-busy={loading ? 'true' : undefined}
-    class="cards-table-frame ui-data-table {stackBelow === 'default' ? '' : stackBelow}"
+    class="cards-table-frame ui-data-table {stackBelow === 'default' ? '' : stackBelow} {phoneLines
+      ? 'phone-lines'
+      : ''}"
   >
     <table class="cards-table">
       <thead>
@@ -138,7 +181,15 @@
         </tr>
       </thead>
       <tbody>
-        {#each rows as row (rowKey(row))}
+        {#each rows as row, i (rowKey(row))}
+          {@const group = groupAt.get(i)}
+          {#if group && groupHeader}
+            <tr data-group-row data-testid={groupTestid}>
+              <td colspan={columnCount} style="grid-column: 1 / -1">
+                {@render groupHeader(group.key, group.count)}
+              </td>
+            </tr>
+          {/if}
           {@const href = rowHref?.(row)}
           {@const interactive = Boolean(href) || onRowClick !== undefined}
           <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -179,9 +230,16 @@
             {/each}
             {#if rowMenu}
               <td class="table-mode:w-px table-mode:text-right">
-                <RowMenu label={rowMenuLabel} testid={rowMenuTestid?.(row)} class="w-48">
-                  {@render rowMenu(row)}
-                </RowMenu>
+                {#if rowHasMenu?.(row) ?? true}
+                  <RowMenu
+                    label={rowMenuLabel}
+                    testid={rowMenuTestid?.(row)}
+                    panelTestid={rowMenuPanelTestid?.(row)}
+                    class={rowMenuClass}
+                  >
+                    {@render rowMenu(row)}
+                  </RowMenu>
+                {/if}
               </td>
             {/if}
           </tr>
