@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeSection, parseSection, SETTINGS_SECTIONS, sectionSearch } from './settings-sections';
+import { parseSection, SETTINGS_SECTIONS, sectionSearch } from './settings-sections';
 
 describe('parseSection', () => {
   it('accepts every section id', () => {
@@ -10,21 +10,6 @@ describe('parseSection', () => {
     expect(parseSection(null)).toBe('traffic');
     expect(parseSection('')).toBe('traffic');
     expect(parseSection('nope')).toBe('traffic');
-  });
-});
-
-describe('activeSection', () => {
-  it('is the topmost section that is in view', () => {
-    expect(activeSection(['retention', 'privacy'], 'traffic')).toBe('privacy');
-    expect(activeSection(['maintenance'], 'traffic')).toBe('maintenance');
-  });
-
-  it('keeps the current section while none is in the reading band', () => {
-    expect(activeSection([], 'logging')).toBe('logging');
-  });
-
-  it('ignores ids that are not sections', () => {
-    expect(activeSection(['footer'], 'retention')).toBe('retention');
   });
 });
 

@@ -15,7 +15,9 @@ const settingsKeys = [
   'Privacy note: full payload and session modes store request and response content, which may include tool arguments, reasoning, and media. Choose metadata only to store no bodies.',
   'Request content storage',
   'Run at hour (0-23, server local time)',
-  'Runs VACUUM once a day to reclaim deleted disk space. The database is briefly locked while it runs.',
+  'Once a day, frees the disk space that deleted data still takes up. The database is briefly locked while it runs.',
+  'Delete old data now',
+  'Free up disk space',
   'Session mode stores repeated conversation history once, reconstructs each request semantically, and keeps available response snapshots.',
 ] as const;
 

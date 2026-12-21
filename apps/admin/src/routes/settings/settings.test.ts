@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { chooseValue, readOptions, shownLabel } from '$lib/test/select';
 import type { RuntimeSettings } from '$lib/api/settings.js';
 import { saveSettings } from '$lib/api/settings.js';
-import { replaceState } from '$lib/test/app-navigation.mock';
+import { pushState, replaceState } from '$lib/test/app-navigation.mock';
 import { resetMockPage, setMockPage } from '$lib/test/app-stores.mock';
 import SettingsPage from './+page.svelte';
 
@@ -66,6 +66,7 @@ function fullSettings(overrides: Partial<RuntimeSettings> = {}): RuntimeSettings
 beforeEach(() => {
   resetMockPage();
   replaceState.mockClear();
+  pushState.mockClear();
   vi.mocked(saveSettings).mockReset();
   vi.mocked(saveSettings).mockImplementation((value: RuntimeSettings) => Promise.resolve(value));
 });
@@ -94,11 +95,12 @@ describe('settings navigation and labels', () => {
     lanes: ['balanced'],
   };
 
-  it('offers a sticky index with one entry per section, each pointing at a section on the page', () => {
+  it('offers a sticky index under the header with one entry per section, each pointing at a section on the page', () => {
     render(SettingsPage, { data });
     const nav = screen.getByRole('navigation', { name: /settings sections/i });
+    expect(nav).toHaveAttribute('data-ui', 'section-nav');
     const hrefs = Array.from(nav.querySelectorAll('a'), (a) => a.getAttribute('href'));
-    expect(hrefs).toEqual(SECTIONS.map((id) => `?section=${id}`));
+    expect(hrefs).toEqual(SECTIONS.map((id) => expect.stringMatching(`section=${id}$`)));
     for (const id of SECTIONS) expect(document.getElementById(id)).not.toBeNull();
   });
 
@@ -114,14 +116,14 @@ describe('settings navigation and labels', () => {
     render(SettingsPage, { data });
     const current = (name: string) =>
       screen.getByRole('link', { name }).getAttribute('aria-current');
-    expect(current('Data retention & cleanup')).toBe('true');
+    expect(current('Data retention & cleanup')).toBe('location');
     expect(current('Traffic controls')).toBeNull();
     cleanup();
     setMockPage({ path: '/settings?section=bogus' });
     render(SettingsPage, { data });
     expect(screen.getByRole('link', { name: 'Traffic controls' })).toHaveAttribute(
       'aria-current',
-      'true',
+      'location',
     );
   });
 
@@ -129,14 +131,117 @@ describe('settings navigation and labels', () => {
     render(SettingsPage, { data });
     const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
     await fireEvent.click(screen.getByRole('link', { name: 'Privacy and content recording' }));
-    expect(replaceState).toHaveBeenLastCalledWith('?section=privacy', {});
+    expect(pushState).toHaveBeenLastCalledWith('?section=privacy', {});
     expect(screen.getByRole('link', { name: 'Privacy and content recording' })).toHaveAttribute(
       'aria-current',
-      'true',
+      'location',
     );
-    expect(scroll).toHaveBeenCalled();
     expect(scroll.mock.instances.at(-1)).toBe(document.getElementById('privacy'));
     scroll.mockRestore();
+  });
+
+  it('opening /settings?section=retention scrolls to that section', async () => {
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+    setMockPage({ path: '/settings?section=retention' });
+    render(SettingsPage, { data });
+    await waitFor(() => expect(scroll).toHaveBeenCalled());
+    expect(scroll.mock.instances.at(-1)).toBe(document.getElementById('retention'));
+    scroll.mockRestore();
+  });
+
+  it('follows back / forward: a new ?section= in the address scrolls there and marks it current', async () => {
+    render(SettingsPage, { data });
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+    setMockPage({ path: '/settings?section=logging' });
+    await waitFor(() =>
+      expect(screen.getByRole('link', { name: 'Logging' })).toHaveAttribute(
+        'aria-current',
+        'location',
+      ),
+    );
+    expect(scroll.mock.instances.at(-1)).toBe(document.getElementById('logging'));
+    scroll.mockRestore();
+  });
+});
+
+describe('settings layout', () => {
+  const data = { settings: fullSettings(), lanes: ['balanced', 'premium'] };
+  // Every control of the page, by test id: each sits in a row of a labelled group.
+  const CONTROLS = [
+    'default-lane',
+    'visual-context-compression',
+    'rate-limit-enabled',
+    'rate-limit-default-rpm',
+    'rate-limit-default-tpm',
+    'concurrency-queue-enabled',
+    'global-concurrency-limit',
+    'concurrency-queue-min-size',
+    'concurrency-queue-multiplier',
+    'concurrency-queue-timeout',
+    'user-message-queue-enabled',
+    'user-message-queue-delay',
+    'user-message-queue-timeout',
+    'capture-mode',
+    'retention-days',
+    'log-level',
+    'cleanup-enabled',
+    'cleanup-interval-hours',
+    'cleanup-archive-enabled',
+    'vacuum-enabled',
+    'vacuum-hour',
+  ];
+
+  it('puts every setting in a shared row inside a group, so all controls share one axis', () => {
+    render(SettingsPage, { data });
+    for (const testid of CONTROLS) {
+      const control = screen.getByTestId(testid);
+      const row = control.closest('.setting-row');
+      expect(row, testid).not.toBeNull();
+      expect(row?.parentElement, testid).toHaveAttribute('data-ui', 'setting-rows');
+      expect(row?.closest('[data-ui="setting-group"]'), testid).not.toBeNull();
+    }
+  });
+
+  it('is flat: sections with a 20px heading, no card boxes, no rail beside the content', () => {
+    render(SettingsPage, { data });
+    expect(document.querySelector('.card')).toBeNull();
+    const titles = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    expect(titles).toEqual([
+      'Traffic controls',
+      'Privacy and content recording',
+      'Logging',
+      'Data retention & cleanup',
+      'Maintenance actions',
+    ]);
+    for (const id of SECTIONS)
+      expect(document.getElementById(id)).toHaveAttribute('data-ui', 'section');
+  });
+
+  it('names the groups inside the sections that have several', () => {
+    render(SettingsPage, { data });
+    const traffic = document.getElementById('traffic') as HTMLElement;
+    const groups = within(traffic)
+      .getAllByRole('heading', { level: 3 })
+      .map((h) => h.textContent);
+    expect(groups).toEqual(['Routing', 'Rate limiting', 'Request queueing']);
+    const retention = document.getElementById('retention') as HTMLElement;
+    expect(
+      within(retention)
+        .getAllByRole('heading', { level: 3 })
+        .map((h) => h.textContent),
+    ).toEqual(['Cleanup schedule', 'Retention windows']);
+  });
+
+  it('keeps help text visible beside its setting (no tooltip)', () => {
+    render(SettingsPage, { data });
+    const row = screen.getByTestId('rate-limit-default-rpm').closest('.setting-row') as HTMLElement;
+    expect(within(row).getByText(/0 means unlimited/)).toBeVisible();
+  });
+
+  it('writes no raw HTTP codes or SQL words in the help text', () => {
+    render(SettingsPage, { data });
+    const text = document.body.textContent ?? '';
+    expect(text).not.toMatch(/\b(?:429|503|VACUUM|MAX\()/);
   });
 });
 
