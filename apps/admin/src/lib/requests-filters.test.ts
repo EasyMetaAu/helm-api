@@ -19,7 +19,7 @@ describe('parseFilters', () => {
 
   it('reads a full filter set', () => {
     const sp = new URLSearchParams(
-      'range=7d&status=error&decided_by=eval&lane=premium&model=gpt-4o&page=3&pageSize=100',
+      'range=7d&status=error&decided_by=eval&lane=premium&model=gpt-4o&trace=req_9',
     );
     expect(parseFilters(sp)).toEqual({
       range: '7d',
@@ -27,15 +27,20 @@ describe('parseFilters', () => {
       decidedBy: 'eval',
       lane: 'premium',
       model: 'gpt-4o',
-      page: 3,
-      pageSize: 100,
+      trace: 'req_9',
     });
   });
 
-  it('drops invalid enum values and clamps page', () => {
-    const sp = new URLSearchParams('range=bogus&status=nope&decided_by=nope&page=0');
+  it('drops invalid enum values', () => {
+    const sp = new URLSearchParams('range=bogus&status=nope&decided_by=nope');
     expect(parseFilters(sp)).toEqual(DEFAULT_FILTERS);
-    expect(parseFilters(new URLSearchParams('page=-4')).page).toBe(1);
+  });
+
+  it('accepts old numbered-page links without error and ignores them (lists load on scroll now)', () => {
+    const f = parseFilters(new URLSearchParams('range=7d&page=3&pageSize=100'));
+    expect(f).toEqual({ range: '7d' });
+    expect(f).not.toHaveProperty('page');
+    expect(parseFilters(new URLSearchParams('page=-4&pageSize=junk'))).toEqual(DEFAULT_FILTERS);
   });
 
   it('defaults the range to today (not all) for a clean URL', () => {
@@ -43,31 +48,26 @@ describe('parseFilters', () => {
     // 'all' is only reached when asked for explicitly.
     expect(parseFilters(new URLSearchParams('range=all')).range).toBe('all');
   });
-
-  it('only accepts an offered page size, else the default', () => {
-    expect(parseFilters(new URLSearchParams('pageSize=100')).pageSize).toBe(100);
-    expect(parseFilters(new URLSearchParams('pageSize=70')).pageSize).toBe(
-      DEFAULT_FILTERS.pageSize,
-    );
-    expect(parseFilters(new URLSearchParams('pageSize=junk')).pageSize).toBe(
-      DEFAULT_FILTERS.pageSize,
-    );
-  });
 });
 
 describe('filtersToSearch', () => {
   it('omits defaults so clean URLs stay clean', () => {
     expect(filtersToSearch(DEFAULT_FILTERS)).toBe('');
-    expect(filtersToSearch({ range: 'today', page: 1, pageSize: 50, lane: '   ' })).toBe('');
+    expect(filtersToSearch({ range: 'today', lane: '   ' })).toBe('');
   });
 
   it('writes a non-default range explicitly since today is now the default', () => {
-    expect(filtersToSearch({ range: 'all', page: 1, pageSize: 50 })).toBe('range=all');
-    expect(filtersToSearch({ range: 'yesterday', page: 1, pageSize: 50 })).toBe('range=yesterday');
+    expect(filtersToSearch({ range: 'all' })).toBe('range=all');
+    expect(filtersToSearch({ range: 'yesterday' })).toBe('range=yesterday');
   });
 
-  it('writes a non-default page size', () => {
-    expect(filtersToSearch({ range: 'today', page: 1, pageSize: 100 })).toBe('pageSize=100');
+  it('never writes page or page size (the list loads on scroll)', () => {
+    const withLegacy = { range: 'today', page: 4, pageSize: 100 } as never;
+    expect(filtersToSearch(withLegacy)).toBe('');
+  });
+
+  it('writes the open preview as trace', () => {
+    expect(filtersToSearch({ range: 'today', trace: 'req_9' })).toBe('trace=req_9');
   });
 
   it('round-trips through parseFilters', () => {
@@ -77,20 +77,18 @@ describe('filtersToSearch', () => {
       decidedBy: 'rules',
       lane: 'balanced',
       model: 'claude',
-      page: 5,
-      pageSize: 200,
     } as const;
     expect(parseFilters(new URLSearchParams(filtersToSearch(f)))).toEqual(f);
   });
 
   it('round-trips the api-key scope as key_id', () => {
-    const f = { range: 'all', keyId: 'k_abc123', page: 1, pageSize: 50 } as const;
+    const f = { range: 'all', keyId: 'k_abc123' } as const;
     expect(filtersToSearch(f)).toBe('range=all&key_id=k_abc123');
     expect(parseFilters(new URLSearchParams(filtersToSearch(f)))).toEqual(f);
   });
 
   it('round-trips the session scope as session_ref', () => {
-    const f = { range: 'all', sessionRef: 'session_abc', page: 1, pageSize: 50 } as const;
+    const f = { range: 'all', sessionRef: 'session_abc' } as const;
     expect(filtersToSearch(f)).toBe('range=all&session_ref=session_abc');
     expect(parseFilters(new URLSearchParams(filtersToSearch(f)))).toEqual(f);
   });
@@ -115,14 +113,12 @@ describe('custom calendar-day range', () => {
         range: '7d',
         startDate: '2026-06-01',
         endDate: '2026-06-03',
-        page: 1,
-        pageSize: 50,
       }),
     ).toBe('start=2026-06-01&end=2026-06-03');
   });
 
   it('ignores a half-filled / inverted custom range (keeps the preset)', () => {
-    expect(filtersToSearch({ range: '7d', startDate: '2026-06-01', page: 1, pageSize: 50 })).toBe(
+    expect(filtersToSearch({ range: '7d', startDate: '2026-06-01' })).toBe(
       'range=7d',
     );
     expect(
@@ -130,19 +126,15 @@ describe('custom calendar-day range', () => {
         range: '7d',
         startDate: '2026-06-03',
         endDate: '2026-06-01',
-        page: 1,
-        pageSize: 50,
       }),
     ).toBe('range=7d');
   });
 
-  it('round-trips a custom range (page preserved)', () => {
+  it('round-trips a custom range', () => {
     const f = {
       range: 'today',
       startDate: '2026-06-01',
       endDate: '2026-06-03',
-      page: 2,
-      pageSize: 50,
     } as const;
     expect(parseFilters(new URLSearchParams(filtersToSearch(f)))).toEqual(f);
   });

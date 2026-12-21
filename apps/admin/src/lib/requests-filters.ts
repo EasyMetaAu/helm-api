@@ -13,10 +13,10 @@ import type { RequestListItem } from '$lib/api/requests.js';
 export const RANGE_KEYS = ['all', 'today', 'yesterday', '7d', '30d', '1h', '6h', '24h'] as const;
 export type RangeKey = (typeof RANGE_KEYS)[number];
 
-// Rows-per-page choices offered by the list pager. The backend clamps to [1, 200]
-// (REQUESTS_PAGE_SIZE_MAX), so 200 is the largest option; 50 is the default.
-export const PAGE_SIZE_OPTIONS = [25, 50, 100, 200] as const;
-export const DEFAULT_PAGE_SIZE = 50;
+// Rows fetched per batch by the auto-loading request list. Fixed (no selector): the
+// backend clamps to [1, 200] (REQUESTS_PAGE_SIZE_MAX) and 50 fills a screen at a time.
+// Old `?page=` / `?pageSize=` links are still accepted but ignored (see parseFilters).
+export const REQUESTS_BATCH_SIZE = 50;
 
 export interface RequestsFilters {
   range: RangeKey;
@@ -35,8 +35,9 @@ export interface RequestsFilters {
   keyId?: string;
   // Exact session scope, carried as `session_ref` in the URL/API.
   sessionRef?: string;
-  page: number;
-  pageSize: number;
+  // The request open in the XL preview pane (`?trace=<request_id>`). UI state only: it
+  // is not an API filter, and changing any filter closes the preview.
+  trace?: string;
 }
 
 // The list defaults to TODAY (since local midnight) — the calendar-day view the
@@ -46,8 +47,6 @@ export const DEFAULT_RANGE: RangeKey = 'today';
 
 export const DEFAULT_FILTERS: RequestsFilters = {
   range: DEFAULT_RANGE,
-  page: 1,
-  pageSize: DEFAULT_PAGE_SIZE,
 };
 
 const HOUR_MS = 3_600_000;
@@ -70,7 +69,8 @@ export function parseRange(value: string | null, fallback: RangeKey = 'all'): Ra
 }
 
 // Read a validated filter state from the URL. Unknown/garbage values fall back to
-// the default (the list must always render — never throw on a stale bookmark).
+// the default (the list must always render — never throw on a stale bookmark). Old
+// `page` / `pageSize` params from numbered-pager links are simply not read.
 export function parseFilters(sp: URLSearchParams): RequestsFilters {
   const rangeRaw = sp.get('range');
   const startDate = sp.get('start')?.trim();
@@ -81,8 +81,7 @@ export function parseFilters(sp: URLSearchParams): RequestsFilters {
   const model = sp.get('model')?.trim();
   const keyId = sp.get('key_id')?.trim();
   const sessionRef = sp.get('session_ref')?.trim();
-  const pageRaw = Number(sp.get('page'));
-  const pageSizeRaw = Number(sp.get('pageSize'));
+  const trace = sp.get('trace')?.trim();
   return {
     range: isRange(rangeRaw) ? rangeRaw : DEFAULT_RANGE,
     // Kept only if they are REAL calendar days; the "both valid + ordered" check
@@ -101,12 +100,7 @@ export function parseFilters(sp: URLSearchParams): RequestsFilters {
     model: model || undefined,
     keyId: keyId || undefined,
     sessionRef: sessionRef || undefined,
-    page: Number.isInteger(pageRaw) && pageRaw > 1 ? pageRaw : 1,
-    // Only the offered sizes are accepted; anything else (junk, a hand-typed value)
-    // degrades to the default so a stale bookmark always renders.
-    pageSize: (PAGE_SIZE_OPTIONS as readonly number[]).includes(pageSizeRaw)
-      ? pageSizeRaw
-      : DEFAULT_PAGE_SIZE,
+    trace: trace || undefined,
   };
 }
 
@@ -129,8 +123,7 @@ export function filtersToSearch(f: RequestsFilters): string {
   if (f.model?.trim()) qs.set('model', f.model.trim());
   if (f.keyId?.trim()) qs.set('key_id', f.keyId.trim());
   if (f.sessionRef?.trim()) qs.set('session_ref', f.sessionRef.trim());
-  if (f.page > 1) qs.set('page', String(f.page));
-  if (f.pageSize && f.pageSize !== DEFAULT_PAGE_SIZE) qs.set('pageSize', String(f.pageSize));
+  if (f.trace?.trim()) qs.set('trace', f.trace.trim());
   return qs.toString();
 }
 
