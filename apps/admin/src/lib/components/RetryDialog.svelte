@@ -105,7 +105,7 @@
 
   <textarea
     data-testid="retry-body"
-    class="input mt-3 h-72 w-full resize-y font-mono text-xs {sending ? 'opacity-60' : ''}"
+    class="input mt-3 h-72 w-full resize-y font-mono text-caption {sending ? 'opacity-60' : ''}"
     spellcheck="false"
     aria-label={$t('Request body')}
     readonly={sending}

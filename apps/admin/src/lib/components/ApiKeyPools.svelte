@@ -1,6 +1,6 @@
 <script lang="ts">
   import { errorText } from '$lib/errors';
-  import { Checkbox, RowMenu, Select } from '@helm/ui';
+  import { Checkbox, Disclosure, RowMenu, Select } from '@helm/ui';
   import { plainOptions, PROXY_TYPE_OPTIONS } from '$lib/select-options';
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
   import { onMount, onDestroy } from 'svelte';
@@ -52,6 +52,7 @@
   let proxyPassword = $state('');
   let savedProxyPassword = $state(false);
   let parameters = $state('');
+  let connectionOpen = $state(false);
   let deleting = $state<{ pool: string; account: ApiKeyAccountView } | null>(null);
   let testTarget = $state<{ pool: ApiKeyPoolView; account: ApiKeyAccountView } | null>(null);
   let testModel = $state('');
@@ -234,6 +235,7 @@
   }
   export function edit(pool: string, account: ApiKeyAccountView) {
     editing = { pool, account };
+    connectionOpen = false;
     name = account.name;
     priority = account.priority;
     models = account.models?.join('\n') ?? '';
@@ -397,7 +399,7 @@
       {#each pools as pool (pool.id)}
         <div class="flex flex-col gap-2">
           <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <h3 class="text-sm font-semibold text-ink">
+            <h3 class="text-body font-semibold text-ink">
               {poolName(pool)}
             </h3>
             <span class="field-help">
@@ -474,22 +476,19 @@
                         ><div class="font-medium text-ink-strong">
                           {displayAccount($accountPrivacy, pool.id, account.id, account.name)}
                         </div>
-                        <code class="mt-0.5 block text-xs text-ink-muted">{account.mask}</code></td
+                        <code class="mt-0.5 block text-caption text-ink-muted">{account.mask}</code
+                        ></td
                       >
                       <td data-label={$t('Status')}>
                         <span class={statusClass(account)}>{stateLabel(account)}</span>
-                        {#if account.reason}<details class="mt-1 text-xs text-ink-muted">
-                            <summary
-                              class="w-fit cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-offset-2"
-                              >{$t('Details')}</summary
-                            >
-                            <p class="mt-1 max-w-xs whitespace-normal break-words">
-                              {account.reason}
-                              {#if account.reasonMessage}<span class="mt-1 block"
-                                  >{account.reasonMessage}</span
-                                >{/if}
-                            </p>
-                          </details>{/if}
+                        {#if account.reason}<p
+                            class="mt-1 max-w-xs text-caption break-words whitespace-normal text-ink-muted"
+                          >
+                            {account.reason}
+                            {#if account.reasonMessage}<span class="mt-1 block"
+                                >{account.reasonMessage}</span
+                              >{/if}
+                          </p>{/if}
                         {#if account.nextRetryAt}<p class="field-help mt-1 whitespace-normal">
                             {$t('Next recovery attempt')}: {formatTimestamp(
                               account.nextRetryAt,
@@ -585,9 +584,33 @@
   </section>
 {/if}
 
+{#snippet addHeader()}
+  <h2 class="section-header">{$t('Add API keys')}</h2>
+  {#if error}<p role="alert" class="alert-error mt-3">{error}</p>{/if}
+{/snippet}
+
+{#snippet addFooter()}
+  <div class="flex justify-end gap-2">
+    <button
+      type="button"
+      class="btn-secondary"
+      disabled={busy}
+      onclick={() => {
+        adding = null;
+        keys = '';
+      }}>{$t('Cancel')}</button
+    ><button type="submit" form="api-key-add-form" class="btn-primary" disabled={busy}
+      >{$t('Save API keys')}</button
+    >
+  </div>
+{/snippet}
+
 {#if adding}
   <Modal
     label={$t('Add API keys')}
+    fit
+    header={addHeader}
+    footer={addFooter}
     onclose={() => {
       if (!busy) {
         adding = null;
@@ -596,14 +619,13 @@
     }}
   >
     <form
+      id="api-key-add-form"
       class="space-y-4"
       onsubmit={(e) => {
         e.preventDefault();
         void run(add);
       }}
     >
-      <h2 class="section-header">{$t('Add API keys')}</h2>
-      {#if error}<p role="alert" class="alert-error">{error}</p>{/if}
       <label class="block"
         >{$t('Provider type')}
         <Select
@@ -632,23 +654,36 @@
       <p class="field-help">
         {$t('Keys are encrypted on the server. Admin keys are not used for model requests.')}
       </p>
-      <div class="card-actions">
-        <button
-          type="button"
-          class="btn-secondary"
-          disabled={busy}
-          onclick={() => {
-            adding = null;
-            keys = '';
-          }}>{$t('Cancel')}</button
-        ><button class="btn-primary" disabled={busy}>{$t('Save API keys')}</button>
-      </div>
     </form>
   </Modal>
 {/if}
+{#snippet editHeader()}
+  <h2 class="section-header">{$t('Edit API key account')}</h2>
+{/snippet}
+
+{#snippet editFooter()}
+  <div class="flex justify-end gap-2">
+    <button
+      type="button"
+      class="btn-secondary"
+      disabled={busy}
+      onclick={() => {
+        proxyPassword = '';
+        editing = null;
+        replacement = '';
+      }}>{$t('Cancel')}</button
+    ><button type="submit" form="api-key-edit-form" class="btn-primary" disabled={busy}
+      >{$t('Save')}</button
+    >
+  </div>
+{/snippet}
+
 {#if editing}
   <Modal
     label={$t('Edit API key account')}
+    fit
+    header={editHeader}
+    footer={editFooter}
     onclose={() => {
       if (!busy) {
         editing = null;
@@ -657,18 +692,18 @@
     }}
   >
     <form
+      id="api-key-edit-form"
       class="space-y-4"
       onsubmit={(e) => {
         e.preventDefault();
         void run(save);
       }}
     >
-      <h2 class="section-header">{$t('Edit API key account')}</h2>
       {#if (editing.account.reasonMessage ?? editing.account.reason) && !$accountPrivacy}
+        <!-- The last provider message grows the one scroll area; it has no scrollbar of its own. -->
         <div class="text-caption" data-testid="provider-reason-raw">
           <div class="font-medium text-ink-body">{$t('Last message from the provider')}</div>
-          <pre
-            class="mt-1 max-h-40 overflow-auto font-mono break-words whitespace-pre-wrap text-ink-muted">{editing
+          <pre class="mt-1 font-mono break-words whitespace-pre-wrap text-ink-muted">{editing
               .account.reasonMessage ?? editing.account.reason}</pre>
         </div>
       {/if}
@@ -707,20 +742,20 @@
         ></textarea></label
       >
       <fieldset class="form-section space-y-3 p-3">
-        <legend class="px-1 text-sm font-semibold">{$t('Account proxy')}</legend>
+        <legend class="px-1 text-body font-semibold">{$t('Account proxy')}</legend>
         <label class="checkbox-field"
           ><Checkbox bind:checked={useProxy} />{$t('Use a proxy for this account')}</label
         >
         {#if useProxy}
           <div class="grid grid-cols-2 gap-3">
-            <label class="text-sm"
+            <label class="text-body"
               >{$t('Proxy protocol')}<Select
                 class="mt-1"
                 fullWidth
                 bind:value={proxyType}
                 options={PROXY_TYPE_OPTIONS}
               /></label
-            ><label class="text-sm"
+            ><label class="text-body"
               >{$t('Proxy port')}<input
                 class="input mt-1 w-full"
                 type="number"
@@ -731,7 +766,7 @@
               /></label
             >
           </div>
-          <label class="block text-sm"
+          <label class="block text-body"
             >{$t('Proxy host')}<input
               class="input mt-1 w-full"
               type={$accountPrivacy ? 'password' : 'text'}
@@ -741,14 +776,14 @@
             /></label
           >
           <div class="grid gap-3 sm:grid-cols-2">
-            <label class="text-sm"
+            <label class="text-body"
               >{$t('Proxy username')}<input
                 class="input mt-1 w-full"
                 type={$accountPrivacy ? 'password' : 'text'}
                 bind:value={proxyUser}
                 autocomplete="off"
               /></label
-            ><label class="text-sm"
+            ><label class="text-body"
               >{$t('Proxy password')}<input
                 class="input mt-1 w-full"
                 type="password"
@@ -765,9 +800,9 @@
           )}
         </p>
       </fieldset>
-      <label class="block text-sm"
+      <label class="block text-body"
         >{$t('Default request parameters (JSON)')}<textarea
-          class="input mt-1 w-full font-mono text-xs"
+          class="input mt-1 w-full font-mono text-caption"
           rows="3"
           bind:value={parameters}
           placeholder={'{"temperature": 0.7, "max_tokens": 4096}'}
@@ -786,7 +821,7 @@
         </p>
         {@const currentPool = pools.find((p) => p.id === editing?.pool)}
         {#if currentPool}
-          <label class="block text-sm"
+          <label class="block text-body"
             >{$t('API key rotation strategy')}
             <Select
               class="mt-1"
@@ -803,16 +838,13 @@
                 })}
             />
           </label>
-          <details class="form-section p-3">
-            <summary class="cursor-pointer text-sm font-semibold"
-              >{$t('Connection settings')}</summary
-            >
+          <Disclosure kind="advanced" label={$t('Connection settings')} bind:open={connectionOpen}>
             <p class="field-help mt-2">
               {$t('Shared account changes apply to every connection listed here.')}
             </p>
             {#each providers.filter((p) => p.poolId === currentPool.id) as provider (provider.id)}
               <div class="mt-3 flex items-center justify-between gap-3">
-                <span class="min-w-0 text-sm"
+                <span class="min-w-0 text-body"
                   >{displayAccount($accountPrivacy, provider.id, provider.id, provider.label)}<span
                     class="field-help block truncate"
                     title={$accountPrivacy ? undefined : provider.base_url}
@@ -829,21 +861,9 @@
                 >
               </div>
             {/each}
-          </details>
+          </Disclosure>
         {/if}
       {/if}
-      <div class="card-actions">
-        <button
-          type="button"
-          class="btn-secondary"
-          disabled={busy}
-          onclick={() => {
-            proxyPassword = '';
-            editing = null;
-            replacement = '';
-          }}>{$t('Cancel')}</button
-        ><button class="btn-primary" disabled={busy}>{$t('Save')}</button>
-      </div>
     </form>
   </Modal>
 {/if}
@@ -880,10 +900,26 @@
   >
 {/if}
 
+{#snippet testHeader()}
+  <h2 class="section-header">{$t('Test API key')}</h2>
+{/snippet}
+
+{#snippet testFooter()}
+  <div class="flex justify-end gap-2">
+    <button type="button" class="btn-secondary" onclick={closeTest}>{$t('Close')}</button>
+    <button
+      type="submit"
+      form="api-key-test-form"
+      class="btn-primary"
+      disabled={testBusy || !testModel}>{testBusy ? $t('Testing…') : $t('Run test')}</button
+    >
+  </div>
+{/snippet}
+
 {#if testTarget}
-  <Modal label={$t('Test API key')} onclose={closeTest}>
-    <h2 class="section-header mb-4">{$t('Test API key')}</h2>
+  <Modal label={$t('Test API key')} fit header={testHeader} footer={testFooter} onclose={closeTest}>
     <form
+      id="api-key-test-form"
       class="space-y-4"
       onsubmit={(event) => {
         event.preventDefault();
@@ -899,7 +935,7 @@
             testTarget.account.name,
           )}
         </p>
-        <code class="text-xs text-ink-muted">{testTarget.account.mask}</code>
+        <code class="text-caption text-ink-muted">{testTarget.account.mask}</code>
       </div>
       <p class="field-help">
         {$t(
@@ -928,10 +964,10 @@
             <span class={testResult.ok ? 'badge-ok' : 'badge-error'}
               >{testResult.ok ? $t('Test passed') : $t('Test failed')}</span
             >
-            <span class="text-xs text-ink-muted tabular-nums">{testResult.durationMs} ms</span>
+            <span class="text-caption text-ink-muted tabular-nums">{testResult.durationMs} ms</span>
           </div>
           {#if testResult.ok}<pre
-              class="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm whitespace-pre-wrap break-words">{testResult.response}</pre>
+              class="rounded-lg border border-border-frame bg-canvas p-3 text-body whitespace-pre-wrap break-words">{testResult.response}</pre>
           {:else}<p class="alert-error">
               {$accountPrivacy ? $t('Test failed') : testResult.error}{testResult.upstreamStatus
                 ? ` · HTTP ${testResult.upstreamStatus}`
@@ -939,25 +975,44 @@
             </p>{/if}
         </div>
       {/if}
-      <div class="card-actions">
-        <button type="button" class="btn-secondary" onclick={closeTest}>{$t('Close')}</button>
-        <button type="submit" class="btn-primary" disabled={testBusy || !testModel}
-          >{testBusy ? $t('Testing…') : $t('Run test')}</button
-        >
-      </div>
     </form>
   </Modal>
 {/if}
 
-{#if batchPool}
-  <Modal label={$t('Batch test and recover')} onclose={closeBatch}>
-    <h2 class="section-header mb-4">{$t('Batch test and recover')} · {poolName(batchPool)}</h2>
-    <p class="field-help mb-4">
+{#snippet batchHeader()}
+  {#if batchPool}
+    <h2 class="section-header">{$t('Batch test and recover')} · {poolName(batchPool)}</h2>
+    <p class="field-help mt-2">
       {$t(
         'Sends one short request per key. Successful tests clear automatic quota pauses; manually paused keys stay paused. Uses upstream quota.',
       )}
     </p>
+  {/if}
+{/snippet}
+
+{#snippet batchFooter()}
+  <div class="flex justify-end gap-2">
+    <button type="button" class="btn-secondary" onclick={closeBatch}>{$t('Close')}</button>
+    <button
+      type="submit"
+      form="api-key-batch-form"
+      class="btn-primary"
+      disabled={batchBusy || !batchModel || batchResults.length > 0}
+      >{batchBusy ? $t('Testing…') : $t('Run test')}</button
+    >
+  </div>
+{/snippet}
+
+{#if batchPool}
+  <Modal
+    label={$t('Batch test and recover')}
+    fit
+    header={batchHeader}
+    footer={batchFooter}
+    onclose={closeBatch}
+  >
     <form
+      id="api-key-batch-form"
       class="space-y-4"
       onsubmit={(event) => {
         event.preventDefault();
@@ -995,15 +1050,6 @@
           </li>
         {/each}
       </ul>
-      <div class="card-actions">
-        <button type="button" class="btn-secondary" onclick={closeBatch}>{$t('Close')}</button>
-        <button
-          type="submit"
-          class="btn-primary"
-          disabled={batchBusy || !batchModel || batchResults.length > 0}
-          >{batchBusy ? $t('Testing…') : $t('Run test')}</button
-        >
-      </div>
     </form>
   </Modal>
 {/if}

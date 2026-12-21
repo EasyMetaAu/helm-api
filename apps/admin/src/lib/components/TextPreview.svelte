@@ -43,7 +43,7 @@
   <Modal label={label ?? $t('Preview')} onclose={close} wide>
     <div class="flex max-h-[80dvh] flex-col">
       <div class="mb-3 flex items-center justify-between gap-2">
-        <h2 class="truncate font-mono text-sm text-ink-body">{label ?? $t('Preview')}</h2>
+        <h2 class="truncate font-mono text-body text-ink-body">{label ?? $t('Preview')}</h2>
         <div class="flex shrink-0 items-center gap-2">
           <button type="button" class="btn-secondary" onclick={copy}
             >{copied ? $t('Copied') : $t('Copy')}</button
@@ -58,7 +58,7 @@
       </div>
       <pre
         data-testid="text-preview-body"
-        class="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded bg-canvas p-3 font-mono text-xs leading-relaxed text-ink-body [overflow-wrap:anywhere]">{text}</pre>
+        class="min-h-0 flex-1 overflow-auto whitespace-pre-wrap break-words rounded bg-canvas p-3 font-mono text-caption leading-relaxed text-ink-body [overflow-wrap:anywhere]">{text}</pre>
     </div>
   </Modal>
 {/if}

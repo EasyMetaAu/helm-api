@@ -74,7 +74,7 @@
         </li>
       {/each}
       {#if shown.length === 0}
-        <li class="px-2 py-3 text-sm text-ink-muted">{$t('No lanes match.')}</li>
+        <li class="px-2 py-3 text-body text-ink-muted">{$t('No lanes match.')}</li>
       {/if}
     </ul>
   </Popover>

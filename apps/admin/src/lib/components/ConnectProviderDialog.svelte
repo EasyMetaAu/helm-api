@@ -256,10 +256,7 @@
   }
 </script>
 
-<Modal
-  label={reconnect ? $t('Reconnect subscription') : $t('Connect a subscription')}
-  onclose={close}
->
+{#snippet header()}
   <h2 class="section-header">
     {reconnect ? $t('Reconnect subscription') : $t('Connect a subscription')}
   </h2>
@@ -269,15 +266,68 @@
   {/if}
 
   {#if reconnect}
-    <p class="mt-2 text-sm text-ink-body">
+    <p class="mt-2 text-body text-ink-body">
       {selected?.name} · <code>{displayAccount($accountPrivacy, providerId, account)}</code>
     </p>
   {/if}
+{/snippet}
 
+<!-- The buttons of the current step stay put while the form above scrolls. -->
+{#snippet footer()}
+  {#if step === 'form'}
+    <div class="flex justify-end gap-2">
+      <button type="button" class="btn-secondary" onclick={close}>{$t('Cancel')}</button>
+      <button type="button" class="btn-primary" disabled={busy || !providerId} onclick={start}>
+        {busy ? $t('Starting…') : $t('Start sign-in')}
+      </button>
+    </div>
+  {:else if step === 'manual'}
+    <div class="flex justify-end gap-2">
+      <button type="button" class="btn-secondary" onclick={close}>{$t('Cancel')}</button>
+      <button
+        type="button"
+        class="btn-success"
+        disabled={busy || !paste.trim()}
+        onclick={finishManual}
+      >
+        {busy ? $t('Finishing…') : $t('Finish')}
+      </button>
+    </div>
+  {:else}
+    <div class="flex items-center justify-between gap-3">
+      {#if deviceStatus === 'waiting'}
+        <span class="inline-flex items-center gap-2 text-caption text-ink-muted" role="status">
+          <span class="h-2 w-2 animate-pulse rounded-full bg-blue-500"></span>
+          {$t('Waiting for authorization…')}
+        </span>
+        <button type="button" class="btn-secondary" onclick={close}>{$t('Cancel')}</button>
+      {:else}
+        <span class="flex-1 text-caption text-danger-fg" role="alert">
+          {deviceStatus === 'expired'
+            ? $t('This device code has expired.')
+            : deviceStatus === 'denied'
+              ? $t('Authorization was denied.')
+              : $t('Authorization failed. Start again to retry.')}
+        </span>
+        <button type="button" class="btn-primary shrink-0" onclick={resetDeviceFlow}>
+          {$t('Start again')}
+        </button>
+      {/if}
+    </div>
+  {/if}
+{/snippet}
+
+<Modal
+  label={reconnect ? $t('Reconnect subscription') : $t('Connect a subscription')}
+  onclose={close}
+  fit
+  {header}
+  {footer}
+>
   {#if step === 'form'}
     {#if !reconnect}
       <div class="mt-3 flex flex-col gap-3">
-        <label class="flex flex-col gap-1 text-sm">
+        <label class="flex flex-col gap-1 text-body">
           <span class="field-label">{$t('Provider')}</span>
           <Select
             bind:value={providerId}
@@ -300,7 +350,7 @@
 
         {#if isXai}
           <p
-            class="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-900"
+            class="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-caption leading-relaxed text-amber-900"
             role="note"
           >
             {$t(
@@ -309,7 +359,7 @@
           </p>
         {/if}
 
-        <label class="flex flex-col gap-1 text-sm">
+        <label class="flex flex-col gap-1 text-body">
           <span class="field-label">{$t('Account label')}</span>
           <input
             class="input"
@@ -326,7 +376,7 @@
         </label>
 
         {#if selected?.flow === 'device_code' && providerId === 'github-copilot'}
-          <label class="flex flex-col gap-1 text-sm">
+          <label class="flex flex-col gap-1 text-body">
             <span class="field-label">{$t('GitHub Enterprise domain (optional)')}</span>
             <input
               class="input"
@@ -338,7 +388,7 @@
         {/if}
 
         {#if ['anthropic', 'openai-codex', 'xai'].includes(providerId) && !reconnect}
-          <label class="flex flex-col gap-1 text-sm">
+          <label class="flex flex-col gap-1 text-body">
             <span class="field-label">{$t('Timezone override')}</span>
             <input
               class="input"
@@ -347,12 +397,12 @@
               autocomplete="off"
             />
           </label>
-          <p class="text-xs text-ink-muted">
+          <p class="text-caption text-ink-muted">
             {$t(
               'Leave blank to detect the outbound IP timezone. A manual IANA timezone takes priority.',
             )}
           </p>
-          <p class="text-xs text-ink-muted">
+          <p class="text-caption text-ink-muted">
             {$t(
               'Automatic detection uses IPWho.is and ipapi.is through this account’s proxy. No account credentials or messages are sent.',
             )}
@@ -362,7 +412,7 @@
         <!-- Egress proxy (issue #38): collected up-front so the FIRST sign-in call
            already tunnels through it — the operator's real IP is never exposed. -->
         <div class="flex flex-col gap-2">
-          <label class="flex items-center gap-2 text-sm">
+          <label class="flex items-center gap-2 text-body">
             <Checkbox bind:checked={useProxy} />
             <span class="field-label">{$t('Use a proxy (optional)')}</span>
           </label>
@@ -373,15 +423,15 @@
               )}
             </span>
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label class="flex flex-col gap-1 text-sm">
+              <label class="flex flex-col gap-1 text-body">
                 <span class="field-label">{$t('Type')}</span>
                 <Select fullWidth bind:value={proxyType} options={PROXY_TYPE_OPTIONS} />
               </label>
-              <label class="flex flex-col gap-1 text-sm">
+              <label class="flex flex-col gap-1 text-body">
                 <span class="field-label">{$t('Host')}</span>
                 <input class="input" type="text" placeholder="10.0.0.1" bind:value={proxyHost} />
               </label>
-              <label class="flex flex-col gap-1 text-sm">
+              <label class="flex flex-col gap-1 text-body">
                 <span class="field-label">{$t('Port')}</span>
                 <input
                   class="input"
@@ -392,11 +442,11 @@
                   bind:value={proxyPort}
                 />
               </label>
-              <label class="flex flex-col gap-1 text-sm">
+              <label class="flex flex-col gap-1 text-body">
                 <span class="field-label">{$t('Username (optional)')}</span>
                 <input class="input" type="text" autocomplete="off" bind:value={proxyUser} />
               </label>
-              <label class="flex flex-col gap-1 text-sm">
+              <label class="flex flex-col gap-1 text-body">
                 <span class="field-label">{$t('Password (optional)')}</span>
                 <input class="input" type="password" autocomplete="off" bind:value={proxyPass} />
               </label>
@@ -405,14 +455,8 @@
         </div>
       </div>
     {/if}
-    <div class="mt-4 flex justify-end gap-2">
-      <button type="button" class="btn-secondary" onclick={close}>{$t('Cancel')}</button>
-      <button type="button" class="btn-primary" disabled={busy || !providerId} onclick={start}>
-        {busy ? $t('Starting…') : $t('Start sign-in')}
-      </button>
-    </div>
   {:else if step === 'manual'}
-    <ol class="mt-3 ml-4 list-decimal text-sm text-ink-body">
+    <ol class="ml-4 list-decimal text-body text-ink-body">
       <li>{$t('A sign-in page opened in a new tab — approve access there.')}</li>
       <li>
         {isAnthropic
@@ -421,7 +465,7 @@
       </li>
     </ol>
     <a
-      class="mt-1 inline-block text-xs text-blue-600 hover:underline"
+      class="mt-1 inline-block text-caption text-blue-600 hover:underline"
       href={authorizeUrl}
       target="_blank"
       rel="noopener"
@@ -429,55 +473,24 @@
       {$t("Didn't open? Reopen the sign-in page")}
     </a>
     <textarea
-      class="input mt-2 font-mono text-xs"
+      class="input mt-2 font-mono text-caption"
       rows="2"
       bind:value={paste}
       placeholder={isAnthropic
         ? $t('Paste the authorization code')
         : 'http://localhost/...?code=…&state=…'}
     ></textarea>
-    <div class="mt-4 flex justify-end gap-2">
-      <button type="button" class="btn-secondary" onclick={close}>{$t('Cancel')}</button>
-      <button
-        type="button"
-        class="btn-success"
-        disabled={busy || !paste.trim()}
-        onclick={finishManual}
-      >
-        {busy ? $t('Finishing…') : $t('Finish')}
-      </button>
-    </div>
   {:else}
-    <p class="mt-3 text-sm text-ink-body">
+    <p class="text-body text-ink-body">
       {$t('Enter this code at')}
       <a class="text-blue-600 hover:underline" href={verificationUri} target="_blank" rel="noopener"
         >{verificationUri}</a
       >:
     </p>
     <p
-      class="mt-2 select-all text-center font-mono text-2xl font-semibold tracking-[0.3em] text-ink-strong"
+      class="mt-2 select-all text-center font-mono text-display font-semibold tracking-[0.3em] text-ink-strong"
     >
       {userCode}
     </p>
-    <div class="mt-4 flex items-center justify-between gap-3">
-      {#if deviceStatus === 'waiting'}
-        <span class="inline-flex items-center gap-2 text-xs text-ink-muted" role="status">
-          <span class="h-2 w-2 animate-pulse rounded-full bg-blue-500"></span>
-          {$t('Waiting for authorization…')}
-        </span>
-        <button type="button" class="btn-secondary" onclick={close}>{$t('Cancel')}</button>
-      {:else}
-        <span class="flex-1 text-xs text-danger-fg" role="alert">
-          {deviceStatus === 'expired'
-            ? $t('This device code has expired.')
-            : deviceStatus === 'denied'
-              ? $t('Authorization was denied.')
-              : $t('Authorization failed. Start again to retry.')}
-        </span>
-        <button type="button" class="btn-primary shrink-0" onclick={resetDeviceFlow}>
-          {$t('Start again')}
-        </button>
-      {/if}
-    </div>
   {/if}
 </Modal>

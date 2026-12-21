@@ -46,7 +46,7 @@
   {#if priority !== null}
     <div class="flex items-start justify-between gap-3" data-testid="provider-priority-cell">
       <div class="min-w-0">
-        <div class="text-sm font-medium text-ink-body">{$t('Priority')}</div>
+        <div class="text-body font-medium text-ink-body">{$t('Priority')}</div>
         <div class="field-help">
           {$t('Lower numbers are used first. Accounts with the same number share traffic.')}
         </div>
@@ -68,7 +68,7 @@
   {#each options as option (option.id)}
     <div class="flex items-start justify-between gap-3" data-testid="provider-option-{option.id}">
       <div class="min-w-0">
-        <div class="text-sm font-medium text-ink-body">{option.label}</div>
+        <div class="text-body font-medium text-ink-body">{option.label}</div>
         <div class="field-help">{option.hint}</div>
       </div>
       <Switch
@@ -82,7 +82,7 @@
   {#if showConnection}
     <div class="flex items-start justify-between gap-3" data-testid="provider-connection-cell">
       <div class="min-w-0">
-        <div class="text-sm font-medium text-ink-body">{$t('Connection')}</div>
+        <div class="text-body font-medium text-ink-body">{$t('Connection')}</div>
         <div class="field-help">
           {proxy
             ? $t('Requests for this account go out through a proxy.')
@@ -91,13 +91,13 @@
       </div>
       {#if proxy}
         <span
-          class="shrink-0 text-sm text-ink-body"
+          class="shrink-0 text-body text-ink-body"
           use:tooltip={proxy.title ? `${$t('Via proxy')}: ${proxy.title}` : $t('Via proxy')}
           >{proxy.label}</span
         >
       {:else}
         <span
-          class="shrink-0 text-sm text-ink-muted"
+          class="shrink-0 text-body text-ink-muted"
           use:tooltip={$t('Connects directly, no proxy')}>{$t('Direct')}</span
         >
       {/if}

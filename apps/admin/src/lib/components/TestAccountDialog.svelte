@@ -1,5 +1,6 @@
 <script lang="ts">
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
+  import { Disclosure } from '@helm/ui';
   import { untrack } from 'svelte';
   import { invalidateAll } from '$app/navigation';
   import { streamAccountTest } from '$lib/api/oauth.js';
@@ -111,28 +112,44 @@
   }
 </script>
 
-<Modal label={$t('Test connection')} onclose={close} dismissible={!running}>
+{#snippet header()}
   <h2 class="section-header">{$t('Test connection')}</h2>
   <p class="section-desc mt-1">
     {$t('Send a short message through this account and stream the reply.')}
   </p>
+{/snippet}
 
-  <div class="mt-3 flex flex-col gap-3">
+{#snippet footer()}
+  <div class="flex justify-end gap-2">
+    {#if running}
+      <button type="button" class="btn-secondary" onclick={stop}>{$t('Stop')}</button>
+    {:else}
+      <button type="button" class="btn-secondary" onclick={close}>{$t('Close')}</button>
+    {/if}
+    <button type="button" class="btn-primary" disabled={!canRun} onclick={run}>
+      {running ? $t('Testing…') : $t('Run test')}
+    </button>
+  </div>
+{/snippet}
+
+<!-- The reply grows the dialog body, the ONE scroll area; the title and buttons stay put. -->
+<Modal label={$t('Test connection')} onclose={close} dismissible={!running} fit {header} {footer}>
+  <div class="flex flex-col gap-3">
     <!-- Which account is under test (read-only context). -->
-    <div class="flex items-baseline gap-4 text-sm">
+    <div class="flex items-baseline gap-4 text-body">
       <div class="flex flex-col gap-1">
         <span class="field-label">{$t('Provider')}</span>
         <span class="text-ink-body">{providerName}</span>
       </div>
       <div class="flex flex-col gap-1">
         <span class="field-label">{$t('Account')}</span>
-        <code class="font-mono text-xs text-ink-strong"
+        <code class="font-mono text-caption text-ink-strong"
           >{displayAccount($accountPrivacy, provider, account)}</code
         >
       </div>
     </div>
 
-    <div class="flex flex-col gap-1 text-sm">
+    <div class="flex flex-col gap-1 text-body">
       <label class="field-label" for="account-test-model">{$t('Model')}</label>
       <input
         id="account-test-model"
@@ -156,7 +173,7 @@
       </datalist>
     </div>
 
-    <label class="flex flex-col gap-1 text-sm">
+    <label class="flex flex-col gap-1 text-body">
       <span class="field-label">{$t('Message')}</span>
       <input
         type="text"
@@ -169,7 +186,7 @@
 
     <!-- Result: status pill + latency + live char count, then the streamed reply. -->
     <div class="flex flex-col gap-1">
-      <div class="flex items-center justify-between text-xs">
+      <div class="flex items-center justify-between text-caption">
         <span class="flex items-center gap-2">
           {#if status === 'idle'}
             <span class="text-ink-muted">{$t('Ready')}</span>
@@ -190,7 +207,7 @@
       </div>
       <!-- prettier-ignore -->
       <div
-        class="max-h-48 min-h-16 overflow-auto rounded border border-slate-200 bg-slate-50 p-2 font-mono text-xs whitespace-pre-wrap text-ink-body"
+        class="min-h-16 rounded border border-border-frame bg-canvas p-2 font-mono text-caption break-words whitespace-pre-wrap text-ink-body"
         data-testid="test-response"
       >{response}{#if running}<span class="animate-pulse">▋</span>{/if}{#if !response && !running}<span class="text-ink-muted">{$t('Waiting for response…')}</span>{/if}</div>
       {#if errorMsg}
@@ -201,23 +218,11 @@
       {#if errorDetail && !$accountPrivacy}
         <!-- Verbatim upstream payload: the only way to tell a ban from a quota stop
              when the provider returns a failure with no message of its own. -->
-        <details class="mt-2 text-xs" data-testid="test-error-detail">
-          <summary class="cursor-pointer text-ink-muted">{$t('Upstream details')}</summary>
+        <Disclosure kind="raw" label={$t('Upstream details')} testid="test-error-detail">
           <pre
-            class="mt-1 max-h-48 overflow-auto rounded border border-slate-200 bg-slate-50 p-2 font-mono text-xs whitespace-pre-wrap text-ink-body">{errorDetail}</pre>
-        </details>
+            class="rounded border border-border-frame bg-canvas p-2 font-mono text-caption break-words whitespace-pre-wrap text-ink-body">{errorDetail}</pre>
+        </Disclosure>
       {/if}
     </div>
-  </div>
-
-  <div class="mt-4 flex justify-end gap-2">
-    {#if running}
-      <button type="button" class="btn-secondary" onclick={stop}>{$t('Stop')}</button>
-    {:else}
-      <button type="button" class="btn-secondary" onclick={close}>{$t('Close')}</button>
-    {/if}
-    <button type="button" class="btn-primary" disabled={!canRun} onclick={run}>
-      {running ? $t('Testing…') : $t('Run test')}
-    </button>
   </div>
 </Modal>
