@@ -249,14 +249,23 @@ describe('provider account detail', () => {
       expect(screen.getByTestId('account-history')).toBeInTheDocument();
       expect(screen.getByTestId('account-models')).toBeInTheDocument();
       expect(screen.getByTestId('account-settings-summary')).toBeInTheDocument();
-      expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent?.trim())).toEqual(
-        expect.arrayContaining(['Quota and balance', 'Current period', 'Models', 'Account settings']),
+      expect(
+        screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent?.trim()),
+      ).toEqual(
+        expect.arrayContaining([
+          'Quota and balance',
+          'Current period',
+          'Models',
+          'Account settings',
+        ]),
       );
     });
 
     it('draws the quota as flat rows, with the percent left and the reset next to the bar', () => {
       render(AccountDetailPage, { data: { ...data, overview } });
-      const row = within(screen.getByTestId('account-quota-windows')).getByTestId('account-quota-row');
+      const row = within(screen.getByTestId('account-quota-windows')).getByTestId(
+        'account-quota-row',
+      );
       expect(within(row).getByText('Weekly')).toBeInTheDocument();
       expect(within(row).getByText('20% left')).toBeInTheDocument();
     });
@@ -275,7 +284,10 @@ describe('provider account detail', () => {
     it('opens on the top of the page when the address has no section, and does not scroll', () => {
       render(AccountDetailPage, { data: { ...data, overview } });
       expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
-      expect(screen.getByTestId('account-tab-overview')).toHaveAttribute('aria-current', 'location');
+      expect(screen.getByTestId('account-tab-overview')).toHaveAttribute(
+        'aria-current',
+        'location',
+      );
     });
 
     it.each(['usage', 'models', 'settings'])(
@@ -288,10 +300,7 @@ describe('provider account detail', () => {
           'location',
         );
         expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
-        expect(vi.mocked(replaceState)).toHaveBeenCalledWith(
-          `?source=&section=${section}`,
-          {},
-        );
+        expect(vi.mocked(replaceState)).toHaveBeenCalledWith(`?source=&section=${section}`, {});
       },
     );
 

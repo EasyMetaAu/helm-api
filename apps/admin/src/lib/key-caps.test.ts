@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ApiKeyView } from '$lib/api/keys.js';
-import { budgetParts, hasRestrictions, rateLimitText, restrictionTags } from './key-caps.js';
+import { budgetParts, hasRestrictions, limitSummary, restrictionTags } from './key-caps.js';
 
 // Identity translator: the tests read the English source strings.
 const tr = (key: string, vars?: Record<string, string | number | undefined>): string =>
@@ -117,28 +117,75 @@ describe('permission tags versus real restrictions', () => {
   });
 });
 
-describe('rateLimitText', () => {
-  it('names the system default instead of a bare "Default"', () => {
-    expect(rateLimitText(null, null, null, tr)).toBe(
-      'RPM: Follows system default · TPM: Follows system default',
-    );
+describe('limitSummary', () => {
+  const ids = (k: ApiKeyView, defaults = null as Parameters<typeof limitSummary>[1]) =>
+    limitSummary(k, defaults, tr).rows.map((row) => row.id);
+
+  it('collapses a key with no limits into one sentence instead of five "unlimited" rows', () => {
+    const summary = limitSummary(key(), null, tr);
+    expect(summary.rows).toEqual([]);
+    expect(summary.sentence).toBe('All limits follow the system default (unlimited).');
   });
 
-  it('adds the actual default value when the settings are known', () => {
-    const defaults = { enabled: true, rpm: 120, tpm: 0 };
-    expect(rateLimitText(null, null, defaults, tr)).toBe(
-      'RPM: Follows system default (120) · TPM: Follows system default (Unlimited)',
-    );
+  it('keeps a limit that follows an unlimited system default in the sentence', () => {
+    const off = { enabled: false, rpm: 120, tpm: 5000 };
+    const unlimited = { enabled: true, rpm: 0, tpm: 0 };
+    expect(limitSummary(key(), off, tr).rows).toEqual([]);
+    expect(limitSummary(key(), unlimited, tr).rows).toEqual([]);
   });
 
-  it('shows an unlimited system default when rate limiting is switched off', () => {
-    const defaults = { enabled: false, rpm: 120, tpm: 5000 };
-    expect(rateLimitText(null, 30, defaults, tr)).toBe(
-      'RPM: Follows system default (Unlimited) · TPM: 30',
-    );
+  it('shows a limit that follows a REAL system default, with its number', () => {
+    const rows = limitSummary(key(), { enabled: true, rpm: 120, tpm: 0 }, tr).rows;
+    expect(rows).toEqual([
+      { id: 'rpm', label: 'Requests per minute', value: 'Follows system default (120)' },
+    ]);
   });
 
-  it('shows a key-level value as is, and 0 as unlimited', () => {
-    expect(rateLimitText(60, 0, null, tr)).toBe('RPM: 60 · TPM: Unlimited');
+  it('shows only what the key sets, split into requests and tokens per minute', () => {
+    const summary = limitSummary(
+      key({ rate_limit_rpm: 60, rate_limit_tpm: 2_000_000, concurrency_limit: 4 }),
+      null,
+      tr,
+    );
+    expect(summary.rows).toEqual([
+      { id: 'rpm', label: 'Requests per minute', value: '60' },
+      { id: 'tpm', label: 'Tokens per minute', value: '2M' },
+      { id: 'concurrency', label: 'Concurrency', value: '4' },
+    ]);
+    expect(summary.sentence).toBe('The other limits follow the system default (unlimited).');
+  });
+
+  it('shows a key that explicitly lifts a system limit as unlimited', () => {
+    const rows = limitSummary(
+      key({ rate_limit_rpm: 0 }),
+      { enabled: true, rpm: 120, tpm: 0 },
+      tr,
+    ).rows;
+    expect(rows).toEqual([{ id: 'rpm', label: 'Requests per minute', value: 'Unlimited' }]);
+  });
+
+  it('lists the thinking cap and the budget when set, and has no sentence when all five show', () => {
+    expect(ids(key({ max_reasoning_effort: 'high' }))).toEqual(['effort']);
+    const all = limitSummary(
+      key({
+        rate_limit_rpm: 60,
+        rate_limit_tpm: 100,
+        concurrency_limit: 2,
+        max_reasoning_effort: 'medium',
+        budget_spend_usd: 5,
+        budget_window_seconds: 86_400,
+      }),
+      null,
+      tr,
+    );
+    expect(all.rows.map((row) => row.id)).toEqual([
+      'rpm',
+      'tpm',
+      'concurrency',
+      'effort',
+      'budget',
+    ]);
+    expect(all.rows.find((row) => row.id === 'budget')?.value).toBe('$5.00 · 1d');
+    expect(all.sentence).toBeNull();
   });
 });

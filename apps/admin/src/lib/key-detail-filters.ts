@@ -22,15 +22,18 @@ export { bucketForWindow } from './requests-filters.js';
 
 export const KEY_DETAIL_DEFAULT_RANGE: RangeKey = 'today';
 
-// The key page's tabs. `overview` is the default and is left out of the URL.
-export const KEY_DETAIL_TABS = ['overview', 'usage', 'requests', 'memory'] as const;
-export type KeyDetailTab = (typeof KEY_DETAIL_TABS)[number];
+// The key page is one flat column; these are its anchors, in page order. `overview` (today
+// and the configuration) is the top and is left out of the URL. Links written before the
+// page became flat use `?tab=` with the same names, so an old link still lands on the
+// right part of the page.
+export const KEY_DETAIL_SECTIONS = ['overview', 'usage', 'memory', 'requests'] as const;
+export type KeyDetailSection = (typeof KEY_DETAIL_SECTIONS)[number];
 
 export interface KeyDetailFilters {
   range: RangeKey; // preset; ignored while a valid custom range is set
   startDate?: string; // 'YYYY-MM-DD' inclusive (custom mode)
   endDate?: string; // 'YYYY-MM-DD' inclusive (custom mode)
-  tab?: KeyDetailTab; // omitted = overview
+  section?: KeyDetailSection; // omitted = overview (the top of the page)
 }
 
 function isRange(v: string | null): v is RangeKey {
@@ -47,13 +50,13 @@ export function parseKeyDetailFilters(sp: URLSearchParams): KeyDetailFilters {
   const rangeRaw = sp.get('range');
   const startDate = sp.get('start')?.trim();
   const endDate = sp.get('end')?.trim();
-  const tabRaw = sp.get('tab');
+  const sectionRaw = sp.get('section') ?? sp.get('tab');
   // An old `?page=` link (the numbered pager is gone) is simply not read.
   return {
     range: isRange(rangeRaw) ? rangeRaw : KEY_DETAIL_DEFAULT_RANGE,
     startDate: isValidDateParam(startDate) ? startDate : undefined,
     endDate: isValidDateParam(endDate) ? endDate : undefined,
-    tab: KEY_DETAIL_TABS.find((tab) => tab === tabRaw) ?? 'overview',
+    section: KEY_DETAIL_SECTIONS.find((section) => section === sectionRaw) ?? 'overview',
   };
 }
 
@@ -61,7 +64,7 @@ export function parseKeyDetailFilters(sp: URLSearchParams): KeyDetailFilters {
 // custom dates win: when both are present the preset is dropped from the URL.
 export function keyDetailFiltersToSearch(f: KeyDetailFilters): string {
   const qs = new URLSearchParams();
-  if (f.tab && f.tab !== 'overview') qs.set('tab', f.tab);
+  if (f.section && f.section !== 'overview') qs.set('section', f.section);
   if (hasCustomRange(f)) {
     qs.set('start', f.startDate as string);
     qs.set('end', f.endDate as string);

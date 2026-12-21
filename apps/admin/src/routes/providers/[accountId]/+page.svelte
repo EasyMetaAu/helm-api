@@ -357,7 +357,10 @@
   const windowOptions = $derived(
     windowKeys.map((key) => ({
       value: key,
-      label: windowLabel(key, data.quota?.windows.find((w) => w.key === key)?.windowMinutes ?? null),
+      label: windowLabel(
+        key,
+        data.quota?.windows.find((w) => w.key === key)?.windowMinutes ?? null,
+      ),
     })),
   );
   const granularityOptions = $derived([
@@ -377,7 +380,8 @@
   const historyColumns = $derived<DataColumn[]>([
     {
       id: 'period',
-      header: granularity === 'period' ? $t('Period') : granularity === 'day' ? $t('Day') : $t('Week'),
+      header:
+        granularity === 'period' ? $t('Period') : granularity === 'day' ? $t('Day') : $t('Week'),
     },
     { id: 'requests', header: $t('Requests'), align: 'end' },
     { id: 'tokens', header: $t('Tokens'), align: 'end' },
@@ -427,7 +431,10 @@
     <code class="font-mono text-body text-ink-muted">{data.providerId}</code>
     {#if manageable && status.label}
       {#if status.tone === 'ok'}
-        <span class="inline-flex items-center gap-1.5 text-body text-ink-body" data-testid="account-status">
+        <span
+          class="inline-flex items-center gap-1.5 text-body text-ink-body"
+          data-testid="account-status"
+        >
           <span class="size-2 rounded-full bg-success" aria-hidden="true"></span>{status.label}
         </span>
       {:else}
@@ -596,7 +603,9 @@
   {#if history.length > 0}
     <Section
       title={$t('Usage history')}
-      description={$t('Token usage per quota reset period. Periods marked ≈ have approximate boundaries.')}
+      description={$t(
+        'Token usage per quota reset period. Periods marked ≈ have approximate boundaries.',
+      )}
       testid="account-history"
     >
       <DataTable

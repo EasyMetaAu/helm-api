@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  accountSectionIds,
-  accountSectionSearch,
-  resolveAccountSection,
-} from './account-sections';
+import { accountSectionIds, accountSectionSearch, resolveAccountSection } from './account-sections';
 
 const params = (search: string) => new URLSearchParams(search);
 
@@ -35,7 +31,9 @@ describe('account page sections', () => {
 
   it('writes the section into the query string, drops the old tab and keeps other parameters', () => {
     expect(accountSectionSearch('', 'usage')).toBe('?section=usage');
-    expect(accountSectionSearch('?source=upstream', 'usage')).toBe('?source=upstream&section=usage');
+    expect(accountSectionSearch('?source=upstream', 'usage')).toBe(
+      '?source=upstream&section=usage',
+    );
     expect(accountSectionSearch('?tab=models&x=1', 'settings')).toBe('?x=1&section=settings');
   });
 });

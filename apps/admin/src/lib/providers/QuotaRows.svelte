@@ -26,7 +26,8 @@
       class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border-hair py-2 first:border-t-0 @min-[40rem]:min-h-10 @min-[40rem]:flex-nowrap"
       data-testid="account-quota-row"
     >
-      <span class="min-w-0 flex-1 truncate text-body text-ink-muted @min-[40rem]:w-32 @min-[40rem]:flex-none"
+      <span
+        class="min-w-0 flex-1 truncate text-body text-ink-muted @min-[40rem]:w-32 @min-[40rem]:flex-none"
         >{w.label}</span
       >
       <div

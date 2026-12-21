@@ -10,8 +10,9 @@
   // same dialogs as everywhere else (see KeyDialogs); it never acts on its own.
   //
   // `scope="all"` is the list row menu. `scope="more"` is the key page's overflow menu: the
-  // page already has Edit, Disable/Enable, Rotate and Revoke on its action bar, so the menu
-  // keeps only what the bar does not show.
+  // page already has Edit, Disable/Enable and Rotate on its action bar, so the menu keeps
+  // only what the bar does not show. Revoke is never on the bar: it is the last item of
+  // this menu under a divider, in red, in both scopes.
   let {
     key,
     dialogs,
@@ -32,7 +33,7 @@
   const hasSafe = $derived(
     can.reveal || can.share || can.connect || (all && (can.edit || can.toggle || can.rotate)),
   );
-  const hasDanger = $derived((all && can.revoke) || can.remove);
+  const hasDanger = $derived(can.revoke || can.remove);
 
   // RowMenu closes itself and returns focus when an item is chosen.
   function pick(run: () => void): void {
@@ -93,7 +94,7 @@
     {#if hasSafe && hasDanger}
       <hr class="my-1 border-border-hair" />
     {/if}
-    {#if all && can.revoke}
+    {#if can.revoke}
       <button
         type="button"
         class="menu-item-danger"
