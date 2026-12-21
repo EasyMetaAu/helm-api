@@ -17,7 +17,8 @@
       "!**/dist",
       "!**/.svelte-kit",
       "!apps/admin",
-      "!apps/portal"
+      "!apps/portal",
+      "!packages/ui"
     ]
   },
   "formatter": {

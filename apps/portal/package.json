@@ -39,6 +39,7 @@
     "vitest": "^3.2.4"
   },
   "dependencies": {
-    "@helm/shared": "workspace:*"
+    "@helm/shared": "workspace:*",
+    "@helm/ui": "workspace:*"
   }
 }

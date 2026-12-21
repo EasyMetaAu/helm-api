@@ -22,6 +22,7 @@ COPY apps/admin/package.json apps/admin/
 COPY apps/portal/package.json apps/portal/
 COPY packages/core/package.json packages/core/
 COPY packages/shared/package.json packages/shared/
+COPY packages/ui/package.json packages/ui/
 RUN pnpm install --offline --frozen-lockfile
 
 COPY . .
