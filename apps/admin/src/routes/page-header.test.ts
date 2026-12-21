@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // Every admin page opens with the shared @helm/ui PageHeader (title 28/36, one-line
-// description, action slots) — never a hand-built title block — so the title area is the
+// description, action slots), either directly or through the v2 `Page` root that renders it — never a hand-built title block — so the title area is the
 // same on all pages. The three routing pages also carry the routing flow strip.
 // Runs from either the admin package or the repo root.
 const routesDir = existsSync(join(process.cwd(), 'src/routes'))
@@ -27,9 +27,8 @@ describe('admin page header', () => {
     expect(files).toHaveLength(12);
   });
 
-  // A page on the v2 `Page` primitive gets the same PageHeader through it.
-  it('uses PageHeader (directly or through Page) on every page', () => {
-    const missing = files.filter((file) => !/<Page(?:Header)?[\s>]/.test(markup(file)));
+  it('uses PageHeader (directly or via the v2 Page root) on every page', () => {
+    const missing = files.filter((file) => !/<(PageHeader|Page)\b/.test(markup(file)));
     expect(missing).toEqual([]);
   });
 

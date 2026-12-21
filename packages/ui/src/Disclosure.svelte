@@ -20,6 +20,7 @@
     open = $bindable(false),
     tone = 'neutral',
     testid,
+    triggerTestid,
     children,
   }: {
     label: string;
@@ -31,6 +32,8 @@
     /** `danger` colours the header for an error body; everything else is neutral. */
     tone?: 'neutral' | 'danger';
     testid?: string;
+    /** Test id of the header button (the element that carries `aria-expanded`). */
+    triggerTestid?: string;
     children: Snippet;
   } = $props();
 
@@ -49,6 +52,7 @@
   <button
     type="button"
     id={buttonId}
+    data-testid={triggerTestid}
     class="flex min-h-11 w-full cursor-pointer items-center gap-2 px-1 py-2 text-left text-body focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 fine:min-h-0 {tone ===
     'danger'
       ? 'text-danger-fg'

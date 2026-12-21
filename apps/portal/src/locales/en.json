@@ -1320,5 +1320,7 @@
   "Content": "Content",
   "Cost and usage": "Cost and usage",
   "Key prefix": "Key prefix",
-  "This request was rebuilt from the session, so it can't be retried exactly.": "This request was rebuilt from the session, so it can't be retried exactly."
+  "This request was rebuilt from the session, so it can't be retried exactly.": "This request was rebuilt from the session, so it can't be retried exactly.",
+  "Filters": "Filters",
+  "More actions": "More actions"
 }

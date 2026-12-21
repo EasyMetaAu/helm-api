@@ -637,9 +637,7 @@ test("admin disables and re-enables an API key without changing its secret", asy
   }
 });
 
-test("memory page folds its status into one line and keeps the view in the URL", async ({
-  page,
-}) => {
+test("memory list keeps its status in one line and its tab in the URL", async ({ page }) => {
   await page.goto("/admin/memory");
   const summary = page.getByTestId("memory-status-summary");
   await expect(summary).toBeVisible();
@@ -651,16 +649,70 @@ test("memory page folds its status into one line and keeps the view in the URL",
   await page.reload();
   await expect(page.getByTestId("memory-status-toggle")).toHaveAttribute("aria-expanded", "true");
 
-  await page.getByRole("tab", { name: "By Key" }).click();
-  await expect(page).toHaveURL(/\/admin\/memory\?view=key$/);
+  await page.getByRole("tab", { name: "Key" }).click();
+  await expect(page).toHaveURL(/\/admin\/memory\?tab=key$/);
   await page.reload();
-  await expect(page.getByRole("tab", { name: "By Key" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Key" })).toHaveAttribute("aria-selected", "true");
   await page.goBack();
-  await expect(page.getByRole("tab", { name: "By Scope" })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
+  await expect(page.getByRole("tab", { name: "Scope" })).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("button", { name: "Connect via MCP" })).toBeVisible();
+});
+
+test("memory drill-down: a scope row opens its page; search, edit and delete work and live in the URL", async ({
+  page,
+  request,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const project = `e2e-memory-ui-${Date.now()}`;
+  // 30 facts so the table needs more than one batch (25) to show them all.
+  for (let i = 0; i < 30; i++) {
+    const res = await request.post(`${BASE}/admin/api/memory/facts?projectId=${project}`, {
+      data: {
+        subjectText: `subject ${String(i).padStart(2, "0")}`,
+        factText: `${i === 7 ? "needle " : ""}fact number ${i} about ${project}`,
+      },
+    });
+    expect(res.status()).toBe(201);
+  }
+  await page.goto(`${BASE}/admin/memory`);
+  // The list is a table: the whole row is the link to the scope's page.
+  const row = page.getByTestId("scope-row").filter({ hasText: project });
+  await expect(row).toBeVisible();
+  await row.click();
+  await expect(page).toHaveURL(new RegExp(`/admin/memory\\?scope=.*${project}`));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(project);
+  // No list on this page, and no side-by-side panes.
+  await expect(page.getByTestId("scope-row")).toHaveCount(0);
+
+  // Facts load a batch at a time and more as the table scrolls into view.
+  const rows = page.getByTestId("fact-row");
+  await expect(rows).toHaveCount(25);
+  await rows.last().scrollIntoViewIfNeeded();
+  await expect(rows).toHaveCount(30);
+
+  // Search is live and lives in the URL; a copied link restores it.
+  await page.getByLabel("Search facts").fill("needle");
+  await expect(page).toHaveURL(/[?&]q=needle/);
+  await expect(rows).toHaveCount(1);
+  await page.reload();
+  await expect(page.getByLabel("Search facts")).toHaveValue("needle");
+  await expect(rows).toHaveCount(1);
+
+  // A click on the row opens the edit dialog; delete is in the row menu.
+  await rows.first().click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await rows.first().getByTestId("fact-menu").click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(rows).toHaveCount(0);
+
+  // Back returns to the list (the search replaced its history entry, so one step).
+  await page.goBack();
+  await expect(page).toHaveURL(/\/admin\/memory$/);
+  await expect(page.getByTestId("scope-row").first()).toBeVisible();
+  expect(errors).toEqual([]);
 });
 
 test("keys: search narrows the list, a row opens the key page, and its tabs live in the URL", async ({

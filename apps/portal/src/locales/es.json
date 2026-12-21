@@ -1320,5 +1320,7 @@
   "Content": "Contenido",
   "Cost and usage": "Costo y uso",
   "Key prefix": "Prefijo de la clave",
-  "This request was rebuilt from the session, so it can't be retried exactly.": "Esta solicitud se reconstruyó a partir de la sesión, así que no se puede reintentar con exactitud."
+  "This request was rebuilt from the session, so it can't be retried exactly.": "Esta solicitud se reconstruyó a partir de la sesión, así que no se puede reintentar con exactitud.",
+  "Filters": "Filtros",
+  "More actions": "Más acciones"
 }

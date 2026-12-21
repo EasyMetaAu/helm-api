@@ -1699,6 +1699,8 @@
   "Lower priority than the chosen account": "優先順序低於選中的帳號",
   "Paid credits are a last resort": "付費額度只作最後備用",
   "Cache hit": "快取命中",
+  "What the gateway has learned: the facts it remembers and a summary of each scope.": "閘道長期記住的內容：它記住的事項，以及每個範圍的總結。",
+  "Job details": "任務詳情",
   "Content": "內容",
   "Cost and usage": "費用與用量",
   "Key prefix": "金鑰前綴",

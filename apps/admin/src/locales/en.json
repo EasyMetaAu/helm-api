@@ -1699,6 +1699,8 @@
   "Lower priority than the chosen account": "Lower priority than the chosen account",
   "Paid credits are a last resort": "Paid credits are a last resort",
   "Cache hit": "Cache hit",
+  "What the gateway has learned: the facts it remembers and a summary of each scope.": "What the gateway has learned: the facts it remembers and a summary of each scope.",
+  "Job details": "Job details",
   "Content": "Content",
   "Cost and usage": "Cost and usage",
   "Key prefix": "Key prefix",

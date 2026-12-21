@@ -14,65 +14,124 @@ import {
 
 const scope = { accountId: 'acct', projectId: 'proj-a', resourceId: null, threadId: null };
 
+const NO_FILTER = { search: '', status: 'active' } as const;
+
 describe('parseMemoryQuery', () => {
-  it('opens By Scope with nothing selected when the URL carries no state', () => {
+  it('opens the list on the Scope tab when the URL carries no state', () => {
     expect(parseMemoryQuery(new URLSearchParams(''))).toEqual({
-      view: 'scope',
+      tab: 'scope',
       scope: null,
       key: null,
+      ...NO_FILTER,
     });
   });
 
-  it('reads the key view and its selected key', () => {
-    expect(parseMemoryQuery(new URLSearchParams('view=key&key=k1'))).toEqual({
-      view: 'key',
+  it('reads the Key tab of the list (?tab=key)', () => {
+    expect(parseMemoryQuery(new URLSearchParams('tab=key'))).toEqual({
+      tab: 'key',
+      scope: null,
+      key: null,
+      ...NO_FILTER,
+    });
+  });
+
+  it('still reads the old ?view=key link as the Key tab', () => {
+    expect(parseMemoryQuery(new URLSearchParams('view=key')).tab).toBe('key');
+  });
+
+  it('reads a key record (?key=<id>), the link a key detail page has always used', () => {
+    expect(parseMemoryQuery(new URLSearchParams('key=k1'))).toEqual({
+      tab: 'key',
       scope: null,
       key: 'k1',
+      ...NO_FILTER,
     });
+    // The old two-part form opens the same record.
+    expect(parseMemoryQuery(new URLSearchParams('view=key&key=k1')).key).toBe('k1');
   });
 
-  it('treats the old /memory?key=<id> deep link as the key view', () => {
-    expect(parseMemoryQuery(new URLSearchParams('key=k1')).view).toBe('key');
-  });
-
-  it('reads a selected scope and maps empty levels to null', () => {
+  it('reads a scope record and maps empty levels to null', () => {
     expect(parseMemoryQuery(new URLSearchParams('scope=acct%7Cproj-a%7C%7C'))).toEqual({
-      view: 'scope',
+      tab: 'scope',
       scope,
       key: null,
+      ...NO_FILTER,
     });
   });
 
-  it('ignores a malformed scope (no account) and an unknown view', () => {
-    expect(parseMemoryQuery(new URLSearchParams('view=nope&scope=%7Cproj-a%7C%7C'))).toEqual({
-      view: 'scope',
+  it('reads the search text and the status filter of a record', () => {
+    const query = parseMemoryQuery(
+      new URLSearchParams('scope=acct%7Cproj-a%7C%7C&q=blue%20cat&status=archived'),
+    );
+    expect(query.search).toBe('blue cat');
+    expect(query.status).toBe('archived');
+  });
+
+  it('falls back to Active for an unknown status and trims the search', () => {
+    const query = parseMemoryQuery(
+      new URLSearchParams('scope=acct%7Cp%7C%7C&q=%20x%20&status=nope'),
+    );
+    expect(query.status).toBe('active');
+    expect(query.search).toBe('x');
+  });
+
+  it('ignores a malformed scope (no account) and an unknown tab', () => {
+    expect(parseMemoryQuery(new URLSearchParams('tab=nope&scope=%7Cproj-a%7C%7C'))).toEqual({
+      tab: 'scope',
       scope: null,
       key: null,
+      ...NO_FILTER,
     });
   });
 });
 
 describe('memorySearch', () => {
-  it('is empty for the default view with nothing selected', () => {
-    expect(memorySearch({ view: 'scope', scope: null, key: null })).toBe('');
+  const list = (over: Partial<MemoryQuery> = {}): MemoryQuery => ({
+    tab: 'scope',
+    scope: null,
+    key: null,
+    ...NO_FILTER,
+    ...over,
   });
 
-  it('round-trips a scope with ids that contain separators', () => {
-    const query: MemoryQuery = {
-      view: 'scope',
-      scope: { accountId: 'a|b', projectId: 'p c', resourceId: 'r/1', threadId: null },
-      key: null,
-    };
-    expect(parseMemoryQuery(new URLSearchParams(memorySearch(query)))).toEqual(query);
+  it('is empty for the list on the Scope tab', () => {
+    expect(memorySearch(list())).toBe('');
   });
 
-  it('writes the key view with its key and drops a scope that belongs to the other view', () => {
-    const search = memorySearch({ view: 'key', scope, key: 'k1' });
-    expect(search).toBe('view=key&key=k1');
+  it('writes the Key tab as ?tab=key', () => {
+    expect(memorySearch(list({ tab: 'key' }))).toBe('tab=key');
   });
 
-  it('writes the key view without a key when none is chosen yet', () => {
-    expect(memorySearch({ view: 'key', scope: null, key: null })).toBe('view=key');
+  it('writes a scope record and a key record, one level only', () => {
+    expect(memorySearch(list({ scope }))).toBe('scope=acct%7Cproj-a%7C%7C');
+    expect(memorySearch(list({ tab: 'key', key: 'k1' }))).toBe('key=k1');
+    // A key wins over a scope that belongs to the other tab; the tab is implied by the record.
+    expect(memorySearch(list({ tab: 'key', scope, key: 'k1' }))).toBe('key=k1');
+  });
+
+  it('writes the filters only for a record, and the default status not at all', () => {
+    expect(memorySearch(list({ scope, search: 'blue', status: 'archived' }))).toBe(
+      'scope=acct%7Cproj-a%7C%7C&q=blue&status=archived',
+    );
+    expect(memorySearch(list({ scope, search: '  ' }))).toBe('scope=acct%7Cproj-a%7C%7C');
+    expect(memorySearch(list({ search: 'blue', status: 'all' }))).toBe('');
+  });
+
+  it('round-trips every level through parse -> search -> parse', () => {
+    const queries: MemoryQuery[] = [
+      list(),
+      list({ tab: 'key' }),
+      list({ tab: 'key', key: 'k 1/x' }),
+      list({
+        scope: { accountId: 'a|b', projectId: 'p c', resourceId: 'r/1', threadId: null },
+        search: 'blue & green',
+        status: 'superseded',
+      }),
+    ];
+    for (const query of queries) {
+      const back = parseMemoryQuery(new URLSearchParams(memorySearch(query)));
+      expect(back).toEqual(query);
+    }
   });
 });
 

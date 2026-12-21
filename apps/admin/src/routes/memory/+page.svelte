@@ -1,9 +1,24 @@
 <script lang="ts">
   import { errorText } from '$lib/errors';
-  import { PageHeader, Select } from '@helm/ui';
+  import {
+    Callout,
+    createPagedLoader,
+    DataTable,
+    type DataColumn,
+    Disclosure,
+    EmptyState,
+    FactGrid,
+    Page,
+    type PagedState,
+    Section,
+    Select,
+    Tabs,
+    Toolbar,
+  } from '@helm/ui';
   import { goto } from '$app/navigation';
+  import { base } from '$app/paths';
   import { page } from '$app/stores';
-  import { onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import { listKeys, type ApiKeyView } from '$lib/api/keys.js';
   import {
     deleteFact,
@@ -27,235 +42,90 @@
   import EditReflectionDialog from '$lib/components/EditReflectionDialog.svelte';
   import Modal from '$lib/components/Modal.svelte';
   import RefreshControl from '$lib/components/RefreshControl.svelte';
-  import { formatTimestamp } from '$lib/format.js';
+  import { formatNumber, formatTimestamp } from '$lib/format.js';
   import { enumLabel } from '$lib/format/enum-labels.js';
-  import { paginationItems } from '$lib/pagination.js';
   import { locale, t } from '$lib/i18n';
   import {
     type MemoryQuery,
+    type MemoryTab,
     memorySearch,
     memoryStatusSummary,
     parseMemoryQuery,
     sameScope,
+    scopeId,
+    scopeParts,
+    scopePath,
     type SelectedScope,
   } from '$lib/memory-view.js';
 
-  // Memory management view (docs/13). Manages the gateway's long-tier memory: the
-  // discrete FACTS it has learned plus the per-scope REFLECTIONS it merges. This
-  // is a MANAGEMENT surface — it can show superseded/archived/pruned rows (status
-  // filter) and soft-deletes (facts → pruned, reflections → archived) so an
-  // operator can curate what the gateway remembers. Pure consumer of
-  // /admin/api/memory/* (CLAUDE.md Principle 1); the loader seeds one scope page,
-  // while keys and facts/reflections load only on interaction.
+  // Memory management (docs/13), as a drill-down with two levels, both in the URL:
+  //   /memory                       the list: status line, Scope | Key tabs, one table
+  //   /memory?scope=… (or ?key=…)   one record page: its summary, then its remembered facts
+  // There are no list | detail panes: a row opens the record page, the breadcrumb comes back.
+  // This is a MANAGEMENT surface — it can show superseded/archived/pruned rows (status
+  // filter) and soft-deletes (facts → pruned, reflections → archived) so an operator can
+  // curate what the gateway remembers. Pure consumer of /admin/api/memory/* (CLAUDE.md
+  // Principle 1); the loader seeds one scope page, keys and facts load on demand.
   let {
     data,
   }: {
     data: {
       scopePage: { rows: MemoryScope[]; total: number };
       initialStats?: MemoryStats;
-      initialKeyId?: string | null;
     };
   } = $props();
 
   const initialScopePage = untrack(() => data.scopePage);
   const initialStats = untrack(() => data.initialStats ?? null);
 
-  type Tab = 'scope' | 'key';
-  let tab = $state<Tab>('scope');
+  // ── URL state ────────────────────────────────────────────────────────────────
+  // The URL is the one source of truth: everything below reads `query`. A click only asks
+  // `goto` for the next URL; a refresh, back/forward and a pasted link arrive the same way.
+  const query = $derived(parseMemoryQuery($page.url.searchParams));
+  const recordId = $derived(
+    query.key !== null
+      ? `key:${query.key}`
+      : query.scope !== null
+        ? `scope:${scopeId(query.scope)}`
+        : null,
+  );
 
+  function go(next: Partial<MemoryQuery>, replace = false): void {
+    const search = memorySearch({ ...query, ...next });
+    void goto(search ? `?${search}` : '?', {
+      keepFocus: true,
+      noScroll: true,
+      replaceState: replace,
+    });
+  }
+
+  /** The real URL of a record page: its row is a link (copy it, open it in a new tab). */
+  function recordHref(next: Partial<MemoryQuery>): string {
+    const search = memorySearch({
+      tab: 'scope',
+      scope: null,
+      key: null,
+      search: '',
+      status: 'active',
+      ...next,
+    });
+    return `${base}/memory${search ? `?${search}` : ''}`;
+  }
+
+  // ── Scopes (level 1, Scope tab) ──────────────────────────────────────────────
   const SCOPE_PAGE_SIZE = 50;
   let scopes = $state<MemoryScope[]>(initialScopePage.rows);
   let scopesTotal = $state(initialScopePage.total);
-  let scopePage = $state(1);
   let loadingScopes = $state(false);
 
-  let keys = $state<ApiKeyView[]>([]);
-  let keysLoaded = $state(false);
-  let loadingKeys = $state(false);
-
-  // The scope currently selected (its facts/reflections fill the tables below).
-  // accountId + project/resource/thread together address one memory scope; null
-  // means nothing selected yet (empty tables).
-  let selected = $state<SelectedScope | null>(null);
-  // A human label for the current selection, shown above the tables.
-  let selectionLabel = $state<string>('');
-
-  // By Key tab: the chosen key_id + a note that memory is account/project shared.
-  let selectedKeyId = $state<string>('');
-
-  let error = $state<string | null>(null);
-  let statsError = $state<string | null>(null);
-  // Neutral (non-error) feedback line — e.g. "fact added" / "already existed". Cleared
-  // whenever an error is raised or a new selection is made.
-  let notice = $state<string | null>(null);
-  let stats = $state<MemoryStats | null>(initialStats);
-
-  // Facts table state. The list is paginated + searchable client-side (facts load on
-  // selection, not via the loader), so page/search live here and drive loadFacts.
-  const FACT_PAGE_SIZE = 25;
-  let facts = $state<Fact[]>([]);
-  let factsTotal = $state<number>(0);
-  let factStatus = $state<FactStatusFilter>('active');
-  let factSearch = $state<string>('');
-  let factPage = $state<number>(1);
-  let loadingFacts = $state<boolean>(false);
-  // "Add fact" dialog — opened from the Facts toolbar, scoped to the current selection.
-  let showAddFact = $state<boolean>(false);
-
-  // Reflections table state.
-  let reflections = $state<Reflection[]>([]);
-  let reflectionsTotal = $state<number>(0);
-  let loadingReflections = $state<boolean>(false);
-
-  // Edit/delete modal state (one fact / reflection at a time).
-  let editingFact = $state<Fact | null>(null);
-  let editingReflection = $state<Reflection | null>(null);
-  // "Connect via MCP" guide — opened from the header, no minted key (the snippets
-  // carry a copy-and-replace placeholder). Mirrors the API Keys "Connect a client".
-  let showMcp = $state<boolean>(false);
-  let confirmingFactDelete = $state<Fact | null>(null);
-  let confirmingReflectionDelete = $state<Reflection | null>(null);
-
-  // Render a scope tuple as a compact "project · resource · thread" label, with
-  // an em-dash for each absent level (account-wide facts have all three null).
-  function scopeLabel(s: {
-    projectId: string | null;
-    resourceId: string | null;
-    threadId: string | null;
-  }): string {
-    const parts = [s.projectId, s.resourceId, s.threadId].map((v) => v ?? '—');
-    return parts.join(' · ');
-  }
-
-  // Shared scope→query mapping. A null level is OMITTED (the server treats a
-  // missing param as "no filter at that level"), so an account-wide scope (all
-  // null) lists every fact under the account.
-  function scopeQuery(s: SelectedScope): FactQuery {
-    const q: FactQuery = { accountId: s.accountId };
-    if (s.projectId !== null) q.projectId = s.projectId;
-    if (s.resourceId !== null) q.resourceId = s.resourceId;
-    if (s.threadId !== null) q.threadId = s.threadId;
-    return q;
-  }
-
-  // The scope as a path: project · resource · thread, leaving out the levels it does not have.
-  function scopeTitle(s: {
-    projectId: string | null;
-    resourceId: string | null;
-    threadId: string | null;
-  }): string {
-    const parts = [s.projectId, s.resourceId, s.threadId].filter((v): v is string => v !== null);
-    return parts.length > 0 ? parts.join(' · ') : $t('Whole account');
-  }
-
-  function compactNumber(value: number): string {
-    return new Intl.NumberFormat().format(value);
-  }
-
-  function ageFromNow(
-    iso: string | null,
-    baseIso: string | null = stats?.generatedAt ?? null,
-  ): string {
-    if (iso === null || baseIso === null) return '—';
-    const delta = Math.max(0, new Date(baseIso).getTime() - new Date(iso).getTime());
-    const minutes = Math.floor(delta / 60_000);
-    if (minutes < 1) return $t('<1m');
-    if (minutes < 60) return $t('{count}m', { count: minutes });
-    const hours = Math.floor(minutes / 60);
-    if (hours < 48) return $t('{count}h', { count: hours });
-    return $t('{count}d', { count: Math.floor(hours / 24) });
-  }
-
-  function statsBadge(s: MemoryStats | null): { cls: string; text: string } {
-    if (s === null) return { cls: 'badge-neutral', text: $t('Unknown') };
-    if (s.queue.staleRunning > 0) return { cls: 'badge-neutral', text: $t('Stale jobs') };
-    if (s.queue.running > 0) return { cls: 'badge-ok', text: $t('Running') };
-    if (s.queue.pending > 0) return { cls: 'badge-neutral', text: $t('Queued') };
-    return { cls: 'badge-neutral', text: $t('Idle') };
-  }
-
-  const statsScopeLabel = $derived(
-    selected === null ? $t('All memory') : `${selectionLabel} · ${selected.accountId}`,
-  );
-  const statusBadge = $derived(statsBadge(stats));
-  const summary = $derived(memoryStatusSummary(stats));
-
-  // The full status block (queue, lag, raw input, learned, activity, jobs) is for when
-  // something looks wrong; browsing is the main job, so it starts folded into one line.
-  // The choice is remembered on this browser.
-  const STATUS_OPEN_KEY = 'helm.memory.status-open';
-  function readStatusOpen(): boolean {
-    try {
-      return localStorage.getItem(STATUS_OPEN_KEY) === '1';
-    } catch {
-      return false;
-    }
-  }
-  let statusOpen = $state<boolean>(readStatusOpen());
-  function toggleStatus(): void {
-    statusOpen = !statusOpen;
-    try {
-      localStorage.setItem(STATUS_OPEN_KEY, statusOpen ? '1' : '0');
-    } catch {
-      // Remembering the choice is optional; the toggle still works for this visit.
-    }
-  }
-
-  // A wait as "5m" / "2h" / "3d" (same units as the status block).
-  function lagLabel(ms: number | null): string {
-    if (ms === null) return '—';
-    const minutes = Math.floor(ms / 60_000);
-    if (minutes < 1) return $t('<1m');
-    if (minutes < 60) return $t('{count}m', { count: minutes });
-    const hours = Math.floor(minutes / 60);
-    if (hours < 48) return $t('{count}h', { count: hours });
-    return $t('{count}d', { count: Math.floor(hours / 24) });
-  }
-
-  async function loadStats(scope: SelectedScope | null = selected): Promise<void> {
-    statsError = null;
-    try {
-      stats = await getMemoryStats(scope === null ? {} : scopeQuery(scope));
-    } catch (e) {
-      statsError = errorText(e, $t('Failed to load memory status'));
-    }
-  }
-
-  async function loadFacts(): Promise<void> {
-    if (selected === null) return;
-    loadingFacts = true;
-    try {
-      const page = await listFacts({
-        ...scopeQuery(selected),
-        status: factStatus,
-        ...(factSearch.trim() ? { search: factSearch.trim() } : {}),
-        limit: FACT_PAGE_SIZE,
-        offset: (factPage - 1) * FACT_PAGE_SIZE,
-      });
-      facts = page.rows;
-      factsTotal = page.total;
-    } catch (e) {
-      error = errorText(e, $t('Failed to load facts'));
-    } finally {
-      loadingFacts = false;
-    }
-  }
-
-  // Pager: total pages from the server count, plus the number/ellipsis row.
-  const factTotalPages = $derived(Math.max(1, Math.ceil(factsTotal / FACT_PAGE_SIZE)));
-  const factPageItems = $derived(paginationItems(factPage, factTotalPages));
-
-  const scopeTotalPages = $derived(Math.max(1, Math.ceil(scopesTotal / SCOPE_PAGE_SIZE)));
-
-  async function goScopePage(n: number): Promise<void> {
-    if (n < 1 || n > scopeTotalPages || n === scopePage) return;
+  async function loadMoreScopes(): Promise<void> {
+    if (loadingScopes || scopes.length >= scopesTotal) return;
     loadingScopes = true;
-    error = null;
     try {
-      const page = await listScopes({ limit: SCOPE_PAGE_SIZE, offset: (n - 1) * SCOPE_PAGE_SIZE });
-      scopes = page.rows;
-      scopesTotal = page.total;
-      scopePage = n;
+      const next = await listScopes({ limit: SCOPE_PAGE_SIZE, offset: scopes.length });
+      const seen = new Set(scopes.map(scopeRowKey));
+      scopes = [...scopes, ...next.rows.filter((row) => !seen.has(scopeRowKey(row)))];
+      scopesTotal = next.total;
     } catch (e) {
       error = errorText(e, $t('Failed to load memory scopes'));
     } finally {
@@ -263,11 +133,29 @@
     }
   }
 
-  // Loads the key list once (lazy: the By Key picker needs it, the By Scope view does not).
+  // Counts change when facts are added or removed; the list and the record's counts re-read.
+  async function refreshScopes(): Promise<void> {
+    try {
+      const first = await listScopes({ limit: SCOPE_PAGE_SIZE, offset: 0 });
+      scopes = first.rows;
+      scopesTotal = first.total;
+    } catch (e) {
+      error = errorText(e, $t('Failed to load memory scopes'));
+    }
+  }
+
+  function scopeRowKey(s: MemoryScope): string {
+    return scopeId(s);
+  }
+
+  // ── Keys (level 1, Key tab; also the name of a key's page) ───────────────────
+  let keys = $state<ApiKeyView[]>([]);
+  let keysLoaded = $state(false);
+  let loadingKeys = $state(false);
+
   async function loadKeyList(): Promise<void> {
     if (keysLoaded || loadingKeys) return;
     loadingKeys = true;
-    error = null;
     try {
       keys = await listKeys();
       keysLoaded = true;
@@ -278,87 +166,194 @@
     }
   }
 
-  // ── URL state ────────────────────────────────────────────────────────────────
-  // The view (By Scope / By Key) and the selected scope or key live in the URL, so a
-  // refresh, back/forward and a copied link restore the same page. A user action
-  // applies its change here AND pushes the URL; a URL change that did not come from
-  // this page (back/forward, a pasted link) is applied by the effect below.
-  let syncedSearch = untrack(() => $page.url.search.replace(/^\?/, ''));
-
-  function navigate(next: MemoryQuery): void {
-    const search = memorySearch(next);
-    if (search === syncedSearch) return;
-    syncedSearch = search;
-    void goto(search ? `?${search}` : '?', { keepFocus: true, noScroll: true });
-  }
-
-  function clearSelection(): void {
-    selected = null;
-    selectionLabel = '';
-    selectedKeyId = '';
-    facts = [];
-    reflections = [];
-    void loadStats(null);
-  }
-
-  async function applyQuery(query: MemoryQuery): Promise<void> {
-    tab = query.view;
-    if (query.view === 'key') {
-      void loadKeyList();
-      if (query.key === null) clearSelection();
-      else if (query.key !== selectedKeyId) await loadKey(query.key);
-    } else if (query.scope === null) {
-      clearSelection();
-    } else if (selected === null || !sameScope(selected, query.scope)) {
-      selectedKeyId = '';
-      await selectScope(query.scope, scopeLabel(query.scope));
-    }
+  function keyName(k: ApiKeyView): string {
+    return k.name && k.name.length > 0 ? k.name : k.prefix;
   }
 
   $effect(() => {
-    const search = $page.url.search.replace(/^\?/, '');
-    if (search === syncedSearch) return;
-    syncedSearch = search;
-    untrack(() => void applyQuery(parseMemoryQuery(new URLSearchParams(search))));
+    if (query.tab === 'key' || query.key !== null) untrack(() => void loadKeyList());
   });
 
-  // Switching view drops a selection that belongs to the other view, so what the page
-  // shows is always what the URL says.
-  function openScopeTab(): void {
-    if (tab === 'scope') return;
-    tab = 'scope';
-    if (selectedKeyId !== '') clearSelection();
-    navigate({ view: 'scope', scope: null, key: null });
+  // ── Status line ──────────────────────────────────────────────────────────────
+  let error = $state<string | null>(null);
+  let statsError = $state<string | null>(null);
+  // Neutral (non-error) feedback — e.g. "fact added" / "already existed". Cleared when a
+  // new record opens.
+  let notice = $state<string | null>(null);
+  let stats = $state<MemoryStats | null>(initialStats);
+
+  function compactNumber(value: number): string {
+    return formatNumber(value, $locale);
   }
 
-  async function openKeyTab(): Promise<void> {
-    const switching = tab !== 'key';
-    tab = 'key';
-    if (switching) {
-      if (selected !== null && selectedKeyId === '') clearSelection();
-      navigate({ view: 'key', scope: null, key: selectedKeyId || null });
+  function ageFromNow(
+    iso: string | null,
+    baseIso: string | null = stats?.generatedAt ?? null,
+  ): string | null {
+    if (iso === null || baseIso === null) return null;
+    return lagLabel(Math.max(0, new Date(baseIso).getTime() - new Date(iso).getTime()));
+  }
+
+  // A wait as "5m" / "2h" / "3d".
+  function lagLabel(ms: number | null): string {
+    if (ms === null) return '—';
+    const minutes = Math.floor(ms / 60_000);
+    if (minutes < 1) return $t('<1m');
+    if (minutes < 60) return $t('{count}m', { count: minutes });
+    const hours = Math.floor(minutes / 60);
+    if (hours < 48) return $t('{count}h', { count: hours });
+    return $t('{count}d', { count: Math.floor(hours / 24) });
+  }
+
+  function statsBadge(s: MemoryStats | null): string {
+    if (s === null) return $t('Unknown');
+    if (s.queue.staleRunning > 0) return $t('Stale jobs');
+    if (s.queue.running > 0) return $t('Running');
+    if (s.queue.pending > 0) return $t('Queued');
+    return $t('Idle');
+  }
+
+  const summary = $derived(memoryStatusSummary(stats));
+
+  // The job and storage detail is for when something looks wrong; browsing is the main job,
+  // so it starts folded. The choice is remembered on this browser.
+  const STATUS_OPEN_KEY = 'helm.memory.status-open';
+  function readStatusOpen(): boolean {
+    try {
+      return localStorage.getItem(STATUS_OPEN_KEY) === '1';
+    } catch {
+      return false;
     }
-    await loadKeyList();
+  }
+  let statusOpen = $state<boolean>(readStatusOpen());
+  $effect(() => {
+    const open = statusOpen;
+    if (untrack(readStatusOpen) === open) return;
+    try {
+      localStorage.setItem(STATUS_OPEN_KEY, open ? '1' : '0');
+    } catch {
+      // Remembering the choice is optional; the toggle still works for this visit.
+    }
+  });
+
+  const queueFacts = $derived.by(() => {
+    if (stats === null) return [];
+    const q = stats.queue;
+    const s = stats.storage;
+    const a = stats.activity;
+    const at = (iso: string | null): string | null => (iso ? formatTimestamp(iso, $locale) : null);
+    return [
+      {
+        label: $t('Queue'),
+        value: [
+          $t('{count} pending', { count: compactNumber(q.pending) }),
+          $t('{count} running', { count: compactNumber(q.running) }),
+          $t('{count} stale', { count: compactNumber(q.staleRunning) }),
+        ].join(' · '),
+      },
+      {
+        label: $t('Lag'),
+        value:
+          q.oldestPendingAt === null && q.oldestRunningAt === null
+            ? null
+            : [
+                ageFromNow(q.oldestPendingAt) ?? '—',
+                $t('Oldest running: {age}', { age: ageFromNow(q.oldestRunningAt) ?? '—' }),
+              ].join(' · '),
+      },
+      {
+        label: $t('Raw input'),
+        value: [
+          compactNumber(s.messages),
+          $t('{count} threads', { count: compactNumber(s.threads) }),
+          $t('{count} observations', { count: compactNumber(s.observations) }),
+        ].join(' · '),
+      },
+      {
+        label: $t('Learned'),
+        value: [
+          $t('{count} active facts', { count: compactNumber(s.activeFacts) }),
+          $t('{count} active reflections', { count: compactNumber(s.activeReflections) }),
+        ].join(' · '),
+      },
+      { label: $t('Last raw message'), value: at(a.lastMessageAt) },
+      { label: $t('Last observation'), value: at(a.lastObservationAt) },
+      { label: $t('Last completed job'), value: at(q.newestDoneAt) },
+      { label: $t('Last refreshed'), value: at(stats.generatedAt) },
+    ];
+  });
+
+  const jobFacts = $derived(
+    (stats?.queue.byType ?? []).map((row) => ({
+      label: `${$t(enumLabel('memoryJobType', row.type))} · ${$t(enumLabel('memoryJobStatus', row.status))}`,
+      value: compactNumber(row.count),
+      testid: 'memory-job-row',
+    })),
+  );
+
+  async function loadStats(scope: SelectedScope | null = selected): Promise<void> {
+    statsError = null;
+    try {
+      stats = await getMemoryStats(scope === null ? {} : scopeQuery(scope));
+    } catch (e) {
+      statsError = errorText(e, $t('Failed to load memory status'));
+    }
   }
 
-  // Any change that alters the result set resets to page 1 before reloading.
-  function reloadFactsFromFirstPage(): void {
-    factPage = 1;
-    void loadFacts();
-  }
-  function goFactPage(n: number): void {
-    if (n < 1 || n > factTotalPages || n === factPage) return;
-    factPage = n;
-    void loadFacts();
+  // ── The open record (level 2) ────────────────────────────────────────────────
+  // accountId + project/resource/thread together address one memory scope.
+  let selected = $state<SelectedScope | null>(null);
+
+  // Shared scope→query mapping. A null level is OMITTED (the server treats a missing
+  // param as "no filter at that level"), so an account-wide scope (all null) lists every
+  // fact under the account.
+  function scopeQuery(s: SelectedScope): FactQuery {
+    const q: FactQuery = { accountId: s.accountId };
+    if (s.projectId !== null) q.projectId = s.projectId;
+    if (s.resourceId !== null) q.resourceId = s.resourceId;
+    if (s.threadId !== null) q.threadId = s.threadId;
+    return q;
   }
 
-  async function loadReflections(): Promise<void> {
-    if (selected === null) return;
+  // The scope the page is about before (or without) a resolve: the URL's own scope, or the
+  // key's resolved one.
+  const recordScope = $derived(query.scope ?? selected);
+
+  const recordTitle = $derived.by(() => {
+    if (query.key !== null) {
+      const k = keys.find((item) => item.key_id === query.key);
+      return k ? keyName(k) : query.key;
+    }
+    if (query.scope !== null) return scopePath(query.scope) || $t('Whole account');
+    return '';
+  });
+
+  // Counts for the heading line: the scope's row when the list has it, otherwise what the
+  // scope's own status says.
+  const recordCounts = $derived.by(() => {
+    if (selected === null) return null;
+    const row = scopes.find((item) => sameScope(item, selected as SelectedScope));
+    if (row) return { facts: row.factCount, reflections: row.reflectionCount };
+    if (stats === null) return null;
+    return { facts: stats.storage.activeFacts, reflections: stats.storage.activeReflections };
+  });
+
+  function partLabel(kind: 'project' | 'resource' | 'thread'): string {
+    return kind === 'project' ? $t('Project') : kind === 'resource' ? $t('Resource') : $t('Thread');
+  }
+
+  let reflections = $state<Reflection[]>([]);
+  let reflectionsTotal = $state<number>(0);
+  let loadingReflections = $state<boolean>(false);
+
+  async function loadReflections(scope: SelectedScope | null = selected): Promise<void> {
+    if (scope === null) return;
     loadingReflections = true;
     try {
-      const page = await listReflections({ ...scopeQuery(selected), status: 'all' });
-      reflections = page.rows;
-      reflectionsTotal = page.total;
+      const result = await listReflections({ ...scopeQuery(scope), status: 'all' });
+      if (selected !== null && !sameScope(selected, scope)) return;
+      reflections = result.rows;
+      reflectionsTotal = result.total;
     } catch (e) {
       error = errorText(e, $t('Failed to load reflections'));
     } finally {
@@ -366,70 +361,167 @@
     }
   }
 
-  // Select a scope (from either tab) and load both tables. Resetting the status
-  // filter to "active" keeps a fresh selection focused on live facts.
-  async function selectScope(s: SelectedScope, label: string): Promise<void> {
+  // Facts: loaded a batch at a time as the table scrolls. Any change to the filters or the
+  // data starts again from the top.
+  const FACT_BATCH_SIZE = 25;
+  let factsState = $state<PagedState<Fact>>({
+    items: [],
+    total: null,
+    loading: false,
+    error: false,
+    done: false,
+  });
+  let activeFactQuery: { scope: SelectedScope; status: FactStatusFilter; search: string } | null =
+    null;
+
+  const factsLoader = createPagedLoader<Fact>({
+    pageSize: FACT_BATCH_SIZE,
+    key: (f) => f.id,
+    onChange: (s) => (factsState = s),
+    fetchPage: async (pageNumber, pageSize) => {
+      const q = activeFactQuery;
+      if (q === null) return { items: [], total: 0 };
+      const result = await listFacts({
+        ...scopeQuery(q.scope),
+        status: q.status,
+        ...(q.search ? { search: q.search } : {}),
+        limit: pageSize,
+        offset: (pageNumber - 1) * pageSize,
+      });
+      return { items: result.rows, total: result.total };
+    },
+  });
+
+  function reloadFacts(scope: SelectedScope | null = selected): Promise<void> {
+    if (scope === null) return Promise.resolve();
+    activeFactQuery = { scope, status: query.status, search: query.search };
+    return factsLoader.reset();
+  }
+
+  let recordToken = 0;
+  let loadedRecord: string | null = null;
+  let loadedFilters = '';
+
+  async function openRecord(q: MemoryQuery): Promise<void> {
+    const token = ++recordToken;
     error = null;
     notice = null;
-    selected = s;
-    selectionLabel = label;
-    factStatus = 'active';
-    factSearch = '';
-    factPage = 1;
-    await Promise.all([loadFacts(), loadReflections(), loadStats(s)]);
-  }
-
-  function pickScopeRow(s: MemoryScope): void {
-    const next: SelectedScope = {
-      accountId: s.accountId,
-      projectId: s.projectId,
-      resourceId: s.resourceId,
-      threadId: s.threadId,
-    };
-    navigate({ view: 'scope', scope: next, key: null });
-    void selectScope(next, scopeLabel(s));
-  }
-
-  // By Key: resolve the key to its account + default project, then load that
-  // scope (resource/thread null = the account/project-wide view).
-  async function pickKey(keyId: string): Promise<void> {
-    navigate({ view: 'key', scope: null, key: keyId || null });
-    await loadKey(keyId);
-  }
-
-  async function loadKey(keyId: string): Promise<void> {
-    selectedKeyId = keyId;
-    if (keyId === '') {
-      clearSelection();
-      return;
-    }
-    error = null;
-    try {
-      const scope = await resolveKey(keyId);
-      const key = keys.find((k) => k.key_id === keyId);
-      const label = key?.name && key.name.length > 0 ? key.name : (key?.prefix ?? keyId);
-      await selectScope(
-        {
-          accountId: scope.accountId,
-          projectId: scope.projectId,
+    selected = null;
+    reflections = [];
+    reflectionsTotal = 0;
+    factsState = { items: [], total: null, loading: true, error: false, done: false };
+    let scope: SelectedScope;
+    if (q.key !== null) {
+      try {
+        const resolved = await resolveKey(q.key);
+        scope = {
+          accountId: resolved.accountId,
+          projectId: resolved.projectId,
           resourceId: null,
           threadId: null,
-        },
-        label,
-      );
-    } catch (e) {
-      error = errorText(e, $t('Failed to resolve key'));
+        };
+      } catch (e) {
+        if (token !== recordToken) return;
+        factsState = { items: [], total: 0, loading: false, error: false, done: true };
+        error = errorText(e, $t('Failed to resolve key'));
+        return;
+      }
+    } else if (q.scope !== null) {
+      scope = q.scope;
+    } else {
+      return;
     }
+    if (token !== recordToken) return;
+    selected = scope;
+    await Promise.all([reloadFacts(scope), loadReflections(scope), loadStats(scope)]);
   }
 
-  // A status badge for a fact: active rows superseded by a newer fact (active but
-  // expiredAt set) read "superseded"; archived/pruned use the neutral pill.
-  function factBadge(f: Fact): { cls: string; text: string } {
+  function closeRecord(): void {
+    recordToken += 1;
+    selected = null;
+    reflections = [];
+    reflectionsTotal = 0;
+    error = null;
+    notice = null;
+    activeFactQuery = null;
+    factsState = { items: [], total: null, loading: false, error: false, done: false };
+    void loadStats(null);
+    void refreshScopes();
+  }
+
+  $effect(() => {
+    const id = recordId;
+    const filters = `${query.status}\u0000${query.search}`;
+    untrack(() => {
+      if (id !== loadedRecord) {
+        const wasOpen = loadedRecord !== null;
+        loadedRecord = id;
+        loadedFilters = filters;
+        if (id === null) {
+          if (wasOpen) closeRecord();
+        } else {
+          void openRecord(query);
+        }
+      } else if (id !== null && filters !== loadedFilters) {
+        loadedFilters = filters;
+        void reloadFacts();
+      }
+    });
+  });
+
+  // ── Facts toolbar ────────────────────────────────────────────────────────────
+  // Typing searches after a short pause; Enter searches now. The text lives in the URL
+  // (`?q=`, replacing the entry so back does not step through every keystroke).
+  const SEARCH_DELAY_MS = 300;
+  let searchText = $state<string>(untrack(() => query.search));
+  let searchTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function commitSearch(): void {
+    if (searchTimer !== null) clearTimeout(searchTimer);
+    searchTimer = null;
+    const text = searchText.trim();
+    if (text !== query.search) go({ search: text }, true);
+  }
+  function scheduleSearch(): void {
+    if (searchTimer !== null) clearTimeout(searchTimer);
+    searchTimer = setTimeout(commitSearch, SEARCH_DELAY_MS);
+  }
+  $effect(() => {
+    const fromUrl = query.search;
+    untrack(() => {
+      if (searchText.trim() !== fromUrl) searchText = fromUrl;
+    });
+  });
+  onDestroy(() => {
+    if (searchTimer !== null) clearTimeout(searchTimer);
+  });
+
+  const statusOptions = $derived([
+    { value: 'active', label: $t('Active') },
+    { value: 'superseded', label: $t('Superseded') },
+    { value: 'archived', label: $t('Archived') },
+    { value: 'pruned', label: $t('Pruned') },
+    { value: 'all', label: $t('All') },
+  ]);
+
+  // ── Dialogs and row actions ──────────────────────────────────────────────────
+  let showAddFact = $state<boolean>(false);
+  let editingFact = $state<Fact | null>(null);
+  let editingReflection = $state<Reflection | null>(null);
+  // "Connect via MCP" guide — opened from the header, no minted key (the snippets carry a
+  // copy-and-replace placeholder). Mirrors the API Keys "Connect a client".
+  let showMcp = $state<boolean>(false);
+  let confirmingFactDelete = $state<Fact | null>(null);
+  let confirmingReflectionDelete = $state<Reflection | null>(null);
+
+  // A status for a fact: a live fact is the normal case (a dot); superseded / archived /
+  // pruned are the exceptions and get a neutral pill.
+  function factStatus(f: Fact): { live: boolean; text: string } {
     if (f.status === 'active') {
-      if (f.expiredAt !== null) return { cls: 'badge-neutral', text: $t('superseded') };
-      return { cls: 'badge-ok', text: $t('active') };
+      if (f.expiredAt !== null) return { live: false, text: $t(enumLabel('memoryFactStatus', 'superseded')) };
+      return { live: true, text: $t(enumLabel('memoryFactStatus', 'active')) };
     }
-    return { cls: 'badge-neutral', text: f.status === 'archived' ? $t('archived') : $t('pruned') };
+    return { live: false, text: $t(enumLabel('memoryFactStatus', f.status)) };
   }
 
   function startEditFact(f: Fact): void {
@@ -437,17 +529,22 @@
     editingFact = f;
   }
 
-  function onFactSaved(updated: Fact): void {
-    facts = facts.map((f) => (f.id === updated.id ? updated : f));
-    editingFact = null;
-    // The status filter may now exclude the edited row — re-fetch to reflect it.
-    void loadFacts();
+  // Counts shown on the list and the record page changed; the facts reload from the top.
+  function afterFactsChanged(): void {
+    void reloadFacts();
     void loadStats();
+    void refreshScopes();
   }
 
-  // After adding a fact: close, jump to the live (Active) view's first page so the new
-  // row is visible, and surface what reconciliation did — a re-added identical fact is
-  // a no-op (deduped), and a same-subject add replaces the older one (superseded).
+  function onFactSaved(): void {
+    editingFact = null;
+    // The status filter may now exclude the edited row — reload to reflect it.
+    afterFactsChanged();
+  }
+
+  // After adding a fact: close, jump to the live (Active) view so the new row is visible,
+  // and surface what reconciliation did — a re-added identical fact is a no-op (deduped),
+  // and a same-subject add replaces the older one (superseded).
   function onFactCreated(result: FactCreateResult): void {
     showAddFact = false;
     error = null;
@@ -456,10 +553,14 @@
       : result.superseded.length > 0
         ? $t('Fact added — it replaced an older fact on the same subject.')
         : $t('Fact added.');
-    factStatus = 'active';
-    factSearch = '';
-    reloadFactsFromFirstPage();
-    void loadStats();
+    if (query.status !== 'active' || query.search !== '') {
+      // The URL change reloads the list through the filters effect.
+      go({ status: 'active', search: '' }, true);
+      void loadStats();
+      void refreshScopes();
+    } else {
+      afterFactsChanged();
+    }
   }
 
   function startEditReflection(r: Reflection): void {
@@ -485,7 +586,7 @@
     try {
       await deleteFact(f.id);
       confirmingFactDelete = null;
-      await Promise.all([loadFacts(), loadStats()]);
+      afterFactsChanged();
     } catch (e) {
       error = errorText(e, $t('Failed to delete fact'));
     }
@@ -504,593 +605,459 @@
       await deleteReflection(r.id);
       confirmingReflectionDelete = null;
       await Promise.all([loadReflections(), loadStats()]);
+      void refreshScopes();
     } catch (e) {
       error = errorText(e, $t('Failed to delete reflection'));
     }
   }
 
-  // First paint: apply what the URL says (a copied link, a refresh, or the key detail
-  // page's /memory?key=<id> link). Do not fetch every key merely to validate one id;
-  // the keyed route returns 404 for a stale link.
+  // First paint: the loader already seeded the list and the status; a record page loads
+  // through the URL effect above.
   onMount(() => {
-    const fromUrl = parseMemoryQuery($page.url.searchParams);
-    const initial: MemoryQuery =
-      fromUrl.key === null && fromUrl.scope === null && data.initialKeyId
-        ? { view: 'key', scope: null, key: data.initialKeyId }
-        : fromUrl;
-    if (initial.key !== null || initial.scope !== null) {
-      void applyQuery(initial);
-    } else {
-      tab = initial.view;
-      if (initialStats === null) void loadStats(null);
-    }
+    if (initialStats === null) void loadStats(null);
   });
+
+  // ── Tables ───────────────────────────────────────────────────────────────────
+  const scopeColumns = $derived<DataColumn[]>([
+    { id: 'scope', header: $t('Scope'), primary: true },
+    { id: 'factCount', header: $t('Facts'), align: 'end', width: 'fit' },
+    { id: 'reflectionCount', header: $t('Reflections'), align: 'end', width: 'fit' },
+    { id: 'lastUpdated', header: $t('Last updated'), width: 'fit' },
+    { id: 'open', header: '', width: 'fit', align: 'end', hideBelow: '40rem' },
+  ]);
+
+  const keyColumns = $derived<DataColumn[]>([
+    { id: 'key', header: $t('Key'), primary: true },
+    { id: 'project', header: $t('Project'), hideBelow: '40rem' },
+    { id: 'state', header: $t('Status'), width: 'fit', hideBelow: '40rem' },
+    { id: 'open', header: '', width: 'fit', align: 'end', hideBelow: '40rem' },
+  ]);
+
+  const factColumns = $derived<DataColumn[]>([
+    { id: 'subject', header: $t('Subject'), primary: true, width: '12rem' },
+    { id: 'text', header: $t('Content') },
+    { id: 'importance', header: $t('Importance'), align: 'end', width: 'fit' },
+    { id: 'status', header: $t('Status'), width: 'fit' },
+    { id: 'updated', header: $t('Updated'), width: 'fit' },
+  ]);
+
+  const tabItems = $derived([
+    { id: 'scope', label: $t('Scope') },
+    { id: 'key', label: $t('Key') },
+  ]);
 </script>
 
-<section class="page">
-  <PageHeader
-    title={$t('Memory')}
-    description={$t(
-      'Manage the long-term memory the gateway has learned — the discrete facts it remembers and the per-scope reflections it merges. Browse by scope or by key, then edit or remove what it keeps.',
-    )}
-  >
-    {#snippet secondary()}
-      <button type="button" class="btn-secondary" onclick={() => (showMcp = true)}
-        >{$t('Connect via MCP')}</button
-      >
-    {/snippet}
-  </PageHeader>
+{#snippet reflectionMeta(reflection: Reflection)}
+  <span class="inline-flex flex-wrap items-center gap-x-2 text-caption text-ink-muted">
+    {#if reflection.status === 'active'}
+      <span class="status-dot status-dot-success">{$t(enumLabel('memoryFactStatus', 'active'))}</span>
+    {:else}
+      <span class="badge-neutral">{$t(enumLabel('memoryFactStatus', reflection.status))}</span>
+    {/if}
+    <span>{$t('Version')} {reflection.version}</span>
+    <span aria-hidden="true">·</span>
+    <span>{formatTimestamp(reflection.updatedAt, $locale)}</span>
+  </span>
+{/snippet}
 
+{#snippet reflectionActions(reflection: Reflection)}
+  <button type="button" class="btn-quiet" onclick={() => startEditReflection(reflection)}
+    >{$t('Edit')}</button
+  >
+  <button type="button" class="btn-quiet-danger" onclick={() => askDeleteReflection(reflection)}
+    >{$t('Delete')}</button
+  >
+{/snippet}
+
+{#snippet recordMeta()}
+  <span data-testid="memory-record-meta" class="flex flex-wrap items-center gap-x-3 gap-y-1">
+    {#if recordCounts}
+      <span class="tabular-nums"
+        >{$t('{count} facts', { count: compactNumber(recordCounts.facts) })} · {$t(
+          '{count} reflections',
+          { count: compactNumber(recordCounts.reflections) },
+        )}</span
+      >
+    {/if}
+    {#if recordScope}
+      {#each scopeParts(recordScope) as part (part.kind)}
+        <span>{partLabel(part.kind)} <span class="text-ink-strong">{part.value}</span></span>
+      {/each}
+    {/if}
+  </span>
+{/snippet}
+
+{#snippet mcpButton()}
+  <button type="button" class="btn-primary" onclick={() => (showMcp = true)}
+    >{$t('Connect via MCP')}</button
+  >
+{/snippet}
+
+{#snippet refreshButton()}
+  <RefreshControl onRefresh={() => loadStats()} />
+{/snippet}
+
+{#snippet scopeCell(row: MemoryScope, column: DataColumn)}
+  {#if column.id === 'scope'}
+    <span class="block max-w-[40rem] truncate">{scopePath(row) || $t('Whole account')}</span>
+  {:else if column.id === 'factCount'}
+    <span class="tabular-nums">{compactNumber(row.factCount)}</span>
+  {:else if column.id === 'reflectionCount'}
+    <span class="tabular-nums">{compactNumber(row.reflectionCount)}</span>
+  {:else if column.id === 'lastUpdated'}
+    <span class="text-ink-muted"
+      >{row.lastUpdated ? formatTimestamp(row.lastUpdated, $locale) : ''}</span
+    >
+  {:else}
+    <span class="text-ink-faint" aria-hidden="true">›</span>
+  {/if}
+{/snippet}
+
+{#snippet keyCell(row: ApiKeyView, column: DataColumn)}
+  {#if column.id === 'key'}
+    <span class="flex min-w-0 flex-col">
+      <span class="truncate">{keyName(row)}</span>
+      {#if row.name && row.name.length > 0}
+        <span class="truncate font-mono text-caption font-normal text-ink-muted">{row.prefix}</span>
+      {/if}
+    </span>
+  {:else if column.id === 'project'}
+    <span class="text-ink-muted">{row.memory_project_id ?? $t('Private to this key')}</span>
+  {:else if column.id === 'state'}
+    {#if row.disabled}<span class="badge-neutral">{$t('Disabled')}</span>{/if}
+  {:else}
+    <span class="text-ink-faint" aria-hidden="true">›</span>
+  {/if}
+{/snippet}
+
+{#snippet factCell(row: Fact, column: DataColumn)}
+  {#if column.id === 'subject'}
+    <span class="block max-w-[12rem] truncate font-mono text-body font-medium text-ink"
+      >{row.subjectKey}</span
+    >
+  {:else if column.id === 'text'}
+    <span class="line-clamp-2 min-w-[14rem] whitespace-normal break-words text-ink-body"
+      >{row.factText}</span
+    >
+  {:else if column.id === 'importance'}
+    <span class="tabular-nums text-ink-muted">{row.importance.toFixed(2)}</span>
+  {:else if column.id === 'status'}
+    {@const status = factStatus(row)}
+    {#if status.live}
+      <span class="status-dot status-dot-success">{status.text}</span>
+    {:else}
+      <span class="badge-neutral">{status.text}</span>
+    {/if}
+  {:else}
+    <span class="text-ink-muted">{formatTimestamp(row.updatedAt, $locale)}</span>
+  {/if}
+{/snippet}
+
+{#snippet factMenu(row: Fact)}
+  <button type="button" class="menu-item" onclick={() => startEditFact(row)}>{$t('Edit')}</button>
+  <div role="separator" class="my-1 border-t border-border-hair"></div>
+  <button type="button" class="menu-item-danger" onclick={() => askDeleteFact(row)}
+    >{$t('Delete')}</button
+  >
+{/snippet}
+
+{#snippet noScopes()}
+  <EmptyState
+    title={$t('No memory yet. The gateway forms facts and reflections as it serves traffic.')}
+  />
+{/snippet}
+
+{#snippet noKeys()}
+  <EmptyState title={$t('No keys yet.')} />
+{/snippet}
+
+{#snippet noFacts()}
+  <EmptyState title={$t('No facts for this scope and filter.')} />
+{/snippet}
+
+{#snippet notices()}
   {#if error}
-    <p class="alert-error" role="alert">{error}</p>
+    <Callout tone="danger">{error}</Callout>
   {/if}
   {#if notice}
-    <p
-      class="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800"
-      role="status"
-    >
-      {notice}
-    </p>
+    <Callout tone="success">{notice}</Callout>
   {/if}
+{/snippet}
 
-  <!-- Status: one line by default (health dot · queue · wait · last activity). "Expand"
-       opens the full block; the choice is remembered. -->
-  <section data-testid="memory-stats" class="flex flex-col gap-3">
-    <div
-      data-testid="memory-status-summary"
-      class="card flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
-    >
-      <div class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-        <span
-          class="status-dot"
-          class:status-dot-success={summary.health === 'ok'}
-          class:status-dot-warning={summary.health === 'warn'}
-          data-health={summary.health}>{statusBadge.text}</span
+{#if recordId === null}
+  <Page
+    title={$t('Memory')}
+    description={$t(
+      'What the gateway has learned: the facts it remembers and a summary of each scope.',
+    )}
+    primary={mcpButton}
+    testid="memory-list"
+  >
+    <div class="flex flex-col gap-4">
+      {@render notices()}
+
+      <!-- Status: ONE muted line (state · queue · wait · last activity). The job and storage
+           detail sits in a Disclosure under it; the choice is remembered. -->
+      <section data-testid="memory-stats" class="flex flex-col gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div
+            data-testid="memory-status-summary"
+            class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-body text-ink-muted"
+          >
+            <span
+              class="status-dot"
+              class:status-dot-success={summary.health === 'ok'}
+              class:status-dot-warning={summary.health === 'warn'}
+              data-health={summary.health}>{statsBadge(stats)}</span
+            >
+            <span
+              >{$t('Queue')}
+              <span class="tabular-nums text-ink-strong"
+                >{summary.queueOpen === null ? '—' : compactNumber(summary.queueOpen)}</span
+              ></span
+            >
+            <span
+              >{$t('Lag')}
+              <span class="tabular-nums text-ink-strong">{lagLabel(summary.lagMs)}</span></span
+            >
+            <span
+              >{$t('Last activity')}
+              <span class="text-ink-strong"
+                >{summary.lastActivityAt
+                  ? formatTimestamp(summary.lastActivityAt, $locale)
+                  : '—'}</span
+              ></span
+            >
+          </div>
+          {@render refreshButton()}
+        </div>
+        {#if statsError}
+          <Callout tone="danger">{statsError}</Callout>
+        {/if}
+        <Disclosure
+          kind="advanced"
+          label={$t('Job details')}
+          bind:open={statusOpen}
+          testid="memory-status-details"
+          triggerTestid="memory-status-toggle"
         >
-        <span class="text-ink-muted"
-          >{$t('Queue')}
-          <span class="tabular-nums text-ink-strong"
-            >{summary.queueOpen === null ? '—' : compactNumber(summary.queueOpen)}</span
-          ></span
-        >
-        <span class="text-ink-muted"
-          >{$t('Lag')}
-          <span class="tabular-nums text-ink-strong">{lagLabel(summary.lagMs)}</span></span
-        >
-        <span class="text-ink-muted"
-          >{$t('Last activity')}
-          <span class="text-ink-strong"
-            >{summary.lastActivityAt ? formatTimestamp(summary.lastActivityAt, $locale) : '—'}</span
-          ></span
-        >
-        <span class="min-w-0 truncate font-mono text-caption text-ink-muted">{statsScopeLabel}</span
-        >
-      </div>
-      <div class="flex shrink-0 items-center gap-2">
-        <RefreshControl onRefresh={() => loadStats()} />
-        <button
-          type="button"
-          class="btn-secondary"
-          data-testid="memory-status-toggle"
-          aria-expanded={statusOpen}
-          aria-controls="memory-status-details"
-          onclick={toggleStatus}>{statusOpen ? $t('Collapse') : $t('Expand')}</button
-        >
-      </div>
+          <div class="flex flex-col gap-4">
+            <FactGrid items={queueFacts} min="22rem" />
+            <div class="flex flex-col gap-1">
+              <p class="text-label text-ink-muted">{$t('Jobs by type')}</p>
+              {#if jobFacts.length === 0}
+                <p class="text-body text-ink-muted">—</p>
+              {:else}
+                <FactGrid items={jobFacts} layout="rows" />
+              {/if}
+            </div>
+          </div>
+        </Disclosure>
+      </section>
+
+      <Tabs
+        items={tabItems}
+        active={query.tab}
+        label={$t('Memory')}
+        onselect={(id) => go({ tab: id as MemoryTab, scope: null, key: null })}
+      />
+
+      {#if query.tab === 'scope'}
+        <DataTable
+          columns={scopeColumns}
+          rows={scopes}
+          rowKey={scopeRowKey}
+          rowHref={(row) =>
+            recordHref({
+              scope: {
+                accountId: row.accountId,
+                projectId: row.projectId,
+                resourceId: row.resourceId,
+                threadId: row.threadId,
+              },
+            })}
+          cell={scopeCell}
+          rowTestid={() => 'scope-row'}
+          onMore={scopes.length < scopesTotal ? () => void loadMoreScopes() : undefined}
+          empty={noScopes}
+          stackBelow="compact"
+          testid="scope-list"
+        />
+      {:else}
+        <div class="flex flex-col gap-2" data-testid="key-list">
+          <p class="text-caption text-ink-muted">
+            {$t(
+              "Showing memory for this key's account + default project (memory is shared across keys on the same account/project).",
+            )}
+          </p>
+          {#if loadingKeys && keys.length === 0}
+            <p class="text-body text-ink-muted">{$t('Loading…')}</p>
+          {:else}
+            <DataTable
+              columns={keyColumns}
+              rows={keys}
+              rowKey={(row) => row.key_id}
+              rowHref={(row) => recordHref({ tab: 'key', key: row.key_id })}
+              cell={keyCell}
+              rowTestid={() => 'key-row'}
+              empty={noKeys}
+              stackBelow="compact"
+            />
+          {/if}
+        </div>
+      {/if}
     </div>
+  </Page>
+{:else}
+  <Page
+    title={recordTitle}
+    back={{
+      href: recordHref(query.key !== null ? { tab: 'key' } : {}),
+      label: $t('Memory'),
+    }}
+    meta={recordMeta}
+    testid="memory-record"
+  >
+    {@render notices()}
     {#if statsError}
-      <p class="alert-error" role="alert">{statsError}</p>
+      <Callout tone="danger">{statsError}</Callout>
     {/if}
-    {#if statusOpen}
-      <div id="memory-status-details" class="flex flex-col gap-3">
-        <h2 class="section-header">{$t('Memory status')}</h2>
-        <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
-          <div class="card flex flex-col gap-2">
-            <p class="text-xs uppercase tracking-wide text-ink-muted">{$t('Queue')}</p>
-            <p class="text-2xl font-semibold text-ink-strong">
-              {stats ? compactNumber(stats.queue.open) : '—'}
-            </p>
-            <div class="flex flex-wrap gap-2 text-xs text-ink-muted">
-              <span>{$t('{count} pending', { count: stats?.queue.pending ?? 0 })}</span>
-              <span>{$t('{count} running', { count: stats?.queue.running ?? 0 })}</span>
-              <span>{$t('{count} stale', { count: stats?.queue.staleRunning ?? 0 })}</span>
-            </div>
-          </div>
-          <div class="card flex flex-col gap-2">
-            <p class="text-xs uppercase tracking-wide text-ink-muted">{$t('Lag')}</p>
-            <p class="text-2xl font-semibold text-ink-strong">
-              {stats ? ageFromNow(stats.queue.oldestPendingAt) : '—'}
-            </p>
-            <div class="flex flex-col gap-1 text-xs text-ink-muted">
-              <span>{$t('Oldest pending')}</span>
-              <span
-                >{$t('Oldest running: {age}', {
-                  age: ageFromNow(stats?.queue.oldestRunningAt ?? null),
-                })}</span
-              >
-            </div>
-          </div>
-          <div class="card flex flex-col gap-2">
-            <p class="text-xs uppercase tracking-wide text-ink-muted">{$t('Raw input')}</p>
-            <p class="text-2xl font-semibold text-ink-strong">
-              {stats ? compactNumber(stats.storage.messages) : '—'}
-            </p>
-            <div class="flex flex-wrap gap-2 text-xs text-ink-muted">
-              <span>{$t('{count} threads', { count: stats?.storage.threads ?? 0 })}</span>
-              <span>{$t('{count} observations', { count: stats?.storage.observations ?? 0 })}</span>
-            </div>
-          </div>
-          <div class="card flex flex-col gap-2">
-            <p class="text-xs uppercase tracking-wide text-ink-muted">{$t('Learned')}</p>
-            <p class="text-2xl font-semibold text-ink-strong">
-              {stats
-                ? compactNumber(stats.storage.activeFacts + stats.storage.activeReflections)
-                : '—'}
-            </p>
-            <div class="flex flex-wrap gap-2 text-xs text-ink-muted">
-              <span>{$t('{count} active facts', { count: stats?.storage.activeFacts ?? 0 })}</span>
-              <span
-                >{$t('{count} active reflections', {
-                  count: stats?.storage.activeReflections ?? 0,
-                })}</span
-              >
-            </div>
-          </div>
-        </div>
-        <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)]">
-          <div class="card flex flex-col gap-2 text-sm">
-            <p class="text-xs uppercase tracking-wide text-ink-muted">{$t('Activity')}</p>
-            <div class="grid grid-cols-2 gap-2">
-              <div>
-                <p class="text-ink-muted">{$t('Last raw message')}</p>
-                <p class="text-ink-strong">
-                  {stats?.activity.lastMessageAt
-                    ? formatTimestamp(stats.activity.lastMessageAt, $locale)
-                    : '—'}
-                </p>
-              </div>
-              <div>
-                <p class="text-ink-muted">{$t('Last observation')}</p>
-                <p class="text-ink-strong">
-                  {stats?.activity.lastObservationAt
-                    ? formatTimestamp(stats.activity.lastObservationAt, $locale)
-                    : '—'}
-                </p>
-              </div>
-              <div>
-                <p class="text-ink-muted">{$t('Last completed job')}</p>
-                <p class="text-ink-strong">
-                  {stats?.queue.newestDoneAt
-                    ? formatTimestamp(stats.queue.newestDoneAt, $locale)
-                    : '—'}
-                </p>
-              </div>
-              <div>
-                <p class="text-ink-muted">{$t('Last refreshed')}</p>
-                <p class="text-ink-strong">
-                  {stats?.generatedAt ? formatTimestamp(stats.generatedAt, $locale) : '—'}
-                </p>
-              </div>
-            </div>
-          </div>
-          <div class="card flex flex-col gap-2 text-sm">
-            <p class="text-xs uppercase tracking-wide text-ink-muted">{$t('Jobs by type')}</p>
-            {#if stats === null || stats.queue.byType.length === 0}
-              <p class="text-ink-muted">—</p>
-            {:else}
-              <div class="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1">
-                {#each stats.queue.byType as row (`${row.type}:${row.status}`)}
-                  <span class="truncate text-ink-muted"
-                    >{$t(enumLabel('memoryJobType', row.type))} · {$t(
-                      enumLabel('memoryJobStatus', row.status),
-                    )}</span
-                  >
-                  <span class="font-mono text-ink-strong">{compactNumber(row.count)}</span>
-                {/each}
-              </div>
-            {/if}
-          </div>
-        </div>
-      </div>
-    {/if}
-  </section>
 
-  <!-- List on the left, the selected scope on the right once the content area is wide
-       enough (container query: the sidebar changes the width, so the viewport lies).
-       Below that the detail opens under the list. -->
-  <div class="@container/mem" data-testid="memory-layout">
-    <div
-      class="grid grid-cols-1 gap-4 @min-[72rem]/mem:grid-cols-[minmax(26rem,30rem)_minmax(0,1fr)] @min-[72rem]/mem:items-start"
-    >
-      <div class="flex min-w-0 flex-col gap-4" data-testid="memory-master">
-        <!-- Tab switcher: By Scope / By Key. aria-selected drives both a11y + style. -->
-        <div class="flex gap-2" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'scope'}
-            class={tab === 'scope' ? 'btn-primary-sm' : 'btn-secondary'}
-            onclick={openScopeTab}>{$t('By Scope')}</button
-          >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'key'}
-            class={tab === 'key' ? 'btn-primary-sm' : 'btn-secondary'}
-            onclick={() => void openKeyTab()}>{$t('By Key')}</button
-          >
-        </div>
-
-        {#if tab === 'scope'}
-          {#if loadingScopes}
-            <p class="section-desc">{$t('Loading…')}</p>
-          {:else if scopes.length === 0}
-            <div class="empty-state">
-              <p>
-                {$t('No memory yet. The gateway forms facts and reflections as it serves traffic.')}
+    <!-- The summary (the merged, slow-changing overview) comes FIRST, as flat prose in a
+         reading measure. One summary: its meta and actions sit on the heading row. -->
+    <Section title={$t('Reflections')} testid="memory-reflections">
+      {#snippet actions()}
+        {#if reflections.length === 1}
+          {@const only = reflections[0] as Reflection}
+          {@render reflectionMeta(only)}
+          {@render reflectionActions(only)}
+        {/if}
+      {/snippet}
+      {#if loadingReflections && reflections.length === 0}
+        <p class="text-body text-ink-muted">{$t('Loading…')}</p>
+      {:else if reflections.length === 0}
+        <EmptyState title={$t('No reflections for this scope.')} />
+      {:else}
+        <div class="flex flex-col">
+          {#each reflections as reflection (reflection.id)}
+            <div
+              data-testid="reflection-row"
+              class="flex flex-col gap-2 border-t border-border-hair py-4 first:border-t-0 first:pt-0"
+            >
+              {#if reflections.length > 1}
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  {@render reflectionMeta(reflection)}
+                  <div class="flex items-center gap-1">{@render reflectionActions(reflection)}</div>
+                </div>
+              {/if}
+              <p
+                class="max-w-[46rem] whitespace-pre-wrap break-words text-body leading-6 text-ink-body"
+              >
+                {reflection.reflectionText}
               </p>
             </div>
-          {:else}
-            <ul class="card divide-y divide-slate-100 overflow-hidden p-0" data-testid="scope-list">
-              {#each scopes as scope (scope.accountId + '|' + scope.projectId + '|' + scope.resourceId + '|' + scope.threadId)}
-                {@const isSelected =
-                  selected !== null &&
-                  sameScope(selected, {
-                    accountId: scope.accountId,
-                    projectId: scope.projectId,
-                    resourceId: scope.resourceId,
-                    threadId: scope.threadId,
-                  })}
-                <li>
-                  <!-- The whole row is the button: a click anywhere on it opens the scope. -->
-                  <button
-                    type="button"
-                    data-testid="scope-row"
-                    aria-current={isSelected ? 'true' : undefined}
-                    class="block min-h-11 w-full px-3 py-2 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400 fine:min-h-0 {isSelected
-                      ? 'bg-indigo-50'
-                      : ''}"
-                    onclick={() => pickScopeRow(scope)}
-                  >
-                    <span class="block truncate text-sm font-medium text-ink-strong"
-                      >{scopeTitle(scope)}</span
-                    >
-                    <span class="block truncate text-caption text-ink-muted"
-                      >{$t('{count} facts', { count: scope.factCount })} · {$t(
-                        '{count} reflections',
-                        { count: scope.reflectionCount },
-                      )}{scope.lastUpdated
-                        ? ` · ${formatTimestamp(scope.lastUpdated, $locale)}`
-                        : ''}</span
-                    >
-                  </button>
-                </li>
-              {/each}
-            </ul>
-            {#if scopeTotalPages > 1}
-              <nav class="flex items-center justify-end gap-2" aria-label={$t('Pagination')}>
-                <button
-                  type="button"
-                  class="btn-secondary"
-                  data-testid="scope-pager-prev"
-                  disabled={scopePage === 1}
-                  onclick={() => void goScopePage(scopePage - 1)}>{$t('Previous')}</button
-                >
-                <span data-testid="scope-pager-status" class="text-sm text-ink-muted">
-                  {$t('Page {page} of {pages}', { page: scopePage, pages: scopeTotalPages })}
-                </span>
-                <button
-                  type="button"
-                  class="btn-secondary"
-                  data-testid="scope-pager-next"
-                  disabled={scopePage === scopeTotalPages}
-                  onclick={() => void goScopePage(scopePage + 1)}>{$t('Next')}</button
-                >
-              </nav>
-            {/if}
-          {/if}
-        {:else}
-          <div class="flex flex-col gap-2" data-testid="key-list">
-            <p class="field-help">
-              {$t(
-                "Showing memory for this key's account + default project (memory is shared across keys on the same account/project).",
-              )}
-            </p>
-            {#if loadingKeys && keys.length === 0}
-              <p class="section-desc">{$t('Loading…')}</p>
-            {:else if keys.length === 0}
-              <div class="empty-state">
-                <p>{$t('No keys yet.')}</p>
-              </div>
-            {:else}
-              <ul class="card divide-y divide-slate-100 overflow-hidden p-0">
-                {#each keys as key (key.key_id)}
-                  {@const isSelected = selectedKeyId === key.key_id}
-                  <li>
-                    <button
-                      type="button"
-                      data-testid="key-row"
-                      aria-current={isSelected ? 'true' : undefined}
-                      class="block min-h-11 w-full px-3 py-2 text-left transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-slate-400 fine:min-h-0 {isSelected
-                        ? 'bg-indigo-50'
-                        : ''}"
-                      onclick={() => void pickKey(key.key_id)}
-                    >
-                      <span class="block truncate text-sm font-medium text-ink-strong"
-                        >{key.name && key.name.length > 0 ? key.name : key.prefix}</span
-                      >
-                      <span class="block truncate text-caption text-ink-muted"
-                        >{key.name && key.name.length > 0
-                          ? `${key.prefix} · `
-                          : ''}{key.memory_project_id
-                          ? $t('Project {project}', { project: key.memory_project_id })
-                          : $t('Private to this key')}{key.disabled
-                          ? ` · ${$t('Disabled')}`
-                          : ''}</span
-                      >
-                    </button>
-                  </li>
-                {/each}
-              </ul>
-            {/if}
-          </div>
+          {/each}
+        </div>
+        {#if reflectionsTotal > reflections.length}
+          <p class="text-caption text-ink-muted">
+            {$t('Showing {count} of {total} reflections.', {
+              count: reflections.length,
+              total: reflectionsTotal,
+            })}
+          </p>
         {/if}
-      </div>
-      <div class="min-w-0" data-testid="memory-detail">
-        {#if selected !== null}
-          <div class="flex flex-col gap-8">
-            <!-- Selected scope header: what the sections below are scoped to. -->
-            <div class="border-b border-slate-200 pb-2">
-              <p class="text-xs uppercase tracking-wide text-ink-muted">{$t('Scope')}</p>
-              <p class="font-mono text-sm text-ink-strong">{selectionLabel}</p>
-            </div>
+      {/if}
+    </Section>
 
-            <!-- Reflections (the merged, slow-changing overview) come FIRST. Rendered as
-           cards because the text is long free-form prose — a table cell clips it. -->
-            <div class="flex flex-col gap-3">
-              <h2 class="section-header">{$t('Reflections')}</h2>
-              {#if loadingReflections}
-                <p class="section-desc">{$t('Loading…')}</p>
-              {:else if reflections.length === 0}
-                <div class="empty-state">
-                  <p>{$t('No reflections for this scope.')}</p>
-                </div>
-              {:else}
-                <div class="flex flex-col gap-3">
-                  {#each reflections as reflection (reflection.id)}
-                    <div data-testid="reflection-row" class="card flex flex-col gap-2">
-                      <div class="flex items-start justify-between gap-3">
-                        <div class="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-                          {#if reflection.status === 'active'}
-                            <span class="badge-ok">{$t('active')}</span>
-                          {:else}
-                            <span class="badge-neutral">{$t('archived')}</span>
-                          {/if}
-                          <span>{$t('Version')} {reflection.version}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>{formatTimestamp(reflection.updatedAt, $locale)}</span>
-                        </div>
-                        <div class="flex shrink-0 gap-2">
-                          <button
-                            type="button"
-                            class="btn-secondary"
-                            onclick={() => startEditReflection(reflection)}>{$t('Edit')}</button
-                          >
-                          <button
-                            type="button"
-                            class="btn-danger-outline"
-                            onclick={() => askDeleteReflection(reflection)}>{$t('Delete')}</button
-                          >
-                        </div>
-                      </div>
-                      <p class="whitespace-pre-wrap break-words text-sm text-ink-body">
-                        {reflection.reflectionText}
-                      </p>
-                    </div>
-                  {/each}
-                </div>
-                {#if reflectionsTotal > reflections.length}
-                  <p class="section-desc">
-                    {$t('Showing {count} of {total} reflections.', {
-                      count: reflections.length,
-                      total: reflectionsTotal,
-                    })}
-                  </p>
-                {/if}
-              {/if}
-            </div>
+    <!-- The facts (the atomic detail): ONE toolbar row, then a table that loads as you scroll. -->
+    <Section
+      title={$t('Facts')}
+      count={factsState.total ?? undefined}
+      divider
+      testid="memory-facts"
+    >
+      <Toolbar
+        activeCount={(query.search ? 1 : 0) + (query.status !== 'active' ? 1 : 0)}
+        filtersLabel={$t('Filters')}
+        closeLabel={$t('Close')}
+      >
+        {#snippet start()}
+          <form
+            class="w-full sm:w-72"
+            onsubmit={(e) => {
+              e.preventDefault();
+              commitSearch();
+            }}
+          >
+            <input
+              type="search"
+              class="input"
+              aria-label={$t('Search facts')}
+              placeholder={$t('Search fact text…')}
+              bind:value={searchText}
+              oninput={scheduleSearch}
+            />
+          </form>
+          <label class="flex items-center gap-2 text-body">
+            <span class="text-label text-ink-muted">{$t('Status')}</span>
+            <Select
+              class="w-40"
+              aria-label={$t('Fact status filter')}
+              value={query.status}
+              options={statusOptions}
+              onchange={(value) => go({ status: value as FactStatusFilter }, true)}
+            />
+          </label>
+        {/snippet}
+        {#snippet end()}
+          <button
+            type="button"
+            data-testid="add-fact"
+            class="btn-primary-sm"
+            onclick={() => {
+              notice = null;
+              showAddFact = true;
+            }}>{$t('Add fact')}</button
+          >
+        {/snippet}
+      </Toolbar>
 
-            <!-- Facts (the atomic detail) below, with a toolbar: search + status + add. -->
-            <div class="flex flex-col gap-3">
-              <div class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-                <h2 class="section-header">{$t('Facts')}</h2>
-                <div class="flex flex-wrap items-end gap-2">
-                  <form
-                    class="flex items-end gap-2"
-                    onsubmit={(e) => {
-                      e.preventDefault();
-                      reloadFactsFromFirstPage();
-                    }}
-                  >
-                    <input
-                      type="search"
-                      class="input w-44"
-                      aria-label={$t('Search facts')}
-                      placeholder={$t('Search fact text…')}
-                      bind:value={factSearch}
-                    />
-                    <button type="submit" class="btn-secondary">{$t('Search')}</button>
-                  </form>
-                  <label class="flex items-center gap-2 text-sm">
-                    <span class="field-label">{$t('Status')}</span>
-                    <Select
-                      class="w-40"
-                      aria-label={$t('Fact status filter')}
-                      value={factStatus}
-                      options={[
-                        { value: 'active', label: $t('Active') },
-                        { value: 'superseded', label: $t('Superseded') },
-                        { value: 'archived', label: $t('Archived') },
-                        { value: 'pruned', label: $t('Pruned') },
-                        { value: 'all', label: $t('All') },
-                      ]}
-                      onchange={(value) => {
-                        factStatus = value as FactStatusFilter;
-                        reloadFactsFromFirstPage();
-                      }}
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    data-testid="add-fact"
-                    class="btn-primary-sm"
-                    onclick={() => {
-                      notice = null;
-                      showAddFact = true;
-                    }}>{$t('Add fact')}</button
-                  >
-                </div>
-              </div>
-
-              {#if loadingFacts}
-                <p class="section-desc">{$t('Loading…')}</p>
-              {:else if facts.length === 0}
-                <div class="empty-state">
-                  <p>{$t('No facts for this scope and filter.')}</p>
-                </div>
-              {:else}
-                <div class="cards-table-frame">
-                  <table class="cards-table">
-                    <thead class="table-head">
-                      <tr>
-                        <th class="px-3 py-2">{$t('Subject')}</th>
-                        <th class="px-3 py-2">{$t('Fact')}</th>
-                        <th class="px-3 py-2">{$t('Status')}</th>
-                        <th class="px-3 py-2">{$t('Importance')}</th>
-                        <th class="px-3 py-2">{$t('Updated')}</th>
-                        <th class="px-3 py-2"></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {#each facts as fact (fact.id)}
-                        {@const badge = factBadge(fact)}
-                        <tr data-testid="fact-row" class="align-top">
-                          <td data-label={$t('Subject')} class="px-3 py-2">
-                            <span class="font-mono text-ink-strong">{fact.subjectKey}</span>
-                          </td>
-                          <td data-label={$t('Fact')} class="col-span-full px-3 py-2 text-ink-body">
-                            <span class="block whitespace-pre-wrap break-words"
-                              >{fact.factText}</span
-                            >
-                          </td>
-                          <td data-label={$t('Status')} class="px-3 py-2">
-                            <span class={badge.cls}>{badge.text}</span>
-                          </td>
-                          <td data-label={$t('Importance')} class="px-3 py-2 text-ink-muted">
-                            {fact.importance.toFixed(2)}
-                          </td>
-                          <td data-label={$t('Updated')} class="px-3 py-2 text-ink-muted">
-                            {formatTimestamp(fact.updatedAt, $locale)}
-                          </td>
-                          <td class="px-3 py-2 table-mode:text-right">
-                            <div class="flex justify-end gap-2">
-                              <button
-                                type="button"
-                                class="btn-secondary"
-                                onclick={() => startEditFact(fact)}>{$t('Edit')}</button
-                              >
-                              <button
-                                type="button"
-                                class="btn-danger-outline"
-                                onclick={() => askDeleteFact(fact)}>{$t('Delete')}</button
-                              >
-                            </div>
-                          </td>
-                        </tr>
-                      {/each}
-                    </tbody>
-                  </table>
-                </div>
-                {#if factsTotal > 0}
-                  <!-- Pager footer (client-side; facts load via $state, not the loader).
-                 Mirrors the requests-list pager but with buttons since there is no URL
-                 to link to. Shown even on a single page so the total count is visible. -->
-                  <div
-                    class="flex flex-col gap-3 text-sm text-ink-muted sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <span data-testid="pager-status">
-                      {$t('Page {page} of {pages}', { page: factPage, pages: factTotalPages })} ·
-                      {$t('{total} facts', { total: factsTotal })}
-                    </span>
-                    <nav class="flex items-center gap-1" aria-label={$t('Pagination')}>
-                      <button
-                        type="button"
-                        data-testid="pager-prev"
-                        class="btn-secondary"
-                        disabled={factPage <= 1}
-                        onclick={() => goFactPage(factPage - 1)}>{$t('Previous')}</button
-                      >
-                      {#each factPageItems as item, i (item === 'ellipsis' ? `e${i}` : item)}
-                        {#if item === 'ellipsis'}
-                          <span class="px-2 text-ink-muted" aria-hidden="true">…</span>
-                        {:else if item === factPage}
-                          <span
-                            data-testid="pager-page-current"
-                            aria-current="page"
-                            class="inline-flex h-9 min-w-9 items-center justify-center rounded border border-slate-800 bg-slate-800 px-2 text-sm font-medium text-white"
-                            >{item}</span
-                          >
-                        {:else}
-                          <button
-                            type="button"
-                            data-testid="pager-page"
-                            class="inline-flex h-9 min-w-9 cursor-pointer items-center justify-center rounded border border-slate-300 px-2 text-sm text-ink-body transition-colors hover:bg-slate-50"
-                            onclick={() => goFactPage(item)}>{item}</button
-                          >
-                        {/if}
-                      {/each}
-                      <button
-                        type="button"
-                        data-testid="pager-next"
-                        class="btn-secondary"
-                        disabled={factPage >= factTotalPages}
-                        onclick={() => goFactPage(factPage + 1)}>{$t('Next')}</button
-                      >
-                    </nav>
-                  </div>
-                {/if}
-              {/if}
-            </div>
-          </div>
-        {:else}
-          <div data-testid="memory-detail-empty" class="empty-state hidden @min-[72rem]/mem:block">
-            <p>{$t('Choose a scope or a key to see what the gateway remembers.')}</p>
-          </div>
+      {#if factsState.total === null && !factsState.error}
+        <p class="text-body text-ink-muted" role="status">{$t('Loading…')}</p>
+      {:else}
+        <DataTable
+          columns={factColumns}
+          rows={factsState.items}
+          rowKey={(row) => row.id}
+          cell={factCell}
+          onRowClick={startEditFact}
+          rowMenu={factMenu}
+          rowMenuLabel={$t('More actions')}
+          rowMenuTestid={() => 'fact-menu'}
+          rowTestid={() => 'fact-row'}
+          onMore={factsState.done || factsState.error
+            ? undefined
+            : () => void factsLoader.loadMore()}
+          loading={factsState.loading}
+          empty={noFacts}
+          stackBelow="mid"
+          testid="fact-list"
+        />
+        {#if factsState.loading && factsState.items.length > 0}
+          <p class="text-caption text-ink-muted" role="status">{$t('Loading…')}</p>
         {/if}
-      </div>
-    </div>
-  </div>
-</section>
+      {/if}
+      {#if factsState.error}
+        <div class="flex items-center gap-3" data-testid="facts-error">
+          <Callout tone="danger">{$t('Failed to load facts')}</Callout>
+          <button type="button" class="btn-secondary" onclick={() => void factsLoader.retry()}
+            >{$t('Retry')}</button
+          >
+        </div>
+      {/if}
+    </Section>
+  </Page>
+{/if}
 
 {#if showMcp}
   <ConnectMcpDialog onclose={() => (showMcp = false)} />

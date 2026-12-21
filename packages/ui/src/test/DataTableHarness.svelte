@@ -13,6 +13,7 @@
     withCell = true,
     onMore,
     onmenu,
+    onRowClick,
     stackBelow,
     loading = false,
     withTone = false,
@@ -23,6 +24,7 @@
     withCell?: boolean;
     onMore?: () => void;
     onmenu?: (id: string) => void;
+    onRowClick?: (row: Row) => void;
     stackBelow?: 'default' | 'mid' | 'compact';
     loading?: boolean;
     withTone?: boolean;
@@ -48,6 +50,7 @@
   rowHref={withHref ? (row: Row) => `/keys/${row.id}` : undefined}
   cell={withCell ? cell : undefined}
   rowMenu={withMenu ? menu : undefined}
+  {onRowClick}
   rowMenuLabel="More actions"
   rowTestid={(row: Row) => `row-${row.id}`}
   rowTone={withTone ? (row: Row) => (row.id === 'a' ? 'selected' : 'muted') : undefined}

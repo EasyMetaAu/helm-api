@@ -1,10 +1,14 @@
 // The admin Memory page's view state, kept in the URL so a refresh, back/forward and a
-// copied link restore the same view: ?view=scope|key, plus the selected scope
-// (?scope=account|project|resource|thread) or the selected key (?key=<id>). Pure
-// functions only.
-import type { MemoryStats } from '$lib/api/memory.js';
+// copied link restore the same view. Two levels:
+//
+//   /memory                      the list, on the Scope tab or (?tab=key) the Key tab
+//   /memory?scope=<scopeId>      one scope's page   (or ?key=<keyId> for one key's page)
+//        &q=<text>&status=<s>    its facts filter (search text, status; Active is the default)
+//
+// Pure functions only.
+import type { FactStatusFilter, MemoryStats } from '$lib/api/memory.js';
 
-export type MemoryView = 'scope' | 'key';
+export type MemoryTab = 'scope' | 'key';
 
 /** One memory scope: the account plus the optional project / resource / thread levels. */
 export interface SelectedScope {
@@ -15,12 +19,27 @@ export interface SelectedScope {
 }
 
 export interface MemoryQuery {
-  view: MemoryView;
+  /** Which list the page shows (and which tab a record page returns to). */
+  tab: MemoryTab;
+  /** Level 2 by scope, or null. */
   scope: SelectedScope | null;
+  /** Level 2 by key, or null. */
   key: string | null;
+  /** The facts search text of a record page ('' = none). */
+  search: string;
+  /** The facts status filter of a record page. */
+  status: FactStatusFilter;
 }
 
 const SEPARATOR = '|';
+
+export const FACT_STATUSES: readonly FactStatusFilter[] = [
+  'active',
+  'superseded',
+  'archived',
+  'pruned',
+  'all',
+];
 
 /** One string for one scope: the `?scope=` URL value and the picker option value. */
 export function scopeId(scope: SelectedScope): string {
@@ -51,23 +70,24 @@ export function parseScopeId(value: string | null): SelectedScope | null {
 
 export function parseMemoryQuery(sp: URLSearchParams): MemoryQuery {
   const key = sp.get('key')?.trim() || null;
-  const viewParam = sp.get('view');
-  // /memory?key=<id> is the link a key's detail page has always used: it opens By Key.
-  const view: MemoryView = viewParam === 'key' || (viewParam !== 'scope' && key) ? 'key' : 'scope';
-  return {
-    view,
-    scope: view === 'scope' ? parseScopeId(sp.get('scope')) : null,
-    key: view === 'key' ? key : null,
-  };
+  const scope = key ? null : parseScopeId(sp.get('scope'));
+  // `view=` is the old name of `tab=`; /memory?key=<id> has always opened a key's memory.
+  const tabParam = sp.get('tab') ?? sp.get('view');
+  const tab: MemoryTab = key || tabParam === 'key' ? 'key' : 'scope';
+  const statusParam = sp.get('status');
+  const status = FACT_STATUSES.find((value) => value === statusParam) ?? 'active';
+  return { tab, scope, key, search: sp.get('q')?.trim() ?? '', status };
 }
 
 export function memorySearch(query: MemoryQuery): string {
   const qs = new URLSearchParams();
-  if (query.view === 'key') {
-    qs.set('view', 'key');
-    if (query.key) qs.set('key', query.key);
-  } else if (query.scope) {
-    qs.set('scope', scopeId(query.scope));
+  if (query.key) qs.set('key', query.key);
+  else if (query.scope) qs.set('scope', scopeId(query.scope));
+  else if (query.tab === 'key') qs.set('tab', 'key');
+  if (query.key || query.scope) {
+    const search = query.search.trim();
+    if (search) qs.set('q', search);
+    if (query.status !== 'active') qs.set('status', query.status);
   }
   return qs.toString();
 }

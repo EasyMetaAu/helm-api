@@ -1317,8 +1317,10 @@
   "Lower priority than the chosen account": "選ばれたアカウントより優先度が低い",
   "Paid credits are a last resort": "有料クレジットは最後の手段",
   "Cache hit": "キャッシュヒット",
-  "Content": "コンテンツ",
+  "Content": "内容",
   "Cost and usage": "費用と使用量",
   "Key prefix": "キーのプレフィックス",
-  "This request was rebuilt from the session, so it can't be retried exactly.": "このリクエストはセッションから復元したもので、正確に再試行できません。"
+  "This request was rebuilt from the session, so it can't be retried exactly.": "このリクエストはセッションから復元したもので、正確に再試行できません。",
+  "Filters": "絞り込み",
+  "More actions": "その他の操作"
 }

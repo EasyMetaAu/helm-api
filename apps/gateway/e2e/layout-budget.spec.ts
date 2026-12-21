@@ -102,7 +102,13 @@ const PAGES: Array<{
     migrated: true,
     boxBudget: 5,
   },
-  { name: "memory", path: "/admin/memory", phase: "B", migrated: false },
+  { name: "memory", path: "/admin/memory", phase: "B", migrated: true },
+  {
+    name: "memory scope page",
+    path: "/admin/memory?scope=acct_e2e%7Cno-such-project%7C%7C",
+    phase: "B",
+    migrated: true,
+  },
   {
     name: "provider detail",
     path: "/admin/providers",

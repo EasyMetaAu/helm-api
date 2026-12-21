@@ -52,6 +52,13 @@ export const ENUM_LABELS = {
     embedding: 'Building search index',
     compactor: 'Compacting history',
   },
+  // Fact / reflection lifecycle status (memory page).
+  memoryFactStatus: {
+    active: 'Active',
+    superseded: 'Superseded',
+    archived: 'Archived',
+    pruned: 'Pruned',
+  },
   memoryJobStatus: { pending: 'Queued', running: 'Running', done: 'Done', failed: 'Job failed' },
   complexity: {
     simple: 'Simple',

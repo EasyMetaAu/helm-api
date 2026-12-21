@@ -29,6 +29,18 @@ describe('memory page loader', () => {
     expect(mocks.listScopes).toHaveBeenCalledWith({ limit: 50, offset: 0 });
     expect(mocks.getMemoryStats).toHaveBeenCalledWith();
     expect(mocks.listKeys).not.toHaveBeenCalled();
-    expect(data).toMatchObject({ scopePage: { rows: [], total: 0 }, initialKeyId: null });
+    expect(data).toMatchObject({ scopePage: { rows: [], total: 0 } });
+  });
+
+  it('does not read the URL, so a click that only changes ?scope= / ?key= / ?q= never reloads it', async () => {
+    // A SvelteKit load re-runs when it reads something from `url` that changed. The page
+    // reads its own URL state; the loader stays out of it.
+    const url = new Proxy(new URL('https://helm.test/memory?key=k1'), {
+      get(target, prop) {
+        throw new Error(`load read url.${String(prop)}`);
+      },
+    });
+    const data = await load({ url } as never);
+    expect(data).not.toHaveProperty('initialKeyId');
   });
 });

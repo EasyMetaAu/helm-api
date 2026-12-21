@@ -1320,5 +1320,7 @@
   "Content": "內容",
   "Cost and usage": "費用與用量",
   "Key prefix": "金鑰前綴",
-  "This request was rebuilt from the session, so it can't be retried exactly.": "這筆請求是依對話重建的，無法精確重試。"
+  "This request was rebuilt from the session, so it can't be retried exactly.": "這筆請求是依對話重建的，無法精確重試。",
+  "Filters": "篩選",
+  "More actions": "更多操作"
 }

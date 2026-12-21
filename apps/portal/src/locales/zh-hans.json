@@ -1320,5 +1320,7 @@
   "Content": "内容",
   "Cost and usage": "费用与用量",
   "Key prefix": "密钥前缀",
-  "This request was rebuilt from the session, so it can't be retried exactly.": "这条请求是根据会话重建的，无法精确重试。"
+  "This request was rebuilt from the session, so it can't be retried exactly.": "这条请求是根据会话重建的，无法精确重试。",
+  "Filters": "筛选",
+  "More actions": "更多操作"
 }

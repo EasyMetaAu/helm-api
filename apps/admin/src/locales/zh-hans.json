@@ -1699,6 +1699,8 @@
   "Lower priority than the chosen account": "优先级低于选中的账号",
   "Paid credits are a last resort": "付费额度只作最后备用",
   "Cache hit": "缓存命中",
+  "What the gateway has learned: the facts it remembers and a summary of each scope.": "网关长期记住的内容：它记住的事项，以及每个范围的总结。",
+  "Job details": "任务详情",
   "Content": "内容",
   "Cost and usage": "费用与用量",
   "Key prefix": "密钥前缀",

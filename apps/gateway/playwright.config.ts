@@ -63,6 +63,8 @@ const e2eEnv = {
 
 export default defineConfig({
   testDir: "./e2e",
+  // Only *.spec.ts are Playwright specs; *.test.ts next to e2e helpers are Vitest unit tests.
+  testMatch: /.*\.spec\.ts$/,
   fullyParallel: false,
   workers: 1,
   // Default expect timeout (5s) is tight for a real gateway (SQLite + SSR) driven by
