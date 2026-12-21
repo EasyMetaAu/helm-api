@@ -93,7 +93,7 @@
           label={$t("Reasoning")}
           summary={$t("{count} chars", { count: assembled.reasoning.length })}
         >
-          <p class="whitespace-pre-wrap text-caption text-ink-muted">
+          <p class="whitespace-pre-wrap break-words text-caption text-ink-muted [overflow-wrap:anywhere]">
             {assembled.reasoning}
           </p>
         </Disclosure>
@@ -103,7 +103,7 @@
     {#if assembled.content}
       <div
         data-testid="stream-final-content"
-        class="rounded bg-canvas p-3 text-body leading-relaxed whitespace-pre-wrap text-ink-body"
+        class="rounded bg-canvas p-3 text-body leading-relaxed whitespace-pre-wrap break-words text-ink-body [overflow-wrap:anywhere]"
       >
         {assembled.content}
       </div>
@@ -171,7 +171,7 @@
               {#if ev.data !== null}
                 <JsonTree value={ev.data} />
               {:else}
-                <span class="text-ink-muted">{ev.raw}</span>
+                <span class="break-words text-ink-muted [overflow-wrap:anywhere]">{ev.raw}</span>
               {/if}
             </div>
           </Disclosure>
