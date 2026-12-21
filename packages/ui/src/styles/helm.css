@@ -868,6 +868,55 @@
       align-items: start;
     }
   }
+  /* — Setting group — (SettingGroup.svelte, SettingGroups.svelte) — a label then hairline
+     rows, no box. The control column is 18rem and starts at the same x in every group;
+     selects and numbers fill it, switches sit on its left edge. It is set by the PAGE
+     width (`.ui-page` is the `page` container), so it does not depend on the viewport.
+     Under 40rem the control drops below its label, full width. */
+  .setting-group {
+    @apply flex min-w-0 flex-col gap-2;
+  }
+  .setting-group .setting-rows {
+    @apply border-t border-border-hair;
+  }
+  .setting-group .setting-row,
+  .setting-group .setting-row:first-child,
+  .setting-group .setting-row:last-child {
+    @apply py-3;
+  }
+  .setting-group .setting-row:first-child {
+    border-top-width: 0;
+  }
+  @container page (width >= 40rem) {
+    .setting-group .setting-row {
+      grid-template-columns: minmax(0, 1fr) 18rem;
+      column-gap: 2rem;
+      align-items: start;
+    }
+  }
+  /* Groups of one section: one column, or two balanced columns once each is >= 760px
+     (2 x 760 + a 3rem gap + 2.5rem page padding on both sides = 103rem). */
+  .setting-groups {
+    column-gap: 3rem;
+  }
+  .setting-groups > .setting-group {
+    break-inside: avoid;
+    margin-bottom: 2rem;
+  }
+  .setting-groups > .setting-group:last-child {
+    margin-bottom: 0;
+  }
+  @container page (width >= 103rem) {
+    .setting-groups {
+      column-count: 2;
+    }
+  }
+  /* A save bar inside a v2 `Page` cancels the page padding by its token, not a fixed 16/32. */
+  .ui-page .save-bar {
+    margin-inline: calc(var(--space-page) * -1);
+    margin-bottom: -2.5rem;
+    padding-inline: var(--space-page);
+  }
   @media (prefers-reduced-motion: no-preference) {
     .save-bar {
       animation: save-bar-in 160ms ease-out;

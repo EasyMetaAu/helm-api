@@ -4,7 +4,6 @@
     "apps/admin/src/lib/components/RequestPreview.svelte": 1,
     "apps/admin/src/routes/classifier/+page.svelte": 5,
     "apps/admin/src/routes/lanes/+page.svelte": 1,
-    "apps/admin/src/routes/settings/+page.svelte": 9,
     "apps/portal/src/lib/components/RequestPreview.svelte": 1,
     "apps/portal/src/routes/connect/+page.svelte": 4,
     "apps/portal/src/routes/login/+page.svelte": 1
@@ -15,7 +14,6 @@
     "apps/portal/src/routes/connect/+page.svelte": 1
   },
   "G4": {
-    "apps/admin/src/routes/settings/+page.svelte": 1,
     "apps/portal/src/routes/connect/+page.svelte": 1
   },
   "G5": {
@@ -88,7 +86,6 @@
     "apps/admin/src/routes/policies/+page.svelte": 2,
     "apps/admin/src/routes/providers/+page.svelte": 11,
     "apps/admin/src/routes/requests/+page.svelte": 5,
-    "apps/admin/src/routes/settings/+page.svelte": 19,
     "apps/portal/src/lib/components/AddFactDialog.svelte": 3,
     "apps/portal/src/lib/components/Conversation.svelte": 3,
     "apps/portal/src/lib/components/ConversationTurn.svelte": 11,
@@ -130,7 +127,6 @@
     "apps/admin/src/routes/classifier/+page.svelte": 3,
     "apps/admin/src/routes/lanes/+page.svelte": 1,
     "apps/admin/src/routes/providers/+page.svelte": 6,
-    "apps/admin/src/routes/settings/+page.svelte": 7,
     "apps/portal/src/lib/components/ConversationTurn.svelte": 2,
     "apps/portal/src/lib/components/LocaleSwitcher.svelte": 1,
     "apps/portal/src/lib/components/RefreshControl.svelte": 7,

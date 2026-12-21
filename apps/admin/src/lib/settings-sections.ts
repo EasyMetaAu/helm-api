@@ -14,12 +14,6 @@ export function parseSection(raw: string | null): SettingsSection {
   return SETTINGS_SECTIONS.find((id) => id === raw) ?? SETTINGS_SECTIONS[0];
 }
 
-/** The section to mark as current: the first one (in page order) among those in view. */
-export function activeSection(inView: Iterable<string>, current: SettingsSection): SettingsSection {
-  const visible = new Set(inView);
-  return SETTINGS_SECTIONS.find((id) => visible.has(id)) ?? current;
-}
-
 /** `search` (with or without a leading `?`) with `section` set; always starts with `?`. */
 export function sectionSearch(search: string, section: SettingsSection): string {
   const params = new URLSearchParams(search);

@@ -72,6 +72,8 @@ export { default as ReorderList } from './ReorderList.svelte';
 export { countFieldChanges, countKeyedChanges, isEqual } from './changes.js';
 export { dropIndex, keyboardTarget, moveItem } from './reorder.js';
 export { default as SettingRow } from './SettingRow.svelte';
+export { default as SettingGroup } from './SettingGroup.svelte';
+export { default as SettingGroups } from './SettingGroups.svelte';
 export { candidateStates, selectionColumns } from './request-detail/trail.js';
 export type { CandidateRow, CandidateState } from './request-detail/trail.js';
 // v2 layout primitives: pages compose these instead of hand-built cards and grids.
