@@ -8,7 +8,10 @@
   import { attemptCodeLabel } from '$lib/format/attempt-codes.js';
   import { t } from '$lib/i18n';
 
-  let { detail: d }: { detail: RequestDetail } = $props();
+  // `headline` is the one-line outcome. The request detail page shows that sentence in its
+  // conclusion bar instead, so it renders this block with `headline={false}`: only the
+  // explanatory lines remain, without a card around them.
+  let { detail: d, headline = true }: { detail: RequestDetail; headline?: boolean } = $props();
   // Explain the recorded trail only. A committed provider attempt is not proof
   // that the client received a complete stream.
   const delivered = $derived(d.status === 'ok' && d.stream_outcome === 'completed');
@@ -36,32 +39,38 @@
 </script>
 
 <section
-  class="card space-y-2 break-words text-sm"
-  aria-labelledby="routing-summary-title"
+  class="space-y-2 break-words text-sm {headline ? 'card' : ''}"
+  aria-labelledby={headline ? 'routing-summary-title' : undefined}
   data-testid="routing-explanation"
 >
-  <h2 id="routing-summary-title" class="section-header">{$t('What happened')}</h2>
-  <p class="font-medium text-ink-strong" role="status">
-    {#if d.stream_outcome === 'client_aborted'}
-      {$t('The client disconnected before the response completed.')}
-    {:else if d.status === 'error' && restrictedAttempt}
-      {$t('OpenAI blocked Codex usage for {account}.', {
-        account: d.serving_account ? servingAccountLabel(d.serving_account, $accountPrivacy) : '—',
-      })}
-    {:else if d.status === 'error' || (d.stream_outcome && d.stream_outcome !== 'completed')}
-      {$t('The response did not complete. Check the execution details below.')}
-    {:else if delivered && d.final_model}
-      {#if earlierFailure}
-        {$t('An earlier attempt failed; {model} completed the response.', { model: d.final_model })}
+  {#if headline}
+    <h2 id="routing-summary-title" class="section-header">{$t('What happened')}</h2>
+    <p class="font-medium text-ink-strong" role="status">
+      {#if d.stream_outcome === 'client_aborted'}
+        {$t('The client disconnected before the response completed.')}
+      {:else if d.status === 'error' && restrictedAttempt}
+        {$t('OpenAI blocked Codex usage for {account}.', {
+          account: d.serving_account
+            ? servingAccountLabel(d.serving_account, $accountPrivacy)
+            : '—',
+        })}
+      {:else if d.status === 'error' || (d.stream_outcome && d.stream_outcome !== 'completed')}
+        {$t('The response did not complete. Check the execution details below.')}
+      {:else if delivered && d.final_model}
+        {#if earlierFailure}
+          {$t('An earlier attempt failed; {model} completed the response.', {
+            model: d.final_model,
+          })}
+        {:else}
+          {$t('{model} completed the response.', { model: d.final_model })}
+        {/if}
+      {:else if d.final_model && d.status === 'ok'}
+        {$t('The request succeeded; stream completion was not recorded.')}
       {:else}
-        {$t('{model} completed the response.', { model: d.final_model })}
+        {$t('No completion evidence was recorded.')}
       {/if}
-    {:else if d.final_model && d.status === 'ok'}
-      {$t('The request succeeded; stream completion was not recorded.')}
-    {:else}
-      {$t('No completion evidence was recorded.')}
-    {/if}
-  </p>
+    </p>
+  {/if}
   {#if d.status === 'error' && restrictedAttempt}
     <p class="text-ink-body">
       {$t(

@@ -82,6 +82,15 @@ function rawRecord(overrides: Record<string, unknown> = {}): Record<string, unkn
 }
 
 describe('toDetail', () => {
+  it('maps the recorded session so the detail page can link to it, and leaves it null otherwise', () => {
+    expect(
+      toDetail(
+        rawRecord({ session: { ref: 'session_abc', label: 'Support case 42', source: 'header' } }),
+      ).session,
+    ).toEqual({ ref: 'session_abc', label: 'Support case 42', source: 'header' });
+    expect(toDetail(rawRecord()).session).toBeNull();
+  });
+
   it('uses the recorded terminal stream error instead of fabricating HTTP 0', () => {
     const detail = toDetail(
       rawRecord({

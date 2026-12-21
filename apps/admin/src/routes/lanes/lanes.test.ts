@@ -3,6 +3,7 @@ import { chooseValue, shownLabel } from '$lib/test/select';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Lane } from '$lib/api/lanes.js';
 import type { ModelOption } from '$lib/api/models.js';
+import { resetMockPage, setMockPage } from '$lib/test/app-stores.mock';
 import LanesPage from './+page.svelte';
 
 // The page consumes data from `load` (mocked via the `data` prop) and writes
@@ -167,5 +168,27 @@ describe('lanes page', () => {
     const cards = screen.getAllByTestId('lane-card');
     expect(within(cards[0]).getByRole('button', { name: /^delete$/i })).toBeEnabled();
     expect(within(cards[1]).getByRole('button', { name: /^delete$/i })).toBeDisabled();
+  });
+});
+
+describe('lanes page deep link (?lane=)', () => {
+  beforeEach(() => resetMockPage());
+
+  it('opens only the lane named in the address (a request detail links here)', () => {
+    setMockPage({ path: '/lanes?lane=premium' });
+    renderPage([lane('economy'), lane('balanced'), lane('premium')]);
+    const open = screen
+      .getAllByTestId('lane-card')
+      .filter((card) => (card as HTMLDetailsElement).open)
+      .map((card) => card.getAttribute('data-lane-name'));
+    expect(open).toEqual(['premium']);
+  });
+
+  it('leaves every lane closed without the param or for an unknown name', () => {
+    setMockPage({ path: '/lanes?lane=nope' });
+    renderPage([lane('economy'), lane('premium')]);
+    expect(
+      screen.getAllByTestId('lane-card').some((card) => (card as HTMLDetailsElement).open),
+    ).toBe(false);
   });
 });

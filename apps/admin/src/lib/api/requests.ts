@@ -163,6 +163,9 @@ export interface RequestDetail {
   // never the plaintext key (Principle 7); null when the record carries none.
   key_prefix: string | null;
   key_name: string | null;
+  // Body-free session metadata (same as the list row) — the detail page links to the
+  // session's requests. Null for legacy or sessionless requests.
+  session: SessionView | null;
   requested_model: string | null; // what the client asked for
   reasoning_effort: string | null; // effective value after policy/lane overrides
   served_provider: string | null; // concrete provider that served the request
@@ -721,6 +724,7 @@ export function toDetail(raw: RawDecisionRecord): RequestDetail {
     key_prefix:
       typeof raw.key_prefix === 'string' && raw.key_prefix.length > 0 ? raw.key_prefix : null,
     key_name: typeof raw.key_name === 'string' && raw.key_name.length > 0 ? raw.key_name : null,
+    session: normalizeSession(raw),
     requested_model: raw.requested_model ?? null,
     reasoning_effort: nonEmptyString(raw.reasoning_effort),
     served_provider: servedProvider(raw, attempts),

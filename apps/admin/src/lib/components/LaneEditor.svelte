@@ -225,6 +225,7 @@
 <details
   class="group rounded-lg border border-slate-200 bg-white"
   data-testid="lane-card"
+  data-lane-name={lane.name}
   bind:open={expanded}
 >
   <summary
