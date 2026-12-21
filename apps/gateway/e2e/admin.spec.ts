@@ -80,9 +80,9 @@ test.describe("admin lane editing", () => {
     const newPrimary = `e2e_edited_${Date.now()}`;
 
     await page.goto(`${BASE}/admin/lanes`);
-    const saveButton = page.getByRole("button", { name: /^save$/i });
-    await expect(saveButton.locator("..")).toHaveCSS("position", "fixed");
-    await expect(saveButton).toBeInViewport();
+    // The save bar only appears once something is edited, and it is part of the page
+    // flow (sticky), never a fixed overlay on top of the lane rows.
+    await expect(page.getByTestId("save-bar")).toHaveCount(0);
     // Scope the card by its heading so a lane that merely lists "economy" as a
     // fallback does not also match (the balanced card references economy).
     const card = page
@@ -96,6 +96,11 @@ test.describe("admin lane editing", () => {
     await primary.fill(newPrimary);
     await card.getByRole("switch", { name: /show in codex/i }).click();
     await card.getByRole("switch", { name: /show in claude code/i }).click();
+    const saveBar = page.getByTestId("save-bar");
+    await expect(saveBar).toBeVisible();
+    await expect(saveBar).toHaveCSS("position", "sticky");
+    const saveButton = saveBar.getByRole("button", { name: /^save$/i });
+    await expect(saveButton).toBeInViewport();
     await saveButton.click();
 
     // The one page-level success indicator appears after the atomic write-back.
@@ -114,14 +119,30 @@ test.describe("admin lane editing", () => {
 });
 
 test.describe("admin policy editing", () => {
-  test("policy save controls stay available on the long form", async ({ page }) => {
+  test("policy save bar appears with a change and stays available on the long form", async ({
+    page,
+  }) => {
     await page.goto(`${BASE}/admin/policies`);
-    const saveButton = page.getByRole("button", { name: /^save policies$/i });
-    const actions = saveButton.locator("..").locator("..");
-    await expect(actions).toHaveCSS("position", "fixed");
+    await expect(page.getByTestId("save-bar")).toHaveCount(0);
+    // Adding a rule is a change: the bar shows the count and sticks to the bottom.
+    await page.getByRole("button", { name: /^add policy$/i }).click();
+    const saveBar = page.getByTestId("save-bar");
+    await expect(saveBar).toBeVisible();
+    await expect(saveBar).toHaveCSS("position", "sticky");
+    await expect(saveBar.getByTestId("save-bar-count")).toHaveText(/1/);
+    const saveButton = saveBar.getByRole("button", { name: /^save$/i });
     await expect(saveButton).toBeInViewport();
 
     await saveButton.click();
+    await expect(page.getByTestId("policies-saved")).toBeVisible();
+
+    // Restore the throwaway config: remove the rule that was just added.
+    await page
+      .getByTestId("policy-row")
+      .last()
+      .getByRole("button", { name: /remove/i })
+      .click();
+    await page.getByTestId("save-bar").getByRole("button", { name: /^save$/i }).click();
     await expect(page.getByTestId("policies-saved")).toBeVisible();
   });
 });
@@ -265,7 +286,7 @@ test.describe("admin system settings", () => {
     const captureMode = page.getByTestId("capture-mode");
     await expect(captureMode).toHaveAttribute("data-value", "session");
     await chooseOption(captureMode, "none");
-    await page.getByRole("button", { name: /save settings/i }).click();
+    await page.getByTestId("save-bar").getByRole("button", { name: /^save$/i }).click();
     await expect(page.getByRole("status")).toBeVisible(); // "Saved" badge
 
     // Re-load: the persisted (config_kv) value is reflected.
@@ -274,7 +295,7 @@ test.describe("admin system settings", () => {
 
     // Restore the default so the throwaway DB doesn't affect other specs.
     await chooseOption(page.getByTestId("capture-mode"), "session");
-    await page.getByRole("button", { name: /save settings/i }).click();
+    await page.getByTestId("save-bar").getByRole("button", { name: /^save$/i }).click();
     await expect(page.getByRole("status")).toBeVisible();
   });
 });

@@ -337,6 +337,23 @@ describe('classifier edit shell', () => {
     });
   });
 
+  it('shows Saved after saving a config that carries a candidate list (the real server shape)', async () => {
+    const withChain = (): ClassifierConfig => {
+      const c = config();
+      c.eval.chain = [
+        { type: 'jev', model: 'typesafe/jev-1.13', timeout_ms: 1000, min_confidence: 0.6 },
+        { type: 'chat', model: 'economy', timeout_ms: 5000, min_confidence: 0 },
+      ];
+      return c;
+    };
+    saveClassifier.mockImplementation(() => Promise.resolve(withChain()));
+    renderPage(withChain(), 'review');
+    await fireEvent.click(screen.getByRole('checkbox', { name: /eval/i }));
+    await fireEvent.click(screen.getByRole('button', { name: /^save$/i }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'));
+    expect(screen.getAllByTestId('classifier-candidate')).toHaveLength(2);
+  });
+
   it('shows Saved after a successful save and then no bar', async () => {
     renderPage(config());
     await fireEvent.input(screen.getByLabelText(/confidence threshold/i), {

@@ -174,7 +174,7 @@
               <span class="field-help min-w-0 flex-1 basis-64">{GROUP_HELP[group.id]()}</span>
             </summary>
             <div class="@container">
-              <div class="grid items-start gap-2 @6xl:grid-cols-2">
+              <div class="grid grid-cols-1 items-start gap-2 @6xl:grid-cols-2">
                 {#each group.lanes as lane (lane.name)}
                   <LaneEditor
                     {lane}

@@ -56,8 +56,9 @@
   let thresholdText = $state(untrack(() => String(cfg.rules.confidence_threshold)));
 
   function candidates(config: ClassifierConfig): EvalCandidate[] {
+    // `config` can be a $state proxy (after a save); structuredClone throws on proxies.
     return structuredClone(
-      config.eval.chain ?? [
+      $state.snapshot(config.eval.chain) ?? [
         {
           type: 'chat',
           model: config.eval.model,
@@ -212,7 +213,7 @@
         {/if}
       </p>
 
-      <div class="grid items-start gap-4 @5xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div class="grid grid-cols-1 items-start gap-4 @5xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <section class="card @container flex flex-col gap-3">
           <div class="flex flex-col gap-1">
             <h2 class="section-header">{$t('Classifier settings')}</h2>
@@ -299,7 +300,7 @@
         </details>
       </div>
     {:else}
-      <div class="grid items-start gap-4 @5xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div class="grid grid-cols-1 items-start gap-4 @5xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div class="flex min-w-0 flex-col gap-4">
           <section class="card @container flex flex-col gap-3">
             <div class="flex flex-col gap-1">

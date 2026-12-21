@@ -345,7 +345,9 @@
 
   {#if data.settings}
     <div class="@container">
-      <div class="grid items-start gap-x-8 gap-y-4 @4xl:grid-cols-[13rem_minmax(0,1fr)]">
+      <div
+        class="grid grid-cols-1 items-start gap-x-8 gap-y-4 @4xl:grid-cols-[13rem_minmax(0,1fr)]"
+      >
         <!-- Section index: horizontal tabs on a phone, a sticky list beside the sections on
              wider screens. The current section is also in the address (?section=). -->
         <nav
@@ -373,7 +375,9 @@
               <p class="section-desc">{$t('Routing, limits, queues, and request shaping.')}</p>
             </div>
 
-            <div class="grid items-start gap-4 @5xl:grid-cols-2 @min-[100rem]:grid-cols-3">
+            <div
+              class="grid grid-cols-1 items-start gap-4 @5xl:grid-cols-2 @min-[100rem]:grid-cols-3"
+            >
               <section class="card @container flex flex-col gap-3 text-sm">
                 <h3 class="text-base font-semibold text-slate-900">{$t('Routing')}</h3>
                 <SettingRow
@@ -626,61 +630,65 @@
               </p>
             </div>
 
-            <section class="card @container flex flex-col gap-3 text-sm">
-              <SettingRow
-                title={$t('Request content storage')}
-                help={$t(
-                  'Session mode stores repeated conversation history once, reconstructs each request semantically, and keeps available response snapshots.',
-                )}
-              >
-                {#snippet control({ id, describedby })}
-                  <Select
-                    {id}
-                    aria-describedby={describedby}
-                    data-testid="capture-mode"
-                    class="w-64"
-                    value={captureMode()}
-                    options={[
-                      { value: 'none', label: $t(enumLabel('payloadMode', 'none')) },
-                      { value: 'payload', label: $t(enumLabel('payloadMode', 'payload')) },
-                      { value: 'session', label: $t(enumLabel('payloadMode', 'session')) },
-                    ]}
-                    onchange={(value) => setCaptureMode(value)}
-                  />
-                {/snippet}
-              </SettingRow>
-              <SettingRow
-                title={$t('Keep request/session content for (days)')}
-                help={$t(
-                  'Full payloads expire by request age; whole session transcripts expire after their last activity.',
-                )}
-              >
-                {#snippet control({ id, describedby })}
-                  <input
-                    {id}
-                    aria-describedby={describedby}
-                    type="number"
-                    min="1"
-                    max="3650"
-                    data-testid="retention-days"
-                    class="input-sm w-40"
-                    bind:value={form.payload_retention_days}
-                  />
-                {/snippet}
-              </SettingRow>
-              <div class="flex flex-col gap-1 border-t border-border-hair pt-3">
-                <p class="field-help text-amber-600">
-                  {$t(
-                    'Privacy note: full payload and session modes store request and response content, which may include tool arguments, reasoning, and media. Choose metadata only to store no bodies.',
+            <div class="grid grid-cols-1 items-start gap-4 @5xl:grid-cols-2">
+              <section class="card @container flex flex-col gap-3 text-sm">
+                <SettingRow
+                  title={$t('Request content storage')}
+                  help={$t(
+                    'Session mode stores repeated conversation history once, reconstructs each request semantically, and keeps available response snapshots.',
                   )}
-                </p>
-                <p class="field-help">{$t('Only affects requests made after you save.')}</p>
-                <p class="field-help">
-                  {$t('A single key can have its own setting.')}
-                  <a class="link-inline" href={`${base}/keys`}>{$t('API Keys')}</a>
-                </p>
-              </div>
-            </section>
+                >
+                  {#snippet control({ id, describedby })}
+                    <Select
+                      {id}
+                      aria-describedby={describedby}
+                      data-testid="capture-mode"
+                      class="w-64"
+                      value={captureMode()}
+                      options={[
+                        { value: 'none', label: $t(enumLabel('payloadMode', 'none')) },
+                        { value: 'payload', label: $t(enumLabel('payloadMode', 'payload')) },
+                        { value: 'session', label: $t(enumLabel('payloadMode', 'session')) },
+                      ]}
+                      onchange={(value) => setCaptureMode(value)}
+                    />
+                  {/snippet}
+                </SettingRow>
+                <SettingRow
+                  title={$t('Keep request/session content for (days)')}
+                  help={$t(
+                    'Full payloads expire by request age; whole session transcripts expire after their last activity.',
+                  )}
+                >
+                  {#snippet control({ id, describedby })}
+                    <input
+                      {id}
+                      aria-describedby={describedby}
+                      type="number"
+                      min="1"
+                      max="3650"
+                      data-testid="retention-days"
+                      class="input-sm w-40"
+                      bind:value={form.payload_retention_days}
+                    />
+                  {/snippet}
+                </SettingRow>
+              </section>
+              <section class="card flex flex-col gap-1 text-sm">
+                <div class="flex flex-col gap-1">
+                  <p class="field-help text-amber-600">
+                    {$t(
+                      'Privacy note: full payload and session modes store request and response content, which may include tool arguments, reasoning, and media. Choose metadata only to store no bodies.',
+                    )}
+                  </p>
+                  <p class="field-help">{$t('Only affects requests made after you save.')}</p>
+                  <p class="field-help">
+                    {$t('A single key can have its own setting.')}
+                    <a class="link-inline" href={`${base}/keys`}>{$t('API Keys')}</a>
+                  </p>
+                </div>
+              </section>
+            </div>
           </section>
 
           <!-- ——— Logging ——— -->
@@ -688,26 +696,28 @@
             <div class="flex flex-col gap-1">
               <h2 class="section-header">{$t('Logging')}</h2>
             </div>
-            <section class="card @container flex flex-col gap-3 text-sm">
-              <SettingRow
-                title={$t('Log level')}
-                help={$t('How much detail the gateway writes to its logs.')}
-              >
-                {#snippet control({ id, describedby })}
-                  <Select
-                    {id}
-                    aria-describedby={describedby}
-                    data-testid="log-level"
-                    class="w-64"
-                    bind:value={form.log_level}
-                    options={LOG_LEVEL_OPTIONS.map((level) => ({
-                      value: level,
-                      label: logLevelLabels[level],
-                    }))}
-                  />
-                {/snippet}
-              </SettingRow>
-            </section>
+            <div class="grid grid-cols-1 items-start gap-4 @5xl:grid-cols-2">
+              <section class="card @container flex flex-col gap-3 text-sm">
+                <SettingRow
+                  title={$t('Log level')}
+                  help={$t('How much detail the gateway writes to its logs.')}
+                >
+                  {#snippet control({ id, describedby })}
+                    <Select
+                      {id}
+                      aria-describedby={describedby}
+                      data-testid="log-level"
+                      class="w-64"
+                      bind:value={form.log_level}
+                      options={LOG_LEVEL_OPTIONS.map((level) => ({
+                        value: level,
+                        label: logLevelLabels[level],
+                      }))}
+                    />
+                  {/snippet}
+                </SettingRow>
+              </section>
+            </div>
           </section>
 
           <!-- ——— Data retention & cleanup ——— -->
@@ -721,7 +731,7 @@
               </p>
             </div>
 
-            <div class="grid items-start gap-4 @5xl:grid-cols-2">
+            <div class="grid grid-cols-1 items-start gap-4 @5xl:grid-cols-2">
               <section class="card @container flex flex-col gap-3 text-sm">
                 <h3 class="text-base font-semibold text-slate-900">{$t('Cleanup schedule')}</h3>
                 <SettingRow
