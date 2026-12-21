@@ -29,10 +29,10 @@
 </script>
 
 <header
-  class="flex flex-col gap-3 pb-2 sm:flex-row sm:items-start sm:justify-between {className}"
+  class="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 pb-2 {className}"
   data-testid="page-header"
 >
-  <div class="flex min-w-0 flex-col gap-1">
+  <div class="flex min-w-0 flex-[1_1_20rem] flex-col gap-1">
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
       <h1 class="page-title">{title}</h1>
       {#if titleExtra}{@render titleExtra()}{/if}
@@ -45,7 +45,10 @@
     {/if}
   </div>
   {#if secondary || primary}
-    <div class="flex shrink-0 flex-wrap items-center gap-2" data-testid="page-header-actions">
+    <div
+      class="flex max-w-full shrink-0 flex-wrap items-center gap-2"
+      data-testid="page-header-actions"
+    >
       {#if secondary}{@render secondary()}{/if}
       {#if primary}{@render primary()}{/if}
     </div>

@@ -12,11 +12,14 @@
     value: string;
     unit?: string;
     hint?: string | Snippet;
-    delta?: { text: string; trend: 'up' | 'down' };
+    /** `title` is the hover text (e.g. the baseline the change is measured against). */
+    delta?: { text: string; trend: 'up' | 'down'; title?: string };
     /** Makes the value a link (e.g. errors → the filtered request list). */
     href?: string;
     tone?: 'warn' | 'danger';
     testid?: string;
+    /** Hover explanation of the label (e.g. how a rate is measured). */
+    title?: string;
   };
 
   const MAX_STATS = 7;
@@ -47,7 +50,7 @@
   <dl data-ui="stat-strip" data-testid={testid} class="stat-strip" style:--stat-min={min}>
     {#each shown as item (item.key)}
       <div data-testid={item.testid} data-tone={item.tone} class="flex min-w-0 flex-col gap-1">
-        <dt class="text-caption text-ink-muted">{item.label}</dt>
+        <dt class="text-caption text-ink-muted" title={item.title}>{item.label}</dt>
         <dd class="m-0 flex min-w-0 flex-col gap-1">
           {#if item.href}
             <a href={item.href} class="stat-value hover:underline"
@@ -59,7 +62,9 @@
             >
           {/if}
           {#if item.delta}
-            <span class="kpi-delta" data-trend={item.delta.trend}>{item.delta.text}</span>
+            <span class="kpi-delta" data-trend={item.delta.trend} title={item.delta.title}
+              >{item.delta.text}</span
+            >
           {/if}
           {#if typeof item.hint === 'function'}
             <span class="text-caption text-ink-muted">{@render item.hint()}</span>

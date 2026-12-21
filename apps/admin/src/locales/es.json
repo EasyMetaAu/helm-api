@@ -1707,6 +1707,8 @@
   "The period chosen under Usage applies here too.": "Aquí también se aplica el período elegido en Uso.",
   "Updated {time}": "Actualizado a las {time}",
   "of": "de",
+  "Show {count} more models": "Mostrar {count} modelos más",
+  "Show fewer models": "Mostrar menos modelos",
   "A request that waits longer than this is turned away as too busy.": "Una solicitud que espere más que este tiempo se rechaza por exceso de tráfico.",
   "A request that waits longer than this is turned away as temporarily unavailable.": "Una solicitud que espere más que este tiempo se rechaza por no estar disponible temporalmente.",
   "The line can hold this many times the key’s limit, but never fewer than the minimum above. 0 always uses the minimum.": "La cola admite tantas veces el límite de la clave como indique este valor, pero nunca menos que el mínimo de arriba. Con 0 se usa siempre el mínimo.",

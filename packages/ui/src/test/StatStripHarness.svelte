@@ -7,10 +7,11 @@
     value: string;
     unit?: string;
     hint?: string;
-    delta?: { text: string; trend: 'up' | 'down' };
+    delta?: { text: string; trend: 'up' | 'down'; title?: string };
     href?: string;
     tone?: 'warn' | 'danger';
     testid?: string;
+    title?: string;
   };
 
   let { items, min }: { items: Item[]; min?: string } = $props();

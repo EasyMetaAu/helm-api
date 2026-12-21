@@ -1,10 +1,15 @@
 <script lang="ts">
   import { errorText } from "$lib/errors";
   import {
-    CHART_OTHER_COLOR,
-    modelShareRows,
-    PageHeader,
+    EmptyState,
+    Page,
+    RankedBars,
+    rankModels,
+    Section,
     Segmented,
+    StatStrip,
+    TrendLegend,
+    trendLegend,
     trendPoints,
   } from "@helm/ui";
   import { untrack } from "svelte";
@@ -22,11 +27,11 @@
     formatNumber,
   } from "$lib/format";
   import { formatTrendTick, pctDelta } from "$lib/dashboard-chart";
-  import ModelShareCard from "$lib/components/ModelShareCard.svelte";
   import RangeBar from "$lib/components/RangeBar.svelte";
   import RefreshControl from "$lib/components/RefreshControl.svelte";
   import RequestsTable from "$lib/components/RequestsTable.svelte";
   import TokenTrendChart from "$lib/components/TokenTrendChart.svelte";
+  import { budgetLine } from "$lib/overview-budget";
   import {
     overviewBucket,
     overviewSearch,
@@ -200,8 +205,8 @@
       })),
     ),
   );
-  const shareRows = $derived(
-    modelShareRows(
+  const ranking = $derived(
+    rankModels(
       (stats?.by_model ?? []).map((m) => ({
         name: m.model ?? $t("unknown"),
         tokens: m.total_tokens,
@@ -210,9 +215,15 @@
       { otherLabel: $t("Other") },
     ),
   );
+  const legend = $derived(
+    trendLegend({
+      input: $t("Input tokens"),
+      cached: $t("Cached tokens"),
+      output: $t("Output tokens"),
+    }),
+  );
 
-  // "By model" table: every model with request count and share of all tokens, coloured by
-  // its donut rank (grey when folded into "Other").
+  // "By model" table: every model with request count and share of all tokens.
   type ModelRow = {
     model: string;
     requests: number;
@@ -222,9 +233,6 @@
     cost: number | null;
     sharePct: number;
   };
-  const modelColor = $derived(
-    new Map(shareRows.map((row) => [row.name, row.color] as const)),
-  );
   const modelTotalTokens = $derived(
     (stats?.by_model ?? []).reduce((sum, m) => sum + m.total_tokens, 0),
   );
@@ -269,16 +277,10 @@
       : []),
   ]);
 
-  // Budget: percent used against the cap when there is one (docs/12 §4.3).
+  // Budget: one line under the numbers (docs/12 §4.3).
   const budget = $derived(stats?.budget ?? null);
   const spent = $derived(stats?.totals.cost_usd ?? 0);
-  const budgetSpent = $derived(budget?.current_cycle?.spend_usd?.used ?? spent);
-  const spendCap = $derived(budget?.spend_usd ?? null);
-  const spendPct = $derived(
-    spendCap && spendCap > 0
-      ? Math.min(100, (budgetSpent / spendCap) * 100)
-      : null,
-  );
+  const budgetInfo = $derived(budgetLine(budget, spent));
 
   const successRate = $derived(
     stats && stats.totals.requests > 0
@@ -331,239 +333,284 @@
   function detailHref(requestId: string): string {
     return `${base}/requests/${encodeURIComponent(requestId)}`;
   }
+
+  // ── The numbers, as ONE strip (seven at most: the error count rides on the success rate) ──
+  function deltaOf(delta: Delta | undefined, fmt: (n: number) => string) {
+    if (!delta || delta.pct === null || !deltaLabel) return undefined;
+    return {
+      text: `${Math.abs(delta.pct)}% ${deltaLabel}`,
+      trend: delta.pct >= 0 ? ("up" as const) : ("down" as const),
+      title: $t("Previous: {value}", { value: fmt(delta.base) }),
+    };
+  }
+  const statItems = $derived(
+    stats
+      ? [
+          {
+            key: "requests",
+            label: $t("Requests"),
+            value: formatTokens(stats.totals.requests),
+            delta: deltaOf(deltas?.requests, formatTokens),
+            testid: "stat-requests",
+          },
+          {
+            key: "success",
+            label: $t("Success rate"),
+            value: successRate === null ? "—" : `${successRate}%`,
+            delta: deltaOf(deltas?.successRate, (n) => `${Math.round(n)}%`),
+            hint: outcomeHint,
+            testid: "stat-success",
+          },
+          {
+            key: "tokens",
+            label: $t("Total tokens"),
+            value: formatTokens(stats.totals.total_tokens),
+            delta: deltaOf(deltas?.totalTokens, formatTokens),
+            testid: "stat-tokens",
+          },
+          {
+            key: "spend",
+            label: $t("Spend"),
+            value: formatUsd(spent),
+            delta: deltaOf(deltas?.spend, formatUsd),
+            testid: "stat-spend",
+          },
+          {
+            key: "latency",
+            label: $t("Avg latency"),
+            value:
+              stats.totals.avg_latency_ms == null
+                ? "—"
+                : formatDurationMs(stats.totals.avg_latency_ms),
+            testid: "stat-latency",
+          },
+          {
+            key: "speed",
+            label: $t("Avg speed"),
+            value: avgTps,
+            unit: avgTps === "—" ? undefined : $t("tok/s"),
+            testid: "stat-speed",
+          },
+          {
+            key: "cache",
+            label: $t("Cache hit rate"),
+            value:
+              stats.totals.cache_hit_rate == null
+                ? "—"
+                : new Intl.NumberFormat($locale, {
+                    style: "percent",
+                    maximumFractionDigits: 1,
+                  }).format(stats.totals.cache_hit_rate),
+            hint: cacheHint,
+            testid: "stat-cache",
+          },
+        ]
+      : [],
+  );
 </script>
 
-{#snippet deltaBadge(delta: Delta | undefined, fmt: (n: number) => string)}
-  {#if delta && delta.pct !== null && deltaLabel}
-    <div
-      class="kpi-delta"
-      title={$t("Previous: {value}", { value: fmt(delta.base) })}
-    >
-      {delta.pct >= 0 ? "↑" : "↓"}{Math.abs(delta.pct)}% {deltaLabel}
-    </div>
+
+{#snippet outcomeHint()}
+  {#if stats}
+    <span class="flex flex-wrap gap-x-2">
+      {#if stats.totals.error_count > 0}
+        <a data-testid="stat-errors-link" class="link-inline" href={errorsHref}>
+          {$t("Errors: {count}", { count: formatTokens(stats.totals.error_count) })}
+        </a>
+      {:else}
+        <span>{$t("Errors: {count}", { count: formatTokens(stats.totals.error_count) })}</span>
+      {/if}
+      <span
+        >{$t("Successful: {count}", {
+          count: formatTokens(stats.totals.ok_count),
+        })}</span
+      >
+    </span>
   {/if}
 {/snippet}
 
-<div class="@container w-full" data-testid="overview">
-  <PageHeader class="mb-4" title={$t("Overview")}>
-    {#snippet secondary()}
-      <RefreshControl onRefresh={() => load()} />
-    {/snippet}
-  </PageHeader>
+{#snippet cacheHint()}
+  {#if stats}
+    {$t("Cached tokens: {count}", {
+      count: formatTokens(stats.totals.cached_tokens),
+    })}
+  {/if}
+{/snippet}
 
-  <RangeBar
-    class="mb-4"
-    {range}
-    bind:start={customStart}
-    bind:end={customEnd}
-    active={customActive}
-    max={today}
-    onselect={selectRange}
-    onapply={applyCustom}
-    onclear={clearCustom}
+{#snippet trendLegendActions()}
+  <TrendLegend items={legend} />
+{/snippet}
+
+{#snippet breakdownTabs()}
+  <Segmented
+    data-testid="breakdown-tabs"
+    label={$t("Usage breakdown")}
+    value={tab}
+    options={tabOptions}
+    onchange={(next) => selectTab(next as OverviewTab)}
   />
+{/snippet}
 
-  {#if error}
-    <p class="alert-error">{error}</p>
-  {:else if loading && !stats}
-    <p class="section-desc">{$t("Loading…")}</p>
-  {:else if isEmpty}
-    <div class="card text-center">
-      <h2 class="section-header mb-2">{$t("No requests yet")}</h2>
-      <p class="section-desc mb-4">
-        {$t(
-          "Connect a client to start routing through Helm. Pick your tool to get set up.",
-        )}
-      </p>
-      <a class="btn-primary inline-block" href={`${base}/connect`}
-        >{$t("Set up a client")}</a
-      >
-    </div>
+<!-- One column, top to bottom: the page head (title, window and refresh on the right), the
+     numbers strip with the budget line under it, the trend, tokens by model as ranked bars,
+     the per-model / per-day table, then the recent requests. Sections never share a row. -->
+<Page
+  title={$t("Overview")}
+  testid="overview"
+  state={error ? "error" : loading && !stats ? "loading" : "ready"}
+  error={{ message: error, onretry: () => load() }}
+  loadingLabel={$t("Loading…")}
+  retryLabel={$t("Retry")}
+>
+  {#snippet secondary()}
+    <RangeBar
+      {range}
+      bind:start={customStart}
+      bind:end={customEnd}
+      active={customActive}
+      max={today}
+      onselect={selectRange}
+      onapply={applyCustom}
+      onclear={clearCustom}
+    />
+    <RefreshControl onRefresh={() => load()} />
+  {/snippet}
+
+  {#if isEmpty}
+    <!-- Zero requests → onboarding, not an empty dashboard (§3). -->
+    <EmptyState
+      title={$t("No requests yet")}
+      description={$t(
+        "Connect a client to start routing through Helm. Pick your tool to get set up.",
+      )}
+    >
+      {#snippet action()}
+        <a class="btn-primary" href={`${base}/connect`}>{$t("Set up a client")}</a>
+      {/snippet}
+    </EmptyState>
   {:else if stats}
-    <div class="flex flex-col gap-4" class:opacity-60={loading}>
-      <!-- KPI row: 2 columns on a phone, 4 from 48rem, all 8 from 96rem. -->
-      <div
-        class="grid grid-cols-2 gap-3 @3xl:grid-cols-4 @min-[96rem]:grid-cols-8 lg:gap-4"
-      >
-        <div class="card kpi" data-testid="stat-requests">
-          <div class="kpi-label">{$t("Requests")}</div>
-          <div class="kpi-value">{formatTokens(stats.totals.requests)}</div>
-          {@render deltaBadge(deltas?.requests, formatTokens)}
-        </div>
-        <div class="card kpi">
-          <div class="kpi-label">{$t("Success rate")}</div>
-          <div class="kpi-value">
-            {successRate === null ? "—" : `${successRate}%`}
-          </div>
-          {@render deltaBadge(deltas?.successRate, (n) => `${Math.round(n)}%`)}
-        </div>
-        <div class="card kpi">
-          <div class="kpi-label">{$t("Total tokens")}</div>
-          <div class="kpi-value">{formatTokens(stats.totals.total_tokens)}</div>
-          {@render deltaBadge(deltas?.totalTokens, formatTokens)}
-        </div>
-        <div class="card kpi">
-          <div class="kpi-label">{$t("Spend")}</div>
-          <div class="kpi-value">{formatUsd(spent)}</div>
-          {@render deltaBadge(deltas?.spend, formatUsd)}
-        </div>
-        <div class="card kpi">
-          <div class="kpi-label">{$t("Errors")}</div>
-          <div class="kpi-value">{formatTokens(stats.totals.error_count)}</div>
-          <div class="kpi-delta">
-            {#if stats.totals.error_count > 0}
-              <a
-                data-testid="stat-errors-link"
-                class="link-inline"
-                href={errorsHref}
-              >
-                {$t("Successful: {count}", {
-                  count: formatTokens(stats.totals.ok_count),
-                })}
-              </a>
-            {:else}
-              {$t("Successful: {count}", {
-                count: formatTokens(stats.totals.ok_count),
-              })}
-            {/if}
-          </div>
-        </div>
-        <div class="card kpi">
-          <div class="kpi-label">{$t("Avg latency")}</div>
-          <div class="kpi-value">
-            {stats.totals.avg_latency_ms == null
-              ? "—"
-              : formatDurationMs(stats.totals.avg_latency_ms)}
-          </div>
-        </div>
-        <div class="card kpi">
-          <div class="kpi-label">{$t("Avg speed")}</div>
-          <div class="kpi-value">
-            {avgTps}{#if avgTps !== "—"}<span class="kpi-unit">{$t("tok/s")}</span>{/if}
-          </div>
-        </div>
-        <div class="card kpi">
-          <div class="kpi-label">{$t("Cache hit rate")}</div>
-          <div class="kpi-value">
-            {stats.totals.cache_hit_rate == null
-              ? "—"
-              : new Intl.NumberFormat($locale, {
-                  style: "percent",
-                  maximumFractionDigits: 1,
-                }).format(stats.totals.cache_hit_rate)}
-          </div>
-          <div class="kpi-delta">
-            {$t("Cached tokens: {count}", {
-              count: formatTokens(stats.totals.cached_tokens),
-            })}
-          </div>
-        </div>
-      </div>
+    <div
+      class="flex flex-col gap-[var(--space-section)]"
+      class:opacity-60={loading}
+    >
+      <Section title={$t("Usage")} testid="usage-summary">
+        <StatStrip items={statItems} testid="overview-stats" />
 
-      <!-- Budget: what this cycle has used, what is left, and when it resets. -->
-      <section class="card" data-testid="budget-card">
-        <h2 class="section-header mb-3">{$t("Your budget")}</h2>
-        {#if spendCap === null}
-          <p class="section-desc">{$t("No spend limit.")}</p>
-        {:else}
-          <div class="flex items-center justify-between text-sm">
-            <span>{formatUsd(budgetSpent)} {$t("of")} {formatUsd(spendCap)}</span>
-            <span class="text-ink-muted"
-              >{spendPct !== null ? `${Math.round(spendPct)}%` : ""}</span
-            >
-          </div>
-          <div
-            class="progress-track mt-1.5"
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(spendPct ?? 0)}
-            aria-label={$t("Your budget")}
-          >
-            <div class="progress-bar" style:width={`${spendPct ?? 0}%`}></div>
-          </div>
-          <dl class="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div>
-              <dt class="text-caption text-ink-muted">{$t("Used this cycle")}</dt>
-              <dd class="tabular-nums text-ink-strong" data-testid="budget-used">
-                {formatUsd(budgetSpent)}
-              </dd>
-            </div>
-            <div>
-              <dt class="text-caption text-ink-muted">{$t("Remaining")}</dt>
-              <dd class="tabular-nums text-ink-strong" data-testid="budget-remaining">
-                {formatUsd(Math.max(0, spendCap - budgetSpent))}
-              </dd>
-            </div>
-            {#if budget?.current_cycle}
-              <div>
-                <dt class="text-caption text-ink-muted">{$t("Next reset")}</dt>
-                <dd class="text-ink-strong" data-testid="budget-reset">
-                  {formatTimestamp(budget.current_cycle.resets_at, $locale)}
-                </dd>
-              </div>
+        <!-- Budget: what this cycle has used, what is left, and when it resets. One line. -->
+        <div class="flex flex-col gap-1" data-testid="budget-card">
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-body">
+            <span class="font-medium text-ink">{$t("Your budget")}</span>
+            {#if budgetInfo.spend === null}
+              <span class="text-ink-muted">{$t("No spend limit.")}</span>
+            {:else}
+              <span class="tabular-nums text-ink">
+                <span class="font-medium" data-testid="budget-used"
+                  >{formatUsd(budgetInfo.spend.used)}</span
+                >
+                {$t("of")}
+                {formatUsd(budgetInfo.spend.cap)}
+              </span>
+              <span
+                class="progress-track max-w-48 min-w-24 flex-1"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(budgetInfo.spend.pct)}
+                aria-label={$t("Your budget")}
+              >
+                <span
+                  class="progress-bar block {budgetInfo.spend.pct >= 100
+                    ? 'bg-danger'
+                    : 'bg-action'}"
+                  style:width={`${budgetInfo.spend.pct}%`}
+                ></span>
+              </span>
+              <span class="tabular-nums text-ink-muted"
+                >{Math.round(budgetInfo.spend.pct)}%</span
+              >
+              <span class="text-ink-muted">
+                {$t("Remaining")}
+                <span
+                  class="tabular-nums text-ink"
+                  data-testid="budget-remaining"
+                  >{formatUsd(budgetInfo.spend.remaining)}</span
+                >
+              </span>
             {/if}
-          </dl>
-          {#if budget?.window_seconds && budget.weekly_anchor == null}
-            <p class="field-help mt-2">
+            {#if budgetInfo.resetsAt}
+              <span class="text-ink-muted">
+                {$t("Next reset")}
+                <span class="text-ink" data-testid="budget-reset"
+                  >{formatTimestamp(budgetInfo.resetsAt, $locale)}</span
+                >
+              </span>
+            {/if}
+          </div>
+          {#if budgetInfo.spend !== null && budgetInfo.resetsEveryHours !== null}
+            <p class="text-caption text-ink-muted">
               {$t("Resets every {hours}h. Over budget: {behavior}.", {
-                hours: Math.round((budget.window_seconds ?? 0) / 3600),
+                hours: budgetInfo.resetsEveryHours,
                 behavior: $t(enumLabel("overBudget", budget?.behavior)),
               })}
             </p>
           {/if}
-        {/if}
-        {#if budget?.current_cycle}
-          {#each [{ label: $t("Requests"), unit: budget.current_cycle.requests }, { label: $t("Tokens"), unit: budget.current_cycle.tokens }] as item (item.label)}
-            {#if item.unit}
-              <p class="mt-1 text-sm">
-                {item.label}: {$t("{used} used, {remaining} remaining of {limit}", {
-                  used: formatNumber(item.unit.used, $locale),
-                  remaining: formatNumber(Math.max(0, item.unit.remaining), $locale),
-                  limit: formatNumber(item.unit.limit, $locale),
-                })}
-              </p>
-            {/if}
+          {#each budgetInfo.units as item (item.kind)}
+            <p class="text-caption text-ink-muted">
+              {item.kind === "requests" ? $t("Requests") : $t("Tokens")}: {$t(
+                "{used} used, {remaining} remaining of {limit}",
+                {
+                  used: formatNumber(item.used, $locale),
+                  remaining: formatNumber(Math.max(0, item.remaining), $locale),
+                  limit: formatNumber(item.limit, $locale),
+                },
+              )}
+            </p>
           {/each}
+        </div>
+      </Section>
+
+      <Section
+        title={$t("Token usage over time")}
+        actions={trendLegendActions}
+        testid="trend-card"
+      >
+        {#if trend.length > 0}
+          <TokenTrendChart points={trend} {bucket} legend={false} />
+        {:else}
+          <EmptyState
+            title={$t("No token usage recorded in this window yet.")}
+          />
         {/if}
-      </section>
+      </Section>
 
-      <!-- Charts: trend 8 columns, model share 4. -->
-      <div class="grid grid-cols-1 gap-4 @min-[64rem]:grid-cols-12">
-        <section class="card @min-[64rem]:col-span-8" data-testid="trend-card">
-          <h2 class="section-header mb-3">{$t("Token usage over time")}</h2>
-          {#if trend.length > 0}
-            <TokenTrendChart points={trend} {bucket} />
-          {:else}
-            <div class="empty-state">
-              {$t("No token usage recorded in this window yet.")}
-            </div>
-          {/if}
-        </section>
-        <section class="card @min-[64rem]:col-span-4" data-testid="model-share-card">
-          <h2 class="section-header mb-3">{$t("Tokens by model")}</h2>
-          {#if shareRows.length > 0}
-            <ModelShareCard rows={shareRows} />
-          {:else}
-            <div class="empty-state">
-              {$t("No token usage recorded in this window yet.")}
-            </div>
-          {/if}
-        </section>
-      </div>
+      <Section title={$t("Tokens by model")} testid="model-share-card">
+        {#if ranking.top.length > 0}
+          <RankedBars
+            top={ranking.top}
+            other={ranking.other}
+            rest={ranking.rest}
+            format={formatTokens}
+            expandLabel={$t("Show {count} more models", {
+              count: ranking.rest.length,
+            })}
+            collapseLabel={$t("Show fewer models")}
+            label={$t("Tokens by model")}
+            testid="model-share"
+          />
+        {:else}
+          <EmptyState
+            title={$t("No token usage recorded in this window yet.")}
+          />
+        {/if}
+      </Section>
 
-      <!-- One card for the two breakdown tables: by model, and (wide windows) by day. -->
+      <!-- The two breakdown tables: by model, and (wide windows) by day. -->
       {#if modelRows.length > 0 || dailyRows.length > 0}
-        <section class="card flex flex-col gap-3" data-testid="breakdown-card">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <Segmented
-              data-testid="breakdown-tabs"
-              label={$t("Usage breakdown")}
-              value={tab}
-              options={tabOptions}
-              onchange={(next) => selectTab(next as OverviewTab)}
-            />
-          </div>
+        <Section
+          title={$t("Usage breakdown")}
+          actions={breakdownTabs}
+          testid="breakdown-card"
+        >
           {#if tab === "daily" && dailyRows.length > 0}
             <div class="cards-table-frame compact" data-testid="daily-table">
               <table class="cards-table">
@@ -613,12 +660,7 @@
                   {#each modelRows as row (row.model)}
                     <tr>
                       <td data-label={$t("Model")}>
-                        <span
-                          class="mr-1.5 inline-block size-2.5 rounded-full align-middle"
-                          style:background-color={modelColor.get(row.model) ??
-                            CHART_OTHER_COLOR}
-                        ></span>
-                        <span class="align-middle">{row.model}</span>
+                        {row.model}
                       </td>
                       <td data-label={$t("Requests")} class="table-mode:text-right">
                         {formatTokens(row.requests)}
@@ -650,23 +692,22 @@
               </table>
             </div>
           {/if}
-        </section>
+        </Section>
       {/if}
 
       <!-- Recent requests: the same rows as the full list. -->
-      <section data-testid="recent-requests">
-        <div class="mb-3 flex items-center justify-between">
-          <h2 class="section-header">{$t("Recent requests")}</h2>
-          <a class="link-inline text-sm font-medium" href={viewAllHref}
+      <Section title={$t("Recent requests")} testid="recent-requests">
+        {#snippet actions()}
+          <a class="link-inline text-body font-medium" href={viewAllHref}
             >{$t("View all")} →</a
           >
-        </div>
+        {/snippet}
         {#if recent.length === 0}
-          <div class="empty-state">{$t("No requests yet.")}</div>
+          <EmptyState title={$t("No requests yet.")} />
         {:else}
           <RequestsTable items={recent} {detailHref} />
         {/if}
-      </section>
+      </Section>
     </div>
   {/if}
-</div>
+</Page>

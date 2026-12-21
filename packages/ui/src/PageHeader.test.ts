@@ -34,4 +34,14 @@ describe('PageHeader', () => {
     render(PageHeaderHarness);
     expect(screen.queryByTestId('page-header-actions')).not.toBeInTheDocument();
   });
+
+  it('wraps the actions under the title when they do not fit beside it (never squeezes the title)', () => {
+    render(PageHeaderHarness, { withActions: true });
+    const header = screen.getByTestId('page-header');
+    expect(header.className).toMatch(/\bflex-wrap\b/);
+    expect(header.className).not.toMatch(/sm:flex-row/);
+    // the title block keeps a minimum width of its own, and the actions never exceed the row
+    expect(header.firstElementChild?.className).toMatch(/flex-\[1_1_/);
+    expect(screen.getByTestId('page-header-actions').className).toMatch(/\bmax-w-full\b/);
+  });
 });

@@ -1,11 +1,21 @@
 <script lang="ts">
-  import { modelShareRows, PageHeader, trendPoints } from '@helm/ui';
+  import {
+    CHART_COLORS,
+    EmptyState,
+    Page,
+    RankedBars,
+    rankModels,
+    Section,
+    StatStrip,
+    TrendLegend,
+    trendLegend,
+    trendPoints,
+  } from '@helm/ui';
   import { untrack } from 'svelte';
   import { goto, invalidateAll } from '$app/navigation';
   import { base } from '$app/paths';
   import type { RequestListItem } from '$lib/api/requests.js';
   import type { DashboardStats } from '$lib/api/stats.js';
-  import ModelShareCard from '$lib/components/ModelShareCard.svelte';
   import OnboardingChecklist from '$lib/components/OnboardingChecklist.svelte';
   import OverviewAttention from '$lib/components/OverviewAttention.svelte';
   import RangeBar from '$lib/components/RangeBar.svelte';
@@ -82,8 +92,8 @@
 
   // ── Charts (presentation shaping lives in @helm/ui, shared with the portal) ──
   const trend = $derived(trendPoints(data.agg.series));
-  const modelRows = $derived(
-    modelShareRows(
+  const ranking = $derived(
+    rankModels(
       data.agg.byModel.map((m) => ({
         // Legacy/unstamped rows carry a null model → an honest localized label.
         name: m.servedModel ?? $t('unknown'),
@@ -92,6 +102,13 @@
       })),
       { otherLabel: $t('Other') },
     ),
+  );
+  const legend = $derived(
+    trendLegend({
+      input: $t('Input tokens'),
+      cached: $t('Cached tokens'),
+      output: $t('Output tokens'),
+    }),
   );
 
   // ── Attention strip + new-instance checklist (loaded after first paint) ─────
@@ -199,173 +216,183 @@
   function keyFilterHref(keyId: string): string {
     return requestsHref({ keyId });
   }
-</script>
 
-<!-- The page root is the size container: every breakpoint below is about the room the
-     content actually has (sidebar included), not the window. 6 KPI columns from 96rem,
-     charts 8 + 4 columns from 64rem. -->
-<div class="@container w-full px-4 py-6 md:px-8 md:py-8" data-testid="overview">
-  <PageHeader
-    class="mb-4"
-    title={$t('Overview')}
-    description={$t(
-      'A live snapshot of how the gateway is routing requests right now, plus shortcuts to manage it.',
-    )}
-  >
-    {#snippet secondary()}
-      <!-- Refresh now + auto-refresh cadence; icon-only on phones. Re-runs the loader,
-           covering stats, comparisons, charts, and the recent requests in one pass. -->
-      <RefreshControl onRefresh={() => invalidateAll()} />
-    {/snippet}
-  </PageHeader>
-
-  <RangeBar
-    class="mb-4"
-    range={data.range}
-    bind:start={customStart}
-    bind:end={customEnd}
-    active={customActive}
-    max={today}
-    onselect={selectRange}
-    onapply={applyCustom}
-    onclear={clearCustom}
-  />
-
-  <!-- Day-over-day delta, shown under a volume card on the TODAY / YESTERDAY views.
-       The tooltip surfaces the baseline so the % is transparent. null pct / no
-       comparison loaded → renders nothing. -->
-  {#snippet deltaBadge(
+  // ── The numbers, as ONE strip ────────────────────────────────────────────────
+  // Day-over-day delta under a volume stat on the TODAY / YESTERDAY views. The hover text
+  // carries the baseline so the % is transparent. null pct / no comparison → no delta line.
+  function deltaOf(
     d: { pct: number | null; base: number } | undefined,
     fmt: (n: number) => string,
-  )}
-    {#if d && d.pct !== null}
-      <div
-        class="kpi-delta"
-        title={data.range === 'yesterday'
+  ) {
+    if (!d || d.pct === null) return undefined;
+    return {
+      text: `${Math.abs(d.pct)}% ${comparisonLabel}`,
+      trend: d.pct >= 0 ? ('up' as const) : ('down' as const),
+      title:
+        data.range === 'yesterday'
           ? $t('Day before yesterday: {value}', { value: fmt(d.base) })
-          : $t('Yesterday: {value}', { value: fmt(d.base) })}
-      >
-        {d.pct >= 0 ? '↑' : '↓'}{Math.abs(d.pct)}% {comparisonLabel}
-      </div>
-    {/if}
+          : $t('Yesterday: {value}', { value: fmt(d.base) }),
+    };
+  }
+
+  const statItems = $derived([
+    {
+      key: 'requests',
+      label: $t('Requests'),
+      value: formatCount(stats.total),
+      delta: deltaOf(data.compare?.requests, formatCount),
+      testid: 'stat-requests',
+    },
+    {
+      key: 'success',
+      label: $t('Success rate'),
+      value: stats.successRate === null ? '—' : `${stats.successRate}%`,
+      hint: errorsHint,
+      testid: 'stat-success',
+    },
+    {
+      key: 'latency',
+      label: $t('Avg latency'),
+      value: stats.avgLatency === null ? '—' : formatDurationMs(stats.avgLatency),
+      testid: 'stat-latency',
+    },
+    {
+      key: 'tps',
+      label: $t('Avg TPS'),
+      title: $t(
+        'Tokens generated per second (output ÷ generation time), averaged over streamed requests.',
+      ),
+      value: avgTps,
+      unit: avgTps === '—' ? undefined : $t('tok/s'),
+      testid: 'stat-avg-tps',
+    },
+    {
+      key: 'spend',
+      label: $t('Spend'),
+      value: formatUsd(stats.totalCost),
+      delta: deltaOf(data.compare?.totalCost, formatUsd),
+      testid: 'stat-spend',
+    },
+    // ONE token stat: the total is the headline, the split sits on its small lines (the
+    // real SQL aggregate over the window, not a sampled client-side reduce).
+    {
+      key: 'tokens',
+      label: $t('Total tokens'),
+      value: formatTokens(stats.totalTokens),
+      delta: deltaOf(data.compare?.totalTokens, formatTokens),
+      hint: tokensHint,
+      testid: 'stat-tokens',
+    },
+  ]);
+</script>
+
+{#snippet errorsHint()}
+  {#if stats.errors > 0}
+    <a data-testid="stat-errors-link" class="link-inline" href={errorsHref}>
+      {$t('Errors: {count}', { count: formatCount(stats.errors) })}
+    </a>
+  {:else}
+    {$t('Errors: {count}', { count: formatCount(stats.errors) })}
+  {/if}
+{/snippet}
+
+{#snippet tokensHint()}
+  <span class="flex flex-wrap gap-x-2">
+    <span>{$t('Input')} {formatTokens(stats.inputTokens)}</span>
+    <span>{$t('Output')} {formatTokens(stats.outputTokens)}</span>
+    <span>{$t('Cached')} {formatTokens(stats.cachedTokens)}</span>
+  </span>
+  <!-- Hidden when the window had no input tokens (rate is null): never "—%". -->
+  {#if stats.cacheHitRate !== null}
+    <span class="block">{$t('Hit rate: {rate}', { rate: `${stats.cacheHitRate}%` })}</span>
+  {/if}
+{/snippet}
+
+{#snippet trendLegendActions()}
+  <TrendLegend items={legend} />
+{/snippet}
+
+<!-- One column, top to bottom: the page head (title, window and refresh on the right, the
+     alert line under the title), the checklist on a fresh instance, the numbers strip, the
+     trend, tokens by model as ranked bars, then the recent requests at the page's full width.
+     Sections never share a row. -->
+<Page
+  title={$t('Overview')}
+  description={$t(
+    'A live snapshot of how the gateway is routing requests right now, plus shortcuts to manage it.',
+  )}
+  testid="overview"
+>
+  {#snippet meta()}
+    {#await data.sources then sources}
+      <OverviewAttention summary={attentionFor(sources)} />
+    {/await}
+  {/snippet}
+  {#snippet secondary()}
+    <RangeBar
+      range={data.range}
+      bind:start={customStart}
+      bind:end={customEnd}
+      active={customActive}
+      max={today}
+      onselect={selectRange}
+      onapply={applyCustom}
+      onclear={clearCustom}
+    />
+    <!-- Refresh now + auto-refresh cadence; icon-only on phones. Re-runs the loader,
+         covering stats, comparisons, charts, and the recent requests in one pass. -->
+    <RefreshControl onRefresh={() => invalidateAll()} />
   {/snippet}
 
-  <!-- One column, top to bottom: attention, checklist, KPIs, charts, then the recent requests
-       at the page's full width (the same healthy table layout as the Requests page; a narrow
-       side rail made the columns collide and left the lower half of a wide screen empty). -->
-  <div class="flex min-w-0 flex-col gap-4">
-    <div class="flex min-w-0 flex-col gap-4">
-      {#await data.sources then sources}
-        <OverviewAttention summary={attentionFor(sources)} />
-        <OnboardingChecklist state={onboardingFor(sources)} onlanes={markLanesVisited} />
-      {/await}
+  {#await data.sources then sources}
+    <OnboardingChecklist state={onboardingFor(sources)} onlanes={markLanesVisited} />
+  {/await}
 
-      <!-- KPI row: 2 columns on a phone, 3 from 48rem, 6 from 96rem. -->
-      <div class="grid grid-cols-2 gap-3 @3xl:grid-cols-3 @min-[96rem]:grid-cols-6 lg:gap-4">
-        <div class="card kpi" data-testid="stat-requests">
-          <div class="kpi-label">{$t('Requests')}</div>
-          <div class="kpi-value">{formatCount(stats.total)}</div>
-          {@render deltaBadge(data.compare?.requests, formatCount)}
-        </div>
-        <div class="card kpi" data-testid="stat-success">
-          <div class="kpi-label">{$t('Success rate')}</div>
-          <div class="kpi-value">{stats.successRate === null ? '—' : `${stats.successRate}%`}</div>
-          <div class="kpi-delta">
-            {#if stats.errors > 0}
-              <a data-testid="stat-errors-link" class="link-inline" href={errorsHref}>
-                {$t('Errors: {count}', { count: formatCount(stats.errors) })}
-              </a>
-            {:else}
-              {$t('Errors: {count}', { count: formatCount(stats.errors) })}
-            {/if}
-          </div>
-        </div>
-        <div class="card kpi" data-testid="stat-latency">
-          <div class="kpi-label">{$t('Avg latency')}</div>
-          <div class="kpi-value">
-            {stats.avgLatency === null ? '—' : formatDurationMs(stats.avgLatency)}
-          </div>
-        </div>
-        <div class="card kpi">
-          <div
-            class="kpi-label"
-            title={$t(
-              'Tokens generated per second (output ÷ generation time), averaged over streamed requests.',
-            )}
-          >
-            {$t('Avg TPS')}
-          </div>
-          <div data-testid="stat-avg-tps" class="kpi-value">
-            {avgTps}{#if avgTps !== '—'}<span class="kpi-unit">{$t('tok/s')}</span>{/if}
-          </div>
-        </div>
-        <div class="card kpi" data-testid="stat-spend">
-          <div class="kpi-label">{$t('Spend')}</div>
-          <div class="kpi-value">{formatUsd(stats.totalCost)}</div>
-          {@render deltaBadge(data.compare?.totalCost, formatUsd)}
-        </div>
-        <!-- ONE token card: the total is the headline, the split sits on a small line
-             (the real SQL aggregate over the window, not a sampled client-side reduce). -->
-        <div class="card kpi col-span-2 @3xl:col-span-1" data-testid="stat-tokens">
-          <div class="kpi-label">{$t('Total tokens')}</div>
-          <div class="kpi-value">{formatTokens(stats.totalTokens)}</div>
-          {@render deltaBadge(data.compare?.totalTokens, formatTokens)}
-          <div class="kpi-delta flex flex-wrap gap-x-2">
-            <span>{$t('Input')} {formatTokens(stats.inputTokens)}</span>
-            <span>{$t('Output')} {formatTokens(stats.outputTokens)}</span>
-            <span>{$t('Cached')} {formatTokens(stats.cachedTokens)}</span>
-          </div>
-          <!-- Hidden when the window had no input tokens (rate is null): never "—%". -->
-          {#if stats.cacheHitRate !== null}
-            <div class="kpi-delta">
-              {$t('Hit rate: {rate}', { rate: `${stats.cacheHitRate}%` })}
-            </div>
-          {/if}
-        </div>
-      </div>
+  <StatStrip items={statItems} testid="overview-stats" />
 
-      <!-- Charts: trend 8 columns, model share 4 (both LayerChart, client-only). -->
-      <div class="grid grid-cols-1 gap-4 @min-[64rem]:grid-cols-12">
-        <section class="card @min-[64rem]:col-span-8" data-testid="trend-card">
-          <h2 class="section-header mb-3">{$t('Token usage over time')}</h2>
-          {#if trend.length > 0}
-            <TokenTrendChart points={trend} bucket={data.bucket} />
-          {:else}
-            <div class="empty-state">{$t('No token usage recorded in this window yet.')}</div>
-          {/if}
-        </section>
-        <section class="card @min-[64rem]:col-span-4" data-testid="model-share-card">
-          <h2 class="section-header mb-3">{$t('Tokens by model')}</h2>
-          {#if modelRows.length > 0}
-            <ModelShareCard rows={modelRows} />
-          {:else}
-            <div class="empty-state">{$t('No token usage recorded in this window yet.')}</div>
-          {/if}
-        </section>
-      </div>
-    </div>
+  <Section title={$t('Token usage over time')} actions={trendLegendActions} testid="trend-card">
+    {#if trend.length > 0}
+      <TokenTrendChart points={trend} bucket={data.bucket} legend={false} />
+    {:else}
+      <EmptyState title={$t('No token usage recorded in this window yet.')} />
+    {/if}
+  </Section>
 
-    <!-- Recent requests: under the charts, full width. -->
-    <section class="min-w-0" data-testid="recent-requests">
-      <div class="mb-1 flex items-center justify-between">
-        <h2 class="section-header">{$t('Recent requests')}</h2>
-        <a class="link-inline text-sm font-medium" href={viewAllHref}>
-          {$t('View all')} →
-        </a>
-      </div>
-      <p class="section-desc mb-3">
-        {$t('The latest requests and how the gateway picked a lane for each one.')}
-      </p>
+  <Section title={$t('Tokens by model')} testid="model-share-card">
+    {#if ranking.top.length > 0}
+      <RankedBars
+        top={ranking.top}
+        other={ranking.other}
+        rest={ranking.rest}
+        format={formatTokens}
+        expandLabel={$t('Show {count} more models', { count: ranking.rest.length })}
+        collapseLabel={$t('Show fewer models')}
+        label={$t('Tokens by model')}
+        testid="model-share"
+      />
+    {:else}
+      <EmptyState title={$t('No token usage recorded in this window yet.')} />
+    {/if}
+  </Section>
 
-      {#if recent.length === 0}
-        <div class="empty-state">
-          {$t(
-            'No requests recorded yet. Point a client at the gateway to see routing activity here.',
-          )}
-        </div>
-      {:else}
-        <RequestsTable items={recent} {detailHref} keyHref={keyFilterHref} variant="recent" />
-      {/if}
-    </section>
-  </div>
-</div>
+  <Section
+    title={$t('Recent requests')}
+    description={$t('The latest requests and how the gateway picked a lane for each one.')}
+    testid="recent-requests"
+  >
+    {#snippet actions()}
+      <a class="link-inline text-body font-medium" href={viewAllHref}>
+        {$t('View all')} →
+      </a>
+    {/snippet}
+    {#if recent.length === 0}
+      <EmptyState
+        title={$t(
+          'No requests recorded yet. Point a client at the gateway to see routing activity here.',
+        )}
+      />
+    {:else}
+      <RequestsTable items={recent} {detailHref} keyHref={keyFilterHref} variant="recent" />
+    {/if}
+  </Section>
+</Page>

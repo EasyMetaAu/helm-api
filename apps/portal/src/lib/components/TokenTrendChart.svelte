@@ -9,12 +9,21 @@
   // same axis; OUTPUT is ~300x smaller, so it gets its own thin band underneath sharing
   // the x axis instead of being squashed flat on the big scale. The tooltip names all
   // four numbers of the bucket (input, output, cached, cost).
-  let { points, bucket }: { points: TrendPoint[]; bucket: TrendBucket } = $props();
+  // `legend={false}` leaves the key to the caller (the overview puts it on the section
+  // heading line); other pages keep the key above the chart.
+  let {
+    points,
+    bucket,
+    legend = true,
+  }: { points: TrendPoint[]; bucket: TrendBucket; legend?: boolean } = $props();
 
   const ticks = $derived(trendAxisTicks(points));
   // Both charts reserve the same left gutter so their plots line up on x.
   const PAD_TOP = { left: 48, right: 8, top: 6, bottom: 4 };
   const PAD_BAND = { left: 48, right: 8, top: 4, bottom: 22 };
+
+  // Axis numbers and times at the 12px floor (the chart default is 10px).
+  const TICK_LABEL = { class: 'text-[12px]' };
 
   const INPUT = CHART_COLORS[0];
   const OUTPUT = CHART_COLORS[1];
@@ -92,31 +101,33 @@
 {/snippet}
 
 <div data-testid="token-trend" class="flex flex-col gap-2">
-  <ul class="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-ink-muted">
-    <li class="flex items-center gap-1.5">
-      <span class="h-0.5 w-4 rounded" style:background-color={INPUT}></span>{$t('Input tokens')}
-    </li>
-    <li class="flex items-center gap-1.5">
-      <span class="h-0 w-4 border-t-2 border-dashed" style:border-color={CACHED}></span>{$t(
-        'Cached tokens',
-      )}
-    </li>
-    <li class="flex items-center gap-1.5">
-      <span class="h-0.5 w-4 rounded" style:background-color={OUTPUT}></span>{$t('Output tokens')}
-    </li>
-  </ul>
+  {#if legend}
+    <ul class="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-ink-muted">
+      <li class="flex items-center gap-1.5">
+        <span class="h-0.5 w-4 rounded" style:background-color={INPUT}></span>{$t('Input tokens')}
+      </li>
+      <li class="flex items-center gap-1.5">
+        <span class="h-0 w-4 border-t-2 border-dashed" style:border-color={CACHED}></span>{$t(
+          'Cached tokens',
+        )}
+      </li>
+      <li class="flex items-center gap-1.5">
+        <span class="h-0.5 w-4 rounded" style:background-color={OUTPUT}></span>{$t('Output tokens')}
+      </li>
+    </ul>
+  {/if}
 
   <!-- LayerChart reads series labels and axis formatters once at mount, so a locale
        change must remount it or the labels stay in the old language. -->
   {#key $locale}
-    <div class="h-48 @min-[48rem]:h-56">
+    <div class="h-48 @min-[48rem]:h-64">
       <AreaChart
         data={points}
         x={(d) => d.date}
         series={topSeries}
         axis="y"
         padding={PAD_TOP}
-        props={{ yAxis: { ticks: 4, format: formatTokens } }}
+        props={{ yAxis: { ticks: 4, format: formatTokens, tickLabelProps: TICK_LABEL } }}
       >
         <svelte:fragment slot="tooltip" let:x>
           <Tooltip.Root let:data>{@render tip(data, x(data))}</Tooltip.Root>
@@ -131,8 +142,8 @@
         padding={PAD_BAND}
         grid={false}
         props={{
-          xAxis: { ticks, format: axisFormat },
-          yAxis: { ticks: 2, format: formatTokens },
+          xAxis: { ticks, format: axisFormat, tickLabelProps: TICK_LABEL },
+          yAxis: { ticks: 2, format: formatTokens, tickLabelProps: TICK_LABEL },
         }}
       >
         <svelte:fragment slot="tooltip" let:x>

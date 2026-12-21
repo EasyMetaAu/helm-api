@@ -1,0 +1,73 @@
+import { expect, test } from "@playwright/test";
+import { checkLayout, LAYOUT_WIDTHS } from "./fixtures/layout-budget.js";
+import { mockPortal } from "./fixtures/portal-overview.js";
+
+// The portal Overview (v2 template T1): a flat page with ONE number strip, the budget as a
+// single line, the trend, tokens by model as ranked bars, the tables and the recent
+// requests. The API is answered here, so the page is measured with every part filled.
+
+test("portal overview: one strip, a budget line, ranked bars and every old number", async ({
+  page,
+}) => {
+  await mockPortal(page);
+  await page.goto("/portal/");
+
+  const strip = page.locator("[data-ui=stat-strip]");
+  await expect(strip).toHaveCount(1);
+  for (const id of [
+    "stat-requests",
+    "stat-success",
+    "stat-tokens",
+    "stat-spend",
+    "stat-latency",
+    "stat-speed",
+    "stat-cache",
+  ]) {
+    await expect(strip.getByTestId(id)).toBeVisible();
+  }
+  await expect(strip.getByTestId("stat-success")).toContainText("98%");
+  await expect(strip.getByTestId("stat-errors-link")).toHaveAttribute("href", /status=error/);
+  await expect(strip.getByTestId("stat-cache")).toContainText("75%");
+
+  // The budget is one line under the strip, not a card.
+  const budget = page.getByTestId("budget-card");
+  await expect(budget).toContainText("$12.50");
+  await expect(budget).toContainText("$50.00");
+  await expect(page.getByTestId("budget-remaining")).toHaveText("$37.50");
+  await expect(page.getByTestId("budget-reset")).toBeVisible();
+
+  // Tokens by model: top five and one Other row; the rest open in place.
+  const rows = page.getByTestId("model-share-row");
+  await expect(rows).toHaveCount(6);
+  await expect(page.getByTestId("model-donut")).toHaveCount(0);
+  await page.getByTestId("model-share-toggle").click();
+  await expect(rows).toHaveCount(8);
+  await expect(page.getByTestId("model-share-name").first()).toHaveText("provider/model-name-1");
+
+  await expect(page.getByTestId("recent-requests")).toBeVisible();
+  await expect(page.getByTestId("breakdown-card")).toBeVisible();
+});
+
+test("portal overview: the window lives in the URL and sits in the page header", async ({
+  page,
+}) => {
+  await mockPortal(page);
+  await page.goto("/portal/");
+  const actions = page.getByTestId("page-header-actions");
+  await expect(actions.getByTestId("range-7d")).toBeVisible();
+  await actions.getByTestId("range-7d").click();
+  await expect(page).toHaveURL(/[?&]range=7d/);
+  await page.reload();
+  await expect(page.getByTestId("page-header-actions").getByTestId("range-7d")).toBeVisible();
+});
+
+test("portal overview stays within the layout budget at every width", async ({ page }) => {
+  await mockPortal(page);
+  await page.goto("/portal/");
+  await expect(page.locator("[data-ui=page]")).toBeVisible();
+  await expect(page.getByTestId("recent-requests")).toBeVisible();
+  for (const width of LAYOUT_WIDTHS) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await checkLayout(page), `${width}px`).toEqual([]);
+  }
+});

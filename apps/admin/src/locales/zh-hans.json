@@ -1707,6 +1707,8 @@
   "The period chosen under Usage applies here too.": "这里同样使用“用量”中选择的时间段。",
   "Updated {time}": "更新于 {time}",
   "of": "/",
+  "Show {count} more models": "再显示 {count} 个模型",
+  "Show fewer models": "收起模型",
   "A request that waits longer than this is turned away as too busy.": "排队等待超过这个时间的请求会被拒绝，提示服务繁忙。",
   "A request that waits longer than this is turned away as temporarily unavailable.": "排队等待超过这个时间的请求会被拒绝，提示服务暂时不可用。",
   "The line can hold this many times the key’s limit, but never fewer than the minimum above. 0 always uses the minimum.": "队伍最多可容纳该密钥并发上限的这么多倍，但不会少于上面的最小队列长度。填 0 则始终使用最小值。",

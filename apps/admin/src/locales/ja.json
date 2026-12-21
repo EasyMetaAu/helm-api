@@ -1707,6 +1707,8 @@
   "The period chosen under Usage applies here too.": "ここでも「使用量」で選んだ期間が適用されます。",
   "Updated {time}": "{time} に更新",
   "of": "/",
+  "Show {count} more models": "さらに {count} 件のモデルを表示",
+  "Show fewer models": "モデルを折りたたむ",
   "A request that waits longer than this is turned away as too busy.": "これより長く待たされたリクエストは、混雑を理由に拒否されます。",
   "A request that waits longer than this is turned away as temporarily unavailable.": "これより長く待たされたリクエストは、一時的に利用できないとして拒否されます。",
   "The line can hold this many times the key’s limit, but never fewer than the minimum above. 0 always uses the minimum.": "待ち行列は、キーの上限のこの倍数まで保持できますが、上の最小サイズを下回ることはありません。0 なら常に最小サイズを使います。",

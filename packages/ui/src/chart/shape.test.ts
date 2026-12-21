@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatShare, modelShareRows, trendPoints } from './shape.js';
+import { formatShare, modelShareRows, rankModels, trendLegend, trendPoints } from './shape.js';
 
 describe('trendPoints', () => {
   it('turns buckets into dated points in time order, keeping the four numbers', () => {
@@ -79,5 +79,72 @@ describe('formatShare', () => {
     expect(formatShare(0.2)).toBe('<1%');
     expect(formatShare(0)).toBe('0%');
     expect(formatShare(100)).toBe('100%');
+  });
+});
+
+describe('rankModels', () => {
+  const m = (name: string, tokens: number, cost: number | null = null) => ({ name, tokens, cost });
+
+  it('ranks by tokens, gives each row its share, and has no Other bucket for a short list', () => {
+    const ranking = rankModels([m('b', 25), m('a', 75)], { otherLabel: 'Other' });
+    expect(ranking.top.map((r) => r.name)).toEqual(['a', 'b']);
+    expect(ranking.top.map((r) => r.share)).toEqual([75, 25]);
+    expect(ranking.other).toBeNull();
+    expect(ranking.rest).toEqual([]);
+  });
+
+  it('keeps the top five, folds the rest into one Other row, and lists them in rest', () => {
+    const models = Array.from({ length: 9 }, (_, i) => m(`m${i}`, 100 - i * 10, i));
+    const ranking = rankModels(models, { otherLabel: '其他' });
+    expect(ranking.top.map((r) => r.name)).toEqual(['m0', 'm1', 'm2', 'm3', 'm4']);
+    expect(ranking.other?.name).toBe('其他');
+    expect(ranking.other?.others).toBe(4);
+    expect(ranking.other?.tokens).toBe(50 + 40 + 30 + 20);
+    expect(ranking.other?.cost).toBe(5 + 6 + 7 + 8);
+    // the expanded view: every folded model by name, still ranked, with its own share
+    expect(ranking.rest.map((r) => r.name)).toEqual(['m5', 'm6', 'm7', 'm8']);
+    expect(ranking.rest[0]?.share).toBeCloseTo((50 / 540) * 100);
+    expect(ranking.other?.share).toBeCloseTo((140 / 540) * 100);
+  });
+
+  it('does not fold a single leftover model: a bucket of one is shown by name', () => {
+    const ranking = rankModels(
+      Array.from({ length: 6 }, (_, i) => m(`m${i}`, 10 - i)),
+      { otherLabel: 'Other' },
+    );
+    expect(ranking.top).toHaveLength(6);
+    expect(ranking.other).toBeNull();
+    expect(ranking.rest).toEqual([]);
+  });
+
+  it('keeps cost unknown when no folded model had a price', () => {
+    const ranking = rankModels(
+      Array.from({ length: 8 }, (_, i) => m(`m${i}`, 10 - i)),
+      { otherLabel: 'Other' },
+    );
+    expect(ranking.other?.cost).toBeNull();
+  });
+
+  it('keeps the total and does not mutate its input', () => {
+    const models = Array.from({ length: 8 }, (_, i) => m(`m${i}`, 1 + i));
+    const snapshot = models.map((x) => x.name);
+    const ranking = rankModels(models, { otherLabel: 'Other' });
+    expect(models.map((x) => x.name)).toEqual(snapshot);
+    const sum = ranking.top.reduce((s, r) => s + r.tokens, 0) + (ranking.other?.tokens ?? 0);
+    expect(sum).toBe(models.reduce((s, x) => s + x.tokens, 0));
+  });
+
+  it('drops zero-token models and returns nothing for an empty window', () => {
+    expect(rankModels([m('x', 0)], { otherLabel: 'Other' }).top).toEqual([]);
+    expect(rankModels([], { otherLabel: 'Other' }).top).toEqual([]);
+  });
+});
+
+describe('trendLegend', () => {
+  it('names the three trend series in the chart order with the chart colours, cached dashed', () => {
+    const items = trendLegend({ input: 'In', cached: 'Cache', output: 'Out' });
+    expect(items.map((i) => i.label)).toEqual(['In', 'Cache', 'Out']);
+    expect(items.map((i) => i.color)).toEqual(['var(--chart-1)', 'var(--chart-3)', 'var(--chart-2)']);
+    expect(items.map((i) => Boolean(i.dashed))).toEqual([false, true, false]);
   });
 });

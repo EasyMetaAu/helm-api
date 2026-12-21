@@ -1326,5 +1326,7 @@
   "At the default: {list}": "既定のまま：{list}",
   "Permissions and limits": "権限と制限",
   "The other budgets are unlimited.": "ほかの予算は無制限です。",
-  "Your key has no spend, token or request limit.": "このキーには、支出・トークン・リクエスト数の上限がありません。"
+  "Your key has no spend, token or request limit.": "このキーには、支出・トークン・リクエスト数の上限がありません。",
+  "Show {count} more models": "さらに {count} 件のモデルを表示",
+  "Show fewer models": "モデルを折りたたむ"
 }

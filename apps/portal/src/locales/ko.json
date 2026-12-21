@@ -1326,5 +1326,7 @@
   "At the default: {list}": "기본값 유지: {list}",
   "Permissions and limits": "권한 및 제한",
   "The other budgets are unlimited.": "나머지 예산은 제한이 없습니다.",
-  "Your key has no spend, token or request limit.": "이 키에는 지출, 토큰, 요청 수 제한이 없습니다."
+  "Your key has no spend, token or request limit.": "이 키에는 지출, 토큰, 요청 수 제한이 없습니다.",
+  "Show {count} more models": "모델 {count}개 더 보기",
+  "Show fewer models": "모델 접기"
 }

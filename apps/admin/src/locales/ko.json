@@ -1707,6 +1707,8 @@
   "The period chosen under Usage applies here too.": "여기에도 ‘사용량’에서 선택한 기간이 적용됩니다.",
   "Updated {time}": "{time} 업데이트",
   "of": "/",
+  "Show {count} more models": "모델 {count}개 더 보기",
+  "Show fewer models": "모델 접기",
   "A request that waits longer than this is turned away as too busy.": "이 시간보다 오래 기다린 요청은 혼잡을 이유로 거부됩니다.",
   "A request that waits longer than this is turned away as temporarily unavailable.": "이 시간보다 오래 기다린 요청은 일시적으로 사용할 수 없다는 이유로 거부됩니다.",
   "The line can hold this many times the key’s limit, but never fewer than the minimum above. 0 always uses the minimum.": "대기열은 키 한도의 이 배수까지 담을 수 있지만, 위의 최소 크기보다 작아지지는 않습니다. 0이면 항상 최소 크기를 씁니다.",
