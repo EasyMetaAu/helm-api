@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { checkLayout, LAYOUT_WIDTHS } from "./fixtures/layout-budget.js";
+import { checkLayout, LAYOUT_WIDTHS, measureChartsRow } from "./fixtures/layout-budget.js";
 import { mockPortal } from "./fixtures/portal-overview.js";
 
 // The portal Overview (v2 template T1): a flat page with ONE number strip, the budget as a
@@ -99,8 +99,40 @@ test("portal overview stays within the layout budget at every width", async ({ p
   await page.goto("/portal/");
   await expect(page.locator("[data-ui=page]")).toBeVisible();
   await expect(page.getByTestId("recent-requests")).toBeVisible();
-  for (const width of LAYOUT_WIDTHS) {
+  for (const width of [...LAYOUT_WIDTHS, 1920, 2560]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await checkLayout(page), `${width}px`).toEqual([]);
+  }
+});
+
+// The trend and tokens by model are one SectionRow: stacked on a laptop, side by side (about
+// 3 : 2, tops aligned, nothing left empty) on a wide page. The chart keeps its height.
+test("portal overview: trend and model share share a row on a wide page, stack below it", async ({
+  page,
+}) => {
+  await mockPortal(page);
+  await page.goto("/portal/");
+  await expect(page.getByTestId("model-donut")).toBeVisible();
+  for (const width of [390, 1440, 1920, 2560, 3440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(200);
+    const { trend, share, chart } = await measureChartsRow(page);
+    const label = `${width}px`;
+    expect(chart.height, label).toBeGreaterThan(150);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow, label).toBeLessThanOrEqual(0);
+    if (width >= 1920) {
+      expect(Math.abs(trend.top - share.top), label).toBeLessThanOrEqual(2);
+      expect(share.left, label).toBeGreaterThanOrEqual(trend.right);
+      const ratio = trend.width / share.width;
+      expect(ratio, label).toBeGreaterThan(1.3);
+      expect(ratio, label).toBeLessThan(1.7);
+      expect(share.right, label).toBeGreaterThan(width * 0.9);
+    } else {
+      expect(share.top, label).toBeGreaterThanOrEqual(trend.top + trend.height - 2);
+      expect(Math.abs(share.left - trend.left), label).toBeLessThanOrEqual(1);
+    }
   }
 });

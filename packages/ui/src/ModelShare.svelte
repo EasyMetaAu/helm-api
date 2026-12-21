@@ -41,12 +41,12 @@
      the donut sits centred above the list. -->
 <div class="@container" data-ui="model-share">
   <div
-    class="flex flex-col items-center gap-6 @min-[36rem]:flex-row @min-[36rem]:gap-10 @min-[100rem]:gap-16"
+    class="flex flex-col items-center gap-6 @min-[36rem]:flex-row @min-[36rem]:gap-10"
   >
-    <div class="size-52 shrink-0 @min-[100rem]:size-64" data-testid="model-donut">
+    <div class="size-52 shrink-0" data-testid="model-donut">
       {@render donut(sliceRows)}
     </div>
-    <div class="w-full min-w-0 @min-[36rem]:max-w-[72rem] @min-[36rem]:flex-1">
+    <div class="w-full min-w-0 @min-[36rem]:flex-1">
       <RankedBars {top} {other} {rest} {format} {expandLabel} {collapseLabel} {label} {testid} />
     </div>
   </div>

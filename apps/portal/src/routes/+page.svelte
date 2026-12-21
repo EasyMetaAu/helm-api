@@ -6,6 +6,7 @@
     Page,
     rankModels,
     Section,
+    SectionRow,
     Segmented,
     StatStrip,
     TrendLegend,
@@ -573,44 +574,47 @@
         </div>
       </Section>
 
-      <Section
-        title={$t("Token usage over time")}
-        actions={trendLegendActions}
-        testid="trend-card"
-      >
-        {#if trend.length > 0}
-          <TokenTrendChart points={trend} {bucket} legend={false} />
-        {:else}
-          <EmptyState
-            title={$t("No token usage recorded in this window yet.")}
-          />
-        {/if}
-      </Section>
+      <!-- Stacked below ~103rem of page; trend (3/5) and model share (2/5) side by side above it. -->
+      <SectionRow testid="charts-row">
+        <Section
+          title={$t("Token usage over time")}
+          actions={trendLegendActions}
+          testid="trend-card"
+        >
+          {#if trend.length > 0}
+            <TokenTrendChart points={trend} {bucket} legend={false} />
+          {:else}
+            <EmptyState
+              title={$t("No token usage recorded in this window yet.")}
+            />
+          {/if}
+        </Section>
 
-      <Section title={$t("Tokens by model")} testid="model-share-card">
-        {#if ranking.top.length > 0}
-          <ModelShare
-            top={ranking.top}
-            other={ranking.other}
-            rest={ranking.rest}
-            format={formatTokens}
-            expandLabel={$t("Show {count} more models", {
-              count: ranking.rest.length,
-            })}
-            collapseLabel={$t("Show fewer models")}
-            label={$t("Tokens by model")}
-            testid="model-share"
-          >
-            {#snippet donut(sliceRows)}
-              <ModelDonut rows={sliceRows} />
-            {/snippet}
-          </ModelShare>
-        {:else}
-          <EmptyState
-            title={$t("No token usage recorded in this window yet.")}
-          />
-        {/if}
-      </Section>
+        <Section title={$t("Tokens by model")} testid="model-share-card">
+          {#if ranking.top.length > 0}
+            <ModelShare
+              top={ranking.top}
+              other={ranking.other}
+              rest={ranking.rest}
+              format={formatTokens}
+              expandLabel={$t("Show {count} more models", {
+                count: ranking.rest.length,
+              })}
+              collapseLabel={$t("Show fewer models")}
+              label={$t("Tokens by model")}
+              testid="model-share"
+            >
+              {#snippet donut(sliceRows)}
+                <ModelDonut rows={sliceRows} />
+              {/snippet}
+            </ModelShare>
+          {:else}
+            <EmptyState
+              title={$t("No token usage recorded in this window yet.")}
+            />
+          {/if}
+        </Section>
+      </SectionRow>
 
       <!-- The two breakdown tables: by model, and (wide windows) by day. -->
       {#if modelRows.length > 0 || dailyRows.length > 0}

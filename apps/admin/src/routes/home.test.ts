@@ -541,6 +541,17 @@ describe('overview dashboard layout', () => {
     ]);
   });
 
+  it('puts the trend and tokens by model in one section row: stacked, or 3:2 on a wide page', () => {
+    render(HomePage, { data: withModels(7) });
+
+    const row = screen.getByTestId('charts-row');
+    expect(row).toHaveAttribute('data-ui', 'section-row');
+    expect([...row.children].map((el) => el.getAttribute('data-testid'))).toEqual([
+      'trend-card',
+      'model-share-card',
+    ]);
+  });
+
   it('shows no donut when no model used any tokens', () => {
     render(HomePage, { data: withModels(0) });
 
