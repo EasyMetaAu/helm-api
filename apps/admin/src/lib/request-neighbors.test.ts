@@ -4,19 +4,20 @@ import { neighborRequestArgs } from './request-neighbors.js';
 const NOW = Date.UTC(2026, 11, 21, 12, 0, 0);
 
 describe('neighborRequestArgs', () => {
-  it('replays the requests list filters exactly (page, page size and every filter)', () => {
+  it('replays every filter of the requests list and reads it from the first batch', () => {
     const args = neighborRequestArgs(
       {
         kind: 'requests',
         search: new URLSearchParams(
-          'status=error&decided_by=eval&lane=premium&model=gpt&key_id=k1&session_ref=s1&range=all&page=3&pageSize=25',
+          'status=error&decided_by=eval&lane=premium&model=gpt&key_id=k1&session_ref=s1&range=all',
         ),
       },
       NOW,
     );
-    expect(args.startPage).toBe(3);
+    // The list loads by scrolling: no page in its URL, the row is searched for from the top.
+    expect(args.startPage).toBe(1);
     expect(args.query).toEqual({
-      pageSize: 25,
+      pageSize: 50,
       status: 'error',
       decidedBy: 'eval',
       lane: 'premium',
@@ -26,6 +27,17 @@ describe('neighborRequestArgs', () => {
       start: undefined,
       end: undefined,
     });
+  });
+
+  it('ignores page and pageSize on an old list link', () => {
+    const args = neighborRequestArgs(
+      { kind: 'requests', search: new URLSearchParams('status=error&page=3&pageSize=25') },
+      NOW,
+    );
+    expect(args.startPage).toBe(1);
+    expect(args.query.pageSize).toBe(50);
+    expect(args.query.status).toBe('error');
+    expect(args.query).not.toHaveProperty('page');
   });
 
   it('resolves the date window the same way the list does', () => {
