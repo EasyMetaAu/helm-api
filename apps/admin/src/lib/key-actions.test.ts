@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { INTERNAL_KEY_ID, keyActionsFor } from './key-actions.js';
 
-const base = { key_id: 'k1', disabled: false, suspended: false };
+const base = { key_id: 'k1', role: 'user' as const, disabled: false, suspended: false };
 
 describe('keyActionsFor', () => {
   it('lets an active key do everything except delete', () => {
@@ -35,6 +35,18 @@ describe('keyActionsFor', () => {
       revoke: false,
       connect: false,
       remove: true,
+    });
+  });
+
+  it('never offers sharing for an admin (root) key, but keeps every other action', () => {
+    const a = keyActionsFor({ ...base, role: 'root' });
+    expect(a.share).toBe(false);
+    expect(a).toMatchObject({
+      reveal: true,
+      edit: true,
+      rotate: true,
+      revoke: true,
+      connect: true,
     });
   });
 

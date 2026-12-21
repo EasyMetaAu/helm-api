@@ -284,7 +284,7 @@
           role="table"
           aria-label={$t('API Keys')}
           data-testid="keys-table"
-          style="--key-tags: {showRestrictions ? 'minmax(12rem, 48rem)' : '0'}"
+          style="--key-tags: {showRestrictions ? 'minmax(12rem, 1fr)' : 'minmax(0, 1fr)'}"
         >
           <!-- svelte-ignore a11y_no_redundant_roles -->
           <thead class="key-thead" role="rowgroup">

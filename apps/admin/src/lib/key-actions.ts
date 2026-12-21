@@ -2,6 +2,7 @@
 // action bar always agree. The rules are the ones the list always had: the auto-minted
 // internal key is read-only (the server refuses changes to it), a revoked key can only be
 // viewed or permanently deleted, and a paused ("disabled") key stays fully manageable.
+// An admin (root) key is for the management plane only, so it is never shared with a teammate.
 
 import type { ApiKeyView } from '$lib/api/keys.js';
 
@@ -20,7 +21,7 @@ export interface KeyActions {
 }
 
 export function keyActionsFor(
-  key: Pick<ApiKeyView, 'key_id' | 'disabled' | 'suspended'>,
+  key: Pick<ApiKeyView, 'key_id' | 'role' | 'disabled' | 'suspended'>,
 ): KeyActions {
   if (key.key_id === INTERNAL_KEY_ID) {
     return {
@@ -37,7 +38,7 @@ export function keyActionsFor(
   const live = !key.disabled;
   return {
     reveal: true,
-    share: live,
+    share: live && key.role !== 'root',
     edit: live,
     toggle: live,
     rotate: live,

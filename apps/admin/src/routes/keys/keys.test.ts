@@ -783,6 +783,17 @@ describe('keys page: share with a teammate', () => {
     );
   });
 
+  it('never offers sharing for an admin key, in the menu or the full-key dialog', async () => {
+    revealKey.mockResolvedValue({ key_id: 'k1', plaintext: 'helm_live_ADMINSECRET0000' });
+    renderPage([key('k1', { role: 'root' })]);
+    const menu = await openMenu();
+    expect(menu.queryByRole('button', { name: /share with a teammate/i })).toBeNull();
+    // Viewing the full key stays available, and its dialog has no share button either.
+    await fireEvent.click(menu.getByRole('button', { name: /view full key/i }));
+    const dialog = await screen.findByRole('dialog', { name: /full api key/i });
+    expect(within(dialog).queryByRole('button', { name: /share with a teammate/i })).toBeNull();
+  });
+
   it('explains a hash-only key instead of sharing nothing', async () => {
     const unavailable = new Error('full-key recovery was not enabled');
     revealKey.mockRejectedValue(unavailable);

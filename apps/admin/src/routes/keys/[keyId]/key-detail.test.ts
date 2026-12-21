@@ -131,13 +131,11 @@ describe('key detail loader', () => {
     mocks.getKeysUsage.mockReset().mockResolvedValue([]);
     mocks.listLanes.mockReset().mockResolvedValue([{ name: 'economy' }, { name: 'balanced' }]);
     mocks.listRequests.mockReset();
-    mocks.getSettings
-      .mockReset()
-      .mockResolvedValue({
-        rate_limit_enabled: true,
-        rate_limit_default_rpm: 120,
-        rate_limit_default_tpm: 0,
-      });
+    mocks.getSettings.mockReset().mockResolvedValue({
+      rate_limit_enabled: true,
+      rate_limit_default_rpm: 120,
+      rate_limit_default_tpm: 0,
+    });
   });
 
   it('loads the system rate-limit default, and falls back to null when settings fail', async () => {
@@ -361,6 +359,14 @@ describe('key page: header and action bar', () => {
     expect(within(header).getByText('helm_live_ab12')).toBeInTheDocument();
     expect(within(header).getByText('active')).toBeInTheDocument();
     expect(within(header).getByText('Standard key')).toBeInTheDocument();
+  });
+
+  it('leaves "Share with a teammate" out of the ⋯ menu of an admin key', async () => {
+    render(KeyDetailPage, { data: pageData({ key: keyView({ role: 'root' }) }) });
+    await fireEvent.click(within(screen.getByTestId('key-action-bar')).getByTestId('key-menu'));
+    const menu = within(screen.getByRole('dialog', { name: 'More actions' }));
+    expect(menu.getByRole('button', { name: /view full key/i })).toBeInTheDocument();
+    expect(menu.queryByRole('button', { name: /share with a teammate/i })).toBeNull();
   });
 
   it('puts Edit, Disable, Rotate and Revoke on the page, and the rest in the ⋯ menu', async () => {

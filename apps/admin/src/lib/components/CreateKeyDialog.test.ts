@@ -243,6 +243,25 @@ describe('weekly quota creation', () => {
   });
 });
 
+describe('CreateKeyDialog success screen for an admin key', () => {
+  it('offers no "Share with a teammate", but still Copy and Connect', async () => {
+    createKey.mockReset();
+    createKey.mockResolvedValue({
+      key_id: 'key_1',
+      plaintext: PLAINTEXT,
+      prefix: PREFIX,
+      recoverable: true,
+    });
+    setup();
+    await chooseValue(screen.getByLabelText('role'), 'root');
+    await fireEvent.click(screen.getByRole('button', { name: /create key/i }));
+    await screen.findByTestId('plaintext-reveal');
+    expect(screen.queryByTestId('share-with-teammate')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Connect a client' })).toBeInTheDocument();
+  });
+});
+
 describe('CreateKeyDialog layout and lane picking', () => {
   const manyLanes = ['premium', 'economy', 'balanced', 'gpt-image', 'qwen-image', 'grok'];
 

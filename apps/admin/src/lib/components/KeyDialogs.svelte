@@ -13,6 +13,7 @@
   } from '$lib/api/keys.js';
   import EditKeyDialog from '$lib/components/EditKeyDialog.svelte';
   import Modal from '$lib/components/Modal.svelte';
+  import { keyActionsFor } from '$lib/key-actions.js';
   import { buildShareBlock } from '$lib/key-share.js';
   import { t } from '$lib/i18n';
 
@@ -51,7 +52,9 @@
 
   // View full key and Share with a teammate are two views of the same revealed secret.
   let revealing = $state<string | null>(null);
-  let revealedKey = $state<(RevealedKey & { prefix: string }) | null>(null);
+  let revealedKey = $state<(RevealedKey & { prefix: string; role: ApiKeyView['role'] }) | null>(
+    null,
+  );
   let revealMode = $state<'reveal' | 'share'>('reveal');
   let unavailableRevealKey = $state<ApiKeyView | null>(null);
   let revealCopied = $state<boolean>(false);
@@ -107,7 +110,7 @@
     try {
       const revealed = await revealKey(key.key_id);
       revealMode = mode;
-      revealedKey = { ...revealed, prefix: key.prefix };
+      revealedKey = { ...revealed, prefix: key.prefix, role: key.role };
     } catch (e) {
       if (
         e instanceof Error &&
@@ -129,7 +132,8 @@
   }
 
   export function share(key: ApiKeyView): Promise<void> {
-    return open(key, 'share');
+    // An admin key is never handed to a teammate; the menu hides this, and so does a direct call.
+    return open(key, keyActionsFor(key).share ? 'share' : 'reveal');
   }
 
   export function askRotate(keyId: string): void {
@@ -283,9 +287,11 @@
       >
     </div>
     <div class="mt-4 flex justify-end gap-2">
-      <button type="button" class="btn-secondary" onclick={() => (revealMode = 'share')}
-        >{$t('Share with a teammate')}</button
-      >
+      {#if revealedKey.role !== 'root'}
+        <button type="button" class="btn-secondary" onclick={() => (revealMode = 'share')}
+          >{$t('Share with a teammate')}</button
+        >
+      {/if}
       <button type="button" class="btn-secondary" onclick={() => (revealedKey = null)}
         >{$t('Close')}</button
       >

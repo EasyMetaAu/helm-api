@@ -235,15 +235,18 @@
       >
     </div>
     <div class="mt-4 flex flex-wrap justify-end gap-2">
-      <button
-        type="button"
-        data-testid="share-with-teammate"
-        class="btn-secondary"
-        title={$t(
-          'Copies the full key, the portal address and the connect steps as one note for a teammate.',
-        )}
-        onclick={copyShareBlock}>{shareCopied ? $t('Copied') : $t('Share with a teammate')}</button
-      >
+      {#if role !== 'root'}
+        <button
+          type="button"
+          data-testid="share-with-teammate"
+          class="btn-secondary"
+          title={$t(
+            'Copies the full key, the portal address and the connect steps as one note for a teammate.',
+          )}
+          onclick={copyShareBlock}
+          >{shareCopied ? $t('Copied') : $t('Share with a teammate')}</button
+        >
+      {/if}
       <button type="button" class="btn-secondary" onclick={() => (showConnect = true)}
         >{$t('Connect a client')}</button
       >
