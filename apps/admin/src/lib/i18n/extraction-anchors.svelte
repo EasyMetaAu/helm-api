@@ -165,4 +165,27 @@
   {$t('Grok Imagine single-image video generation via SuperGrok OAuth')}
   {$t('Ark dedicated media generation')}
   {$t('Seedance 2.5 Flash video generation')}
+  <!-- Providers: plain-words reasons for upstream errors (lib/providers/friendly-error.ts, $t(row.reason)) -->
+  {$t('The provider account is out of credit. Top it up to continue.')}
+  {$t('The provider is limiting requests for now. It recovers by itself.')}
+  {$t('The provider rejected this key or login. Replace the key or sign in again.')}
+  {$t('Helm could not reach the provider. It will try again.')}
+  <!-- API key list / key page (lib/key-caps.ts, lib/key-share.ts and the sort labels in
+       routes/keys/+page.svelte, all rendered through a passed `tr` or `$t(variable)`) -->
+  {$t('Oldest first')}{$t('Newest first')}{$t('Most requests today')}{$t('Highest cost today')}{$t(
+    'Most errors today',
+  )}{$t('Name A–Z')}
+  {$t('Lanes: {lanes}')}{$t('Budget: {parts}')}{$t('{n} concurrent')}{$t('effort ≤ {e}')}{$t(
+    'Over budget: reject requests',
+  )}{$t('Over budget: switch to {lane}')}{$t('Can use any model directly')}{$t(
+    'Requests can name any model directly instead of going through a lane.',
+  )}
+  {$t('Follows system default')}
+  {$t('Your Helm API key: {key}')}{$t('Sign in and see your usage here: {url}')}{$t(
+    'To connect a tool:',
+  )}{$t('1. Open the portal, choose Connect and pick your tool for ready-made steps.')}{$t(
+    '2. Claude Code: ANTHROPIC_BASE_URL={url} (no /v1)',
+  )}{$t('3. Codex and OpenAI-style tools: base URL {url}')}{$t(
+    'Use the key above as the API key. Keep it private.',
+  )}
 {/if}

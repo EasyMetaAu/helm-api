@@ -22,11 +22,15 @@ export { bucketForWindow } from './requests-filters.js';
 
 export const KEY_DETAIL_DEFAULT_RANGE: RangeKey = 'today';
 
+// The key page's tabs. `overview` is the default and is left out of the URL.
+export const KEY_DETAIL_TABS = ['overview', 'usage', 'requests', 'memory'] as const;
+export type KeyDetailTab = (typeof KEY_DETAIL_TABS)[number];
+
 export interface KeyDetailFilters {
   range: RangeKey; // preset; ignored while a valid custom range is set
   startDate?: string; // 'YYYY-MM-DD' inclusive (custom mode)
   endDate?: string; // 'YYYY-MM-DD' inclusive (custom mode)
-  page: number; // request-list page (1-based)
+  tab?: KeyDetailTab; // omitted = overview
 }
 
 function isRange(v: string | null): v is RangeKey {
@@ -43,12 +47,13 @@ export function parseKeyDetailFilters(sp: URLSearchParams): KeyDetailFilters {
   const rangeRaw = sp.get('range');
   const startDate = sp.get('start')?.trim();
   const endDate = sp.get('end')?.trim();
-  const pageRaw = Number(sp.get('page'));
+  const tabRaw = sp.get('tab');
+  // An old `?page=` link (the numbered pager is gone) is simply not read.
   return {
     range: isRange(rangeRaw) ? rangeRaw : KEY_DETAIL_DEFAULT_RANGE,
     startDate: isValidDateParam(startDate) ? startDate : undefined,
     endDate: isValidDateParam(endDate) ? endDate : undefined,
-    page: Number.isInteger(pageRaw) && pageRaw > 1 ? pageRaw : 1,
+    tab: KEY_DETAIL_TABS.find((tab) => tab === tabRaw) ?? 'overview',
   };
 }
 
@@ -56,13 +61,13 @@ export function parseKeyDetailFilters(sp: URLSearchParams): KeyDetailFilters {
 // custom dates win: when both are present the preset is dropped from the URL.
 export function keyDetailFiltersToSearch(f: KeyDetailFilters): string {
   const qs = new URLSearchParams();
+  if (f.tab && f.tab !== 'overview') qs.set('tab', f.tab);
   if (hasCustomRange(f)) {
     qs.set('start', f.startDate as string);
     qs.set('end', f.endDate as string);
   } else if (f.range !== KEY_DETAIL_DEFAULT_RANGE) {
     qs.set('range', f.range);
   }
-  if (f.page > 1) qs.set('page', String(f.page));
   return qs.toString();
 }
 

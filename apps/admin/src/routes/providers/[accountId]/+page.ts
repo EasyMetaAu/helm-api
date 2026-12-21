@@ -4,6 +4,7 @@ import {
   getOAuthOverview,
   getOAuthQuota,
   getOAuthUsagePeriods,
+  type OAuthOverview,
   type OAuthUsagePeriods,
 } from '$lib/api/oauth.js';
 import type { OAuthQuotaSnapshot } from '$lib/api/oauth.js';
@@ -24,6 +25,10 @@ export interface AccountDetailData {
   // The account's latest quota snapshot (usedPercent / resetsAtMs per window), or
   // null when none is cached. Drives the current-period Used% and reset countdown.
   quota: OAuthQuotaSnapshot | null;
+  // The account's row in this Helm's own connection list (settings, models, proxy), or
+  // null for a remote account or when the list could not be read — it only adds the
+  // Models and Settings tabs, so it fails soft like the rest of the supplementary data.
+  overview?: OAuthOverview | null;
 }
 
 export const load: PageLoad = async ({ params, url }): Promise<AccountDetailData> => {
@@ -69,11 +74,12 @@ export const load: PageLoad = async ({ params, url }): Promise<AccountDetailData
     return { source: upstream.source, providerId, account, periods, quota };
   }
 
-  const [periods, allQuota] = await Promise.all([
+  const [periods, allQuota, overview] = await Promise.all([
     getOAuthUsagePeriods(providerId, account),
     getOAuthQuota(),
+    getOAuthOverview().catch(() => null),
   ]);
   const quota = allQuota.find((q) => q.providerId === providerId && q.account === account) ?? null;
 
-  return { providerId, account, periods, quota };
+  return { providerId, account, periods, quota, overview };
 };

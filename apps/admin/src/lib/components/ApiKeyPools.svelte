@@ -3,7 +3,6 @@
   import { Checkbox, Select } from '@helm/ui';
   import { plainOptions, PROXY_TYPE_OPTIONS } from '$lib/select-options';
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
-  import { tooltip } from '$lib/tooltip';
   import { onMount, onDestroy } from 'svelte';
   import {
     ApiKeyPoolsViewSchema,
@@ -19,6 +18,7 @@
   import { t, locale } from '$lib/i18n';
   import { formatCount, formatTimestamp, formatTokens, formatUsd } from '$lib/format';
   import Modal from './Modal.svelte';
+  import RowMenu from './RowMenu.svelte';
 
   let {
     headless = false,
@@ -540,56 +540,43 @@
                             disabled={busy}
                             onclick={() => edit(pool.id, account)}>{$t('Manage')}</button
                           >
-                          <details class="menu">
-                            <summary
-                              class="menu-trigger"
-                              use:tooltip={$t('More actions')}
-                              aria-disabled={busy}
-                              onclick={(e) => {
-                                if (busy) e.preventDefault();
-                              }}
-                              ><span aria-hidden="true">⋯</span><span class="sr-only"
-                                >{$t('More actions')}</span
-                              ></summary
+                          <RowMenu class="w-48" disabled={busy}>
+                            <button
+                              type="button"
+                              class="menu-item"
+                              disabled={busy}
+                              onclick={() =>
+                                run(async () => {
+                                  await write(accountUrl(pool.id, account.id), 'PATCH', {
+                                    enabled: !account.enabled,
+                                  });
+                                  await load();
+                                })}>{account.enabled ? $t('Pause') : $t('Resume')}</button
                             >
-                            <div class="menu-panel w-48">
+                            {#if account.enabled && account.state !== 'invalid' && (account.state !== 'ready' || account.deniedModels.length > 0)}
                               <button
                                 type="button"
                                 class="menu-item"
-                                disabled={busy}
-                                onclick={() =>
-                                  run(async () => {
-                                    await write(accountUrl(pool.id, account.id), 'PATCH', {
-                                      enabled: !account.enabled,
-                                    });
-                                    await load();
-                                  })}>{account.enabled ? $t('Pause') : $t('Resume')}</button
-                              >
-                              {#if account.enabled && account.state !== 'invalid' && (account.state !== 'ready' || account.deniedModels.length > 0)}
-                                <button
-                                  type="button"
-                                  class="menu-item"
-                                  disabled={busy ||
-                                    testBusy ||
-                                    batchBusy ||
-                                    testModels(pool, account).length === 0 ||
-                                    Boolean(account.probeUntil && account.probeUntil > Date.now())}
-                                  onclick={() => {
-                                    openTest(pool, account);
-                                    void testAccount();
-                                  }}>{$t('Try recovery')}</button
-                                >
-                              {/if}
-                              <button
-                                type="button"
-                                class="menu-item-danger"
-                                disabled={busy}
+                                disabled={busy ||
+                                  testBusy ||
+                                  batchBusy ||
+                                  testModels(pool, account).length === 0 ||
+                                  Boolean(account.probeUntil && account.probeUntil > Date.now())}
                                 onclick={() => {
-                                  deleting = { pool: pool.id, account };
-                                }}>{$t('Delete')}</button
+                                  openTest(pool, account);
+                                  void testAccount();
+                                }}>{$t('Try recovery')}</button
                               >
-                            </div>
-                          </details>
+                            {/if}
+                            <button
+                              type="button"
+                              class="menu-item-danger"
+                              disabled={busy}
+                              onclick={() => {
+                                deleting = { pool: pool.id, account };
+                              }}>{$t('Delete')}</button
+                            >
+                          </RowMenu>
                         </div>
                       </td>
                     </tr>

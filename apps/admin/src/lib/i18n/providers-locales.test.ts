@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
 import manageAccountDialogSource from '../components/ManageAccountDialog.svelte?raw';
-import providersPageSource from '../../routes/providers/+page.svelte?raw';
+import pageSource from '../../routes/providers/+page.svelte?raw';
+// The page was split into components; the strings moved with their code.
+import dialogsSource from '../providers/OAuthAccountDialogs.svelte?raw';
+import menuSource from '../providers/OAuthAccountMenu.svelte?raw';
+import quotaDetailsSource from '../providers/QuotaDetails.svelte?raw';
 import en from '../../locales/en.json';
 import es from '../../locales/es.json';
 import ja from '../../locales/ja.json';
@@ -9,6 +13,8 @@ import ko from '../../locales/ko.json';
 import pt from '../../locales/pt.json';
 import zhHans from '../../locales/zh-hans.json';
 import zhHant from '../../locales/zh-hant.json';
+
+const providersPageSource = [pageSource, dialogsSource, menuSource, quotaDetailsSource].join('\n');
 
 const providerPageKeys = [
   'A previous Claude reset is still unconfirmed',

@@ -1,23 +1,24 @@
 import { error } from '@sveltejs/kit';
-import { getKey } from '$lib/api/keys.js';
-import { listRequests, type RequestListItem } from '$lib/api/requests.js';
+import { getKey, getKeysUsage, type KeyUsage } from '$lib/api/keys.js';
+import { listLanes } from '$lib/api/lanes.js';
+import { getSettings } from '$lib/api/settings.js';
 import { type DashboardStats, EMPTY_STATS, getStats } from '$lib/api/stats.js';
 import {
   bucketForWindow,
   parseKeyDetailFilters,
   resolveKeyDetailWindow,
 } from '$lib/key-detail-filters.js';
-import { clientTzOffsetMinutes } from '$lib/requests-filters.js';
+import type { RateDefaults } from '$lib/key-caps.js';
+import { clientTzOffsetMinutes, resolveWindow } from '$lib/requests-filters.js';
 import type { PageLoad } from './$types.js';
 
 // Key detail load (SPA): the page is ABOUT one key, so the key record is a HARD
 // dependency — an unknown id throws 404 (the SvelteKit error page). Everything
 // else is SUPPLEMENTARY observability and fails SOFT independently (a zeroed
-// stats panel / empty request list rather than an error page), exactly like the
-// dashboard. The window (preset OR custom date range) + page live in the URL, so
-// this re-runs on every filter change / back-button.
-
-const DETAIL_PAGE_SIZE = 25;
+// stats panel / no "today" line rather than an error page), exactly like the
+// dashboard. The window (preset OR custom date range) and the tab live in the URL, so
+// this re-runs on every filter change / back-button. The request list and the memory
+// summary are NOT loaded here: their tabs fetch their own data when opened.
 
 export const load: PageLoad = async ({ params, url }) => {
   const keyId = params.keyId;
@@ -34,9 +35,9 @@ export const load: PageLoad = async ({ params, url }) => {
   const bucket = bucketForWindow(start, end);
   const tzOffsetMinutes = clientTzOffsetMinutes();
 
-  // Stats and recent requests are independent once the key is known. Start both
-  // together so the page waits for the slower query rather than both in sequence;
-  // each read still fails soft to the same renderable empty state as before.
+  // Stats, today's headline numbers and the lane names (for the Edit dialog) are
+  // independent once the key is known. Start them together so the page waits for the
+  // slowest rather than the sum; each read still fails soft.
   const aggPromise = (async (): Promise<DashboardStats> => {
     try {
       return await getStats({ key_id: keyId, start, end, bucket, tzOffsetMinutes });
@@ -44,25 +45,42 @@ export const load: PageLoad = async ({ params, url }) => {
       return EMPTY_STATS;
     }
   })();
-  const requestsPromise = (async () => {
+  // The overview's "today" line is the same per-key rollup the keys list shows, whatever
+  // window the usage tab is on.
+  const todayPromise = (async (): Promise<KeyUsage | null> => {
     try {
-      return await listRequests({
-        keyId,
-        start,
-        end,
-        page: 1,
-        pageSize: DETAIL_PAGE_SIZE,
-      });
+      const rows = await getKeysUsage({ start: resolveWindow('today', now).start });
+      return rows.find((row) => row.key_id === keyId) ?? null;
     } catch {
-      return {
-        items: [] as RequestListItem[],
-        total: 0,
-        page: 1,
-        pageSize: DETAIL_PAGE_SIZE,
-      };
+      return null;
     }
   })();
-  const [agg, requests] = await Promise.all([aggPromise, requestsPromise]);
+  const lanesPromise = (async (): Promise<string[]> => {
+    try {
+      return (await listLanes()).map((lane) => lane.name);
+    } catch {
+      return [];
+    }
+  })();
+  // The system-wide per-minute defaults, so "follows system default" can say what that is.
+  const ratePromise = (async (): Promise<RateDefaults | null> => {
+    try {
+      const settings = await getSettings();
+      return {
+        enabled: settings.rate_limit_enabled,
+        rpm: settings.rate_limit_default_rpm,
+        tpm: settings.rate_limit_default_tpm,
+      };
+    } catch {
+      return null;
+    }
+  })();
+  const [agg, todayUsage, lanes, rateDefaults] = await Promise.all([
+    aggPromise,
+    todayPromise,
+    lanesPromise,
+    ratePromise,
+  ]);
 
   // Headline cards from the SQL aggregate (real totals over the window, not a
   // sample) — same derivation as the dashboard so the numbers read identically.
@@ -80,7 +98,9 @@ export const load: PageLoad = async ({ params, url }) => {
     filters,
     bucket,
     agg,
-    requests,
+    todayUsage,
+    lanes,
+    rateDefaults,
     stats: {
       total: t.requests,
       ok: t.okCount,

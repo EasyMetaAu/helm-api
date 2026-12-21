@@ -10,6 +10,7 @@
   import ConnectClientDialog from '$lib/components/ConnectClientDialog.svelte';
   import KeyCapsForm, { emptyKeyCaps, weeklyAnchorValue } from '$lib/components/KeyCapsForm.svelte';
   import Modal from '$lib/components/Modal.svelte';
+  import { buildShareBlock } from '$lib/key-share.js';
   import { t } from '$lib/i18n';
   import { enumLabel } from '$lib/format/enum-labels.js';
 
@@ -45,6 +46,7 @@
   // cleared on close. While set, the form is replaced by the one-time reveal.
   let revealed = $state<CreatedKey | null>(null);
   let copied = $state<boolean>(false);
+  let shareCopied = $state<boolean>(false);
   // The "Connect a client" guide, opened from the reveal step with the fresh
   // plaintext injected (one-time). It is a child of THIS component so the secret
   // never leaves the dialog that owns it — never lifted to the page or persisted
@@ -121,6 +123,20 @@
     }
   }
 
+  // One block for a teammate: the full key, the portal address and the connect steps. Built
+  // from the transient plaintext only at click time; never stored.
+  async function copyShareBlock(): Promise<void> {
+    if (!revealed) return;
+    try {
+      await navigator.clipboard?.writeText(
+        buildShareBlock({ plaintext: revealed.plaintext, origin: window.location.origin }, $t),
+      );
+      shareCopied = true;
+    } catch {
+      shareCopied = false;
+    }
+  }
+
   // Operator confirms they stored the secret. Bubble the redacted view up (prefix
   // is unknown to the client — POST returns only key_id+plaintext — so we project
   // a minimal view from the chosen caps; the page will refresh prefixes from the
@@ -163,6 +179,7 @@
     // Wipe transient secret state from the component.
     revealed = null;
     copied = false;
+    shareCopied = false;
     showConnect = false;
     onclose();
   }
@@ -171,7 +188,31 @@
 <!-- While the plaintext is revealed the modal is non-dismissible: no scrim, Escape
      ignored. The operator must click "I saved it" (confirmSaved) to bubble the
      redacted view and wipe the secret — see CLAUDE.md 原则7 / docs/06. -->
-<Modal label={$t('Create API key')} {onclose} dismissible={!revealed}>
+{#snippet formHeader()}
+  <h2 class="section-header">{$t('Create API key')}</h2>
+  {#if error}
+    <p class="alert-error mt-2" role="alert">
+      {error}
+    </p>
+  {/if}
+{/snippet}
+
+{#snippet formFooter()}
+  <div class="flex justify-end gap-2">
+    <button type="button" class="btn-secondary" onclick={onclose}>{$t('Cancel')}</button>
+    <button type="button" class="btn-primary" disabled={creating} onclick={handleCreate}
+      >{$t('Create key')}</button
+    >
+  </div>
+{/snippet}
+
+<Modal
+  label={$t('Create API key')}
+  {onclose}
+  dismissible={!revealed}
+  header={revealed ? undefined : formHeader}
+  footer={revealed ? undefined : formFooter}
+>
   {#if revealed}
     <h2 class="section-header">{$t('Your new API key')}</h2>
     <p class="mt-1 text-sm text-amber-700">
@@ -193,7 +234,19 @@
         >{copied ? $t('Copied') : $t('Copy')}</button
       >
     </div>
-    <div class="mt-4 flex justify-end gap-2">
+    <div class="mt-4 flex flex-wrap justify-end gap-2">
+      {#if role !== 'root'}
+        <button
+          type="button"
+          data-testid="share-with-teammate"
+          class="btn-secondary"
+          title={$t(
+            'Copies the full key, the portal address and the connect steps as one note for a teammate.',
+          )}
+          onclick={copyShareBlock}
+          >{shareCopied ? $t('Copied') : $t('Share with a teammate')}</button
+        >
+      {/if}
       <button type="button" class="btn-secondary" onclick={() => (showConnect = true)}
         >{$t('Connect a client')}</button
       >
@@ -207,15 +260,7 @@
       />
     {/if}
   {:else}
-    <h2 class="section-header">{$t('Create API key')}</h2>
-
-    {#if error}
-      <p class="alert-error mt-2" role="alert">
-        {error}
-      </p>
-    {/if}
-
-    <div class="mt-3 flex flex-col gap-3">
+    <div class="flex flex-col gap-3">
       <label class="flex flex-col gap-1 text-sm">
         <span class="field-label">{$t('Name')}</span>
         <input
@@ -259,13 +304,6 @@
       </label>
 
       <KeyCapsForm bind:form {lanes} />
-    </div>
-
-    <div class="mt-4 flex justify-end gap-2">
-      <button type="button" class="btn-secondary" onclick={onclose}>{$t('Cancel')}</button>
-      <button type="button" class="btn-primary" disabled={creating} onclick={handleCreate}
-        >{$t('Create key')}</button
-      >
     </div>
   {/if}
 </Modal>
