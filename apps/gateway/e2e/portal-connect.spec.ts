@@ -1,4 +1,43 @@
-import { expect, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+import { chooseOption } from "./fixtures/select.js";
+
+// The Connect page reads the key's allowed lanes from /portal/api/me for its lane picker.
+// The browser keys in these tests are not real, so the call is answered here; a key that
+// may use any lane keeps a "type your own" entry.
+async function mockMe(page: Page, me: Record<string, unknown> = {}) {
+  await page.route("**/portal/api/me", (route) =>
+    route.fulfill({
+      json: {
+        key_prefix: "helm_live_br",
+        role: "user",
+        allowed_lanes: null,
+        client_policy: null,
+        rate_limit: { rpm: null, tpm: null },
+        concurrency_limit: null,
+        allow_custom_model: false,
+        allow_fast_mode: false,
+        request_content: { mode: "none", retention_days: null },
+        budget: {
+          requests: null,
+          tokens: null,
+          spend_usd: null,
+          window_seconds: null,
+          weekly_anchor: null,
+          current_cycle: null,
+          behavior: "reject",
+        },
+        memory: { mode: "off", project_id: null, project_name: null, thread_source: "auto" },
+        ...me,
+      },
+    }),
+  );
+}
+
+// Pick "Type your own…" in the lane picker, then type the lane or model name.
+async function typeLane(page: Page, name: string) {
+  await chooseOption(page.getByRole("combobox", { name: "Lane", exact: true }), "__custom__");
+  await page.getByLabel("Lane or model name", { exact: true }).fill(name);
+}
 
 test("connection check proves inference separately from authentication", async ({
   page,
@@ -6,6 +45,7 @@ test("connection check proves inference separately from authentication", async (
   await page.addInitScript(() =>
     sessionStorage.setItem("helm_portal_key", "helm_live_browser_fixture"),
   );
+  await mockMe(page);
   await page.route("**/mcp", (route) => route.fulfill({ status: 404, body: "disabled" }));
   await page.route("**/v1/models", (route) => route.fulfill({ json: { data: [{ id: "auto" }] } }));
   let attempts = 0;
@@ -28,7 +68,7 @@ test("connection check proves inference separately from authentication", async (
   await page.goto("/portal/connect");
   await expect(page.getByRole("heading", { name: "1. Choose a client" })).toBeVisible();
   await expect(page.getByText("Configuration ready to copy", { exact: true })).toBeVisible();
-  await page.getByLabel("Lane", { exact: true }).fill("work");
+  await typeLane(page, "work");
   await expect(page.getByText("Provider charges may apply.", { exact: false })).toBeVisible();
   expect(attempts).toBe(0);
   await page.getByRole("button", { name: "Test inference", exact: true }).click();
@@ -78,13 +118,14 @@ test("copying configuration is separate from authentication, cancellation and cl
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.addInitScript(() => sessionStorage.setItem("helm_portal_key", "helm_fixture_key"));
+  await mockMe(page);
   await page.route("**/mcp", (route) => route.fulfill({ status: 404 }));
   await page.goto("/portal/connect");
   await page.getByRole("button", { name: "Copy", exact: true }).last().click();
   await expect(page.getByText("Configuration copied", { exact: true })).toBeVisible();
   await expect(page.getByText("Authentication passed", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Local client not verified", { exact: true })).toBeVisible();
-  await page.getByLabel("Lane", { exact: true }).fill("work");
+  await typeLane(page, "work");
   await expect(page.getByText("Configuration ready to copy", { exact: true })).toBeVisible();
   await expect(page.locator("pre")).toContainText("ANTHROPIC_MODEL='work'");
   await page.route("**/v1/models", (route) => route.fulfill({ status: 401, json: {} }));
@@ -117,6 +158,7 @@ test("a completed test opens its own portal request record", async ({ page }) =>
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.addInitScript(() => sessionStorage.setItem("helm_portal_key", "helm_fixture_key"));
+  await mockMe(page);
   await page.route("**/mcp", (route) => route.fulfill({ status: 404 }));
   await page.route("**/v1/models", (route) => route.fulfill({ json: { data: [] } }));
   await page.route("**/v1/chat/completions", (route) =>
@@ -176,4 +218,77 @@ test("a completed test opens its own portal request record", async ({ page }) =>
     page.getByTestId("request-summary").getByText("fixture-model", { exact: true }),
   ).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("the client and the shell are in the URL, and the shell changes the commands", async ({
+  page,
+}) => {
+  await page.addInitScript(() => sessionStorage.setItem("helm_portal_key", "helm_fixture_key"));
+  await mockMe(page);
+  await page.route("**/mcp", (route) => route.fulfill({ status: 404 }));
+  await page.goto("/portal/connect");
+  await page.getByRole("tab", { name: "Codex", exact: true }).click();
+  await expect(page).toHaveURL(/\/portal\/connect\?client=codex$/);
+  await page.getByRole("radio", { name: "Windows", exact: true }).click();
+  await expect(page).toHaveURL(/client=codex&os=windows$/);
+  await expect(page.locator("pre")).toContainText('$env:HELM_API_KEY="helm_fixtu');
+  await expect(page.locator("pre")).not.toContainText("export HELM_API_KEY");
+
+  // A refresh, and a copied link, restore the same view.
+  await page.reload();
+  await expect(page.getByRole("tab", { name: "Codex", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(page.getByRole("radio", { name: "Windows", exact: true })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
+  await page.getByRole("radio", { name: "macOS / Linux", exact: true }).click();
+  await expect(page.locator("pre")).toContainText('export HELM_API_KEY="helm_fixtu');
+});
+
+test("the lane picker lists the key's lanes and explains auto", async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem("helm_portal_key", "helm_fixture_key"));
+  await mockMe(page, { allowed_lanes: ["work", "cheap"], allow_custom_model: false });
+  await page.route("**/mcp", (route) => route.fulfill({ status: 404 }));
+  await page.goto("/portal/connect");
+  const lane = page.getByRole("combobox", { name: "Lane", exact: true });
+  await expect(lane).toHaveAttribute("data-value", "auto");
+  await lane.click();
+  await expect(page.getByRole("listbox").getByRole("option")).toHaveText(["auto", "work", "cheap"]);
+  await page.getByRole("listbox").locator('[role="option"][data-value="cheap"]').click();
+  await expect(page.locator("pre")).toContainText("ANTHROPIC_MODEL='cheap'");
+  await expect(page.getByText('"auto" lets Helm pick the lane', { exact: false })).toBeVisible();
+});
+
+test("three steps sit side by side on a wide screen and stack on a narrow one", async ({
+  page,
+}) => {
+  await page.addInitScript(() => sessionStorage.setItem("helm_portal_key", "helm_fixture_key"));
+  await mockMe(page);
+  await page.route("**/mcp", (route) => route.fulfill({ status: 404 }));
+  const box = async (name: string) =>
+    (await page.getByRole("heading", { name, level: 2 }).boundingBox()) as {
+      x: number;
+      y: number;
+    };
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/portal/connect");
+  const [one, two, three] = [
+    await box("1. Choose a client"),
+    await box("2. Apply the configuration"),
+    await box("3. Test and verify"),
+  ];
+  expect(two.x).toBeGreaterThan(one.x + 100);
+  expect(three.x).toBeGreaterThan(two.x + 100);
+  expect(Math.abs(one.y - three.y)).toBeLessThan(4);
+  await page.setViewportSize({ width: 820, height: 900 });
+  const [a, b, c] = [
+    await box("1. Choose a client"),
+    await box("2. Apply the configuration"),
+    await box("3. Test and verify"),
+  ];
+  expect(b.y).toBeGreaterThan(a.y + 40);
+  expect(c.y).toBeGreaterThan(b.y + 40);
 });
