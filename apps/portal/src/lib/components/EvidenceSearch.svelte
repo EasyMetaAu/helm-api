@@ -1,11 +1,10 @@
 <script lang="ts">
-  import { Checkbox, InfiniteSentinel, Select } from "@helm/ui";
+  import { DayRangePicker, Checkbox, InfiniteSentinel, Select } from "@helm/ui";
   import { untrack } from "svelte";
   import { mcpTool } from "$lib/api/client";
   import { locale, t } from "$lib/i18n";
   import { formatTimestamp } from "$lib/format";
   import type { EvidenceRef } from "@helm/shared";
-  import DayRangePicker from "./DayRangePicker.svelte";
 
   // Look things up in what was actually said, not just in the facts Helm kept. One card on
   // the memory page: a search row, then the matches as rows. A row opens in place (the full

@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    ModelDonut, RangeBar, TokenTrendChart,
     Card,
     CardGrid,
     createPagedLoader,
@@ -27,10 +28,7 @@
   import KeyDialogs from '$lib/components/KeyDialogs.svelte';
   import KeyMemoryTab from '$lib/components/KeyMemoryTab.svelte';
   import KeyStatus from '$lib/components/KeyStatus.svelte';
-  import ModelDonut from '$lib/components/ModelDonut.svelte';
-  import RangeBar from '$lib/components/RangeBar.svelte';
   import RecentRequests from '$lib/components/RecentRequests.svelte';
-  import TokenTrendChart from '$lib/components/TokenTrendChart.svelte';
   import type { TrendBucket } from '$lib/dashboard-chart.js';
   import {
     formatCount,

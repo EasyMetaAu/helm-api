@@ -7,26 +7,20 @@ import { describe, expect, it } from "vitest";
 // pins the markup contract; the admin copy has the DOM tests.
 const read = (path: string) =>
   readFileSync(new URL(path, import.meta.url), "utf8");
-const portal = read("./components/RefreshControl.svelte");
-const admin = read(
-  "../../../admin/src/lib/components/RefreshControl.svelte",
-);
+// One component in @helm/ui serves both apps; neither app keeps a copy.
+const shared = read("../../../../packages/ui/src/usage/RefreshControl.svelte");
 
 describe("portal refresh control menu", () => {
-  it.each([
-    ["portal", portal],
-    ["admin", admin],
-  ])("%s draws the menu with the shared Popover, not an absolute box", (_name, source) => {
-    expect(source).toMatch(/import \{ Popover \} from ["']@helm\/ui["']/);
+  it("draws the menu with the shared Popover, not an absolute box", () => {
+    const source = shared;
+    expect(source).toMatch(/import Popover from ["']\.\.\/Popover\.svelte["']/);
     expect(source).toContain("<Popover");
     expect(source).not.toMatch(/absolute right-0 top-full/);
     expect(source).not.toContain("onWindowPointerDown");
   });
 
-  it.each([
-    ["portal", portal],
-    ["admin", admin],
-  ])("%s keeps every test id and the menu roles", (_name, source) => {
+  it("keeps every test id and the menu roles", () => {
+    const source = shared;
     for (const id of [
       "refresh-control",
       "refresh-now",

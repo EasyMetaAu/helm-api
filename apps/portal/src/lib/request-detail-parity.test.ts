@@ -1,48 +1,55 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-const view = readFileSync(
-  new URL("./components/RequestDetailView.svelte", import.meta.url),
-  "utf8",
-);
-const api = readFileSync(
-  new URL("./api/request-trail.ts", import.meta.url),
-  "utf8",
-);
-const admin = readFileSync(
-  new URL(
-    "../../../admin/src/routes/requests/[traceId]/+page.svelte",
-    import.meta.url,
-  ),
-  "utf8",
-);
+
+// The request detail is ONE component, @helm/ui RequestDetailView. Both apps render it and
+// only hand it their words, links and actions. This pins that the portal page stays a thin
+// wrapper: no second copy of the layout, and only portal differences (replay, pseudonyms).
+const read = (path: string) =>
+  readFileSync(new URL(path, import.meta.url), "utf8");
+const view = read("../../../../packages/ui/src/request-detail/RequestDetailView.svelte");
+const portalPage = read("../routes/requests/[traceId]/+page.svelte");
+const adminPage = read("../../../admin/src/routes/requests/[traceId]/+page.svelte");
+const api = read("./api/request-trail.ts");
+
 describe("Portal full request-detail parity", () => {
-  it("retains the admin detail sections and uses a Portal replay confirmation", () => {
-    const ids = [...admin.matchAll(/data-testid="([^"]+)"/g)].map(
-      (match) => match[1],
+  it("renders the shared detail view in both apps and keeps no local copy", () => {
+    expect(existsSync(new URL("./components/RequestDetailView.svelte", import.meta.url))).toBe(
+      false,
     );
-    const adminOnly = ["retry-request", "retry-reason"];
-    for (const id of ids.filter((id) => !adminOnly.includes(id)))
-      expect(view).toContain(`data-testid="${id}"`);
-    expect(view).not.toContain("RetryDialog");
-    expect(view).not.toContain('data-testid="retry-request"');
-    expect(view).toContain('data-testid="replay-request"');
-    // The reason Replay is unavailable is visible text, like the admin's Retry reason.
-    expect(view).toContain('data-testid="replay-reason"');
-    expect(view).toContain("<ReplayDialog");
+    for (const page of [portalPage, adminPage]) {
+      expect(page).toContain("RequestDetailView");
+      expect(page).toMatch(/from ["']@helm\/ui["']/);
+      // The layout lives in the shared view, not in the route.
+      expect(page).not.toContain("<RequestHero");
+      expect(page).not.toContain("<Tabs");
+    }
   });
+
+  it("uses Replay with a confirmation in the portal and Retry in the admin", () => {
+    expect(portalPage).toContain("<ReplayDialog");
+    expect(portalPage).toContain('data-testid="replay-request"');
+    // The reason Replay is unavailable is visible text, like the admin's Retry reason.
+    expect(portalPage).toContain('data-testid="replay-reason"');
+    expect(portalPage).not.toContain("RetryDialog");
+    expect(portalPage).not.toContain('data-testid="retry-request"');
+    expect(adminPage).toContain("RetryDialog");
+    expect(adminPage).toContain('data-testid="retry-request"');
+  });
+
   it("uses the same normalizer and lazy body/session recovery views", () => {
     expect(api).toContain("...decision,");
     expect(api).toContain("...toDetail(");
+    expect(portalPage).toContain("rebuildSessionTranscript");
     expect(view).toContain("DecisionChain");
     expect(view).toContain("RoutingSummary");
     expect(view).toContain("CostBreakdown");
-    expect(view).toContain("rebuildSessionTranscript");
     expect(view).toContain("upstream_request");
     expect(api).toContain("apiFetch");
     expect(api).not.toContain("/admin/api");
     expect(api).not.toContain("rehydratePayloadBlobs");
   });
-  it("uses the same one-column layout, hero band, content tabs and ?tab= state as the admin page", () => {
+
+  it("is one column with the hero band, content tabs and ?tab= state for both apps", () => {
     for (const piece of [
       "<Page",
       "<CardGrid",
@@ -53,27 +60,29 @@ describe("Portal full request-detail parity", () => {
       "buildConclusion",
       "resolveDetailTab",
       "tabSearch",
-      "findNeighbors",
+      "request-view-chat",
+      "request-view-raw",
+      "tab-request",
+      "`tab-${id}`",
     ]) {
-      expect(admin).toContain(piece);
       expect(view).toContain(piece);
     }
     // One column at every width: no page-level split, no phone-only sub-tabs.
-    for (const source of [admin, view]) {
-      expect(source).not.toMatch(/@min-\[(56|140)rem\]:/);
-      expect(source).not.toContain("request-detail-grid");
-      expect(source).not.toContain("<details");
-      expect(source).not.toContain("<DetailTabs");
-      expect(source).not.toContain("<ConclusionBar");
-    }
-    for (const testid of ["request-view-chat", "request-view-raw", "tab-request", "`tab-${id}`"]) {
-      expect(admin).toContain(testid);
-      expect(view).toContain(testid);
+    expect(view).not.toMatch(/@min-\[(56|140)rem\]:/);
+    expect(view).not.toContain("request-detail-grid");
+    expect(view).not.toContain("<details");
+    expect(view).not.toContain("<DetailTabs");
+    expect(view).not.toContain("<ConclusionBar");
+    // The neighbour (previous / next) lookup is each app's own list call.
+    for (const page of [adminPage, portalPage]) {
+      expect(page).toContain("findNeighbors");
+      expect(page).toContain("neighborsLoader");
     }
   });
+
   it("points only at Portal pages (session list), never at admin-only pages", () => {
-    expect(view).toContain("/requests?session=");
+    expect(portalPage).toContain("/requests?session=");
     for (const adminOnly of ["/keys/", "/providers", "/lanes", "/policies"])
-      expect(view).not.toContain(adminOnly);
+      expect(portalPage).not.toContain(adminOnly);
   });
 });

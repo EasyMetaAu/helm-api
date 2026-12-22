@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { REFRESH_STORAGE } from '$lib/refresh';
   import {
+    ModelDonut, RangeBar, RefreshControl, TokenTrendChart,
     Card,
     CardGrid,
     EmptyState,
@@ -16,13 +18,9 @@
   import { base } from '$app/paths';
   import type { RequestListItem } from '$lib/api/requests.js';
   import type { DashboardStats } from '$lib/api/stats.js';
-  import ModelDonut from '$lib/components/ModelDonut.svelte';
   import OnboardingChecklist from '$lib/components/OnboardingChecklist.svelte';
   import OverviewAttention from '$lib/components/OverviewAttention.svelte';
-  import RangeBar from '$lib/components/RangeBar.svelte';
-  import RefreshControl from '$lib/components/RefreshControl.svelte';
   import RecentRequests from '$lib/components/RecentRequests.svelte';
-  import TokenTrendChart from '$lib/components/TokenTrendChart.svelte';
   import type { TrendBucket } from '$lib/dashboard-chart.js';
   import {
     formatCount,
@@ -371,7 +369,7 @@
       {#snippet trailing()}
         <!-- Refresh now + auto-refresh cadence; icon-only on phones. Re-runs the loader,
              covering stats, comparisons, charts, and the recent requests in one pass. -->
-        <RefreshControl onRefresh={() => invalidateAll()} />
+        <RefreshControl {...REFRESH_STORAGE} onRefresh={() => invalidateAll()} />
       {/snippet}
     </RangeBar>
   {/snippet}

@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import type { TokenUsageView } from '$lib/api/requests.js';
-import TokenUsage from './TokenUsage.svelte';
+import { TokenUsage } from '@helm/ui';
 
 // TokenUsage is the full per-request token breakdown for the detail page (the
 // token analogue of CostBreakdown). It renders the six recorded/derived figures;

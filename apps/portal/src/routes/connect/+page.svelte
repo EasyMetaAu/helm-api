@@ -4,6 +4,7 @@
     Callout,
     Card,
     CardGrid,
+    CodeBlock,
     FactGrid,
     Page,
     Segmented,
@@ -128,20 +129,24 @@
       : []),
   ]);
 
+  // The key row copies the real key; a snippet copies itself (CodeBlock) and reports back.
   let copied = $state("");
   let configCopied = $state(false);
   let copyFailed = $state(false);
   async function copy(text: string, id: string) {
     try {
-      await navigator.clipboard.writeText(text.replaceAll("<KEY>", key));
+      await navigator.clipboard.writeText(text);
       copied = id;
       copyFailed = false;
-      if (["claude", "codex", "py", "node"].includes(id)) configCopied = true;
       setTimeout(() => (copied = ""), 1500);
     } catch {
       copyFailed = true;
       copied = "";
     }
+  }
+  function snippetCopied(id: string, ok: boolean) {
+    copyFailed = !ok;
+    if (ok && ["claude", "codex", "python", "node"].includes(id)) configCopied = true;
   }
 
   let testRunning = $state(false);
@@ -294,11 +299,16 @@ args = ["-y", "mcp-remote", "${mcpUrl}", "--header", "Authorization:Bearer <KEY>
               >{ct.hint}</span
             >
           </span>
-          <span
-            class="stage-dot ml-auto"
-            data-state={tab === ct.id ? "served" : "idle"}
-            aria-hidden="true"
-          ></span>
+          <span class="ml-auto flex shrink-0 items-center gap-2">
+            {#if tab === ct.id}<span class="text-caption font-medium text-ink-body"
+                >{$t("Selected")}</span
+              >{/if}
+            <span
+              class="stage-dot"
+              data-state={tab === ct.id ? "served" : "idle"}
+              aria-hidden="true"
+            ></span>
+          </span>
         </button>
       {/each}
     </div>
@@ -402,7 +412,7 @@ args = ["-y", "mcp-remote", "${mcpUrl}", "--header", "Authorization:Bearer <KEY>
               "Base URL must NOT include /v1 for Claude Code, or you will get a 404.",
             )}
           </Callout>
-          {@render codeBlock(claudeSnippet, "claude", "Claude Code")}
+          {@render codeBlock(claudeSnippet, "claude")}
           <p class="text-caption text-ink-muted">
             {$t(
               "These variables only last for the current terminal window. Set them again in a new window.",
@@ -417,7 +427,7 @@ args = ["-y", "mcp-remote", "${mcpUrl}", "--header", "Authorization:Bearer <KEY>
               'Codex base URL MUST include /v1 (the opposite of Claude Code) and use wire_api = "responses".',
             )}
           </Callout>
-          {@render codeBlock(codexSnippet, "codex", "Codex")}
+          {@render codeBlock(codexSnippet, "codex")}
           <p class="text-caption text-ink-muted">
             {$t(
               "These variables only last for the current terminal window. Set them again in a new window.",
@@ -429,8 +439,8 @@ args = ["-y", "mcp-remote", "${mcpUrl}", "--header", "Authorization:Bearer <KEY>
               'Any OpenAI-compatible client (SDKs, Cline, Roo, Cursor) works with this base URL + key. Use model "auto" to let Helm route.',
             )}
           </p>
-          {@render codeBlock(sdkPython, "py", "Python")}
-          {@render codeBlock(sdkNode, "node", "Node")}
+          {@render codeBlock(sdkPython, "python")}
+          {@render codeBlock(sdkNode, "node")}
         {:else if tab === "mcp"}
           <p class="text-body text-ink-muted">
             {$t(
@@ -743,19 +753,14 @@ args = ["-y", "mcp-remote", "${mcpUrl}", "--header", "Authorization:Bearer <KEY>
   </div>
 {/snippet}
 
-{#snippet codeBlock(code: string, id: string, label?: string)}
-  <div class="overflow-hidden rounded-container border border-border-hair bg-canvas">
-    <div
-      class="flex items-center justify-between gap-3 border-b border-border-hair px-3 py-1.5"
-    >
-      <span class="text-caption font-semibold text-ink-muted">{label ?? ""}</span>
-      <button type="button" class="btn-secondary" onclick={() => copy(code, id)}>
-        {copied === id ? $t("Copied") : $t("Copy")}
-      </button>
-    </div>
-    <pre
-      class="overflow-x-auto p-3 font-mono text-caption leading-relaxed"><code
-        >{code.replaceAll("<KEY>", keyForDisplay)}</code
-      ></pre>
-  </div>
+{#snippet codeBlock(code: string, id: string)}
+  <CodeBlock
+    code={code.replaceAll("<KEY>", keyForDisplay)}
+    copyText={code.replaceAll("<KEY>", key)}
+    label={id}
+    testid={`snippet-${id}`}
+    copyLabel={$t("Copy")}
+    copiedLabel={$t("Copied")}
+    oncopy={(ok) => snippetCopied(id, ok)}
+  />
 {/snippet}

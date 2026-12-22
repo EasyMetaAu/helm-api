@@ -1,4 +1,4 @@
-import { parseSseStream } from "./sse.js";
+import { parseSseStream } from "@helm/ui/lib/sse";
 
 export type ConnectionClient = "claude" | "codex" | "sdk";
 export interface ConnectionResult {

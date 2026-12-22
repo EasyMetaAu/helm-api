@@ -1,6 +1,6 @@
 <script lang="ts">
   import { errorText } from '$lib/errors';
-  import { Checkbox, Disclosure, RowMenu, Select } from '@helm/ui';
+  import { Modal, Checkbox, Disclosure, RowMenu, Select } from '@helm/ui';
   import { plainOptions, PROXY_TYPE_OPTIONS } from '$lib/select-options';
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
   import { onMount, onDestroy } from 'svelte';
@@ -17,7 +17,6 @@
   } from '@helm/shared';
   import { t, locale } from '$lib/i18n';
   import { formatCount, formatTimestamp, formatTokens, formatUsd } from '$lib/format';
-  import Modal from './Modal.svelte';
 
   let {
     headless = false,
@@ -606,7 +605,7 @@
 {/snippet}
 
 {#if adding}
-  <Modal
+  <Modal closeLabel={$t('Close')}
     label={$t('Add API keys')}
     fit
     header={addHeader}
@@ -679,7 +678,7 @@
 {/snippet}
 
 {#if editing}
-  <Modal
+  <Modal closeLabel={$t('Close')}
     label={$t('Edit API key account')}
     fit
     header={editHeader}
@@ -868,7 +867,7 @@
   </Modal>
 {/if}
 {#if deleting}
-  <Modal
+  <Modal closeLabel={$t('Close')}
     label={$t('Delete API key account')}
     onclose={() => {
       if (!busy) deleting = null;
@@ -917,7 +916,7 @@
 {/snippet}
 
 {#if testTarget}
-  <Modal label={$t('Test API key')} fit header={testHeader} footer={testFooter} onclose={closeTest}>
+  <Modal closeLabel={$t('Close')} label={$t('Test API key')} fit header={testHeader} footer={testFooter} onclose={closeTest}>
     <form
       id="api-key-test-form"
       class="space-y-4"
@@ -1004,7 +1003,7 @@
 {/snippet}
 
 {#if batchPool}
-  <Modal
+  <Modal closeLabel={$t('Close')}
     label={$t('Batch test and recover')}
     fit
     header={batchHeader}

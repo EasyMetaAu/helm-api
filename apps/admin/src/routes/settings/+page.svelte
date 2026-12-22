@@ -1,6 +1,7 @@
 <script lang="ts">
   import { errorText } from '$lib/errors';
   import {
+    Modal,
     Callout,
     Card,
     CardGrid,
@@ -34,7 +35,6 @@
     saveSettings,
   } from '$lib/api/settings.js';
   import EditSaveBar from '$lib/components/EditSaveBar.svelte';
-  import Modal from '$lib/components/Modal.svelte';
   import { formatBytes, formatTimestamp } from '$lib/format.js';
   import { locale, t } from '$lib/i18n';
   import { enumLabel } from '$lib/format/enum-labels.js';
@@ -982,7 +982,7 @@
     </CardGrid>
 
     {#if confirmingClean}
-      <Modal
+      <Modal closeLabel={$t('Close')}
         label={$t('Clean now')}
         onclose={() => (confirmingClean = false)}
         dismissible={!cleaning}
@@ -1008,7 +1008,7 @@
     {/if}
 
     {#if confirmingVacuum}
-      <Modal
+      <Modal closeLabel={$t('Close')}
         label={$t('Compact database')}
         onclose={() => (confirmingVacuum = false)}
         dismissible={!vacuuming}

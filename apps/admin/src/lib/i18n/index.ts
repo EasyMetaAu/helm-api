@@ -1,3 +1,4 @@
+import { bindUiEnv } from '@helm/ui/lib/env';
 import { derived, get, type Readable, writable } from 'svelte/store';
 import { DEFAULT_LOCALE, type LocaleCode, normalizeLocale } from '$lib/config/languages';
 import { loadLocaleDict, type TranslationDict } from './loaders';
@@ -32,6 +33,9 @@ export const t: Readable<TranslateFn> = derived(messages, ($messages) => {
     return interpolate(raw ?? key, vars);
   };
 });
+
+// The shared @helm/ui components translate and format through these same two stores.
+bindUiEnv({ t, locale });
 
 async function applyLocale(next: LocaleCode): Promise<void> {
   const dict = await loadLocaleDict(next);

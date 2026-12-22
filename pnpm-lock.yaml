@@ -310,6 +310,9 @@ importers:
       '@lobehub/icons-static-svg':
         specifier: ^1.107.0
         version: 1.107.0
+      layerchart:
+        specifier: ^1.0.13
+        version: 1.0.13(svelte@5.56.0)(tsx@4.22.3)(typescript@5.9.3)(yaml@2.9.0)
     devDependencies:
       '@sveltejs/vite-plugin-svelte':
         specifier: ^6.2.4

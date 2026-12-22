@@ -56,6 +56,30 @@ describe("Connect page: three vertical steps", () => {
     expect(markup).toContain("<FactGrid");
   });
 
+  it("draws every snippet with the shared CodeBlock the admin dialogs use, never a local copy", () => {
+    expect(connect).toMatch(/import\s*{[^}]*\bCodeBlock\b[^}]*}\s*from "@helm\/ui"/);
+    expect(markup).toContain("<CodeBlock");
+    expect(markup).not.toContain("<pre");
+    // The old local frame (hairline border, canvas body, secondary Copy) is gone.
+    expect(markup).not.toContain("border-border-hair bg-canvas");
+    // The shown code carries the masked key; the clipboard gets the real one.
+    expect(markup).toContain("copyText=");
+    expect(markup).toContain("keyForDisplay");
+    expect(markup).toContain("oncopy=");
+    expect(markup).toContain('$t("Copy failed. Select and copy the configuration manually.")');
+  });
+
+  it("marks the chosen client with the shared selected look: grey surface, filled dot and the word Selected", () => {
+    const start = markup.indexOf('role="tablist"');
+    const picker = markup.slice(start, markup.indexOf("{/each}", start));
+    expect(picker).toContain("bg-neutral-soft");
+    expect(picker).toContain('data-state={tab === ct.id ? "served" : "idle"}');
+    expect(picker).toContain('$t("Selected")');
+    expect(picker).not.toMatch(/(?:border|ring|outline)-ink/);
+    expect(markup).not.toMatch(/(?:border|ring|outline|divide)-ink/);
+    expect(markup).not.toMatch(/shadow-\[/);
+  });
+
   it("keeps the client and the shell in the URL", () => {
     expect(connect).toContain("parseConnectQuery");
     expect(connect).toContain("connectSearch");

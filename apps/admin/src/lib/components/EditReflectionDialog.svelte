@@ -1,8 +1,8 @@
 <script lang="ts">
+  import { Modal } from '@helm/ui';
   import { errorText } from '$lib/errors';
   import { untrack } from 'svelte';
   import { type Reflection, updateReflection } from '$lib/api/memory.js';
-  import Modal from '$lib/components/Modal.svelte';
   import { t } from '$lib/i18n';
 
   // Edit-reflection dialog (docs/13): edits the reflection text IN PLACE. The
@@ -41,7 +41,7 @@
   }
 </script>
 
-<Modal label={$t('Edit summary')} {onclose} wide>
+<Modal closeLabel={$t('Close')} label={$t('Edit summary')} {onclose} wide>
   <h2 class="section-header">{$t('Edit summary')}</h2>
 
   {#if error}

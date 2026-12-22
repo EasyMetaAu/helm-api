@@ -28,7 +28,7 @@ describe("portal pages are v3 canvas pages", () => {
   });
 
   it("the request detail stays on the canvas", () => {
-    expect(markup("./components/RequestDetailView.svelte")).toMatch(/<Page[^>]*\bcanvas\b/);
+    expect(markup("../../../../packages/ui/src/request-detail/RequestDetailView.svelte")).toMatch(/<Page[^>]*\bcanvas\b/);
   });
 
   it.each(Object.entries(PAGES))("%s: no page max-width and no raw text sizes", (_name, path) => {

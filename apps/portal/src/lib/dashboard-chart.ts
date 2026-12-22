@@ -1,9 +1,7 @@
-// Trend-chart axis helpers (portal subset of the admin dashboard-chart). Only the
-// two functions the Overview chart needs — self-contained, no requests-filters dep.
-import { formatClock, formatDayTick } from "./format";
-
-export type TrendBucket = "hour" | "day";
-export type TrendPointLike = { date: Date };
+// Overview window and delta helpers. The trend-chart axis helpers live in @helm/ui (the chart
+// draws with them) and are re-exported here for the pages.
+export { formatTrendTick, trendAxisTicks } from "@helm/ui/lib/chart-axis";
+export type { TrendBucket, TrendPointLike } from "@helm/ui/lib/chart-axis";
 
 export function resolveTodayWindow(nowMs: number): {
   start: number;
@@ -28,36 +26,6 @@ export function resolveYesterdayWindow(nowMs: number): {
 export function pctDelta(current: number, baseline: number): number | null {
   if (!(baseline > 0)) return null;
   return Math.round(((current - baseline) / baseline) * 100);
-}
-
-// Thin a bucket series down to at most `maxTicks` axis ticks, always keeping the
-// last point so the axis ends on "now".
-export function trendAxisTicks<T extends TrendPointLike>(
-  points: readonly T[],
-  maxTicks = 7,
-): Date[] {
-  const ticks = points
-    .map((p) => p.date)
-    .filter((d) => !Number.isNaN(d.getTime()));
-  if (ticks.length <= maxTicks) return ticks;
-
-  const last = ticks.length - 1;
-  const step = Math.ceil(last / (maxTicks - 1));
-  const thinned = ticks.filter((_, i) => i % step === 0);
-  const tail = ticks[last];
-  if (tail && thinned.at(-1)?.getTime() !== tail.getTime()) thinned.push(tail);
-  return thinned;
-}
-
-export function formatTrendTick(
-  date: Date,
-  bucket: TrendBucket,
-  locale?: string,
-  timeZone?: string,
-): string {
-  return bucket === "day"
-    ? formatDayTick(date, locale, timeZone)
-    : formatClock(date, locale, timeZone);
 }
 
 // Share % for the Overview "by model" table: each model's slice of the total

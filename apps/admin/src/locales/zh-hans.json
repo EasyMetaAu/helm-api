@@ -1927,5 +1927,6 @@
   "What Helm has remembered for this key. Everything in the same project shares this memory.": "Helm 为这把密钥记住的内容。同一项目里的所有密钥共用这份记忆。",
   "Why memory was not used": "记忆没被用上的原因",
   "x-thread-id request header": "请求头 x-thread-id",
-  "{count} tokens": "{count} 个 Token"
+  "{count} tokens": "{count} 个 Token",
+  "Some archived images could not be loaded. Their references are still visible in the request or response.": "部分已归档的图片无法加载。仍可在请求或响应中查看图片引用。"
 }

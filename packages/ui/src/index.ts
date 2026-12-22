@@ -118,6 +118,7 @@ export { pickActiveSection } from './section-nav.js';
 export type { SectionRect } from './section-nav.js';
 export { hrefWithParam, withSearchParam } from './url-param.js';
 export { default as Callout } from './Callout.svelte';
+export { default as CodeBlock } from './CodeBlock.svelte';
 export { default as EmptyState } from './EmptyState.svelte';
 export { default as Disclosure } from './Disclosure.svelte';
 export { default as RankedBars } from './RankedBars.svelte';
@@ -190,3 +191,38 @@ export {
   visibleRequestedModel,
 } from './request/rows.js';
 export type { DecidedBy, RequestRowData, RequestRowsContext, StreamOutcome } from './request/rows.js';
+// Request viewers, the conversation, the usage controls and the request-detail blocks: moved
+// here from the two apps so there is one copy of each.
+export { default as JsonViewer } from './viewer/JsonViewer.svelte';
+export { default as StreamViewer } from './viewer/StreamViewer.svelte';
+export { default as ImagePreview } from './viewer/ImagePreview.svelte';
+export { default as TextPreview } from './viewer/TextPreview.svelte';
+export { default as Conversation } from './conversation/Conversation.svelte';
+export { default as RangeBar } from './usage/RangeBar.svelte';
+export { default as RangeFilter } from './usage/RangeFilter.svelte';
+export { default as DayRangePicker } from './usage/DayRangePicker.svelte';
+export { default as RefreshControl } from './usage/RefreshControl.svelte';
+export { default as ModelDonut } from './usage/ModelDonut.svelte';
+export { default as TokenTrendChart } from './usage/TokenTrendChart.svelte';
+export { default as CostBreakdown } from './request-detail/CostBreakdown.svelte';
+export { default as TokenUsage } from './request-detail/TokenUsage.svelte';
+export { default as RoutingSummary } from './request-detail/RoutingSummary.svelte';
+export { default as DecisionChain } from './request-detail/DecisionChain.svelte';
+export { default as RequestDetailView } from './request-detail/RequestDetailView.svelte';
+export type { RangePreset } from './lib/range.js';
+export type {
+  AccountNaming,
+  CostView,
+  DetailController,
+  DetailDeps,
+  DetailView,
+  EnumGroup,
+  PayloadPartName,
+  PayloadPartResult,
+  PayloadView,
+  RebuiltTranscript,
+  RouteDetailView,
+  UsageMeasurement,
+  UsageView,
+} from './request-detail/view-types.js';
+export type { Fact as FactItem } from './FactGrid.svelte';

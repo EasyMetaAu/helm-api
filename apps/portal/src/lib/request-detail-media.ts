@@ -1,4 +1,4 @@
-import { collectImages, type CollectedImage } from "./components/imageData";
+import { collectImages, type CollectedImage } from "@helm/ui/lib/imageData";
 
 const DETACHED_IMAGE =
   /^(data:image\/[^;,]+;base64,)?helm-blob:sha256:([0-9a-f]{64})$/i;

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { errorText } from '$lib/errors';
-  import { Select } from '@helm/ui';
+  import { Modal, Select } from '@helm/ui';
   import {
     type ApiKeyView,
     type CreateKeyInput,
@@ -9,7 +9,6 @@
   } from '$lib/api/keys.js';
   import ConnectClientDialog from '$lib/components/ConnectClientDialog.svelte';
   import KeyCapsForm, { emptyKeyCaps, weeklyAnchorValue } from '$lib/components/KeyCapsForm.svelte';
-  import Modal from '$lib/components/Modal.svelte';
   import { buildShareBlock } from '$lib/key-share.js';
   import { t } from '$lib/i18n';
   import { enumLabel } from '$lib/format/enum-labels.js';
@@ -206,7 +205,7 @@
   </div>
 {/snippet}
 
-<Modal
+<Modal closeLabel={$t('Close')}
   label={$t('Create API key')}
   {onclose}
   dismissible={!revealed}

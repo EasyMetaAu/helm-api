@@ -1,19 +1,7 @@
-<script lang="ts">
+<script lang="ts" module>
   import type { Snippet } from 'svelte';
-  import { shortenIdentifier } from './identifier.js';
 
-  // The one label/value implementation: label on the left (13px, muted), value on the
-  // right (14px, weight 500), one 32px row per fact. `grid` flows rows into as many
-  // columns as the width allows (3-4 at 1440, 1 on a phone, more on an ultrawide); `rows`
-  // is one full-width column with a hairline between rows, for long values.
-  //
-  // A fact with no value (null, undefined or "") is omitted, never shown as a dash; 0 is a
-  // value. A long `mono` identifier (or any value with `shorten`) is shortened for the eye
-  // and keeps the whole text in `title`; `copy` adds a copy button for the full text.
-  // `whole` is for values that are decision-relevant (a model name): never shortened, and
-  // if the column is too narrow it may only wrap after a `/`. `emphasis` makes the row
-  // stand out (a total).
-  type Fact = {
+  export type Fact = {
     label: string;
     value?: string | number | null;
     /** Custom value markup (counts as a value). */
@@ -31,6 +19,22 @@
     /** Test id of the link, or of the plain text when the fact has no link. */
     valueTestid?: string;
   };
+</script>
+
+<script lang="ts">
+  import { shortenIdentifier } from './identifier.js';
+
+  // The one label/value implementation: label on the left (13px, muted), value on the
+  // right (14px, weight 500), one 32px row per fact. `grid` flows rows into as many
+  // columns as the width allows (3-4 at 1440, 1 on a phone, more on an ultrawide); `rows`
+  // is one full-width column with a hairline between rows, for long values.
+  //
+  // A fact with no value (null, undefined or "") is omitted, never shown as a dash; 0 is a
+  // value. A long `mono` identifier (or any value with `shorten`) is shortened for the eye
+  // and keeps the whole text in `title`; `copy` adds a copy button for the full text.
+  // `whole` is for values that are decision-relevant (a model name): never shortened, and
+  // if the column is too narrow it may only wrap after a `/`. `emphasis` makes the row
+  // stand out (a total).
 
   // Identifiers longer than this are shortened to head…tail.
   const LONG_ID = 24;

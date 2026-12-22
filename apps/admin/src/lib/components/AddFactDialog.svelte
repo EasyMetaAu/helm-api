@@ -1,8 +1,7 @@
 <script lang="ts">
   import { errorText } from '$lib/errors';
-  import { MemoryFactForm, type MemoryFactValues } from '@helm/ui';
+  import { Modal, MemoryFactForm, type MemoryFactValues } from '@helm/ui';
   import { createFact, type FactCreate, type FactCreateResult } from '$lib/api/memory.js';
-  import Modal from '$lib/components/Modal.svelte';
   import { t } from '$lib/i18n';
   import { memoryFactFormLabels } from '$lib/memory-labels.js';
 
@@ -55,7 +54,7 @@
   }
 </script>
 
-<Modal label={$t('Add fact')} {onclose}>
+<Modal closeLabel={$t('Close')} label={$t('Add fact')} {onclose}>
   <h2 class="section-header mb-4">{$t('Add fact')}</h2>
   <MemoryFactForm
     mode="add"

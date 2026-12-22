@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Modal } from '@helm/ui';
   import { errorText } from '$lib/errors';
   import { untrack } from 'svelte';
   import { type ApiKeyView, type UpdateKeyInput, updateKey } from '$lib/api/keys.js';
@@ -6,7 +7,6 @@
     keyCapsFromView,
     weeklyAnchorValue,
   } from '$lib/components/KeyCapsForm.svelte';
-  import Modal from '$lib/components/Modal.svelte';
   import { enumLabel } from '$lib/format/enum-labels.js';
   import { t } from '$lib/i18n';
 
@@ -136,7 +136,7 @@
   </div>
 {/snippet}
 
-<Modal label={$t('Edit key')} {onclose} {header} {footer}>
+<Modal closeLabel={$t('Close')} label={$t('Edit key')} {onclose} {header} {footer}>
   <div class="flex flex-col gap-3">
     <!-- Immutable identity: shown for reference, never editable. -->
     <div class="flex items-baseline gap-4 text-body">

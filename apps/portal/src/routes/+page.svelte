@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { REFRESH_STORAGE } from "$lib/refresh";
   import { errorText } from "$lib/errors";
   import {
+    ModelDonut, RangeBar, RefreshControl, TokenTrendChart,
     AttentionLine,
     Card,
     CardGrid,
@@ -30,11 +32,7 @@
   } from "$lib/format";
   import { formatTrendTick, pctDelta } from "$lib/dashboard-chart";
   import BudgetMeter from "$lib/components/BudgetMeter.svelte";
-  import ModelDonut from "$lib/components/ModelDonut.svelte";
-  import RangeBar from "$lib/components/RangeBar.svelte";
-  import RefreshControl from "$lib/components/RefreshControl.svelte";
   import PortalRequestRows from "$lib/components/PortalRequestRows.svelte";
-  import TokenTrendChart from "$lib/components/TokenTrendChart.svelte";
   import { budgetAttention, budgetLine } from "$lib/overview-budget";
   import {
     overviewBucket,
@@ -548,7 +546,7 @@
       onclear={clearCustom}
     >
       {#snippet trailing()}
-        <RefreshControl onRefresh={() => load()} />
+        <RefreshControl {...REFRESH_STORAGE} onRefresh={() => load()} />
       {/snippet}
     </RangeBar>
   {/snippet}

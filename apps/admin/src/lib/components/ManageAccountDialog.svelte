@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { errorText } from '$lib/errors';
-  import { Checkbox, Select } from '@helm/ui';
+  import { Modal, Checkbox, Select } from '@helm/ui';
   import { PROXY_TYPE_OPTIONS } from '$lib/select-options';
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
   import { tooltip } from '$lib/tooltip';
@@ -18,7 +18,6 @@
     setAccountProxy,
     setAccountSchedule,
   } from '$lib/api/oauth.js';
-  import Modal from '$lib/components/Modal.svelte';
   import { t } from '$lib/i18n';
 
   // Per-account management dialog (account-pool feature, issue #38 follow-up).
@@ -467,7 +466,7 @@
 {/snippet}
 
 <!-- Four tabs of different heights: a fixed-height dialog, so switching never resizes it. -->
-<Modal label={$t('Manage account')} onclose={close} {header} {footer}>
+<Modal closeLabel={$t('Close')} label={$t('Manage account')} onclose={close} {header} {footer}>
   <div class="flex flex-col gap-4">
     {#if section === 'timezone'}
       <div class="flex flex-col gap-3">

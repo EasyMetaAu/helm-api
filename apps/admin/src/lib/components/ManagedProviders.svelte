@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Checkbox, Disclosure, Select } from '@helm/ui';
+  import { Modal, Checkbox, Disclosure, Select } from '@helm/ui';
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
   import { errorText } from '$lib/errors';
   import { isNetworkFailure } from '$lib/network-error';
@@ -10,7 +10,6 @@
     type ManagedProviderView,
   } from '@helm/shared';
   import { t } from '$lib/i18n';
-  import Modal from './Modal.svelte';
   let {
     onOAuth,
     onchange = () => {},
@@ -243,7 +242,7 @@
 {/snippet}
 
 {#if open === 'choice'}
-  <Modal label={$t('Add provider')} onclose={close}>
+  <Modal closeLabel={$t('Close')} label={$t('Add provider')} onclose={close}>
     <h2 class="section-header">{$t('Add provider')}</h2>
     <p class="mt-2 field-help">
       {$t('Choose how to connect. Both methods support account management.')}
@@ -275,7 +274,7 @@
     </div>
   </Modal>
 {:else if open === 'api'}
-  <Modal
+  <Modal closeLabel={$t('Close')}
     label={editing ? $t('Configure provider') : $t('Add API provider')}
     wide
     fit
@@ -460,7 +459,7 @@
     </form>
   </Modal>
 {/if}
-{#if deleting}<Modal
+{#if deleting}<Modal closeLabel={$t('Close')}
     label={$t('Delete provider')}
     onclose={() => (deleting = null)}
     dismissible={!busy}

@@ -1,10 +1,10 @@
 <script lang="ts">
+  import { Modal } from '@helm/ui';
   import { errorText } from '$lib/errors';
   import { untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { base } from '$app/paths';
   import { replayRequest } from '$lib/api/requests.js';
-  import Modal from '$lib/components/Modal.svelte';
   import { formatDurationMs } from '$lib/format.js';
   import { t } from '$lib/i18n';
 
@@ -91,7 +91,7 @@
   }
 </script>
 
-<Modal label={$t('Retry request')} {onclose} dismissible={!sending}>
+<Modal closeLabel={$t('Close')} label={$t('Retry request')} {onclose} dismissible={!sending}>
   <h2 class="section-header">{$t('Retry request')}</h2>
   <p class="field-help mt-1">
     {$t(
