@@ -27,7 +27,7 @@ import {
   createSseCapture,
   type PayloadCaptureDeps,
   persistPayload,
-  stampRequestBodyBytes,
+  stampRequestMetadata,
   usageFromSSE,
   withRequestContentMode,
 } from "../payload-capture.js";
@@ -167,7 +167,7 @@ export async function runReplay(
   try {
     await deps.telemetry.insert({
       decision: deps.replay.redact(
-        stampRequestBodyBytes(prepared.decision, prepared.requestJson, args.requestBodyBytes),
+        stampRequestMetadata(prepared.decision, prepared.requestJson, args.requestBodyBytes),
       ) as DecisionRecord,
       // Attribute the NEW trace to the key ACTUALLY used — on a root-key
       // fallback that is the root key, not the dead original (honest audit

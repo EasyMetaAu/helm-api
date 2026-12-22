@@ -376,6 +376,7 @@ export class SqliteTelemetryStore implements TelemetryStore {
       requestId: input.decision.request_id,
       apiKeyId: input.apiKeyId,
       decisionJson: JSON.stringify(input.decision),
+      clientKind: input.decision.client_kind ?? null,
       finalStatus: input.decision.final.status,
       // The decision total includes BOTH Layer-2 eval and served-attempt spend.
       // Re-summing attempts here silently dropped eval_usd from every dashboard.

@@ -6,7 +6,7 @@ import {
   type ProviderClient,
   UpstreamError,
 } from "@helm/core";
-import type { ClientPolicy } from "@helm/shared";
+import type { ClientKind, ClientPolicy } from "@helm/shared";
 import { RealtimeSessionSchema } from "@helm/shared";
 import type { Context, Hono } from "hono";
 import type { AppEnv } from "../app.js";
@@ -14,6 +14,7 @@ import { clientPolicyRejection } from "../middleware/client-policy.js";
 import { type ConcurrencyGatePort, concurrencyReleaseGuard } from "../middleware/concurrency.js";
 import { estimateRequestTokens } from "../middleware/estimate-tokens.js";
 import { requestSignal } from "../middleware/limits.js";
+import { inboundClientKind } from "../middleware/relay-client-identity.js";
 import type { RealtimeCallRegistry } from "../realtime-call-registry.js";
 import {
   type BodyMemoryAdmission,
@@ -58,8 +59,10 @@ export interface RealtimeRouteDeps {
     keyId: string,
     alias: string,
     model: string,
+    clientKind: ClientKind,
   ) => import("@helm/core").RealtimeSidebandTarget["meter"];
   recordError?: (input: {
+    clientKind: ClientKind;
     keyId: string;
     requestId: string;
     traceId: string;
@@ -246,10 +249,13 @@ export function registerRealtimeRoutes(app: Hono<AppEnv>, deps: RealtimeRouteDep
       if (value) headers[name] = value;
     }
 
+    // Sideband callbacks can run after the HTTP request context has ended.
+    const clientKind = inboundClientKind();
     const recordError = async (cause: unknown) => {
       try {
         const requestId = c.get("request_id") ?? crypto.randomUUID();
         await deps.recordError?.({
+          clientKind,
           keyId: identity.keyId,
           requestId,
           traceId: c.get("trace_id") ?? requestId,
@@ -277,6 +283,7 @@ export function registerRealtimeRoutes(app: Hono<AppEnv>, deps: RealtimeRouteDep
         identity.keyId,
         target.alias,
         target.providerModel,
+        clientKind,
       );
       deps.registry.put(result.callId, identity.keyId, result.sideband);
       return new Response(result.sdp, {

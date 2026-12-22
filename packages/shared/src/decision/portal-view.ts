@@ -1,4 +1,4 @@
-import type { DecisionRecord } from "./schema.js";
+import type { ClientKind, DecisionRecord } from "./schema.js";
 
 // Compact lane/result projection for Portal lists and legacy detail consumers.
 // The owned single-request endpoint separately exposes a validated full decision
@@ -8,6 +8,7 @@ export interface PortalDecisionView {
   request_id: string;
   /** Caller-facing correlation metadata. It is safe to show but not to use for lookup. */
   trace_id: string;
+  client_kind: ClientKind;
   requested_model: string;
   /** The lane-visible served model = final.model_alias (the user already sees this
    *  in their response). NEVER final.provider_model (the internal wire id). */
@@ -72,6 +73,7 @@ export function toPortalDecisionView(record: DecisionRecord): PortalDecisionView
   return {
     request_id: record.request_id,
     trace_id: record.trace_id,
+    client_kind: record.client_kind ?? "unknown",
     requested_model: record.requested_model,
     served_model: record.final.model_alias,
     lane: record.lane.selected_lane,

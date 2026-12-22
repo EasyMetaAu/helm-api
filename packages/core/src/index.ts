@@ -2,10 +2,12 @@
 // protocol translation, and Store ports. MUST NOT import any web framework
 // (Hono / SvelteKit / Svelte). See CLAUDE.md principle 1.
 
+export { classifyClient } from "./telemetry/client-kind.js";
+
 export const CORE_PACKAGE = "@helm/core" as const;
 
 // Re-export shared types that gateway/adapters need alongside core ports.
-export type { ApiKeyRecord, DecisionRecord } from "@helm/shared";
+export type { ApiKeyRecord, ClientKind, DecisionRecord } from "@helm/shared";
 export {
   type BootstrapDeps,
   type BootstrapResult,

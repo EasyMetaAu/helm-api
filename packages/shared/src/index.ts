@@ -175,6 +175,8 @@ export {
   AttemptStatusSchema,
   type ClassifierDecision,
   ClassifierDecisionSchema,
+  type ClientKind,
+  ClientKindSchema,
   type CostBreakdown,
   CostBreakdownSchema,
   type DecidedBy,

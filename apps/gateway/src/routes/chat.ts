@@ -71,7 +71,7 @@ import {
   persistPayload,
   queueOrPersistSessionRequest,
   redactDecisionForTelemetry,
-  stampRequestBodyBytes,
+  stampRequestMetadata,
   tokensFromUsage,
   usageFromBody,
   usageFromSSE,
@@ -609,7 +609,7 @@ export function registerChatRoutes(app: Hono<AppEnv>, deps: ChatRouteDeps): void
     // With a write queue wired, the insert is deferred + batched off the hot path.
     const persist = async (decision: DecisionRecord, responseJson: string | null = null) => {
       const timedOut = requestTimedOut(c);
-      const decisionSnapshot = stampRequestBodyBytes(
+      const decisionSnapshot = stampRequestMetadata(
         timedOut ? decisionForTimedOutRequest(decision) : decision,
         requestJson,
       );
