@@ -17,3 +17,43 @@ describe("runBatchedPrune", () => {
     expect(yieldToEventLoop).toHaveBeenCalledTimes(2);
   });
 });
+
+it("hands the write lock back between individual large bodies", async () => {
+  const batches = [1, 1, 1, 0];
+  const remove = vi.fn(() => batches.shift() ?? 0);
+  const pause = vi.fn(async () => {});
+  expect(await runBatchedPrune(remove, pause, 1)).toBe(3);
+  expect(remove.mock.calls).toEqual([[1], [1], [1], [1]]);
+  expect(pause).toHaveBeenCalledTimes(3);
+});
+
+it("paces cleanup outside transactions, discounts time asleep and defers under I/O pressure", async () => {
+  const { createPrunePacer } = await import("./batched-prune.js");
+  let time = 0;
+  const waits: number[] = [];
+  let pressure = 0;
+  const pace = createPrunePacer(
+    () => time,
+    () => pressure,
+    async (ms) => {
+      waits.push(ms);
+      time += ms;
+    },
+  );
+  time += 1;
+  await pace();
+  expect(waits).toEqual([]);
+  time += 4;
+  await pace();
+  expect(waits).toEqual([15]);
+  await pace();
+  expect(waits).toEqual([15]);
+  time += 1002;
+  pressure = 17;
+  await pace();
+  expect(waits.at(-1)).toBe(1000);
+  pressure = 0;
+  time += 20;
+  await pace();
+  expect(waits.at(-1)).toBe(60);
+});

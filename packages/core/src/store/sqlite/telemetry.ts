@@ -1,21 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { type DecisionRecord, DecisionRecordSchema } from "@helm/shared";
 import { Decimal } from "decimal.js";
-import {
-  and,
-  asc,
-  count,
-  desc,
-  eq,
-  gt,
-  gte,
-  inArray,
-  lt,
-  lte,
-  or,
-  type SQL,
-  sql,
-} from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, lt, lte, type SQL, sql } from "drizzle-orm";
 import { shapeTelemetryAggregate, shapeTelemetryKeyUsage } from "../aggregate-shape.js";
 import { externalizeImages, type PayloadBlob, rehydrateImages } from "../payload-blobs.js";
 import {
@@ -1788,7 +1774,9 @@ export class SqliteTelemetryStore implements TelemetryStore {
           .run();
       return rows.length;
     });
-    await runBatchedPrune(prunePayloadBatch);
+    // One request can cascade into many response chunks. Never group several
+    // large bodies under the same writer lock.
+    await runBatchedPrune(prunePayloadBatch, yieldToEventLoop, 1);
     // Same-cutoff blob prune. Safe because an in-use image's created_at is touched
     // on every referencing write, so blob.created_at >= every surviving payload's
     // created_at → a kept payload never references a pruned blob.
@@ -1796,7 +1784,11 @@ export class SqliteTelemetryStore implements TelemetryStore {
       SELECT sha256 FROM payload_blobs WHERE created_at < ?
       ORDER BY created_at, sha256 LIMIT ?
     )`);
-    await runBatchedPrune((limit) => blobBatch.run(olderThanMs, limit).changes);
+    await runBatchedPrune(
+      (limit) => blobBatch.run(olderThanMs, limit).changes,
+      yieldToEventLoop,
+      1,
+    );
   }
 
   // Telemetry retention prune — the decision table's equivalent of prunePayloads
