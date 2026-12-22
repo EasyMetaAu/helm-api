@@ -318,3 +318,68 @@ it("withdrawal also excludes differently phrased questions and echoed identifier
   expect((await findEvidence(store, scope, { query: "发布口令", history: true })).hits).toEqual([]);
   expect((await findEvidence(store, scope, { query: "运费" })).hits).toHaveLength(1);
 });
+
+it("requires the requested subject and attribute for automatic recall, but keeps exploratory search", async () => {
+  const store = new SqliteMemoryStore(createSqliteDb(":memory:"));
+  const facts = [
+    "北站寄存柜编号为 B63",
+    "周报截止日期为周五",
+    "门店夏季营业时间为八点",
+    "铜锣活动参与人数为两百人",
+    "西区停车场速度限制为每小时五公里",
+    "网球报名为工位515",
+    "东仓配送负责人为林秋",
+    "东仓配送窗口为周三",
+    "海棠方案主色色号为紫色",
+    "北仓到货卸货口为东七门",
+  ];
+  await store.insertFactsReconciled({
+    accountId,
+    scope: { projectId },
+    now,
+    facts: facts.map((factText) => ({
+      ownerId: accountId,
+      projectId,
+      subjectKey: factText.slice(0, factText.indexOf("为")),
+      factText,
+      validFrom: now,
+      contentHash: factContentHash(factText),
+      pinned: true,
+    })),
+  });
+  const recall = async (query: string) =>
+    (
+      await assembleInjectedContext(
+        { scope, query, injectKnownFacts: true, tokenBudget: 500 },
+        {
+          memoryStore: store,
+          now: () => now,
+          estimateTokens: (t) => t.length,
+          log: () => {},
+          enqueueObserverJob: async () => "unused",
+          costSink: () => {},
+        },
+      )
+    ).memoryBlock;
+  for (const question of [
+    "南站寄存柜的编号？",
+    "能查到月报的截止日期吗？",
+    "门店冬季营业时间？",
+    "铜锣活动预算是多少？",
+    "西区停车场高度限制？",
+    "蓝莓培训的报名费？",
+    "西仓配送负责人是谁？",
+    "请告诉我东仓配送费用，直接回答。",
+  ])
+    expect.soft(await recall(question), question).toBeNull();
+  expect(await recall("北站寄存柜的编号？")).toContain("B63");
+  expect(await recall("海棠方案的主色用哪个色号？")).toContain("紫色");
+  expect(await recall("北仓到货在哪个口卸货？")).toContain("东七门");
+  expect(await recall("请问周报什么时候截止？")).toContain("周五");
+  const combined = await recall("东仓配送的窗口和负责人分别是什么？");
+  expect(combined).toContain("林秋");
+  expect(combined).toContain("周三");
+  expect((await findEvidence(store, scope, { query: "寄存柜", source: "fact" })).hits).toHaveLength(
+    1,
+  );
+});
