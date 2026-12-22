@@ -80,6 +80,7 @@ export const telemetry = pgTable("telemetry", {
   requestId: text("request_id").notNull().unique(),
   apiKeyId: text("api_key_id").notNull(), // key_id only — never hash/plaintext
   decisionJson: jsonb("decision_json").notNull(), // redacted DecisionRecord (native jsonb)
+  clientKind: text("client_kind"), // Denormalized decision.client_kind, NULL on legacy rows.
   finalStatus: text("final_status"),
   costUsd: doublePrecision("cost_usd"), // nullable; summed attempt cost
   // Dashboard accounting: denormalized latency (pg migration v31), token counts

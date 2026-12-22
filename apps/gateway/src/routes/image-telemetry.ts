@@ -1,4 +1,5 @@
-import type { DecisionRecord, ProviderAttempt } from "@helm/shared";
+import type { ClientKind, DecisionRecord, ProviderAttempt } from "@helm/shared";
+import { inboundClientKind } from "../middleware/relay-client-identity.js";
 import { tokenBreakdownFromUsage } from "./payload-capture.js";
 
 // Shared telemetry helpers for model-pinned media routes. They bypass the
@@ -50,6 +51,7 @@ export function buildImageDecision(p: {
   finalErrorClass: string | null; // the terminal error class (error case)
   usage: Record<string, unknown> | null; // the SERVED upstream body's usage
   policyReason?: string;
+  clientKind?: ClientKind;
 }): DecisionRecord {
   const usage = p.usage === null ? null : tokenBreakdownFromUsage(p.usage);
   const hasUsageEvidence = usage !== null && Object.values(usage).some((value) => value !== null);
@@ -60,6 +62,7 @@ export function buildImageDecision(p: {
   return {
     request_id: p.requestId,
     trace_id: p.traceId,
+    client_kind: p.clientKind ?? inboundClientKind(),
     requested_model: p.requested,
     protocol: null,
     key_prefix: p.keyPrefix,

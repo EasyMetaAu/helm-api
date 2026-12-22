@@ -1484,6 +1484,13 @@ CREATE TABLE request_payload_response_chunks (
         WHERE key LIKE 'portal.replay.receipt.%' OR key LIKE 'portal.replay.rate.%'`);
     },
   },
+  {
+    version: 61,
+    async run(db) {
+      if (await pgTableHasColumns(db, "telemetry", ["decision_json"]))
+        await db.execute(sql.raw("ALTER TABLE telemetry ADD COLUMN client_kind TEXT"));
+    },
+  },
 ];
 
 function resultRows<T>(result: unknown): T[] {

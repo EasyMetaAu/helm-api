@@ -333,7 +333,29 @@ const ResponsesProgressSchema = z.object({
 });
 export type ResponsesProgress = z.infer<typeof ResponsesProgressSchema>;
 
+// Display metadata only. The key access policy uses its own stricter ClientId.
+export const ClientKindSchema = z.enum([
+  "claude_code",
+  "codex",
+  "cursor",
+  "cline",
+  "roo_code",
+  "continue",
+  "opencode",
+  "gemini_cli",
+  "grok_cli",
+  "crush",
+  "openai_sdk",
+  "anthropic_sdk",
+  "curl",
+  "browser",
+  "other",
+  "unknown",
+]);
+export type ClientKind = z.infer<typeof ClientKindSchema>;
+
 export const DecisionRecordSchema = z.object({
+  client_kind: ClientKindSchema.nullish(), // Legacy decisions have no client metadata.
   request_id: z.string().min(1),
   // Client-facing correlation metadata threaded end-to-end from the request
   // context (Debug UI, error envelopes, and structured logs). It may be supplied

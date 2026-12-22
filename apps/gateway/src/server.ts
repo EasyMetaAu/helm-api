@@ -5962,6 +5962,7 @@ export async function buildServer(
     model: string,
     {
       keyId,
+      clientKind,
       alias,
       usage,
       mediaCost,
@@ -5977,6 +5978,7 @@ export async function buildServer(
       keyPrefix: null,
       requested: model,
       selectedLane: "realtime",
+      clientKind,
       candidateChain: [alias],
       policyReason: "realtime",
       attempts: [
@@ -6093,7 +6095,7 @@ export async function buildServer(
     registry: realtimeCallRegistry,
     budgetGate,
     resolve: resolveRealtimeTarget,
-    createMeter: (keyId, alias, model) => {
+    createMeter: (keyId, alias, model, clientKind) => {
       const meter = createRealtimeMeter(model, catalog.get(alias)?.pricing.media);
       const started = Date.now();
       return {
@@ -6102,6 +6104,7 @@ export async function buildServer(
           const totals = meter.result();
           if (totals.usage)
             void recordRealtime(model, {
+              clientKind,
               keyId,
               alias,
               failed: false,
@@ -6114,7 +6117,7 @@ export async function buildServer(
         },
       };
     },
-    recordError: async ({ keyId, requestId, traceId, alias, model, error }) => {
+    recordError: async ({ keyId, requestId, traceId, alias, model, error, clientKind }) => {
       const detail = errorDetailOf(error);
       const decision = buildImageDecision({
         requestId,
@@ -6122,6 +6125,7 @@ export async function buildServer(
         keyPrefix: null,
         requested: model,
         selectedLane: "realtime",
+        clientKind,
         candidateChain: [alias],
         attempts: [
           {

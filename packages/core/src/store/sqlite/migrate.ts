@@ -1517,6 +1517,13 @@ CREATE TABLE request_payload_response_chunks (
       ).run(Date.now() + 7 * 86400_000);
     },
   },
+  {
+    version: 62,
+    run(db) {
+      if (sqliteTableHasColumns(db, "telemetry", ["decision_json"]))
+        db.exec("ALTER TABLE telemetry ADD COLUMN client_kind TEXT");
+    },
+  },
 ];
 
 function sqliteTableHasColumns(
