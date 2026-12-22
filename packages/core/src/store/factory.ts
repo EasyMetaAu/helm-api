@@ -34,6 +34,7 @@ import { PgSignalStore } from "./postgres/signals.js";
 import { PgTelemetryStore } from "./postgres/telemetry.js";
 import { SqliteBudgetStore } from "./sqlite/budget.js";
 import {
+  readSqliteStorage,
   recoverSqliteSessionPrune,
   runSqliteCleanupWorker,
   type SqliteCleanupInput,
@@ -49,7 +50,9 @@ import { SqliteOAuthUsageStore } from "./sqlite/oauth-usage.js";
 import { SqliteRateLimitStore } from "./sqlite/rate-limit.js";
 import { SqliteResponsesRegistryStore } from "./sqlite/responses-registry.js";
 import { SqliteSignalStore } from "./sqlite/signals.js";
+import { diskSpace, type StorageStats } from "./sqlite/storage-pressure.js";
 import { SqliteTelemetryStore } from "./sqlite/telemetry.js";
+import { createTelemetryReader } from "./sqlite/telemetry-reader.js";
 import { vacuumSqlite } from "./sqlite/vacuum.js";
 
 export { vacuumSqlite } from "./sqlite/vacuum.js";
@@ -82,6 +85,9 @@ export interface StoreSet {
     input: Omit<SqliteCleanupInput, "databasePath">,
     log: (line: string, meta?: Record<string, unknown>) => void,
   ) => Promise<StoredCleanupReport>;
+  readonly storageStatus?: (
+    cutoff: number,
+  ) => Promise<StorageStats & Awaited<ReturnType<typeof diskSpace>>>;
   readonly vacuum: () => Promise<void>;
   readonly close: () => Promise<void>;
 }
@@ -94,6 +100,7 @@ export interface CreateStoreOptions {
   // supabase: the resolved Postgres connection string (from env via url_env).
   // Required when store.driver === 'supabase'.
   connectionString?: string;
+  storageLog?: (event: string, fields: Record<string, unknown>) => void;
 }
 
 // Build the Store adapter set for the configured driver. Fail-CLOSED: an
@@ -104,18 +111,62 @@ export interface CreateStoreOptions {
 // switch is the defense-in-depth backstop for any value reaching the factory.
 export async function createStore(opts: CreateStoreOptions): Promise<StoreSet> {
   const driver = opts.store.driver;
+  const sessionLimitBytes = (opts.store.session_capture_max_mib ?? 1024) * 1024 ** 2;
   switch (driver) {
     case "sqlite": {
       const dataDir = opts.dataDir ?? "./data";
       await mkdir(dataDir, { recursive: true });
       const db = createSqliteDb(join(dataDir, "helm.db"));
+      const databasePath = db.$sqlite.name;
+      const reader = createTelemetryReader(databasePath);
+      let pressure: "ok" | "warning" | "paused" = "ok";
+      const sample = async () => {
+        const space = await diskSpace(databasePath, pressure === "paused");
+        if (space.pressure !== pressure) opts.storageLog?.("storage.pressure", space);
+        pressure = space.pressure;
+        return space;
+      };
+      const monitor = async () => {
+        try {
+          await sample();
+        } catch {
+          opts.storageLog?.("storage.sample_failed", {});
+        }
+      };
+      await monitor();
+      const timer = setInterval(monitor, 15000);
+      timer.unref();
+      let stats: Promise<StorageStats> | undefined;
+      const telemetry = new SqliteTelemetryStore(
+        db,
+        undefined,
+        (sessionRef) => recoverSqliteSessionPrune({ databasePath, sessionRef }),
+        sessionLimitBytes,
+        () => pressure === "paused",
+        async (sessionRef) => {
+          await recoverSqliteSessionPrune({ databasePath, sessionRef, sessionLimitBytes });
+        },
+      );
+      telemetry.queryPage = reader.queryPage;
+      telemetry.aggregate = reader.aggregate;
       return {
         runBackgroundCleanup: (input, log) =>
           runSqliteCleanupWorker({ ...input, databasePath: db.$sqlite.name }, log),
         keys: new SqliteKeyStore(db),
-        telemetry: new SqliteTelemetryStore(db, undefined, (sessionRef) =>
-          recoverSqliteSessionPrune({ databasePath: db.$sqlite.name, sessionRef }),
-        ),
+        telemetry,
+        storageStatus: async (cutoff) => {
+          stats ??= readSqliteStorage({
+            databasePath,
+            cutoff,
+            sessionLimitBytes,
+          });
+          const pending = stats;
+          try {
+            return { ...(await pending), ...(await sample()) };
+          } finally {
+            if (stats === pending) stats = undefined;
+          }
+        },
         signals: new SqliteSignalStore(db),
         rateLimit: new SqliteRateLimitStore(db),
         budget: new SqliteBudgetStore(db),
@@ -134,6 +185,8 @@ export async function createStore(opts: CreateStoreOptions): Promise<StoreSet> {
             maintenanceCacheBytes: runtimeMemoryBudget().sqliteMaintenanceCacheBytes,
           }),
         close: async () => {
+          clearInterval(timer);
+          await reader.close();
           db.$sqlite.close();
         },
       };
@@ -148,7 +201,7 @@ export async function createStore(opts: CreateStoreOptions): Promise<StoreSet> {
       const db = await createPgDb(connectionString);
       return {
         keys: new PgKeyStore(db),
-        telemetry: new PgTelemetryStore(db),
+        telemetry: new PgTelemetryStore(db, undefined, sessionLimitBytes),
         signals: new PgSignalStore(db),
         rateLimit: new PgRateLimitStore(db),
         budget: new PgBudgetStore(db),

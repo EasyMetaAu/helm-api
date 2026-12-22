@@ -138,6 +138,7 @@ import {
   resolveOpenAICodexClientVersion,
   resolveXaiGrokClientVersion,
   responsesTransformer,
+  retentionDueAt,
   routeRequest,
   runCleanupPass,
   runDecayJob,
@@ -152,6 +153,7 @@ import {
   settleBudget,
   startCleanupScheduler,
   startMemoryWorker,
+  startRetentionScheduler,
   startSignalScheduler,
   type TransportProfile,
   toRegistryProviders,
@@ -213,7 +215,7 @@ import {
 } from "./bailian-realtime.js";
 import { readBuildInfo } from "./build-info.js";
 import { createCodexResponsesWebSocketConnector } from "./codex-responses-websocket.js";
-import { INTERNAL_API_KEY_ID } from "./internal-key.js";
+import { INTERNAL_API_KEY_ID, mintPrimary, standbyLookup, standbyMode } from "./internal-key.js";
 import { createJsonLogger, type Logger } from "./logging.js";
 import { accountClient, ManagedAccountClients } from "./managed-provider-client.js";
 import { ManagedProviders } from "./managed-providers.js";
@@ -316,7 +318,6 @@ import { capsFromRecord, registerMessagesRoute } from "./routes/messages.js";
 import { createMessagesPipeline } from "./routes/messages-pipeline.js";
 import { CLAUDE_LANE_PREFIX, claudePickerLanes, registerModelsRoute } from "./routes/models.js";
 import { nativeMediaProfile } from "./routes/native-media-profile.js";
-import { clearSessionCaptureCache } from "./routes/payload-capture.js";
 import { registerPortalApi } from "./routes/portal/index.js";
 import { loadPortalPseudonymSecret } from "./routes/portal/privacy.js";
 import { portalReplayKey } from "./routes/portal/replay-context.js";
@@ -2622,6 +2623,7 @@ export async function buildServer(
   // connection string is referenced by env-var NAME (runtime.store.url_env) and
   // resolved HERE — never read from yaml, never logged (principle 7).
   const dataDir = process.env.HELM_DATA_DIR ?? "./data";
+  const standby = standbyMode(process.env.HELM_DRAIN_STANDBY);
   const storeCfg = config.runtime.store;
   const connectionString =
     storeCfg.driver === "supabase" && storeCfg.url_env ? process.env[storeCfg.url_env] : undefined;
@@ -2630,7 +2632,13 @@ export async function buildServer(
       `store.driver=supabase but no connection string: set runtime.store.url_env to an env var holding the Postgres DSN`,
     );
   }
-  const store: StoreSet = await createStore({ store: storeCfg, dataDir, connectionString });
+  const store: StoreSet = await createStore({
+    store: storeCfg,
+    dataDir,
+    connectionString,
+    storageLog: (event, fields) =>
+      logger.log(fields.pressure === "ok" ? "info" : "warn", event, fields),
+  });
   // Auth-lookup cache (perf): getByHash runs synchronously on the event-loop thread
   // for EVERY request on all four AI faces (better-sqlite3 is sync). Wrap the shared
   // KeyStore once so repeat lookups of the same bearer key hit an in-process LRU
@@ -2644,11 +2652,19 @@ export async function buildServer(
     maxEntries: 5_000,
     now: () => Date.now(),
   });
+  const standbyKey = standby ? generateKey() : null;
+  const standbyAuth = standbyKey && standbyLookup(store.keys, standbyKey);
+  if (standbyKey && !(await standbyAuth?.(standbyKey.hash))) {
+    await store.close();
+    throw new Error("standby requires an active internal identity");
+  }
+  if (standby) Object.assign(store.oauthTokens, { refreshDisabled: true });
   const keyStore: typeof cachedKeyStore = {
     ...cachedKeyStore,
     async getByHash(hash) {
       const replayKeyId = portalReplayKey.getStore();
-      if (replayKeyId === undefined) return cachedKeyStore.getByHash(hash);
+      if (replayKeyId === undefined)
+        return standbyAuth ? standbyAuth(hash) : cachedKeyStore.getByHash(hash);
       const key = await store.keys.getByHash(hash);
       return key?.key_id === replayKeyId ? key : null;
     },
@@ -2809,7 +2825,7 @@ export async function buildServer(
     },
   };
   let replayCleanupScheduler: ReturnType<typeof startCleanupScheduler> | null = null;
-  let cleanupScheduler: ReturnType<typeof startCleanupScheduler> | null = null;
+  let cleanupScheduler: ReturnType<typeof startRetentionScheduler> | null = null;
   let vacuumScheduler: ReturnType<typeof startCleanupScheduler> | null = null;
   let signalScheduler: ReturnType<typeof startSignalScheduler> | null = null;
   let memoryWorker: ReturnType<typeof startMemoryWorker> | null = null;
@@ -2834,7 +2850,6 @@ export async function buildServer(
       rpm: next.rate_limit_default_rpm,
       tpm: next.rate_limit_default_tpm,
     };
-    cleanupScheduler?.reschedule(next.cleanup_interval_hours * 3_600_000);
   };
   // Data cleanup / archival composition (admin "Data cleanup" + the scheduled sweep
   // below). The archive sink writes verified gzip-JSONL under HELM_ARCHIVE_DIR
@@ -2845,24 +2860,29 @@ export async function buildServer(
   const archiveSink = new LocalVolumeSink(archiveDir);
   const archiveFs = createArchiveFsAccess(archiveDir);
   const maintenanceQueue = createSerializedMaintenanceQueue();
+  let cleanupRunning = false;
   const executeCleanupPass = async (trigger: "scheduled" | "manual") => {
     const log = (line: string, meta?: object) =>
       logger.log("info", line, meta as Record<string, unknown> | undefined);
     const input = { settings, trigger, runId: randomUUID() };
-    const report = store.runBackgroundCleanup
-      ? await store.runBackgroundCleanup({ ...input, archiveDir }, log)
-      : await runCleanupPass({
-          ...input,
-          telemetry,
-          memory: store.memory,
-          oauthUsage: store.oauthUsage,
-          config: store.config,
-          archiveSink,
-          now: Date.now,
-          log,
-        });
-    clearSessionCaptureCache(telemetry);
-    return report;
+    cleanupRunning = true;
+    try {
+      const report = store.runBackgroundCleanup
+        ? await store.runBackgroundCleanup({ ...input, archiveDir }, log)
+        : await runCleanupPass({
+            ...input,
+            telemetry,
+            memory: store.memory,
+            oauthUsage: store.oauthUsage,
+            config: store.config,
+            archiveSink,
+            now: Date.now,
+            log,
+          });
+      return report;
+    } finally {
+      cleanupRunning = false;
+    }
   };
   const runCleanupPassNow = (trigger: "scheduled" | "manual") =>
     maintenanceQueue.run(() => executeCleanupPass(trigger));
@@ -2892,7 +2912,6 @@ export async function buildServer(
     return withPausedActivities(
       activities,
       async () => {
-        clearSessionCaptureCache(telemetry);
         if (options.shouldProceed && !(await options.shouldProceed())) return false;
         await store.vacuum();
         return true;
@@ -3049,20 +3068,18 @@ export async function buildServer(
   // memory/eval background calls do not consume user-facing RPM/TPM. Fail-open: a mint
   // failure leaves selfHttpClient null → direct provider calls (byte-identical to the
   // pre-self-http path), so a broken key store degrades internal LLM but never blocks boot.
-  let internalApiKey: string | null = null;
-  try {
-    if ((await keyStore.list()).some((k) => k.key_id === INTERNAL_API_KEY_ID)) {
-      await keyStore.disable(INTERNAL_API_KEY_ID);
-      await keyStore.deleteKey(INTERNAL_API_KEY_ID);
+  let internalApiKey: string | null = standbyKey?.plaintext ?? null;
+  if (!standbyKey) {
+    try {
+      const k = generateKey();
+      await mintPrimary(keyStore, buildInternalLlmKeyInput(k));
+      internalApiKey = k.plaintext;
+      logger.log("info", "internal_llm.key_minted", { key_id: INTERNAL_API_KEY_ID });
+    } catch (err) {
+      logger.log("warn", "internal_llm.key_mint_failed", {
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
-    const k = generateKey();
-    await keyStore.createKey(buildInternalLlmKeyInput(k));
-    internalApiKey = k.plaintext;
-    logger.log("info", "internal_llm.key_minted", { key_id: INTERNAL_API_KEY_ID });
-  } catch (err) {
-    logger.log("warn", "internal_llm.key_mint_failed", {
-      error: err instanceof Error ? err.message : String(err),
-    });
   }
 
   // Provider(s): the configured upstreams (providers-multi). The PRIMARY provider
@@ -5511,6 +5528,23 @@ export async function buildServer(
       cleanup: {
         runNow: () => runCleanupPassNow("manual"),
         lastReport: () => readLastCleanupReport(store.config),
+        status: async (last) => {
+          const now = Date.now();
+          const overdue = Boolean(
+            cleanupScheduler &&
+              settings.cleanup_enabled &&
+              !cleanupRunning &&
+              last &&
+              now > retentionDueAt(last, settings, now) + 60000,
+          );
+          const storage = await store
+            .storageStatus?.(now - settings.payload_retention_days * 86400000)
+            .catch(() => {
+              logger.log("warn", "storage.report_failed", {});
+              return undefined;
+            });
+          return { overdue, running: cleanupRunning, storage };
+        },
         vacuum: runVacuumNow,
         listArchives: archiveFs.listArchives,
         resolveArchive: archiveFs.resolveArchive,
@@ -7042,7 +7076,7 @@ export async function buildServer(
   // is logged, never thrown). DELIBERATELY started here, OUTSIDE every middleware
   // / route registration, so no request ever touches signal code (zero added
   // latency). Disabled when HELM_SIGNALS_DISABLED is set (e.g. unit/e2e runs).
-  if (process.env.HELM_SIGNALS_DISABLED !== "1") {
+  if (!standby && process.env.HELM_SIGNALS_DISABLED !== "1") {
     const intervalMs = Number(process.env.HELM_SIGNALS_INTERVAL_MS ?? 60_000);
     signalScheduler = startSignalScheduler({
       collector: signalCollector,
@@ -7060,7 +7094,7 @@ export async function buildServer(
   // outside every route, so no request touches it (zero added latency). Disabled
   // when HELM_MEMORY_WORKER_DISABLED=1 (tests default to OFF); interval is an
   // env tunable (fail-safe default + guard, mirroring the signals scheduler).
-  if (process.env.HELM_MEMORY_WORKER_DISABLED !== "1") {
+  if (!standby && process.env.HELM_MEMORY_WORKER_DISABLED !== "1") {
     const intervalRaw = Number(process.env.HELM_MEMORY_WORKER_INTERVAL_MS ?? 60_000);
     const intervalMs = Number.isFinite(intervalRaw) && intervalRaw > 0 ? intervalRaw : 60_000;
     const batchRaw = Number(process.env.HELM_MEMORY_WORKER_BATCH_SIZE ?? 50);
@@ -7159,7 +7193,7 @@ export async function buildServer(
   }
 
   // Expiring replay state is independent of optional traffic/payload retention.
-  if (store.config.pruneExpired && process.env.HELM_CLEANUP_DISABLED !== "1") {
+  if (!standby && store.config.pruneExpired && process.env.HELM_CLEANUP_DISABLED !== "1") {
     replayCleanupScheduler = startCleanupScheduler({
       intervalMs: 60_000,
       runTick: () => store.config.pruneExpired!(Date.now()),
@@ -7167,24 +7201,14 @@ export async function buildServer(
     });
   }
 
-  // Data-cleanup scheduler — the OFF-the-request-path retention/archival sweep
-  // (telemetry/payload/memory pruning + archive). DELIBERATELY separate from the 60s
-  // memory worker: cleanup is a heavier hour/day-cadence pass. The interval is seeded
-  // from settings at boot and rescheduled by applySettings on admin save; the live
-  // cleanup_enabled master switch is checked inside the tick, so toggling it off
-  // freezes deletion without a restart. fail-open + unref'd.
-  // Disabled wholesale by HELM_CLEANUP_DISABLED=1 (tests default to off).
-  if (process.env.HELM_CLEANUP_DISABLED !== "1") {
-    const hours = settings.cleanup_interval_hours;
-    cleanupScheduler = startCleanupScheduler({
-      intervalMs: hours * 3_600_000,
-      runTick: async () => {
-        if (!settings.cleanup_enabled) return; // live master switch
-        await maintenanceQueue.run(async () => {
-          if (!(await resourcePressure.shouldRunHeavy())) return;
-          await executeCleanupPass("scheduled");
-        });
-      },
+  // A restart or an unrelated settings save must not postpone overdue work.
+  if (!standby && process.env.HELM_CLEANUP_DISABLED !== "1") {
+    cleanupScheduler = startRetentionScheduler({
+      settings: () => settings,
+      last: () => readLastCleanupReport(store.config),
+      healthy: resourcePressure.shouldRunHeavy,
+      serialize: (work) => maintenanceQueue.run(work),
+      run: () => executeCleanupPass("scheduled"),
       log: (level, msg, fields) => logger.log(level, msg, fields),
     });
 
