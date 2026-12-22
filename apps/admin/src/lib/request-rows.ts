@@ -3,7 +3,7 @@
 import type { RequestRowData, RequestRowsContext } from '@helm/ui';
 import { clientIconName } from '@helm/ui';
 import type { RequestListItem } from '$lib/api/requests.js';
-import { attemptCodeLabel } from '$lib/format/attempt-codes.js';
+import { attemptCodeLabel } from '@helm/ui/lib/attempt-codes';
 import { enumLabel } from '$lib/format/enum-labels.js';
 import { servingAccountLabel } from '$lib/format/serving-account.js';
 import {

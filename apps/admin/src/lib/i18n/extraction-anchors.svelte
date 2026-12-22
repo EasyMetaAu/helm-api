@@ -108,7 +108,7 @@
   <!-- lib/network-error.ts: dropped-connection message, passed to translate() as a variable -->
   {$t('Cannot reach the gateway. Check your network and try again.')}
   <!-- Overview checklist (OnboardingChecklist.svelte LABEL[step.id]) and request list column
-       headers (RequestsTable.svelte HEADER[id]), rendered via $t(variable) -->
+       headers (kept from the removed RequestsTable), rendered via $t(variable) -->
   {$t('Connect a provider')}{$t('Add the model account Helm will send requests to.')}{$t(
     'Check the lanes',
   )}{$t('See which models each lane uses.')}{$t('Create a key')}{$t(
@@ -257,4 +257,119 @@
   )}{$t('Observations')}{$t('{count} notes')}{$t('Last message')}{$t('Last observation')}{$t(
     'Last finished job',
   )}{$t('Last refreshed')}{$t('Recent requests')}{$t('Unavailable')}
+  <!-- strings that live only in @helm/ui components (checked by scripts/i18n-workflow.test.ts) -->
+  {$t('Other models ({count})')}
+  {$t('Date range')}
+  {$t('Auto refresh')}
+  {$t('Total cost')}
+  {$t('Custom range')}
+  {$t('From')}
+  {$t('To')}
+  {$t('Choose dates')}
+  {$t('View image')}
+  {$t('Zoom out')}
+  {$t('Zoom in')}
+  {$t('Actual size')}
+  {$t('Fit to window')}
+  {$t('Open in new tab')}
+  {$t('Max depth reached')}
+  {$t('Show remaining {count} items')}
+  {$t('Exit fullscreen')}
+  {$t('Fullscreen')}
+  {$t('Assembled')}
+  {$t('Chunks')}
+  {$t('Raw')}
+  {$t('{count} chunks')}
+  {$t('Reasoning')}
+  {$t('{count} chars')}
+  {$t('No visible output (stream carried no text content).')}
+  {$t('tool call')}
+  {$t('(null)')}
+  {$t('(empty array)')}
+  {$t('(empty object)')}
+  {$t('Tree')}
+  {$t('Formatted')}
+  {$t('Expand all')}
+  {$t('Collapse all')}
+  {$t('Preview')}
+  {$t('The session transcript could not be rebuilt.')}
+  {$t('Payload was not available.')}
+  {$t('Response')}
+  {$t('Raw request')}
+  {$t('Upstream request')}
+  {$t('Images')}
+  {$t('Requested model')}
+  {$t('Served model')}
+  {$t('TPS')}
+  {$t('Generation time')}
+  {$t('This content was recovered from the session transcript. It is not the original HTTP request and cannot be retried exactly.')}
+  {$t('Rebuilt from the session transcript in your browser — semantically equal to the original request, not the exact HTTP body.')}
+  {$t('The request body as received from the client — before memory injection and translation.')}
+  {$t('Payload capture is available for this call. Large bodies are loaded only when you open a section.')}
+  {$t('Payload capture is available for this call. Large bodies are loaded on demand.')}
+  {$t('Load the captured request and response only when you need the transcript.')}
+  {$t('Load conversation')}
+  {$t('Load the raw request body only when you need to inspect it.')}
+  {$t('Load request body')}
+  {$t('Request metadata recorded for this call (redacted — no message content or secrets).')}
+  {$t('The session transcript is unavailable or has been cleaned up.')}
+  {$t('The session transcript is incomplete and this request cannot be recovered.')}
+  {$t('The session transcript is too large to rebuild on the server.')}
+  {$t('This request has no captured Session ID, so no session transcript is available.')}
+  {$t('Full request/response not recorded (payload capture was off for this request).')}
+  {$t('Rebuild the transcript in your browser instead of on the server.')}
+  {$t('Load transcript')}
+  {$t('The exact request sent to the provider — after memory injection and protocol translation. This is what the model actually received.')}
+  {$t('Load this only when you need to compare the client body with the provider body.')}
+  {$t('Load upstream request')}
+  {$t('The forwarded upstream body matched the client request body.')}
+  {$t('Error type')}
+  {$t('HTTP status')}
+  {$t('Raw provider response')}
+  {$t('redacted')}
+  {$t('Load the full response body only when you need to inspect it.')}
+  {$t('Load response body')}
+  {$t('Streaming response — assembled from the recorded SSE stream.')}
+  {$t('Full response body recorded for this call.')}
+  {$t('Response metadata recorded for this call (redacted — no message content).')}
+  {$t('All images sent in the request and returned in the response — click any to view full size.')}
+  {$t('Previous request')}
+  {$t('Next request')}
+  {$t('Copy trace ID')}
+  {$t('Some archived images could not be loaded. Their references are still visible in the request or response.')}
+  {$t('How it was routed')}
+  {$t('Cost and usage')}
+  {$t('Content')}
+  {$t('Request content')}
+  {$t('Eval (self-cost)')}
+  {$t('Completion')}
+  {$t('Total')}
+  {$t('API-equivalent estimate; subscription has no per-request charge')}
+  {$t('Estimated from a partial stream.')}
+  {$t('Non-cached tokens')}
+  {$t('Cache write tokens')}
+  {$t('Provider-reported usage')}
+  {$t('What happened')}
+  {$t('The response did not complete. Check the execution details below.')}
+  {$t('An earlier attempt failed; {model} completed the response.')}
+  {$t('{model} completed the response.')}
+  {$t('OpenAI treated this request as Codex BYOK and rejected it because of the organization’s monthly API Credits benefit. This does not mean all requests using this key will fail; the recorded error does not show which request detail triggered this classification.')}
+  {$t('An organization owner can review the benefit in OpenAI billing. Cancelling it changes billing benefits; use another eligible key if you want to keep it.')}
+  {$t('OpenAI organization billing')}
+  {$t('Assistant')}
+  {$t('User')}
+  {$t('Tool')}
+  {$t('No conversation could be reconstructed from the captured body.')}
+  {$t('First reply')}
+  {$t('Show reasoning')}
+  {$t('{count} turns')}
+  {$t('{count} system prompt hidden — show')}
+  {$t('tool result')}
+  {$t('Other content')}
+  {$t('no result')}
+  {$t('View source')}
+  {$t('lines')}
+  {$t('click to expand')}
+  {$t('view details')}
+  {$t('Arguments')}
 {/if}

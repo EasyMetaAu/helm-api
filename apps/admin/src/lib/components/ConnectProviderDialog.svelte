@@ -1,6 +1,6 @@
 <script lang="ts">
   import { errorText } from '$lib/errors';
-  import { Checkbox, Select } from '@helm/ui';
+  import { Modal, Checkbox, Select } from '@helm/ui';
   import { PROXY_TYPE_OPTIONS } from '$lib/select-options';
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
   import { onDestroy, onMount, untrack } from 'svelte';
@@ -13,7 +13,6 @@
     startDeviceCode,
     startManualPaste,
   } from '$lib/api/oauth.js';
-  import Modal from '$lib/components/Modal.svelte';
   import { t } from '$lib/i18n';
 
   // Connect-subscription dialog (issue #38). Mirrors CreateKeyDialog's shape so the
@@ -317,7 +316,7 @@
   {/if}
 {/snippet}
 
-<Modal
+<Modal closeLabel={$t('Close')}
   label={reconnect ? $t('Reconnect subscription') : $t('Connect a subscription')}
   onclose={close}
   fit

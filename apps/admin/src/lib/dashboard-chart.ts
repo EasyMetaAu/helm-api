@@ -1,8 +1,9 @@
-import { formatClock, formatDayTick } from '$lib/format.js';
+import { type TrendBucket } from '@helm/ui/lib/chart-axis';
 import { resolveWindow, type RangeKey } from './requests-filters.js';
 
-export type TrendBucket = 'hour' | 'day';
-export type TrendPointLike = { date: Date };
+// The axis helpers live in @helm/ui (the trend chart draws with them); re-exported for the pages.
+export { formatTrendTick, trendAxisTicks } from '@helm/ui/lib/chart-axis';
+export type { TrendBucket, TrendPointLike } from '@helm/ui/lib/chart-axis';
 
 // Stats endpoint semantics differ from the request list: omitted bounds mean
 // "last 24h" there, so the all-time dashboard must send an explicit lower bound.
@@ -62,30 +63,4 @@ export function resolveYesterdayComparisonWindow(nowMs: number): { start: number
 export function pctDelta(current: number, baseline: number): number | null {
   if (!(baseline > 0)) return null;
   return Math.round(((current - baseline) / baseline) * 100);
-}
-
-export function trendAxisTicks<T extends TrendPointLike>(
-  points: readonly T[],
-  maxTicks = 7,
-): Date[] {
-  const ticks = points.map((p) => p.date).filter((d) => !Number.isNaN(d.getTime()));
-  if (ticks.length <= maxTicks) return ticks;
-
-  const last = ticks.length - 1;
-  const step = Math.ceil(last / (maxTicks - 1));
-  const thinned = ticks.filter((_, i) => i % step === 0);
-  const tail = ticks[last];
-  if (tail && thinned.at(-1)?.getTime() !== tail.getTime()) thinned.push(tail);
-  return thinned;
-}
-
-export function formatTrendTick(
-  date: Date,
-  bucket: TrendBucket,
-  locale?: string,
-  timeZone?: string,
-): string {
-  return bucket === 'day'
-    ? formatDayTick(date, locale, timeZone)
-    : formatClock(date, locale, timeZone);
 }

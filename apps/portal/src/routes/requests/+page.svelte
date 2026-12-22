@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { REFRESH_STORAGE } from "$lib/refresh";
   import {
+    RangeBar, RefreshControl,
     Card,
     CardGrid,
     createPagedLoader,
@@ -27,8 +29,6 @@
     type DecidedBy,
     type PortalRequestRow,
   } from "$lib/api/portal";
-  import RangeBar from "$lib/components/RangeBar.svelte";
-  import RefreshControl from "$lib/components/RefreshControl.svelte";
   import PortalRequestRows from "$lib/components/PortalRequestRows.svelte";
   import {
     DEFAULT_FILTERS,
@@ -576,7 +576,7 @@
       onclear={clearCustom}
     >
       {#snippet trailing()}
-        <RefreshControl onRefresh={refresh} />
+        <RefreshControl {...REFRESH_STORAGE} onRefresh={refresh} />
       {/snippet}
     </RangeBar>
   {/snippet}

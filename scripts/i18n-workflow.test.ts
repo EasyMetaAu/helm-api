@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -166,6 +166,48 @@ describe("i18n maintenance workflow", () => {
           expect(dict[key], `${app}:${locale}:${key}`).toContain(expected);
           expect(dict[key], `${app}:${locale}:${key}`).not.toMatch(rejected);
         }
+      }
+    },
+  );
+
+  it.each(["admin", "portal"])(
+    "keeps every @helm/ui string visible to the %s extractor and translated",
+    (app) => {
+      // easyi18n only scans an app's own src, so a string that lives only in a shared
+      // component would be pruned by i18n:sync. Each app lists them in its anchors file.
+      const walk = (dir: string): string[] =>
+        readdirSync(join(root, dir)).flatMap((name) => {
+          const path = `${dir}/${name}`;
+          if (statSync(join(root, path)).isDirectory())
+            return name === "node_modules" ? [] : walk(path);
+          return /\.(svelte|ts)$/.test(name) && !name.endsWith(".test.ts")
+            ? [path]
+            : [];
+        });
+      const keys = new Set<string>();
+      for (const file of walk("packages/ui/src")) {
+        const source = read(file);
+        if (!source.includes("lib/env")) continue;
+        for (const m of source.matchAll(
+          /\$t\(\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")/g,
+        ))
+          keys.add((m[1] ?? m[2]).replace(/\\(['"])/g, "$1"));
+      }
+      expect(keys.size).toBeGreaterThan(50);
+      const sources = walk(`apps/${app}/src`).map(read).join("\n");
+      const hidden = [...keys].filter(
+        (key) => !sources.includes(`'${key}'`) && !sources.includes(`"${key}"`),
+      );
+      expect(hidden).toEqual([]);
+      for (const locale of ["en", "zh-hans", "zh-hant", "ja", "ko", "es", "pt"]) {
+        const dict = JSON.parse(read(`apps/${app}/src/locales/${locale}.json`)) as Record<
+          string,
+          string
+        >;
+        expect(
+          [...keys].filter((key) => !dict[key]),
+          `${app}:${locale}`,
+        ).toEqual([]);
       }
     },
   );

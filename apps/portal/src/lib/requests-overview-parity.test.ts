@@ -12,10 +12,18 @@ const portal = (path: string) =>
   readFileSync(new URL(`./components/${path}`, import.meta.url), "utf8");
 
 describe("portal and admin share the overview widgets", () => {
-  it.each(["TokenTrendChart.svelte", "ModelDonut.svelte", "RangeBar.svelte"])(
-    "%s is the same component in both apps",
-    (file) => {
-      expect(portal(file)).toBe(admin(file));
+  it.each(["TokenTrendChart", "ModelDonut", "RangeBar"])(
+    "%s is one @helm/ui component, with no copy in either app",
+    (name) => {
+      expect(
+        existsSync(new URL(`../../../../packages/ui/src/usage/${name}.svelte`, import.meta.url)),
+      ).toBe(true);
+      expect(existsSync(new URL(`./components/${name}.svelte`, import.meta.url))).toBe(false);
+      expect(
+        existsSync(
+          new URL(`../../../admin/src/lib/components/${name}.svelte`, import.meta.url),
+        ),
+      ).toBe(false);
     },
   );
 });

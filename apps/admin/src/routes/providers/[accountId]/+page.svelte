@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { REFRESH_STORAGE } from '$lib/refresh';
   import {
+    RefreshControl,
     BrandIcon,
     Callout,
     Card,
@@ -41,7 +43,6 @@
   import { subscriptionPlan } from '$lib/providers/plan';
   import { activeCodexQuota, usageLimitStatus } from '$lib/providers/quota';
   import { resetInLabel } from '$lib/providers/relative-time';
-  import RefreshControl from '$lib/components/RefreshControl.svelte';
   import {
     formatClock,
     formatCount,
@@ -481,7 +482,7 @@
         {$t('Read-only')}
       </span>{/if}
     {#if summary}<span data-testid="account-summary">{summary}</span>{/if}
-    <RefreshControl onRefresh={invalidateAll} />
+    <RefreshControl {...REFRESH_STORAGE} onRefresh={invalidateAll} />
   {/snippet}
   {#snippet secondary()}
     {#if manageable && provider && accountRow}

@@ -1,6 +1,6 @@
 <script lang="ts">
+  import { Modal } from '@helm/ui';
   import { beforeNavigate, goto } from '$app/navigation';
-  import Modal from '$lib/components/Modal.svelte';
   import { t } from '$lib/i18n';
 
   // Leaving an edit page with unsaved changes asks first. A move to another page is held
@@ -33,7 +33,7 @@
 </script>
 
 {#if pending}
-  <Modal label={$t('Leave without saving?')} onclose={() => (pending = null)}>
+  <Modal closeLabel={$t('Close')} label={$t('Leave without saving?')} onclose={() => (pending = null)}>
     <h2 class="section-header">{$t('Leave without saving?')}</h2>
     <p class="mt-2 text-body text-ink-body">
       {$t('You have unsaved changes on this page. If you leave now, they will be lost.')}

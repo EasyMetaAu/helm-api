@@ -1,6 +1,9 @@
 <script lang="ts">
+  import { REFRESH_STORAGE } from '$lib/refresh';
   import { errorText } from '$lib/errors';
   import {
+    RefreshControl,
+    Modal,
     Callout,
     Card,
     CardGrid,
@@ -45,8 +48,6 @@
   import ConnectMcpDialog from '$lib/components/ConnectMcpDialog.svelte';
   import EditFactDialog from '$lib/components/EditFactDialog.svelte';
   import EditReflectionDialog from '$lib/components/EditReflectionDialog.svelte';
-  import Modal from '$lib/components/Modal.svelte';
-  import RefreshControl from '$lib/components/RefreshControl.svelte';
   import { formatNumber, formatTimestamp } from '$lib/format.js';
   import { enumLabel } from '$lib/format/enum-labels.js';
   import { locale, t } from '$lib/i18n';
@@ -698,7 +699,7 @@
 {/snippet}
 
 {#snippet refreshButton()}
-  <RefreshControl onRefresh={() => loadStats()} />
+  <RefreshControl {...REFRESH_STORAGE} onRefresh={() => loadStats()} />
 {/snippet}
 
 {#snippet recordMeta()}
@@ -1052,7 +1053,7 @@
 {/if}
 
 {#if confirmingFactDelete}
-  <Modal label={$t('Confirm delete')} onclose={() => (confirmingFactDelete = null)}>
+  <Modal closeLabel={$t('Close')} label={$t('Confirm delete')} onclose={() => (confirmingFactDelete = null)}>
     <h2 class="section-header">{$t('Delete this fact?')}</h2>
     <p class="mt-2 text-body text-amber-800">
       {$t(
@@ -1072,7 +1073,7 @@
 {/if}
 
 {#if confirmingReflectionDelete}
-  <Modal label={$t('Confirm delete')} onclose={() => (confirmingReflectionDelete = null)}>
+  <Modal closeLabel={$t('Close')} label={$t('Confirm delete')} onclose={() => (confirmingReflectionDelete = null)}>
     <h2 class="section-header">{$t('Delete this summary?')}</h2>
     <p class="mt-2 text-body text-amber-800">
       {#if confirmingReflectionDelete.status === 'active'}

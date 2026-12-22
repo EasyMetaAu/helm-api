@@ -1,6 +1,9 @@
 <script lang="ts">
+  import { REFRESH_STORAGE } from "$lib/refresh";
   import { errorText } from "$lib/errors";
   import {
+    RefreshControl,
+    Modal,
     Callout,
     Card,
     CardGrid,
@@ -61,8 +64,6 @@
   import EditFactDialog from "$lib/components/EditFactDialog.svelte";
   import EditReflectionDialog from "$lib/components/EditReflectionDialog.svelte";
   import MemorySettingsDialog from "$lib/components/MemorySettingsDialog.svelte";
-  import Modal from "$lib/components/Modal.svelte";
-  import RefreshControl from "$lib/components/RefreshControl.svelte";
 
   // The key holder's memory, in the order a person reads it: is memory on and whose is it
   // (the switch, with the numbers), the project summary, the remembered facts as one table
@@ -529,7 +530,7 @@
     >
       {$t("Memory settings")}
     </button>
-    <RefreshControl onRefresh={() => load()} />
+    <RefreshControl {...REFRESH_STORAGE} onRefresh={() => load()} />
   {/snippet}
 
   {#if !loading && !disabled}
@@ -761,7 +762,7 @@
 {/if}
 
 {#if confirmingFactDelete}
-  <Modal
+  <Modal closeLabel={$t("Close")}
     label={$t("Confirm delete")}
     onclose={() => (confirmingFactDelete = null)}
   >
@@ -790,7 +791,7 @@
 {/if}
 
 {#if confirmingReflectionDelete}
-  <Modal
+  <Modal closeLabel={$t("Close")}
     label={$t("Confirm delete")}
     onclose={() => (confirmingReflectionDelete = null)}
   >

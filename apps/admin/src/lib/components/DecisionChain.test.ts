@@ -1,7 +1,10 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import type { RequestDetail } from '$lib/api/requests.js';
-import DecisionChain from './DecisionChain.svelte';
+import { DecisionChain } from '@helm/ui';
+import { adminDetailDeps } from '$lib/request-detail-deps.js';
+
+const deps = adminDetailDeps(false, (key) => key);
 
 // DecisionChain visualises, in order, the trail the backend recorded:
 //   classifier output (incl. confidence + matched_dimensions)
@@ -131,6 +134,7 @@ const FIRST_TRY = [
 describe('DecisionChain', () => {
   it('labels a committed attempt as partial when its stream later fails', () => {
     render(DecisionChain, {
+      deps,
       detail: detail({ status: 'error', stream_outcome: 'failed' }),
     });
 
@@ -140,7 +144,7 @@ describe('DecisionChain', () => {
   });
 
   it('renders classifier output with confidence and matched dimensions', () => {
-    render(DecisionChain, { detail: detail() });
+    render(DecisionChain, { deps, detail: detail() });
     const cls = screen.getByTestId('chain-classifier');
     expect(within(cls).getByText(/Coding/)).toBeInTheDocument();
     expect(within(cls).getByText(/high/)).toBeInTheDocument();
@@ -150,14 +154,14 @@ describe('DecisionChain', () => {
   });
 
   it('shows eval triggered + cache-hit state distinctly from execution fallback', () => {
-    render(DecisionChain, { detail: detail() });
+    render(DecisionChain, { deps, detail: detail() });
     const evalSec = screen.getByTestId('chain-eval');
     expect(within(evalSec).getByText(/triggered/i)).toBeInTheDocument();
     expect(within(evalSec).getByText(/miss/i)).toBeInTheDocument();
   });
 
   it('shows WHICH model ran eval, its latency, and the eval verdict it produced', () => {
-    render(DecisionChain, { detail: detail() });
+    render(DecisionChain, { deps, detail: detail() });
     const evalSec = screen.getByTestId('chain-eval');
     // The eval model name + latency answer "which model evaluated, how long".
     expect(within(evalSec).getByText('gpt-4o-mini')).toBeInTheDocument();
@@ -170,10 +174,11 @@ describe('DecisionChain', () => {
   });
 
   it('attributes the classifier verdict to its decision source (eval vs rules)', () => {
-    render(DecisionChain, { detail: detail() });
+    render(DecisionChain, { deps, detail: detail() });
     expect(screen.getByTestId('chain-decided-by')).toHaveTextContent(/eval/i);
     // A rules-decided request attributes to Layer-1 rules instead.
     render(DecisionChain, {
+      deps,
       detail: detail({
         classifier_output: {
           task_type: 'chat',
@@ -195,7 +200,7 @@ describe('DecisionChain', () => {
   });
 
   it('explains WHY eval ran: shows the low Layer-1 gate confidence next to the eval verdict', () => {
-    render(DecisionChain, { detail: detail() });
+    render(DecisionChain, { deps, detail: detail() });
     const cls = screen.getByTestId('chain-classifier');
     const esc = within(cls).getByTestId('rules-escalation');
     // The 0.87 above is the EVAL model's confidence; Layer-1's was 0.05 — the
@@ -206,6 +211,7 @@ describe('DecisionChain', () => {
 
   it('eval-decided record with no rules confidence does not pretend Layer 1 was uncertain', () => {
     render(DecisionChain, {
+      deps,
       detail: detail({
         classifier_output: {
           task_type: 'coding',
@@ -226,6 +232,7 @@ describe('DecisionChain', () => {
 
   it('explains the eval_disabled fallback without assuming the terminal lane is balanced', () => {
     render(DecisionChain, {
+      deps,
       detail: detail({
         classifier_output: {
           task_type: 'chat',
@@ -253,6 +260,7 @@ describe('DecisionChain', () => {
 
   it('explains rules_and_eval_disabled without pretending rules were uncertain', () => {
     render(DecisionChain, {
+      deps,
       detail: detail({
         classifier_output: {
           task_type: 'chat',
@@ -287,6 +295,7 @@ describe('DecisionChain', () => {
 
   it('explains an eval that ran then failed open without assuming a balanced fallback', () => {
     render(DecisionChain, {
+      deps,
       detail: detail({
         classifier_output: {
           task_type: 'chat',
@@ -314,18 +323,18 @@ describe('DecisionChain', () => {
   });
 
   it('renders the matched policy', () => {
-    render(DecisionChain, { detail: detail() });
+    render(DecisionChain, { deps, detail: detail() });
     expect(screen.getByTestId('chain-policy')).toHaveTextContent('policy_coding_premium');
   });
 
   it('shows every candidate up to 12, and folds a longer chain to 8 plus a labelled button', async () => {
     const twelve = Array.from({ length: 12 }, (_, i) => `m${i + 1}`);
-    const { unmount } = render(DecisionChain, { detail: detail({ lane_candidates: twelve }) });
+    const { unmount } = render(DecisionChain, { deps, detail: detail({ lane_candidates: twelve }) });
     expect(screen.getAllByTestId('lane-candidate')).toHaveLength(12);
     expect(screen.queryByTestId('lane-candidates-more')).toBeNull();
     unmount();
     const many = Array.from({ length: 15 }, (_, i) => `m${i + 1}`);
-    render(DecisionChain, { detail: detail({ lane_candidates: many }) });
+    render(DecisionChain, { deps, detail: detail({ lane_candidates: many }) });
     const lanes = screen.getByTestId('chain-lanes');
     expect(
       within(lanes)
@@ -341,6 +350,7 @@ describe('DecisionChain', () => {
 
   it('does not repeat identical task/complexity badges (passthrough · passthrough)', () => {
     render(DecisionChain, {
+      deps,
       detail: detail({
         classifier_output: {
           ...detail().classifier_output,
@@ -354,7 +364,7 @@ describe('DecisionChain', () => {
   });
 
   it('renders the lane candidate chain in order', () => {
-    render(DecisionChain, { detail: detail() });
+    render(DecisionChain, { deps, detail: detail() });
     const lanes = screen.getByTestId('chain-lanes');
     const items = within(lanes).getAllByTestId('lane-candidate');
     expect(items.map((n) => n.textContent?.trim())).toEqual(['premium', 'balanced', 'economy']);
@@ -365,6 +375,7 @@ describe('DecisionChain', () => {
   // recorded reason the card reads like a bug, which is exactly how it was reported.
   it('explains a pinned single-candidate chain with the recorded reason', () => {
     render(DecisionChain, {
+      deps,
       detail: detail({
         lane_candidates: ['openai-codex/gpt-5.6-terra'],
         policy_reason: 'stateful Responses continuation',
@@ -379,6 +390,7 @@ describe('DecisionChain', () => {
 
   it('keeps an unmapped pin reason readable instead of blank', () => {
     render(DecisionChain, {
+      deps,
       detail: detail({ lane_candidates: ['x'], policy_reason: 'some future reason' }),
     });
     expect(screen.getByTestId('lane-pin-reason')).toHaveTextContent('some future reason');
@@ -386,12 +398,12 @@ describe('DecisionChain', () => {
 
   // A multi-candidate chain needs no explanation — the reason line would be noise.
   it('omits the pin note when the chain really has fallbacks', () => {
-    render(DecisionChain, { detail: detail({ policy_reason: 'explicit lane passthrough' }) });
+    render(DecisionChain, { deps, detail: detail({ policy_reason: 'explicit lane passthrough' }) });
     expect(screen.queryByTestId('lane-pin-reason')).toBeNull();
   });
 
   it('renders each provider attempt with outcome, skip_reason and latency', () => {
-    render(DecisionChain, { detail: detail() });
+    render(DecisionChain, { deps, detail: detail() });
     const attempts = screen.getByTestId('chain-attempts');
     const rows = within(attempts).getAllByTestId('attempt-row');
     expect(rows).toHaveLength(3);
@@ -407,7 +419,7 @@ describe('DecisionChain', () => {
   });
 
   it('shows why an attempt failed as text, and folds only the raw upstream body', async () => {
-    render(DecisionChain, { detail: detail() });
+    render(DecisionChain, { deps, detail: detail() });
     await openSteps();
     const attempts = screen.getByTestId('chain-attempts');
     const rows = within(attempts).getAllByTestId('attempt-row');
@@ -427,7 +439,7 @@ describe('DecisionChain', () => {
   });
 
   it('keeps classification-stage and execution-stage fallback in separate sections (Principle 5)', () => {
-    render(DecisionChain, { detail: detail() });
+    render(DecisionChain, { deps, detail: detail() });
     // Two clearly distinct regions exist; the classifier section is not the
     // attempts section.
     expect(screen.getByTestId('chain-classifier')).toBeInTheDocument();
@@ -436,6 +448,7 @@ describe('DecisionChain', () => {
   });
   it('collapses the steps that did not run into one muted line', async () => {
     render(DecisionChain, {
+      deps,
       detail: detail({ eval_triggered: false, eval_model: null, matched_policy: null }),
     });
     await openSteps();
@@ -452,34 +465,36 @@ describe('DecisionChain', () => {
 
   it('highlights the attempts step when the request failed, and no step when it succeeded', () => {
     const { unmount } = render(DecisionChain, {
+      deps,
       detail: detail({ status: 'error', stream_outcome: null }),
     });
     expect(screen.getByTestId('chain-attempts').className).toContain('bg-danger-soft');
     expect(screen.getByTestId('chain-lanes').className).not.toContain('bg-danger-soft');
     unmount();
-    render(DecisionChain, { detail: detail() });
+    render(DecisionChain, { deps, detail: detail() });
     expect(screen.getByTestId('chain-attempts').className).not.toContain('bg-danger-soft');
   });
 
   it('highlights the candidate chain when nothing could be tried', () => {
     render(DecisionChain, {
+      deps,
       detail: detail({ status: 'error', stream_outcome: null, provider_attempts: [] }),
     });
     expect(screen.getByTestId('chain-lanes').className).toContain('bg-danger-soft');
   });
 
   it('links lanes and the matched policy only when the page provides links', async () => {
-    const { unmount } = render(DecisionChain, { detail: detail() });
+    const { unmount } = render(DecisionChain, { deps, detail: detail() });
     await openSteps();
     expect(within(screen.getByTestId('chain-lanes')).queryByRole('link')).toBeNull();
     expect(within(screen.getByTestId('chain-policy')).queryByRole('link')).toBeNull();
     unmount();
     render(DecisionChain, {
-      detail: detail(),
-      links: {
+      deps: adminDetailDeps(false, (key) => key, {
         lane: (name: string) => `/lanes?lane=${name}`,
         policy: (id: string) => `/policies?rule=${id}`,
-      },
+      }),
+      detail: detail(),
     });
     await openSteps();
     expect(
@@ -500,7 +515,7 @@ const CHAIN = ['openai/gpt-x', 'anthropic/claude-x', 'local/small-x'];
 
 describe('DecisionChain routing stage', () => {
   it('draws the request, the candidates in order and the result in one stage', () => {
-    render(DecisionChain, { detail: detail() });
+    render(DecisionChain, { deps, detail: detail() });
     const stage = screen.getByTestId('routing-stage');
     expect(within(stage).getByTestId('stage-request')).toHaveTextContent('helm_live_ab12');
     expect(within(stage).getByTestId('stage-request')).toHaveTextContent('gpt-4o');
@@ -514,6 +529,7 @@ describe('DecisionChain routing stage', () => {
 
   it('names the recorded client with its logo and keeps the key beneath it', () => {
     render(DecisionChain, {
+      deps,
       detail: detail({ client_kind: 'claude_code', key_name: 'ci-bot' }),
     });
     const node = screen.getByTestId('stage-request');
@@ -523,14 +539,14 @@ describe('DecisionChain routing stage', () => {
   });
 
   it('shows the key alone when the client is unknown, as before', () => {
-    render(DecisionChain, { detail: detail({ client_kind: 'unknown', key_name: 'ci-bot' }) });
+    render(DecisionChain, { deps, detail: detail({ client_kind: 'unknown', key_name: 'ci-bot' }) });
     const node = screen.getByTestId('stage-request');
     expect(within(node).getByTestId('stage-request-name')).toHaveTextContent('ci-bot');
     expect(node.querySelector('[data-ui="brand-icon"]')).toHaveAttribute('data-fallback', 'true');
   });
 
   it('marks the stage that decided and keeps classification apart from the candidates', () => {
-    render(DecisionChain, { detail: detail() });
+    render(DecisionChain, { deps, detail: detail() });
     expect(screen.getByTestId('stage-strip-eval')).toHaveAttribute('data-state', 'decided');
     expect(screen.getByTestId('stage-strip-rules')).toHaveAttribute('data-state', 'ran');
     expect(screen.getByTestId('stage-strip-policy')).toHaveAttribute('data-state', 'decided');
@@ -541,7 +557,7 @@ describe('DecisionChain routing stage', () => {
   });
 
   it('gives every candidate its state: failed (red tag), served, skipped', () => {
-    render(DecisionChain, { detail: detail({ lane_candidates: CHAIN }) });
+    render(DecisionChain, { deps, detail: detail({ lane_candidates: CHAIN }) });
     const rows = screen.getAllByTestId('stage-row');
     expect(rows.map((row) => row.getAttribute('data-state'))).toEqual([
       'failed',
@@ -556,7 +572,7 @@ describe('DecisionChain routing stage', () => {
   });
 
   it('says in one plain sentence who answered, and counts the attempts', () => {
-    render(DecisionChain, { detail: detail({ lane_candidates: CHAIN }) });
+    render(DecisionChain, { deps, detail: detail({ lane_candidates: CHAIN }) });
     expect(screen.getByTestId('stage-sentence')).toHaveTextContent('claude-x answered in');
     expect(screen.getByTestId('stage-sentence')).toHaveTextContent('after 1 fallback');
     expect(screen.getByTestId('stage-stat-attempts')).toHaveTextContent('2');
@@ -564,7 +580,7 @@ describe('DecisionChain routing stage', () => {
   });
 
   it('folds the step-by-step trace after a clean first try, and the toggle opens it', async () => {
-    render(DecisionChain, { detail: detail({ provider_attempts: FIRST_TRY }) });
+    render(DecisionChain, { deps, detail: detail({ provider_attempts: FIRST_TRY }) });
     const toggle = screen.getByTestId('stage-steps-toggle');
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await fireEvent.click(toggle);
@@ -573,13 +589,14 @@ describe('DecisionChain routing stage', () => {
   });
 
   it('opens the step-by-step trace by itself when an attempt fell back', () => {
-    render(DecisionChain, { detail: detail() });
+    render(DecisionChain, { deps, detail: detail() });
     expect(screen.getByTestId('stage-steps-toggle')).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByTestId('chain-attempts')).toBeVisible();
   });
 
   it('opens the step-by-step trace by itself when the request failed', () => {
     render(DecisionChain, {
+      deps,
       detail: detail({ status: 'error', stream_outcome: null, provider_attempts: FIRST_TRY }),
     });
     expect(screen.getByTestId('stage-steps-toggle')).toHaveAttribute('aria-expanded', 'true');
@@ -587,6 +604,7 @@ describe('DecisionChain routing stage', () => {
 
   it('says nothing answered when the request failed', () => {
     render(DecisionChain, {
+      deps,
       detail: detail({
         status: 'error',
         stream_outcome: null,
@@ -639,6 +657,7 @@ describe('DecisionChain account selection', () => {
 
   it('answers "why this account?" under the serving attempt, in words, without a toggle', () => {
     render(DecisionChain, {
+      deps,
       detail: detail({
         lane_candidates: CHAIN,
         serving_account: {

@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { Modal } from '@helm/ui';
   import { onMount } from 'svelte';
+  import { CodeBlock } from '@helm/ui';
   import { t } from '$lib/i18n';
-  import Modal from './Modal.svelte';
 
   // "Connect via MCP" guide: a tabbed, copy-paste reference shown on the Memory
   // page, mirroring the API Keys "Connect a client" dialog. Helm's memory MCP
@@ -66,42 +67,16 @@
   let curlCmd = $derived(
     `curl -X POST "${mcpUrl}" \\\n  -H "Authorization: Bearer ${keyShown}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`,
   );
-
-  // Which code block last had its Copy pressed — drives the per-block "Copied" flip
-  // without a sub-component. Clipboard may be unavailable in an insecure context;
-  // degrade silently and never surface the secret in an error.
-  let copiedId = $state<string | null>(null);
-  async function copy(id: string, text: string): Promise<void> {
-    // No Clipboard API (insecure context / old browser): bail without claiming
-    // success — `clipboard?.writeText(...)` would resolve to undefined, falsely
-    // flipping the button to "Copied" though nothing was written.
-    if (!navigator.clipboard?.writeText) {
-      copiedId = null;
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(text);
-      copiedId = id;
-    } catch {
-      copiedId = null;
-    }
-  }
 </script>
 
-{#snippet codeBlock(id: string, code: string, testid: string)}
-  <div class="overflow-hidden rounded-lg border border-border-frame">
-    <div
-      class="flex items-center justify-between gap-2 border-b border-border-frame bg-canvas px-3 py-1.5"
-    >
-      <span class="font-mono text-caption text-ink-muted">{testid.replace('snippet-', '')}</span>
-      <button type="button" class="btn-primary-sm" onclick={() => copy(id, code)}
-        >{copiedId === id ? $t('Copied') : $t('Copy')}</button
-      >
-    </div>
-    <pre
-      data-testid={testid}
-      class="whitespace-pre-wrap break-words bg-surface p-3 font-mono text-caption leading-relaxed text-ink-strong [overflow-wrap:anywhere]">{code}</pre>
-  </div>
+{#snippet codeBlock(code: string, testid: string)}
+  <CodeBlock
+    {code}
+    {testid}
+    label={testid.replace('snippet-', '')}
+    copyLabel={$t('Copy')}
+    copiedLabel={$t('Copied')}
+  />
 {/snippet}
 
 {#snippet header()}
@@ -129,7 +104,7 @@
   </div>
 {/snippet}
 
-<Modal label={$t('Connect via MCP')} {onclose} wide {header} {footer}>
+<Modal closeLabel={$t('Close')} label={$t('Connect via MCP')} {onclose} wide {header} {footer}>
   <p class="text-body text-ink-muted">
     {$t(
       "Give an AI agent persistent memory. Helm's MCP server exposes the facts and reflections on this page as tools (memory_add, memory_search, memory_list, …), scoped to the account behind your API key.",
@@ -154,7 +129,7 @@
           "ChatGPT connects over OAuth, not a bearer key — you won't paste your key into ChatGPT. Instead, ChatGPT opens a Helm login page where you paste it to authorize.",
         )}
       </p>
-      {@render codeBlock('mcp-chatgpt', mcpUrl, 'snippet-mcp-chatgpt')}
+      {@render codeBlock(mcpUrl, 'snippet-mcp-chatgpt')}
       <ol class="mt-3 list-decimal space-y-1.5 pl-5 text-body text-ink-body">
         <li>
           {$t(
@@ -190,28 +165,28 @@
           'Register the server with one command. Claude Code connects over HTTP and sends your key as a bearer token.',
         )}
       </p>
-      {@render codeBlock('mcp-claude', claudeCmd, 'snippet-mcp-claude')}
+      {@render codeBlock(claudeCmd, 'snippet-mcp-claude')}
     {:else if tab === 'json'}
       <p class="mb-2 text-body text-ink-body">
         {$t(
           'Or add it to a .mcp.json (project or user scope). The same entry works in other MCP-aware editors.',
         )}
       </p>
-      {@render codeBlock('mcp-json', jsonCfg, 'snippet-mcp-json')}
+      {@render codeBlock(jsonCfg, 'snippet-mcp-json')}
     {:else if tab === 'codex'}
       <p class="mb-2 text-body text-ink-body">
         {$t(
           'Codex and other stdio-only clients reach the HTTP server through the mcp-remote bridge in ~/.codex/config.toml.',
         )}
       </p>
-      {@render codeBlock('mcp-codex', codexToml, 'snippet-mcp-codex')}
+      {@render codeBlock(codexToml, 'snippet-mcp-codex')}
     {:else}
       <p class="mb-2 text-body text-ink-body">
         {$t(
           'Check connectivity and auth with a raw JSON-RPC call. It lists the memory tools the server exposes.',
         )}
       </p>
-      {@render codeBlock('mcp-curl', curlCmd, 'snippet-mcp-curl')}
+      {@render codeBlock(curlCmd, 'snippet-mcp-curl')}
     {/if}
   </div>
 </Modal>

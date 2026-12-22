@@ -1927,5 +1927,6 @@
   "What Helm has remembered for this key. Everything in the same project shares this memory.": "What Helm has remembered for this key. Everything in the same project shares this memory.",
   "Why memory was not used": "Why memory was not used",
   "x-thread-id request header": "x-thread-id request header",
-  "{count} tokens": "{count} tokens"
+  "{count} tokens": "{count} tokens",
+  "Some archived images could not be loaded. Their references are still visible in the request or response.": "Some archived images could not be loaded. Their references are still visible in the request or response."
 }

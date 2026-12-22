@@ -1,10 +1,9 @@
 <script lang="ts">
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
-  import { Disclosure } from '@helm/ui';
+  import { Modal, Disclosure } from '@helm/ui';
   import { untrack } from 'svelte';
   import { invalidateAll } from '$app/navigation';
   import { streamAccountTest } from '$lib/api/oauth.js';
-  import Modal from '$lib/components/Modal.svelte';
   import { formatDurationMs } from '$lib/format.js';
   import { t } from '$lib/i18n';
 
@@ -133,7 +132,7 @@
 {/snippet}
 
 <!-- The reply grows the dialog body, the ONE scroll area; the title and buttons stay put. -->
-<Modal label={$t('Test connection')} onclose={close} dismissible={!running} fit {header} {footer}>
+<Modal closeLabel={$t('Close')} label={$t('Test connection')} onclose={close} dismissible={!running} fit {header} {footer}>
   <div class="flex flex-col gap-3">
     <!-- Which account is under test (read-only context). -->
     <div class="flex items-baseline gap-4 text-body">

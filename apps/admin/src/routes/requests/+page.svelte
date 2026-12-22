@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { REFRESH_STORAGE } from '$lib/refresh';
   import {
+    RangeBar, RefreshControl,
     Card,
     CardGrid,
     createPagedLoader,
@@ -17,8 +19,6 @@
   import { base } from '$app/paths';
   import { listRequests, type RequestListItem } from '$lib/api/requests.js';
   import type { ApiKeyView } from '$lib/api/keys.js';
-  import RangeBar from '$lib/components/RangeBar.svelte';
-  import RefreshControl from '$lib/components/RefreshControl.svelte';
   import RecentRequests from '$lib/components/RecentRequests.svelte';
   import {
     DEFAULT_FILTERS,
@@ -492,7 +492,7 @@
       onclear={clearCustom}
     >
       {#snippet trailing()}
-        <RefreshControl onRefresh={refresh} />
+        <RefreshControl {...REFRESH_STORAGE} onRefresh={refresh} />
       {/snippet}
     </RangeBar>
   {/snippet}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Modal } from '@helm/ui';
   import { onMount } from 'svelte';
   import { errorText } from '$lib/errors';
   import {
@@ -12,7 +13,6 @@
     updateKey,
   } from '$lib/api/keys.js';
   import EditKeyDialog from '$lib/components/EditKeyDialog.svelte';
-  import Modal from '$lib/components/Modal.svelte';
   import { keyActionsFor } from '$lib/key-actions.js';
   import { buildShareBlock } from '$lib/key-share.js';
   import { t } from '$lib/i18n';
@@ -243,7 +243,7 @@
 {/if}
 
 {#if unavailableRevealKey}
-  <Modal label={$t('Full key unavailable')} onclose={() => (unavailableRevealKey = null)}>
+  <Modal closeLabel={$t('Close')} label={$t('Full key unavailable')} onclose={() => (unavailableRevealKey = null)}>
     <h2 class="section-header">{$t('Full key unavailable')}</h2>
     <p class="mt-2 text-body text-amber-800">
       {$t(
@@ -267,7 +267,7 @@
 {/if}
 
 {#if revealedKey && revealMode === 'reveal'}
-  <Modal label={$t('Full API key')} onclose={() => (revealedKey = null)}>
+  <Modal closeLabel={$t('Close')} label={$t('Full API key')} onclose={() => (revealedKey = null)}>
     <h2 class="section-header">{$t('Full API key')}</h2>
     <p class="mt-2 text-body text-amber-800">
       {$t('This value grants access as')}
@@ -300,7 +300,7 @@
 {/if}
 
 {#if revealedKey && revealMode === 'share'}
-  <Modal label={$t('Share with a teammate')} onclose={() => (revealedKey = null)}>
+  <Modal closeLabel={$t('Close')} label={$t('Share with a teammate')} onclose={() => (revealedKey = null)}>
     <h2 class="section-header">{$t('Share with a teammate')}</h2>
     <p class="mt-2 text-body text-ink-muted">
       {$t(
@@ -326,7 +326,7 @@
 {/if}
 
 {#if confirmingRotate}
-  <Modal
+  <Modal closeLabel={$t('Close')}
     label={$t('Rotate key')}
     onclose={() => (confirmingRotate = null)}
     dismissible={rotating !== confirmingRotate}
@@ -357,7 +357,7 @@
 {/if}
 
 {#if rotatedKey}
-  <Modal
+  <Modal closeLabel={$t('Close')}
     label={$t('Replacement key created')}
     onclose={() => (rotatedKey = null)}
     dismissible={false}
@@ -393,7 +393,7 @@
 {/if}
 
 {#if confirmingRevoke}
-  <Modal
+  <Modal closeLabel={$t('Close')}
     label={$t('Confirm revoke')}
     onclose={() => (confirmingRevoke = null)}
     dismissible={revoking !== confirmingRevoke}
@@ -424,7 +424,7 @@
 {/if}
 
 {#if confirmingDelete}
-  <Modal
+  <Modal closeLabel={$t('Close')}
     label={$t('Confirm delete')}
     onclose={() => (confirmingDelete = null)}
     dismissible={deleting !== confirmingDelete}

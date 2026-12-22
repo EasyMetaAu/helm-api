@@ -1,10 +1,10 @@
 <script lang="ts">
+  import { Modal } from "@helm/ui";
   import { base } from "$app/paths";
   import { ApiError } from "$lib/api/client";
   import { replayRequest, type ReplayResponse } from "$lib/api/portal";
   import { t } from "$lib/i18n";
   import { requestDetailHref } from "$lib/requests-filters";
-  import Modal from "./Modal.svelte";
 
   let {
     requestId,
@@ -112,7 +112,7 @@
   }
 </script>
 
-<Modal label={$t("Replay request")} {onclose} dismissible={!sending} fit>
+<Modal closeLabel={$t("Close")} label={$t("Replay request")} {onclose} dismissible={!sending} fit>
   {#snippet header()}
     <h2 class="section-header">{$t("Replay request")}</h2>
   {/snippet}

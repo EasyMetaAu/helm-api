@@ -5,7 +5,7 @@
   // be positioned against the frame) and calls the exported methods from its row menus.
   // Every irreversible action (disconnect, spending a reset credit) still goes through
   // its own confirmation dialog, exactly as before.
-  import { Checkbox } from '@helm/ui';
+  import { Modal, Checkbox } from '@helm/ui';
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
   import { errorText } from '$lib/errors';
   import { locale, t } from '$lib/i18n';
@@ -29,7 +29,6 @@
   } from '@helm/shared';
   import ConnectProviderDialog from '$lib/components/ConnectProviderDialog.svelte';
   import ManageAccountDialog from '$lib/components/ManageAccountDialog.svelte';
-  import Modal from '$lib/components/Modal.svelte';
   import TestAccountDialog from '$lib/components/TestAccountDialog.svelte';
   import { untrack } from 'svelte';
   import { canUseCodexResetCredit } from './quota';
@@ -390,7 +389,7 @@
 {/if}
 
 {#if confirming}
-  <Modal
+  <Modal closeLabel={$t('Close')}
     label={$t('Confirm disconnect')}
     onclose={() => {
       if (!disconnecting) confirming = null;
@@ -420,7 +419,7 @@
 {/if}
 
 {#if confirmingReset}
-  <Modal
+  <Modal closeLabel={$t('Close')}
     label={$t('Confirm reset limit')}
     onclose={() => {
       if (!resettingLimit) confirmingReset = null;
@@ -469,7 +468,7 @@
 {/if}
 
 {#if confirmingAnthropicReset}
-  <Modal
+  <Modal closeLabel={$t('Close')}
     label={$t('Confirm {action}', {
       action: $t(RESET_KIND_ACTION[resetKind(confirmingAnthropicReset.grant)]),
     })}

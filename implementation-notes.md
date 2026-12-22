@@ -5,6 +5,22 @@
 >
 > **体积控制规则（必须遵守）**：本文件只保留**最近 10 条**可追踪记录。完整原文可经 git history 回溯。
 
+## 2026-12-23 · Portal 与 Admin 界面一致（PR 2：把分叉的组件合并进 `@helm/ui`，连接页对齐；docs/Portal）
+
+PR 1 之后两个应用里还各有一份的组件，现在都只剩 `packages/ui` 里的一份：请求详情整页（`RequestDetailView`）、`Modal`（不再有适配层，两端直接用 `@helm/ui` 的 `Modal` 并传 `closeLabel`）、JSON / 流式 / 文本 / 图片查看器、对话视图、用量小部件（`RangeBar`、`RangeFilter`、`DayRangePicker`、`RefreshControl`、`ModelDonut`、`TokenTrendChart`）、`CostBreakdown`、`TokenUsage`、`RoutingSummary`、`DecisionChain`，以及 `format`、`sse`、`imageData`、`conversation`、`attempt-codes`、`deep-equal` 这些纯函数。Admin 的 `RequestsTable`、`TokensCell` 和只剩它们在用的 `.req-*` 样式已删除（共用请求行早已取代它们）。Admin 的页面看起来不变。
+
+决定与偏离：
+- **语言桥**：`@helm/ui` 不能 import 应用的 `$lib`，所以新增 `packages/ui/src/lib/env.ts`（`t`、`locale` 两个 store 加 `bindUiEnv`）；两个应用在 `i18n/index.ts` 里各绑定一次。移进去的组件仍写 `$t('英文原句')`。纯函数用子路径 `@helm/ui/lib/*` 导入——Portal 的 `src/lib` 测试跑在根目录的 node 项目里，没有 svelte 插件，不能 import `@helm/ui` 的入口。
+- **应用差异走参数，不走 `if admin`**：账号怎么命名（Admin 显示真实账号，Portal 只显示 `Account 1` 这类化名）、枚举值的说法、客户端名称、链接，由 `deps`（`DetailDeps`）传入，两端各有一个很小的 `request-detail-deps.ts`；Retry（Admin，可改请求体）与 Replay（Portal，带确认）是 `action` / `dialogs` 两个 snippet，记忆痕迹是 `memoryTrace` snippet；上一条 / 下一条是 `neighborsLoader`。`ReplayDialog` 与 `RetryDialog` 行为不同，所以仍各留在应用里。
+- **小行为变化**：`RoutingSummary` 的标题现在带 `title` 提示，内容来自 `naming.title`（Admin 在隐私关闭时能悬停看到供应商和账号；Portal 的提示是化名对应的账号串）。`RefreshControl` 新增 `storageKey` / `legacyStorageKeys`（Admin 与 Portal 各自保留原来的存储键）；`RangeFilter` / `RangeBar` 的值类型放宽成 `string`。
+- **守卫**：`apps/portal/src/lib/shared-components.test.ts` 在 Portal 或 Admin 重新出现任何一个已搬走组件或纯函数的本地副本时失败；`scripts/i18n-workflow.test.ts` 新增检查：`packages/ui` 里 `$t('…')` 的每个原句必须在两个应用里能被提取器看到（`extraction-anchors.svelte`）且七种语言都有译文——否则 `i18n:sync` 会把只在共用组件里用到的键清掉。`@helm/ui` 里再加新的 `$t('…')` 时，要在两个应用的 anchors 里补一行。
+- **连接页**（目标 F）：新增共用 `CodeBlock`（代码、复制按钮、已复制状态），Admin 的两个连接对话框和 Portal 的连接页都用它；选中的客户端卡片用 Admin 的选中样式并多一个「已选中」字样（不靠黑色边框）。MCP 的子标签仍是 `tab-btn`，没有改成 `Segmented`。
+- **依赖**：`@helm/ui` 现在依赖 `layerchart`（图表组件搬进来了）。`pnpm-lock.yaml` 只手工加了 `packages/ui` 导入项下的三行，没有让 `pnpm add` 重写整份锁（它会改一批 jiti peer 变体）；`pnpm install --frozen-lockfile` 通过。
+- **`packages/ui` 类型检查**：搬进来的组件让 `svelte-check` 把另一份 vite 类型也读进来，`vitest.config.ts` 里 `plugins` 会报两套 `Plugin` 类型不兼容；因此把 `vitest.config.ts` 从 `packages/ui/tsconfig.json` 的 `include` 里拿掉（配置文件不是产品代码，测试仍照常运行）。
+- **没做**：记忆对话框（`AddFactDialog`、`EditFactDialog`、`EditReflectionDialog`）两边行为不同，仍各一份；`BudgetMeter` 只有 Portal 用；`LocaleSwitcher` / `Logo` / `KeyMenu` 没有对应物。
+
+---
+
 ## 2026-12-23 · 记忆页面重做（Admin + Portal，docs/08、Portal）
 
 按 `memory-ui-redesign` 方案把「记忆」相关界面统一成同一套说法和组件：事实（条）、项目总结（「已更新 N 次」，不再叫版本）、记忆空间、三种模式「未开启 / 只记录 / 记录并带入」、重要程度「低 / 普通 / 高」（写入 0.2 / 0.5 / 0.8）。共用部分放进 `@helm/ui`：`MemoryStats`、`MemorySummaryCard`、`MemoryFactsTable`、`MemoryFactForm`、`MemoryTrace`（请求详情里的「记忆」块，Admin 与 Portal 共用，原 Admin 的 `MemoryTrace.svelte` 已删除）。两个应用各自的 `memory-labels.ts` 把文案一次性造好，函数参数必须叫 `$t`，否则 i18n 抽取不到。没有改任何 API 或网关行为。
@@ -95,19 +111,9 @@ SQLite v62 和 Postgres v61 增加可空列，不回填历史记录。管理后�
 - 验收后调整：两栏阈值由 107rem 降到 103rem，让 1920（展开侧栏）也分两栏。
 - 踩坑：页面很短时 `SectionNav` 滚动监听会在到底时把高亮移到最后一个章节（已有行为）。
 
-## 2026-12-21 · UI 改版 Phase C：实体详情页（供应商账号、密钥、Portal「我的密钥」）
-
-三个页面都改成一页到底：标签变成章节，不再有卡片、栏位和虚线空框。账号页和密钥页顶部用 `SectionNav`，当前章节写入 `?section=`；旧链接 `?tab=` 仍能打开，进页面后会被 `replaceState` 改写成 `?section=`。
-
-- 账号页：额度是一行一个窗口（名称、进度条、剩余百分比、重置时间），只有用量高时才变色；「本周期」是数字带加整宽趋势图；模型全部以标签直接显示（超过 20 个时先显示 16 个，再点「显示其余 N 个」），因此去掉了「查看全部模型」。「账户设置」先显示一组事实，点「编辑设置」才展开编辑器；URL 指向设置章节时直接展开。去掉了「已用 %」数字卡（百分比仍在额度行和历史表里）。
-- 密钥页：章节顺序是 今天、配置、用量、记忆、请求。顺序与旧标签（用量、请求、记忆）不同，因为请求是无限列表，放最后才不会挡住其他章节；它在顶部哨兵进入视野后才加载。配置分三组（访问权限 / 限制 / 内容与记忆）。限制里与系统默认一致的项合并成一句话；速率限制拆成「每分钟请求数」和「每分钟 Token 数」。吊销移入「⋯」菜单，排在最后、红色、分隔线下。
-- Admin 页不传 `back`：外壳已经渲染面包屑。
-- Portal：同样的规则（`accountFacts`），只有和默认值不同的设置才占一行，其余合成一句「At the default: …」。
-- 共用组件的增量：`SectionNav` 的 item 新增可选 `testid`。
-- 踩坑：页面很短时，滚动监听会在页面到底后把高亮移到最后一个章节（`SectionNav` 原有行为）；e2e 因此只断言目标章节在视口内，不断言高亮。
-- layout-budget 的两个详情页现在用 `prepare` 钩子：密钥页创建并清理一把测试密钥；账号页用 `page.route` 模拟 oauth 接口。
-
 ## 更早历史总览
+
+2026-12-21 · UI 改版 Phase C（实体详情页：供应商账号、密钥、Portal「我的密钥」）：三页一页到底，标签改成章节，`SectionNav` 写入 `?section=`，旧 `?tab=` 仍可打开并被改写；账号页额度一行一个窗口，密钥页章节顺序为 今天、配置、用量、记忆、请求（请求是无限列表放最后），吊销移入「⋯」菜单；Portal 只有与默认值不同的设置才占一行；踩坑：页面很短时 `SectionNav` 会在到底时高亮最后一个章节（已有行为，e2e 因此不断言高亮）。
 
 2026-12-21 · UI 改版 B1 请求详情（Admin + Portal）：两端共用 `packages/ui/src/request-detail/`（`RequestHero`、`RouteTrail`、`AccountSelection`）；页面一列到底，内容用 `Tabs` 并写入 `?tab=`；候选模型全部编号，超过 12 个先显示 8 个；重试不可用的原因直接显示；数字只在顶部色带出现一次；手机上色带三列、20px 数字以满足布局预算；旧语言包键暂留。
 

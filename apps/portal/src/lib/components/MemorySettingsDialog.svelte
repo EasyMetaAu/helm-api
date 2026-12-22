@@ -1,6 +1,6 @@
 <script lang="ts">
   import { errorText } from "$lib/errors";
-  import { Select } from "@helm/ui";
+  import { Modal, Select } from "@helm/ui";
   import { t } from "$lib/i18n";
   import { updateMemorySettings, type Me } from "$lib/api/portal";
   import {
@@ -9,7 +9,6 @@
     type ActiveMemoryMode,
   } from "$lib/api/memory-settings";
   import { memoryModeWords } from "$lib/memory-labels";
-  import Modal from "./Modal.svelte";
 
   let {
     me,
@@ -68,7 +67,7 @@
   }
 </script>
 
-<Modal label={$t("Memory settings")} {onclose}>
+<Modal closeLabel={$t("Close")} label={$t("Memory settings")} {onclose}>
   <form
     class="flex flex-col gap-4"
     data-testid="memory-settings"

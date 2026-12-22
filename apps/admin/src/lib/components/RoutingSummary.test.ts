@@ -1,7 +1,10 @@
 import { render, screen } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import { toDetail } from '$lib/api/requests.js';
-import RoutingSummary from './RoutingSummary.svelte';
+import { RoutingSummary } from '@helm/ui';
+import { adminAccountNaming } from '$lib/request-detail-deps.js';
+
+const naming = adminAccountNaming(false);
 
 const base = () =>
   toDetail({
@@ -37,7 +40,7 @@ describe('RoutingSummary', () => {
         },
       ],
     });
-    render(RoutingSummary, { detail });
+    render(RoutingSummary, { naming, detail });
     expect(
       screen.getByText('OpenAI blocked Codex usage for OpenAI work · ••••1234.'),
     ).toBeInTheDocument();
@@ -50,7 +53,7 @@ describe('RoutingSummary', () => {
   });
 
   it('explains completed fallback using recorded attempts', () => {
-    render(RoutingSummary, { detail: base() });
+    render(RoutingSummary, { naming, detail: base() });
     expect(
       screen.getByText('An earlier attempt failed; model-b completed the response.'),
     ).toBeInTheDocument();
@@ -59,7 +62,7 @@ describe('RoutingSummary', () => {
   it.each(['failed', 'incomplete', 'truncated'] as const)(
     'does not present %s streams as completed',
     (stream_outcome) => {
-      render(RoutingSummary, { detail: { ...base(), stream_outcome } });
+      render(RoutingSummary, { naming, detail: { ...base(), stream_outcome } });
       expect(
         screen.getByText('The response did not complete. Check the execution details below.'),
       ).toBeInTheDocument();
@@ -67,18 +70,18 @@ describe('RoutingSummary', () => {
     },
   );
   it('distinguishes a client disconnect from provider failure', () => {
-    render(RoutingSummary, { detail: { ...base(), stream_outcome: 'client_aborted' } });
+    render(RoutingSummary, { naming, detail: { ...base(), stream_outcome: 'client_aborted' } });
     expect(
       screen.getByText('The client disconnected before the response completed.'),
     ).toBeInTheDocument();
   });
   it('does not invent a reason or completed stream for old records', () => {
-    render(RoutingSummary, { detail: toDetail({ request_id: 'old' }) });
+    render(RoutingSummary, { naming, detail: toDetail({ request_id: 'old' }) });
     expect(screen.getByText('No completion evidence was recorded.')).toBeInTheDocument();
     expect(screen.queryByText(/completed the response/)).not.toBeInTheDocument();
   });
   it('reports a successful non-streaming record without claiming stream completion', () => {
-    render(RoutingSummary, { detail: { ...base(), stream_outcome: null } });
+    render(RoutingSummary, { naming, detail: { ...base(), stream_outcome: null } });
     expect(
       screen.getByText('The request succeeded; stream completion was not recorded.'),
     ).toBeInTheDocument();
@@ -87,7 +90,7 @@ describe('RoutingSummary', () => {
     const detail = base();
     detail.provider_attempts = detail.provider_attempts.slice(1);
     detail.classifier_output.decided_by = 'fallback';
-    render(RoutingSummary, { detail });
+    render(RoutingSummary, { naming, detail });
     expect(
       screen.getByText('Classification used the fallback lane: balanced.'),
     ).toBeInTheDocument();
@@ -95,6 +98,7 @@ describe('RoutingSummary', () => {
   });
   it('explains pinned continuation without suggesting a different provider', () => {
     render(RoutingSummary, {
+      naming,
       detail: { ...base(), policy_reason: 'stateful Responses continuation' },
     });
     expect(
@@ -114,7 +118,7 @@ describe('RoutingSummary', () => {
         candidates: [],
       },
     };
-    render(RoutingSummary, { detail });
+    render(RoutingSummary, { naming, detail });
     expect(screen.queryByText(/was kept for this conversation/)).not.toBeInTheDocument();
   });
 });

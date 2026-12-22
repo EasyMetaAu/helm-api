@@ -10,7 +10,7 @@ const markup = (path: string) => read(path).split("</script>").pop() ?? "";
 
 // Every page is on the v2 `Page` primitive, which renders the shared PageHeader.
 const v2Pages = [
-  "./components/RequestDetailView.svelte",
+  "../../../../packages/ui/src/request-detail/RequestDetailView.svelte",
   "../routes/+page.svelte",
   "../routes/account/+page.svelte",
   "../routes/connect/+page.svelte",

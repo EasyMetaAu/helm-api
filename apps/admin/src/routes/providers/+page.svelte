@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { REFRESH_STORAGE } from '$lib/refresh';
   import { errorText } from '$lib/errors';
   import {
+    RefreshControl,
     BrandIcon,
     Callout,
     Card,
@@ -68,7 +70,6 @@
     type OAuthQuotaWindow,
     type OAuthSelectionStrategy,
   } from '$lib/api/oauth.js';
-  import RefreshControl from '$lib/components/RefreshControl.svelte';
   import {
     durationParts,
     formatClock,
@@ -1404,7 +1405,7 @@
     {/if}
   {/snippet}
   {#snippet secondary()}
-    <RefreshControl
+    <RefreshControl {...REFRESH_STORAGE}
       onRefresh={async () => {
         await Promise.all([refresh(), keyManager?.refreshView(), providerEditor?.load()]);
       }}

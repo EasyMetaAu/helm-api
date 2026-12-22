@@ -15,5 +15,5 @@
     "verbatimModuleSyntax": true,
     "types": ["vitest/globals", "@testing-library/jest-dom"]
   },
-  "include": ["src/**/*.ts", "src/**/*.svelte", "vitest.config.ts", "vitest.setup.ts"]
+  "include": ["src/**/*.ts", "src/**/*.svelte", "vitest.setup.ts"]
 }

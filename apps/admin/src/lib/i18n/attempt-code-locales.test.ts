@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { ATTEMPT_CODE_LABELS } from '$lib/format/attempt-codes.js';
+import { ATTEMPT_CODE_LABELS } from '@helm/ui/lib/attempt-codes';
 import en from '../../locales/en.json';
 import ja from '../../locales/ja.json';
 import ko from '../../locales/ko.json';

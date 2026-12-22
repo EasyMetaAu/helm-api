@@ -5,7 +5,7 @@
 import type { RequestRowData, RequestRowsContext } from "@helm/ui";
 import type { PortalRequestRow } from "./api/portal";
 import { toTokenUsageView } from "./api/requests";
-import { attemptCodeLabel } from "./format/attempt-codes";
+import { attemptCodeLabel } from "@helm/ui/lib/attempt-codes";
 import { clientKindIcon, clientKindLabel } from "./format/client-kind";
 import { enumLabel } from "./format/enum-labels";
 import {

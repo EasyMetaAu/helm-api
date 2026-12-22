@@ -1927,5 +1927,6 @@
   "What Helm has remembered for this key. Everything in the same project shares this memory.": "Helm がこのキーのために記憶した内容です。同じプロジェクトのすべてのキーがこのメモリを共有します。",
   "Why memory was not used": "メモリが使われなかった理由",
   "x-thread-id request header": "x-thread-id リクエストヘッダー",
-  "{count} tokens": "{count} トークン"
+  "{count} tokens": "{count} トークン",
+  "Some archived images could not be loaded. Their references are still visible in the request or response.": "Some archived images could not be loaded. Their references are still visible in the request or response."
 }

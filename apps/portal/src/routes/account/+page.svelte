@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    ModelDonut, RangeBar, TokenTrendChart,
     Card,
     CardGrid,
     createPagedLoader,
@@ -43,10 +44,7 @@
     type UsageStats,
   } from "$lib/api/portal";
   import BudgetMeter from "$lib/components/BudgetMeter.svelte";
-  import ModelDonut from "$lib/components/ModelDonut.svelte";
   import PortalRequestRows from "$lib/components/PortalRequestRows.svelte";
-  import RangeBar from "$lib/components/RangeBar.svelte";
-  import TokenTrendChart from "$lib/components/TokenTrendChart.svelte";
   import { overviewBucket } from "$lib/overview";
   import { errorText } from "$lib/errors";
   import { enumLabel } from "$lib/format/enum-labels";
