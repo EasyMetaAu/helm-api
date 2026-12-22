@@ -1,7 +1,7 @@
 <script lang="ts">
   import { base } from "$app/paths";
   import { goto } from "$app/navigation";
-  import { Callout } from "@helm/ui";
+  import { Callout, Card } from "@helm/ui";
   import { t } from "$lib/i18n";
   import { setKey, getKey } from "$lib/auth";
   import LocaleSwitcher from "$lib/components/LocaleSwitcher.svelte";
@@ -46,12 +46,15 @@
   });
 </script>
 
+<!-- One centred card on the grey canvas: the mark, the heading, the key, one help line. -->
 <div
-  class="relative flex min-h-dvh items-center justify-center bg-surface px-4 py-10"
+  class="relative flex min-h-dvh items-center justify-center bg-surface-canvas px-4 py-10"
 >
   <div class="absolute right-4 top-4"><LocaleSwitcher compact /></div>
 
-  <div class="flex w-full max-w-sm flex-col gap-6">
+  <div class="w-full max-w-md">
+  <Card testid="login-card">
+  <div class="flex flex-col gap-6">
     <div class="flex items-center gap-2 text-heading font-semibold text-ink">
       <Logo /> Helm
     </div>
@@ -102,5 +105,7 @@
         "Your key stays in this browser tab only and is sent over HTTPS with each request. Closing the tab signs you out.",
       )}
     </p>
+  </div>
+  </Card>
   </div>
 </div>

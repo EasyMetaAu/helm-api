@@ -1,7 +1,8 @@
 <script lang="ts">
   import { errorText } from "$lib/errors";
-  import { FactGrid, Page, Section, StatStrip } from "@helm/ui";
+  import { Card, CardGrid, FactGrid, Page } from "@helm/ui";
   import { base } from "$app/paths";
+  import BudgetMeter from "$lib/components/BudgetMeter.svelte";
   import { locale, t } from "$lib/i18n";
   import {
     formatUsd,
@@ -69,34 +70,6 @@
   const unlimited = $derived(budgetCaps.every((cap) => cap === null));
   const someUnlimited = $derived(budgetCaps.some((cap) => cap === null));
 
-  const spendStats = $derived.by(() => {
-    if (!me || me.budget.spend_usd === null || spendPct === null) return [];
-    return [
-      {
-        key: "used",
-        label: $t("Used this cycle"),
-        value: formatUsd(spent),
-        testid: "budget-used",
-      },
-      {
-        key: "remaining",
-        label: $t("Remaining"),
-        value: formatUsd(Math.max(0, me.budget.spend_usd - spent)),
-        testid: "budget-remaining",
-      },
-      ...(cycle
-        ? [
-            {
-              key: "reset",
-              label: $t("Next reset"),
-              value: formatTimestamp(cycle.resets_at, $locale),
-              testid: "budget-reset",
-            },
-          ]
-        : []),
-    ];
-  });
-
   const keyFacts = $derived(
     me
       ? [
@@ -148,25 +121,35 @@
   );
 </script>
 
-{#snippet budgetRow(label: string, text: string, pct: number | null)}
-  <div class="flex flex-col gap-1.5">
-    <div class="flex items-baseline justify-between gap-4 text-body">
-      <span class="text-ink-muted">{label}</span>
-      <span class="tabular-nums text-ink">{text}</span>
-    </div>
-    {#if pct !== null}
-      <div
-        class="progress-track"
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(pct)}
-        aria-label={label}
+{#snippet howToUse()}
+  <a class="link-inline text-body" href={`${base}/connect`}>{$t("How to use this key")}</a>
+{/snippet}
+
+{#snippet viewUsage()}
+  <a class="link-inline text-body" href={`${base}/`}>{$t("View usage")}</a>
+{/snippet}
+
+{#snippet memorySettings()}
+  <a class="link-inline text-body" href={`${base}/memory?settings=1`}>{$t("Memory settings")}</a>
+{/snippet}
+
+{#snippet resetFooter()}
+  {#if cycle}
+    <p class="flex items-baseline justify-between gap-4">
+      <span>{$t("Next reset")}</span>
+      <span class="text-ink" data-testid="budget-reset"
+        >{formatTimestamp(cycle.resets_at, $locale)}</span
       >
-        <div class="progress-bar bg-ink-faint" style:width={`${pct}%`}></div>
-      </div>
-    {/if}
-  </div>
+    </p>
+  {/if}
+  {#if me && me.budget.window_seconds && me.budget.weekly_anchor == null}
+    <p class="text-caption">
+      {$t("Resets every {hours}h. Over budget: {behavior}.", {
+        hours: Math.round(me.budget.window_seconds / 3600),
+        behavior: $t(enumLabel("overBudget", me.budget.behavior)),
+      })}
+    </p>
+  {/if}
 {/snippet}
 
 <Page
@@ -178,92 +161,110 @@
   error={{ message: loadError }}
   loadingLabel={$t("Loading…")}
   testid="account-page"
+  canvas
 >
   {#if me && facts}
-    <Section title={$t("Key")} testid="key-card">
-      {#snippet actions()}
-        <a class="link-inline text-body" href={`${base}/connect`}
-          >{$t("How to use this key")}</a
-        >
-      {/snippet}
-      <FactGrid items={keyFacts} />
-    </Section>
+    <!-- Compact cards on the 12-column grid: the key (4) beside the budget (8), then the
+         limits, content recording and memory (4 + 4 + 4). On a very wide page the first row
+         is key, budget and limits, and recording and memory share the second. -->
+    <CardGrid testid="account-grid">
+      <Card
+        title={$t("Key")}
+        actions={howToUse}
+        span={{ base: 12, lg: 4, xxl: 3 }}
+        testid="key-card"
+      >
+        <FactGrid items={keyFacts} layout="rows" />
+      </Card>
 
-    <Section title={$t("Your budget")} testid="budget-card">
-      {#snippet actions()}
-        <a class="link-inline text-body" href={`${base}/`}>{$t("View usage")}</a
-        >
-      {/snippet}
-      {#if unlimited}
-        <p class="text-body text-ink-muted" data-testid="budget-unlimited">
-          {$t("Your key has no spend, token or request limit.")}
-        </p>
-      {:else}
-        {#if spendStats.length > 0}
-          <StatStrip items={spendStats} />
-        {/if}
-        {#if me.budget.spend_usd !== null}
-          {@render budgetRow(
-            $t("Spend limit"),
-            `${formatUsd(spent)} ${$t("of")} ${formatUsd(me.budget.spend_usd)}`,
-            spendPct,
-          )}
-        {/if}
-        {#if me.budget.tokens !== null}
-          {@render budgetRow(
-            $t("Token budget"),
-            `${formatTokens(tokensUsed)} ${$t("of")} ${formatTokens(me.budget.tokens)}`,
-            tokensPct,
-          )}
-        {/if}
-        {#if me.budget.requests !== null}
-          {@render budgetRow(
-            $t("Requests"),
-            `${formatTokens(requestsUsed)} ${$t("of")} ${formatTokens(me.budget.requests)}`,
-            requestsPct,
-          )}
-        {/if}
-        {#if someUnlimited}
-          <p class="text-body text-ink-muted">
-            {$t("The other budgets are unlimited.")}
+      <Card
+        title={$t("Your budget")}
+        actions={viewUsage}
+        footer={!unlimited && (cycle || me.budget.window_seconds) ? resetFooter : undefined}
+        span={{ base: 12, lg: 8, xxl: 5 }}
+        testid="budget-card"
+      >
+        {#if unlimited}
+          <p class="text-body text-ink-muted" data-testid="budget-unlimited">
+            {$t("Your key has no spend, token or request limit.")}
           </p>
+        {:else}
+          <div class="grid gap-x-8 gap-y-5 @min-[34rem]:grid-cols-2">
+            {#if me.budget.spend_usd !== null}
+              <BudgetMeter
+                label={$t("Spend limit")}
+                used={formatUsd(spent)}
+                limit={formatUsd(me.budget.spend_usd)}
+                remaining={formatUsd(Math.max(0, me.budget.spend_usd - spent))}
+                pct={spendPct}
+                usedTestid="budget-used"
+                remainingTestid="budget-remaining"
+              />
+            {/if}
+            {#if me.budget.tokens !== null}
+              <BudgetMeter
+                label={$t("Token budget")}
+                used={formatTokens(tokensUsed)}
+                limit={formatTokens(me.budget.tokens)}
+                remaining={formatTokens(Math.max(0, me.budget.tokens - tokensUsed))}
+                pct={tokensPct}
+              />
+            {/if}
+            {#if me.budget.requests !== null}
+              <BudgetMeter
+                label={$t("Requests")}
+                used={formatTokens(requestsUsed)}
+                limit={formatTokens(me.budget.requests)}
+                remaining={formatTokens(Math.max(0, me.budget.requests - requestsUsed))}
+                pct={requestsPct}
+              />
+            {/if}
+          </div>
+          {#if someUnlimited}
+            <p class="mt-5 text-body text-ink-muted">
+              {$t("The other budgets are unlimited.")}
+            </p>
+          {/if}
         {/if}
-        {#if me.budget.window_seconds && me.budget.weekly_anchor == null}
-          <p class="text-caption text-ink-muted">
-            {$t("Resets every {hours}h. Over budget: {behavior}.", {
-              hours: Math.round(me.budget.window_seconds / 3600),
-              behavior: $t(enumLabel("overBudget", me.budget.behavior)),
-            })}
-          </p>
-        {/if}
-      {/if}
-    </Section>
+      </Card>
 
-    <Section title={$t("Permissions and limits")} testid="limits-card">
-      <FactGrid
-        items={facts.rows.map((row) => ({
-          label: row.label,
-          value: row.value,
-        }))}
-      />
-      {#if facts.sentence}
-        <p class="text-body text-ink-muted" data-testid="limits-default">
-          {facts.sentence}
-        </p>
-      {/if}
-    </Section>
+      <Card
+        title={$t("Permissions and limits")}
+        span={{ base: 12, lg: 4, xxl: 4 }}
+        testid="limits-card"
+      >
+        <div class="flex flex-col gap-3">
+          <FactGrid
+            layout="rows"
+            items={facts.rows.map((row) => ({
+              label: row.label,
+              value: row.value,
+            }))}
+          />
+          {#if facts.sentence}
+            <p class="text-body text-ink-muted" data-testid="limits-default">
+              {facts.sentence}
+            </p>
+          {/if}
+        </div>
+      </Card>
 
-    <Section title={$t("Content recording")} testid="recording-card">
-      <FactGrid items={recordingFacts} />
-    </Section>
+      <Card
+        title={$t("Content recording")}
+        span={{ base: 12, lg: 4, xxl: 6 }}
+        testid="recording-card"
+      >
+        <FactGrid items={recordingFacts} layout="rows" />
+      </Card>
 
-    <Section title={$t("Memory")} testid="memory-card">
-      {#snippet actions()}
-        <a class="link-inline text-body" href={`${base}/memory?settings=1`}
-          >{$t("Memory settings")}</a
-        >
-      {/snippet}
-      <FactGrid items={memoryFacts} />
-    </Section>
+      <Card
+        title={$t("Memory")}
+        actions={memorySettings}
+        span={{ base: 12, lg: 4, xxl: 6 }}
+        testid="memory-card"
+      >
+        <FactGrid items={memoryFacts} layout="rows" />
+      </Card>
+    </CardGrid>
   {/if}
 </Page>

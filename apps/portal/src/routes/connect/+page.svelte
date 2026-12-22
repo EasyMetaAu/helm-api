@@ -1,5 +1,14 @@
 <script lang="ts">
-  import { Callout, FactGrid, Page, Section, Segmented, Select } from "@helm/ui";
+  import {
+    BrandIcon,
+    Callout,
+    Card,
+    CardGrid,
+    FactGrid,
+    Page,
+    Segmented,
+    Select,
+  } from "@helm/ui";
   import { base } from "$app/paths";
   import { goto } from "$app/navigation";
   import { page as pageStore } from "$app/stores";
@@ -93,16 +102,19 @@
       id: "claude" as const,
       label: "Claude Code",
       hint: $t("Terminal coding agent from Anthropic"),
+      icon: "claude_code",
     },
     {
       id: "codex" as const,
       label: "Codex",
       hint: $t("Terminal coding agent from OpenAI"),
+      icon: "codex",
     },
     {
       id: "sdk" as const,
       label: $t("OpenAI SDK"),
       hint: $t("Python, Node, Cline, Cursor and any OpenAI-compatible tool"),
+      icon: "openai_sdk",
     },
     ...(mcpEnabled
       ? [
@@ -110,6 +122,7 @@
             id: "mcp" as const,
             label: $t("Memory (MCP)"),
             hint: $t("Let an agent read your Helm memory"),
+            icon: "Memory",
           },
         ]
       : []),
@@ -250,9 +263,14 @@ args = ["-y", "mcp-remote", "${mcpUrl}", "--header", "Authorization:Bearer <KEY>
     "Point your tool at Helm. The base URL is filled in for you — copy and go.",
   )}
   testid="connect-wizard"
+  canvas
 >
-  <!-- ① Choose a client: one row of options, wrapping on a phone. -->
-  <Section title={$t("1. Choose a client")} testid="connect-step-client">
+  <!-- Three vertical steps, each one card: choose a client, apply the configuration, test.
+       On a very wide page steps 2 and 3 sit side by side instead of stretching. -->
+  <CardGrid testid="connect-grid">
+  <!-- ① Choose a client: one row of options, wrapping on a phone. The selected one has an
+       ink 1px border. -->
+  <Card title={$t("1. Choose a client")} testid="connect-step-client">
     <div class="flex flex-wrap gap-3" role="tablist" aria-label={$t("Client")}>
       {#each clientTabs as ct (ct.id)}
         <button
@@ -262,28 +280,29 @@ args = ["-y", "mcp-remote", "${mcpUrl}", "--header", "Authorization:Bearer <KEY>
           data-testid={`client-${ct.id}`}
           aria-label={ct.label}
           aria-describedby={`client-hint-${ct.id}`}
-          class="flex min-h-11 min-w-0 flex-1 basis-56 cursor-pointer flex-col items-start gap-0.5 rounded-container border px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60 {tab ===
+          class="flex min-h-11 min-w-0 flex-1 basis-64 cursor-pointer items-center gap-3 rounded-container border bg-surface px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60 {tab ===
           ct.id
-            ? 'border-ink-strong bg-canvas text-ink'
-            : 'border-border bg-surface text-ink-body hover:bg-canvas'}"
+            ? 'border-ink-strong text-ink'
+            : 'border-border-frame text-ink-body hover:bg-canvas'}"
           disabled={testRunning}
           onclick={() => navigate({ client: ct.id, os: osChosen ? os : null })}
         >
-          <span class="text-body font-semibold">{ct.label}</span>
-          <span id={`client-hint-${ct.id}`} class="text-caption text-ink-muted"
-            >{ct.hint}</span
-          >
+          <BrandIcon kind="client" name={ct.icon} size="lg" />
+          <span class="flex min-w-0 flex-col gap-0.5">
+            <span class="text-body font-semibold">{ct.label}</span>
+            <span id={`client-hint-${ct.id}`} class="text-caption text-ink-muted"
+              >{ct.hint}</span
+            >
+          </span>
         </button>
       {/each}
     </div>
-  </Section>
+  </Card>
 
   <!-- ② Apply the configuration -->
-  <Section
+  <Card
     title={$t("2. Apply the configuration")}
-    description={$t(
-      "Copying does not change files on your computer. Apply the settings below in your client.",
-    )}
+    span={{ base: 12 }}
     testid="connect-step-config"
   >
     {#snippet actions()}
@@ -293,9 +312,13 @@ args = ["-y", "mcp-remote", "${mcpUrl}", "--header", "Authorization:Bearer <KEY>
             : $t("Configuration ready to copy")}</span
         >{/if}
     {/snippet}
-    <!-- One column at every width: key and choices first, then the warning and commands.
-         A split left a large empty area on a wide screen. -->
+    <!-- One column at every width: key and choices first, then the warning and commands. -->
     <div class="flex flex-col gap-6">
+      <p class="text-body text-ink-muted">
+        {$t(
+          "Copying does not change files on your computer. Apply the settings below in your client.",
+        )}
+      </p>
       <div class="flex min-w-0 flex-col gap-4">
         <FactGrid
           layout="rows"
@@ -526,14 +549,19 @@ args = ["-y", "mcp-remote", "${mcpUrl}", "--header", "Authorization:Bearer <KEY>
         {/if}
       </div>
     </div>
-  </Section>
+  </Card>
 
-  <!-- ③ Test and verify: two short parts, separated by a hairline. -->
+  <!-- ③ Test and verify: two short parts, separated by a hairline (side by side once the card
+       is wide enough). -->
   {#if tab !== "mcp"}
-    <Section title={$t("3. Test and verify")} testid="connect-step-verify">
-      <div class="flex flex-col divide-y divide-border-hair">
-        <div class="pb-6">
-          <Section level={3} title={$t("Test through this browser")}>
+    <Card
+      title={$t("3. Test and verify")}
+      span={{ base: 12 }}
+      testid="connect-step-verify"
+    >
+      <div class="grid gap-6 @min-[56rem]:grid-cols-2 @min-[56rem]:gap-0">
+        <div class="flex flex-col gap-3 @min-[56rem]:pr-8">
+          <h3 class="text-body font-semibold text-ink">{$t("Test through this browser")}</h3>
             <div class="flex flex-col gap-2">
               <p class="text-body text-ink-muted">
                 {$t(
@@ -645,16 +673,15 @@ args = ["-y", "mcp-remote", "${mcpUrl}", "--header", "Authorization:Bearer <KEY>
                 {/if}
               </div>
             {/if}
-          </Section>
         </div>
 
-        <div class="pt-6">
-          <Section level={3} title={$t("Verify in your client")}>
-            {#snippet actions()}
-              <span class="badge badge-neutral"
-                >{$t("Local client not verified")}</span
-              >
-            {/snippet}
+        <div
+          class="flex flex-col gap-3 border-t border-border-hair pt-6 @min-[56rem]:border-t-0 @min-[56rem]:border-l @min-[56rem]:pt-0 @min-[56rem]:pl-8"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-body font-semibold text-ink">{$t("Verify in your client")}</h3>
+            <span class="badge badge-neutral">{$t("Local client not verified")}</span>
+          </div>
             <p class="text-body text-ink-body">
               {#if tab === "claude"}
                 {$t(
@@ -680,11 +707,11 @@ args = ["-y", "mcp-remote", "${mcpUrl}", "--header", "Authorization:Bearer <KEY>
                 >{$t("Open request history")}</a
               >
             </div>
-          </Section>
         </div>
       </div>
-    </Section>
+    </Card>
   {/if}
+  </CardGrid>
 </Page>
 
 {#snippet keyValue()}
@@ -712,7 +739,7 @@ args = ["-y", "mcp-remote", "${mcpUrl}", "--header", "Authorization:Bearer <KEY>
 {/snippet}
 
 {#snippet codeBlock(code: string, id: string, label?: string)}
-  <div class="overflow-hidden rounded-container border border-border bg-canvas">
+  <div class="overflow-hidden rounded-container border border-border-hair bg-canvas">
     <div
       class="flex items-center justify-between gap-3 border-b border-border-hair px-3 py-1.5"
     >

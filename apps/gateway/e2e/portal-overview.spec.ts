@@ -7,9 +7,13 @@ import {
 } from "./fixtures/layout-budget.js";
 import { mockPortal } from "./fixtures/portal-overview.js";
 
-// The portal Overview (v2 template T1): a flat page with ONE number strip, the budget as a
-// single line, the trend, tokens by model as a donut with ranked bars, the tables and the recent
-// requests. The API is answered here, so the page is measured with every part filled.
+// The portal Overview (v3): a canvas of cards with ONE number card (the strip), the trend,
+// tokens by model as a donut with ranked bars, the budget, the tables and the recent requests.
+// The API is answered here, so the page is measured with every part filled.
+
+// On a phone the seven numbers stack into four rows, so the first card with a title starts a
+// little lower than the default 600px fold; the numbers ARE the answer there.
+const PHONE_HEADING = { headingLimit: 780 };
 
 test("portal overview: one strip, a budget line, ranked bars and every old number", async ({
   page,
@@ -34,7 +38,7 @@ test("portal overview: one strip, a budget line, ranked bars and every old numbe
   await expect(strip.getByTestId("stat-errors-link")).toHaveAttribute("href", /status=error/);
   await expect(strip.getByTestId("stat-cache")).toContainText("75%");
 
-  // The budget is one line under the strip, not a card.
+  // The budget is its own card: what is used, what is left and when it resets.
   const budget = page.getByTestId("budget-card");
   await expect(budget).toContainText("$12.50");
   await expect(budget).toContainText("$50.00");
@@ -96,7 +100,7 @@ test("portal overview: a chart that has not re-measured yet cannot widen the pag
     (window as unknown as { __roFrozen?: boolean }).__roFrozen = true;
   });
   await page.setViewportSize({ width: 390, height: 900 });
-  expect(await checkLayout(page)).toEqual([]);
+  expect(await checkLayout(page, PHONE_HEADING)).toEqual([]);
 });
 
 test("portal overview stays within the layout budget at every width", async ({ page }) => {
@@ -106,12 +110,13 @@ test("portal overview stays within the layout budget at every width", async ({ p
   await expect(page.getByTestId("recent-requests")).toBeVisible();
   for (const width of [...LAYOUT_WIDTHS, 1920, 2560]) {
     await page.setViewportSize({ width, height: 900 });
-    expect(await checkLayout(page), `${width}px`).toEqual([]);
+    expect(await checkLayout(page, PHONE_HEADING), `${width}px`).toEqual([]);
   }
 });
 
-// The trend and tokens by model are one SectionRow: stacked on a laptop, side by side (about
-// 3 : 2, tops aligned, nothing left empty) on a wide page. The chart keeps its height.
+// The trend and tokens by model are two cards of the overview grid: stacked on a phone and a
+// tablet, side by side (about 2 : 1, tops aligned, nothing left empty) from a laptop up. The
+// chart keeps its height.
 test("portal overview: trend and model share share a row on a wide page, stack below it", async ({
   page,
 }) => {
@@ -133,13 +138,14 @@ test("portal overview: trend and model share share a row on a wide page, stack b
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow, label).toBeLessThanOrEqual(0);
-    if (width >= 1920) {
+    if (width >= 1440) {
       expect(Math.abs(trend.top - share.top), label).toBeLessThanOrEqual(2);
       expect(share.left, label).toBeGreaterThanOrEqual(trend.right);
       const ratio = trend.width / share.width;
-      expect(ratio, label).toBeGreaterThan(1.3);
-      expect(ratio, label).toBeLessThan(1.7);
-      expect(share.right, label).toBeGreaterThan(width * 0.9);
+      expect(ratio, label).toBeGreaterThan(1.7);
+      expect(ratio, label).toBeLessThan(2.3);
+      // Together they fill the row, or share it with the budget card on a very wide page.
+      expect(share.right, label).toBeGreaterThan(width * (width >= 2560 ? 0.6 : 0.9));
     } else {
       expect(share.top, label).toBeGreaterThanOrEqual(trend.top + trend.height - 2);
       expect(Math.abs(share.left - trend.left), label).toBeLessThanOrEqual(1);

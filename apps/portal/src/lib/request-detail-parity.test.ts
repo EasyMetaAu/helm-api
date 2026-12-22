@@ -31,8 +31,8 @@ describe("Portal full request-detail parity", () => {
     expect(view).toContain("<ReplayDialog");
   });
   it("uses the same normalizer and lazy body/session recovery views", () => {
-    expect(api).toContain("...body.decision");
-    expect(api).toContain("return toDetail(");
+    expect(api).toContain("...decision,");
+    expect(api).toContain("...toDetail(");
     expect(view).toContain("DecisionChain");
     expect(view).toContain("RoutingSummary");
     expect(view).toContain("CostBreakdown");
