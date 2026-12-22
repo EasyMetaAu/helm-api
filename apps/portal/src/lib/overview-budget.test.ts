@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { budgetLine } from "./overview-budget";
+import { budgetAttention, budgetLine } from "./overview-budget";
 
 const unit = (limit: number, used: number) => ({
   limit,
@@ -86,5 +86,35 @@ describe("overview budget line", () => {
       { kind: "requests", used: 30, remaining: 70, limit: 100 },
       { kind: "tokens", used: 6000, remaining: -1000, limit: 5000 },
     ]);
+  });
+});
+
+describe("budget attention", () => {
+  it("is nothing without a cap or while far from it", () => {
+    expect(budgetAttention(budgetLine(budget(), 5))).toBeNull();
+    expect(budgetAttention(budgetLine(budget({ spend_usd: 100 }), 79))).toBeNull();
+  });
+
+  it("warns from 80% of the spend cap and says when it is used up", () => {
+    expect(budgetAttention(budgetLine(budget({ spend_usd: 100 }), 80))).toEqual({
+      kind: "spend",
+      pct: 80,
+      full: false,
+    });
+    expect(budgetAttention(budgetLine(budget({ spend_usd: 100 }), 130))).toEqual({
+      kind: "spend",
+      pct: 100,
+      full: true,
+    });
+  });
+
+  it("looks at request and token limits too and reports the fullest one", () => {
+    const line = budgetLine(
+      budget({
+        current_cycle: cycle({ requests: unit(100, 85), tokens: unit(1000, 950) }),
+      }),
+      0,
+    );
+    expect(budgetAttention(line)).toEqual({ kind: "tokens", pct: 95, full: false });
   });
 });

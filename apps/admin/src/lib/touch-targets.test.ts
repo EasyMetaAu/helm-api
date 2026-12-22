@@ -51,7 +51,11 @@ describe('touch targets', () => {
   });
 
   it('sizes the app shell with dvh so mobile browser chrome cannot hide the bottom edge', () => {
-    const layout = readFileSync(join(srcDir, 'routes/+layout.svelte'), 'utf8');
+    // The shell is shared by both apps and lives in @helm/ui.
+    const layout = readFileSync(
+      join(srcDir, '../../../packages/ui/src/shell/AppShell.svelte'),
+      'utf8',
+    );
     expect(layout).toContain('h-dvh');
     expect(layout).not.toContain('h-screen');
   });

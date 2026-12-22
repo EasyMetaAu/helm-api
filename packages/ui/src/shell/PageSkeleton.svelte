@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { registerCanvasPage } from '@helm/ui';
+  import { registerCanvasPage } from '../canvas.js';
 
   // Loading placeholder shown in the content area during a page-to-page navigation
-  // that outlasts the layout's grace delay. Pure presentation — no text, no data,
+  // that outlasts the shell's grace delay. Pure presentation — no text, no data,
   // no i18n (aria-hidden). The global shell (sidebar + header) stays put, so only
   // this inner region swaps. v3: the same grey canvas and white cards the pages are
   // built from (it registers the canvas so the area does not flash white), in three

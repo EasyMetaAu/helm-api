@@ -20,31 +20,38 @@ describe("portal and admin share the overview widgets", () => {
   );
 });
 
-describe("portal request rows follow the admin row design", () => {
-  const TEST_IDS = [
-    "requests-table",
-    "request-row",
-    "request-detail-link",
-    "cell-result",
-    "result-dot",
-    "cell-model",
-    "cell-routing",
-    "decided-by",
-    "cell-cost",
-    "cell-performance",
-    "cell-tps",
-    "cell-short-id",
-    "cell-cache",
-  ];
+describe("portal request rows are the admin rows", () => {
+  const ui = readFileSync(
+    new URL("../../../../packages/ui/src/request/RequestRows.svelte", import.meta.url),
+    "utf8",
+  );
+  const wrapper = portal("PortalRequestRows.svelte");
 
-  it("exposes the same test ids, on the portal's v3 row recipe", () => {
-    const a = admin("RequestsTable.svelte");
-    const p = portal("RequestsTable.svelte");
-    for (const id of TEST_IDS) {
-      expect(a, `admin ${id}`).toContain(`data-testid="${id}"`);
-      expect(p, `portal ${id}`).toContain(`data-testid="${id}"`);
+  it("draw them with the one shared RequestRows component, not a portal copy", () => {
+    expect(wrapper).toContain("RequestRows");
+    expect(ui).toContain("testid = 'requests-table'");
+    expect(existsSync(new URL("./components/RequestsTable.svelte", import.meta.url))).toBe(false);
+    const adminWrapper = admin("RecentRequests.svelte");
+    expect(adminWrapper).toContain("RequestRows");
+  });
+
+  it("expose the same test ids and row recipe", () => {
+    for (const id of [
+      "request-row",
+      "request-detail-link",
+      "cell-result",
+      "result-dot",
+      "cell-model",
+      "cell-routing",
+      "decided-by",
+      "cell-cost",
+      "cell-performance",
+      "cell-tps",
+      "cell-short-id",
+      "cell-cache",
+    ]) {
+      expect(ui, id).toContain(`data-testid="${id}"`);
     }
-    // The portal row is the shared magpie recipe from helm.css: time, route, chips, numbers, chevron.
     for (const cls of [
       "recent-list",
       "recent-row",
@@ -56,29 +63,21 @@ describe("portal request rows follow the admin row design", () => {
       "recent-duration",
       "recent-chevron",
     ]) {
-      expect(p, `portal ${cls}`).toContain(cls);
+      expect(ui, cls).toContain(cls);
     }
   });
 
-  it("keeps the fallback badge, the error line and the session label in the row", () => {
-    const p = portal("RequestsTable.svelte");
-    expect(p).toContain('class="badge-fallback');
-    expect(p).toContain("sessionLabel");
-    expect(p).toContain("row.error_reason");
+  it("keep the fallback badge and the error line in the row", () => {
+    expect(ui).toContain("exec +{n}");
+    expect(ui).toContain("r.errorClass");
   });
 
-  it("shows who called (client icon and name) before where it went, with no client when unknown", () => {
-    const p = portal("RequestsTable.svelte");
-    expect(p).toContain('data-testid="cell-client"');
-    expect(p).toContain("clientKindIcon(");
-    expect(p).toContain("clientKindLabel(");
-  });
-
-  it("uses the same short id and cost format as the admin row", () => {
-    for (const source of [admin("RequestsTable.svelte"), portal("RequestsTable.svelte")]) {
-      expect(source).toContain("shortRequestId(");
-      expect(source).toContain("formatUsdFixed(");
-    }
+  it("show who called only when a client is known, and never a key or account", () => {
+    const mapper = readFileSync(new URL("./request-rows.ts", import.meta.url), "utf8");
+    expect(ui).toContain("request-who");
+    expect(mapper).toContain("keyId: null");
+    expect(mapper).toContain("accountLabel: null");
+    expect(wrapper).toContain("showSession={false}");
   });
 
   it("has no list|detail preview pane any more", () => {

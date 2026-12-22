@@ -12,16 +12,28 @@
 </script>
 
 {#if false}
-  <!-- My key page facts (lib/account-facts.ts, rendered through a passed `tr`) -->
-  {$t("Allowed clients")}{$t("all")}{$t(
+  <!-- My key page facts (lib/account-page.ts, rendered through a passed `tr`) -->
+  {$t("All lanes")}{$t("None")}{$t("Can use any model directly")}{$t(
+    "Only through lanes",
+  )}{$t("All clients")}{$t(
     "No clients allowed. Contact your administrator.",
-  )}{$t("Available lanes")}{$t("Choose any model")}{$t("Fast mode allowed")}{$t(
-    "Rate limit",
-  )}{$t("unlimited")}{$t("Concurrency limit")}{$t("No limit")}{$t(
-    "Not set",
-  )}{$t("Yes")}{$t("No")}{$t("At the default: {list}")}
-  <!-- top nav + phone tab bar (lib/shell.ts PORTAL_NAV, rendered via $t(item.label)) -->
-  {$t("Overview")}{$t("Requests")}{$t("Memory")}{$t("Connect")}{$t("My key")}
+  )}{$t("Follows the system default (no limit)")}{$t("Yes")}{$t("No")}{$t(
+    "Records and brings it into chats",
+  )}{$t("Records only")}{$t("Not turned on")}{$t("Metadata only")}{$t(
+    "Session transcripts",
+  )}{$t("Full requests and responses")}{$t("Kept {days} days")}
+  <!-- sidebar groups, items and phone tab bar (lib/shell.ts PORTAL_NAV_GROUPS, rendered via $t(label) and $t(desc)) -->
+  {$t("Overview")}{$t("Use")}{$t("Settings")}{$t("Requests")}{$t("Memory")}{$t(
+    "Connect a client",
+  )}{$t("My key")}{$t("Your usage and recent requests")}{$t(
+    "Every request your key made",
+  )}{$t("What Helm remembers for your key")}{$t(
+    "Set up Claude Code, Codex or an SDK",
+  )}{$t("Your key, its access and limits")}
+  <!-- breadcrumb of a request (lib/shell.ts buildPortalCrumbs, passed as `t`) -->
+  {$t("Request details")}
+  <!-- the phone tab bar keeps the short name of Connect -->
+  {$t("Connect")}
   <!-- error page copy (lib/shell.ts describeError) -->
   {$t("Page not found")}{$t("Something went wrong")}
   {$t(
@@ -53,7 +65,7 @@
   {$t("7d")}{$t("30d")}
   <!-- lib/network-error.ts: dropped-connection message, passed to translate() as a variable -->
   {$t("Cannot reach the gateway. Check your network and try again.")}
-  <!-- request list column headers (RequestsTable.svelte HEADER[id], rendered via $t(variable)) -->
+  <!-- request list column headers (request list column headers, rendered via $t(variable)) -->
   {$t("Time")}{$t("Result")}{$t("Model")}{$t("Routing")}{$t("Tokens")}{$t(
     "Cost",
   )}{$t("Duration")}{$t("Cache hit")}

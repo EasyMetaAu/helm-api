@@ -1,14 +1,13 @@
 <script lang="ts">
-  import { t } from '$lib/i18n';
-  import type { Crumb } from '$lib/shell';
+  import type { Crumb } from './nav.js';
 
   // Where am I: `Requests › Request details`. Only detail pages have a trail; the parent
-  // crumb is the old "← back" link (same destination, including the ?from= filter state).
-  let { crumbs }: { crumbs: Crumb[] } = $props();
+  // crumb is the way back (same destination, including the ?from= filter state).
+  let { crumbs, label }: { crumbs: Crumb[]; label: string } = $props();
 </script>
 
 {#if crumbs.length > 0}
-  <nav aria-label={$t('Breadcrumb')} class="min-w-0">
+  <nav aria-label={label} class="min-w-0">
     <ol class="flex min-w-0 items-center gap-1.5 text-body">
       {#each crumbs as crumb, index (index)}
         {@const last = index === crumbs.length - 1}

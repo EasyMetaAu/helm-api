@@ -1,13 +1,36 @@
 import { describe, expect, it } from "vitest";
-import { describeError, isPortalNavActive, PORTAL_NAV } from "./shell";
+import {
+  buildPortalCrumbs,
+  describeError,
+  isPortalNavActive,
+  PORTAL_NAV,
+  PORTAL_NAV_GROUPS,
+  PORTAL_SIDEBAR_STORAGE_KEY,
+  PORTAL_TAB_SEGS,
+} from "./shell";
+
+const identity = (key: string) => key;
 
 describe("portal navigation", () => {
+  it("groups the modules like the admin sidebar: Overview alone, Use, Settings", () => {
+    expect(
+      PORTAL_NAV_GROUPS.map((group) => [
+        group.label,
+        group.items.map((item) => item.label),
+      ]),
+    ).toEqual([
+      [null, ["Overview"]],
+      ["Use", ["Requests", "Memory"]],
+      ["Settings", ["Connect a client", "My key"]],
+    ]);
+  });
+
   it("orders the five items by how often a key holder uses them", () => {
     expect(PORTAL_NAV.map((item) => [item.seg, item.label])).toEqual([
       ["", "Overview"],
       ["requests", "Requests"],
       ["memory", "Memory"],
-      ["connect", "Connect"],
+      ["connect", "Connect a client"],
       ["account", "My key"],
     ]);
   });
@@ -18,9 +41,22 @@ describe("portal navigation", () => {
     );
   });
 
-  it("gives every item an icon for the phone tab bar", () => {
-    for (const item of PORTAL_NAV)
+  it("gives every item an icon and a plain-words description for the tooltip", () => {
+    for (const item of PORTAL_NAV) {
       expect(item.icon.length, item.label).toBeGreaterThan(10);
+      expect(item.desc.length, item.label).toBeGreaterThan(5);
+    }
+  });
+
+  it("pins four tabs on the phone; the fifth tab is More", () => {
+    expect(PORTAL_TAB_SEGS).toEqual(["", "requests", "memory", "connect"]);
+    for (const seg of PORTAL_TAB_SEGS) {
+      expect(PORTAL_NAV.some((item) => item.seg === seg)).toBe(true);
+    }
+  });
+
+  it("remembers the sidebar under its own storage key, not the admin's", () => {
+    expect(PORTAL_SIDEBAR_STORAGE_KEY).toBe("helm_portal_sidebar");
   });
 
   it("matches a module on its page and the pages below it; overview only at the root", () => {
@@ -33,6 +69,76 @@ describe("portal navigation", () => {
     expect(isPortalNavActive("/portal/memory", "/portal", "requests")).toBe(
       false,
     );
+  });
+});
+
+describe("portal breadcrumbs", () => {
+  const base = "/portal";
+
+  it("shows nothing on a list page", () => {
+    expect(
+      buildPortalCrumbs({
+        routeId: "/requests",
+        from: null,
+        base,
+        t: identity,
+      }),
+    ).toEqual([]);
+    expect(
+      buildPortalCrumbs({ routeId: "/", from: null, base, t: identity }),
+    ).toEqual([]);
+  });
+
+  it("shows Requests > Request details on a request, linking back to the plain list", () => {
+    expect(
+      buildPortalCrumbs({
+        routeId: "/requests/[traceId]",
+        from: null,
+        base,
+        t: identity,
+      }),
+    ).toEqual([
+      { label: "Requests", href: "/portal/requests", testid: "back-to-requests" },
+      { label: "Request details" },
+    ]);
+  });
+
+  it("sends the parent crumb back to the exact filtered list the request was opened from", () => {
+    const from = "/portal/requests?range=7d&status=error";
+    const crumbs = buildPortalCrumbs({
+      routeId: "/requests/[traceId]",
+      from,
+      base,
+      t: identity,
+    });
+    expect(crumbs[0]).toEqual({
+      label: "Requests",
+      href: from,
+      testid: "back-to-requests",
+    });
+  });
+
+  it("ignores a from that is not the portal request list", () => {
+    const crumbs = buildPortalCrumbs({
+      routeId: "/requests/[traceId]",
+      from: "https://evil.example/portal/requests",
+      base,
+      t: identity,
+    });
+    expect(crumbs[0]?.href).toBe("/portal/requests");
+  });
+
+  it("translates both crumbs", () => {
+    const crumbs = buildPortalCrumbs({
+      routeId: "/requests/[traceId]",
+      from: null,
+      base,
+      t: (key) => `<${key}>`,
+    });
+    expect(crumbs.map((crumb) => crumb.label)).toEqual([
+      "<Requests>",
+      "<Request details>",
+    ]);
   });
 });
 

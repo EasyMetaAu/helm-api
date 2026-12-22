@@ -1,6 +1,7 @@
 <script lang="ts">
   import { errorText } from "$lib/errors";
   import {
+    AttentionLine,
     Card,
     CardGrid,
     EmptyState,
@@ -32,9 +33,9 @@
   import ModelDonut from "$lib/components/ModelDonut.svelte";
   import RangeBar from "$lib/components/RangeBar.svelte";
   import RefreshControl from "$lib/components/RefreshControl.svelte";
-  import RequestsTable from "$lib/components/RequestsTable.svelte";
+  import PortalRequestRows from "$lib/components/PortalRequestRows.svelte";
   import TokenTrendChart from "$lib/components/TokenTrendChart.svelte";
-  import { budgetLine } from "$lib/overview-budget";
+  import { budgetAttention, budgetLine } from "$lib/overview-budget";
   import {
     overviewBucket,
     overviewSearch,
@@ -284,11 +285,36 @@
   const budget = $derived(stats?.budget ?? null);
   const spent = $derived(stats?.totals.cost_usd ?? 0);
   const budgetInfo = $derived(budgetLine(budget, spent));
-  // A key with no cap has nothing to meter: it gets one line under the numbers instead of a
-  // card of its own, and the cards beside it take its room.
+  // A key with no cap has nothing to meter: it gets no card, and the cards beside it take its
+  // room. Close to a cap (80% and more) the page head says so, with a link to the key page.
   const hasLimits = $derived(
     budgetInfo.spend !== null || budgetInfo.units.length > 0,
   );
+
+  const attention = $derived(budgetAttention(budgetInfo));
+  const attentionItems = $derived.by(() => {
+    if (!attention) return [];
+    const pct = attention.pct;
+    const text = attention.full
+      ? attention.kind === "spend"
+        ? $t("Your spend limit is used up")
+        : attention.kind === "requests"
+          ? $t("Your request limit is used up")
+          : $t("Your token limit is used up")
+      : attention.kind === "spend"
+        ? $t("{pct}% of your spend limit is used", { pct })
+        : attention.kind === "requests"
+          ? $t("{pct}% of your request limit is used", { pct })
+          : $t("{pct}% of your token limit is used", { pct });
+    return [
+      {
+        kind: "budget",
+        tone: attention.full ? ("danger" as const) : ("warning" as const),
+        label: text,
+        href: `${base}/account`,
+      },
+    ];
+  });
 
   const successRate = $derived(
     stats && stats.totals.requests > 0
@@ -488,13 +514,6 @@
   </div>
 {/snippet}
 
-{#snippet noLimitNote()}
-  <p data-testid="budget-unlimited">
-    <span class="font-medium text-ink">{$t("Your budget")}</span>
-    · {$t("No spend limit.")}
-  </p>
-{/snippet}
-
 {#snippet usageLink()}
   <a class="link-inline text-body" href={`${base}/account`}>{$t("My key")}</a>
 {/snippet}
@@ -505,6 +524,7 @@
      and budget share one row and the table and recent requests share the next. -->
 <Page
   title={$t("Overview")}
+  description={$t("Your usage and recent requests of this key.")}
   testid="overview"
   canvas
   state={error ? "error" : loading && !stats ? "loading" : "ready"}
@@ -512,6 +532,9 @@
   loadingLabel={$t("Loading…")}
   retryLabel={$t("Retry")}
 >
+  {#snippet meta()}
+    <AttentionLine items={attentionItems} label={$t("Needs attention")} />
+  {/snippet}
   {#snippet secondary()}
     <RangeBar
       {range}
@@ -549,11 +572,7 @@
   {:else if stats}
     <div class:opacity-60={loading}>
       <CardGrid testid="overview-grid">
-        <Card
-          padding="none"
-          footer={hasLimits ? undefined : noLimitNote}
-          testid="usage-summary"
-        >
+        <Card padding="none" testid="usage-summary">
           <StatStrip items={statItems} variant="cells" testid="overview-stats" />
         </Card>
 
@@ -793,7 +812,7 @@
           {#if recent.length === 0}
             <EmptyState title={$t("No requests yet.")} />
           {:else}
-            <RequestsTable items={recent} {detailHref} />
+            <PortalRequestRows items={recent} {detailHref} />
           {/if}
         </Card>
       </CardGrid>

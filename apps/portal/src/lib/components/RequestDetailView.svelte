@@ -855,12 +855,7 @@
   </span>
 {/snippet}
 
-<Page
-  title={$t('Request trail')}
-  testid="request-detail"
-  canvas
-  back={{ href: backTo, label: $t('Back to requests'), testid: 'back-to-requests' }}
->
+<Page title={$t('Request trail')} testid="request-detail" canvas>
   {#snippet meta()}{#if data.detail}{@render pageMeta(data.detail)}{/if}{/snippet}
   {#snippet secondary()}{@render neighborNav()}{/snippet}
   {#snippet primary()}{#if data.detail}{@render replayAction()}{/if}{/snippet}

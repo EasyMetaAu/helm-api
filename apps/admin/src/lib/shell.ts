@@ -1,6 +1,12 @@
 // Pure model of the admin shell: the grouped navigation, active-item matching, the
 // remembered sidebar state and the header breadcrumbs. Kept free of Svelte so the rules
 // are unit-tested; the layout only renders what this returns.
+import {
+  type Crumb,
+  hrefForSeg,
+  readSidebarPreference as readShared,
+  writeSidebarPreference as writeShared,
+} from '@helm/ui/shell/nav';
 import { displayAccount } from './account-privacy';
 import { safeBackTo } from './nav';
 
@@ -97,56 +103,29 @@ export const NAV_ITEMS: NavItem[] = NAV_GROUPS.flatMap((group) => group.items);
 /** The four modules pinned to the phone tab bar; the fifth tab, "More", lists everything. */
 export const TAB_BAR_SEGS = ['', 'requests', 'providers', 'keys'] as const;
 
-export function hrefForSeg(base: string, seg: string): string {
-  return seg === '' ? `${base}/` : `${base}/${seg}`;
-}
+// The matching rules and the remembered sidebar state are shared with the portal.
+export {
+  defaultSidebarCollapsed,
+  hrefForSeg,
+  isNavActive,
+  resolveSidebarCollapsed,
+} from '@helm/ui/shell/nav';
 
-/** A module is active on its entry page and on every page below it. */
-export function isNavActive(pathname: string, base: string, seg: string): boolean {
-  const current = pathname.replace(/\/+$/, '');
-  const root = base.replace(/\/+$/, '');
-  if (seg === '') return current === root || current === '';
-  const target = `${root}/${seg}`;
-  return current === target || current.startsWith(`${target}/`);
-}
-
-// — Sidebar: expanded (224px) from 1280px, the 64px icon rail below it; what the user
-// chose last wins over that default. —
 export const SIDEBAR_STORAGE_KEY = 'helm_admin_sidebar';
-const EXPANDED_FROM_PX = 1280;
-
-export function defaultSidebarCollapsed(viewportWidth: number): boolean {
-  return viewportWidth < EXPANDED_FROM_PX;
-}
-
-export function resolveSidebarCollapsed(saved: boolean | null, viewportWidth: number): boolean {
-  return saved ?? defaultSidebarCollapsed(viewportWidth);
-}
 
 export function readSidebarPreference(storage: Pick<Storage, 'getItem'>): boolean | null {
-  try {
-    const value = storage.getItem(SIDEBAR_STORAGE_KEY);
-    if (value === 'collapsed') return true;
-    if (value === 'expanded') return false;
-  } catch {
-    // Storage blocked (private mode): fall back to the width default.
-  }
-  return null;
+  return readShared(storage, SIDEBAR_STORAGE_KEY);
 }
 
 export function writeSidebarPreference(
   storage: Pick<Storage, 'setItem'>,
   collapsed: boolean,
 ): void {
-  try {
-    storage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? 'collapsed' : 'expanded');
-  } catch {
-    // The choice just won't survive a reload.
-  }
+  writeShared(storage, collapsed, SIDEBAR_STORAGE_KEY);
 }
 
 // — Breadcrumbs: detail pages only; list pages show nothing on the left of the header. —
-export type Crumb = { label: string; href?: string; testid?: string };
+export type { Crumb } from '@helm/ui/shell/nav';
 
 export type CrumbInput = {
   routeId: string | null;

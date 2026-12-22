@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Switch } from '@helm/ui';
+  import { LanguageGrid, Switch } from '@helm/ui';
   import { base } from '$app/paths';
   import { accountPrivacy, privacyStorageFailed, setAccountPrivacy } from '$lib/account-privacy';
   import { type BuildInfo, getVersion } from '$lib/api/gateway.js';
@@ -40,44 +40,12 @@
 
 <div class="flex flex-col gap-1 p-1" data-testid="user-menu-panel">
   <!-- Language -->
-  <div class="px-2 pt-1 pb-1">
-    <p class="text-caption font-semibold text-ink-muted" id="user-menu-language">
-      {$t('Language')}
-    </p>
-  </div>
-  <div
-    class="grid grid-cols-2 gap-1 px-1 pb-1"
-    role="radiogroup"
-    aria-labelledby="user-menu-language"
-    aria-label={$t('Language')}
-  >
-    {#each SUPPORTED_LANGUAGES as language (language.code)}
-      <button
-        type="button"
-        role="radio"
-        aria-checked={$locale === language.code}
-        class="flex min-h-11 items-center justify-between gap-2 rounded-control px-2 text-left text-body transition-colors hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand fine:min-h-8 {$locale ===
-        language.code
-          ? 'bg-brand-soft font-semibold text-ink'
-          : 'text-ink-body'}"
-        onclick={() => void setLocale(language.code as LocaleCode)}
-      >
-        <span class="truncate">{language.native}</span>
-        {#if $locale === language.code}
-          <svg
-            class="h-4 w-4 shrink-0 text-brand"
-            viewBox="0 0 20 20"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-8" /></svg
-          >
-        {/if}
-      </button>
-    {/each}
-  </div>
+  <LanguageGrid
+    languages={SUPPORTED_LANGUAGES}
+    value={$locale}
+    label={$t('Language')}
+    onselect={(code) => void setLocale(code as LocaleCode)}
+  />
 
   <!-- Privacy mode: the same stored preference the Providers and Requests pages read. -->
   <div class="mt-1 flex items-center justify-between gap-3 rounded-control px-2 py-1">

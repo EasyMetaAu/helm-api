@@ -8,12 +8,30 @@ const login = readFileSync(
 const markup = login.split("</script>").pop() ?? "";
 
 describe("Sign-in page", () => {
-  it("is one calm centred column: mark, heading, key input, button, one help line", () => {
+  it("matches the admin sign-in: brand block, one card with heading, lead, field, button, privacy line, footer", () => {
     expect(markup).toContain("<Logo");
+    expect(markup).toContain('$t("LLM Gateway")');
+    expect(markup).toContain("<Card");
     expect(markup.match(/<h1\b/g)).toHaveLength(1);
+    expect(markup).toContain('$t("Sign in to Helm")');
+    expect(markup).toContain('$t("See your usage, requests and key settings.")');
     expect(markup).toContain('data-testid="login-key"');
     expect(markup).toContain('data-testid="login-submit"');
-    expect(markup.match(/field-help|text-caption text-ink-muted/g)).toHaveLength(1);
+    expect(markup).toContain('$t("Self-hosted LLM gateway")');
+    // The privacy line carries the shield icon, like the admin's.
+    expect(markup).toMatch(/<svg[\s\S]*?M12 3\.75 5\.25 6/);
+  });
+
+  it("keeps the primary button in its enabled look and explains an empty key instead of greying out", () => {
+    expect(markup).toContain('class="btn-primary w-full"');
+    expect(markup).toMatch(/disabled=\{busy\}/);
+    expect(markup).not.toContain("!value.trim()}");
+    expect(login).toContain('$t("Enter your API key.")');
+  });
+
+  it("puts the language choice under the card, not in a corner", () => {
+    expect(markup).toContain("<LocaleSwitcher");
+    expect(markup).not.toContain("absolute right-4 top-4");
   });
 
   it("has no nested boxes and no raw text sizes", () => {

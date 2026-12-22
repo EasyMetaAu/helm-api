@@ -156,7 +156,7 @@ test("portal requests: on a phone the range chips, custom range and refresh are 
   expect(pageWidth).toBeLessThanOrEqual(390);
 });
 
-test("portal requests: a long lane name is shown whole and the session is short under the model", async ({
+test("portal requests: a long lane name is shown whole and the row carries no session id", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -168,9 +168,9 @@ test("portal requests: a long lane name is shown whole and the session is short 
   // Nothing is cut: the chip's content fits its own box.
   const clipped = await chip.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
   expect(clipped).toBe(false);
-  const session = row.getByTestId("cell-serving");
-  await expect(session).toHaveText("01a29954…2e44");
-  await expect(session).toHaveAttribute("title", "01a29954-6ea6-79e0-acec-3b1f0c9d2e44");
+  // The session lives on the detail page, not in the list row (same row as the admin, portal variant).
+  await expect(row.getByTestId("cell-session")).toHaveCount(0);
+  await expect(row).not.toContainText("01a29954");
 });
 
 test("portal requests stays within the layout budget at every width", async ({ page }) => {

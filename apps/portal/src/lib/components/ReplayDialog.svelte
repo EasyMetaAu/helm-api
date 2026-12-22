@@ -112,9 +112,11 @@
   }
 </script>
 
-<Modal label={$t("Replay request")} {onclose} dismissible={!sending}>
-  <h2 class="section-header">{$t("Replay request")}</h2>
-  <p class="field-help mt-1">
+<Modal label={$t("Replay request")} {onclose} dismissible={!sending} fit>
+  {#snippet header()}
+    <h2 class="section-header">{$t("Replay request")}</h2>
+  {/snippet}
+  <p class="field-help">
     {$t(
       "Replay sends this request again with your API key. It counts toward your usage, budget, and limits.",
     )}
@@ -156,7 +158,8 @@
     </div>
   {/if}
 
-  <div class="mt-4 flex justify-end gap-2">
+  {#snippet footer()}
+  <div class="flex justify-end gap-2">
     <button type="button" class="btn-secondary" onclick={cancelOrClose}>
       {outcome || error ? $t("Close") : $t("Cancel")}
     </button>
@@ -171,4 +174,5 @@
       </button>
     {/if}
   </div>
+  {/snippet}
 </Modal>

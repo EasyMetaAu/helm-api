@@ -9,54 +9,66 @@ const keyMenu = readFileSync(
   new URL("./components/KeyMenu.svelte", import.meta.url),
   "utf8",
 );
+const keyMenuPanel = readFileSync(
+  new URL("./components/KeyMenuPanel.svelte", import.meta.url),
+  "utf8",
+);
 
 describe("Portal layout", () => {
+  it("is the shared AppShell, the same frame as the admin", () => {
+    expect(layout).toContain("<AppShell");
+    expect(layout).toContain('testid="portal-shell"');
+    // No second copy of the old portal frame.
+    expect(layout).not.toContain("<header");
+    expect(layout).not.toContain("<nav");
+    expect(layout).not.toContain("<LocaleSwitcher");
+  });
+
   it("lets page content fill the window instead of capping it on wide screens", () => {
     expect(layout).not.toContain("max-w-[1600px]");
     expect(layout).not.toContain("mx-auto max-w");
   });
 
-  it("renders the top nav and the phone tab bar from the one PORTAL_NAV list", () => {
-    expect(layout).toContain("PORTAL_NAV");
-    expect(layout.match(/\{#each PORTAL_NAV/g)?.length).toBe(2);
+  it("feeds the shell from the one grouped PORTAL_NAV_GROUPS list", () => {
+    expect(layout).toContain("PORTAL_NAV_GROUPS");
+    expect(layout).toContain("PORTAL_TAB_SEGS");
+    expect(layout).toContain("PORTAL_SIDEBAR_STORAGE_KEY");
   });
 
-  it("shows the top nav from 640px and replaces the hamburger drawer", () => {
-    expect(layout).toMatch(/<nav[^>]*hidden[^>]*sm:flex/);
-    expect(layout).not.toContain("navOpen");
-    expect(layout).not.toContain("clickOutside");
-    expect(layout).not.toContain('aria-label={$t("Menu")}');
+  it("shows the breadcrumbs of a request in the shared top bar", () => {
+    expect(layout).toContain("buildPortalCrumbs");
+    expect(layout).toContain('searchParams.get("from")');
   });
 
-  it("highlights the active item like the admin: brand-soft background and ink text, not a solid pill", () => {
-    expect(layout).toContain("bg-brand-soft");
-    expect(layout).toContain("text-ink");
-    expect(layout).not.toContain("bg-indigo-600");
-    expect(layout).not.toContain("text-white");
+  it("follows route changes with the shared progress bar and skeleton", () => {
+    expect(layout).toContain("$navigating");
+    expect(layout).toContain("skeletonVariant");
   });
 
-  it("pins a 5-item bottom tab bar on phones with the safe-area inset", () => {
-    expect(layout).toContain('data-testid="bottom-tab-bar"');
-    expect(layout).toMatch(/data-testid="bottom-tab-bar"[\s\S]*?sm:hidden/);
-    expect(layout).toContain("fixed inset-x-0 bottom-0");
-    expect(layout).toContain("safe-area-inset-bottom");
+  it("keeps the auth guard and renders the sign-in page without the shell", () => {
+    expect(layout).toContain("onLoginRoute || !$apiKey");
+    expect(layout).toContain("`${base}/login`");
   });
 
-  it("keeps content clear of the tab bar", () => {
-    expect(layout).toMatch(/<main[^>]*pb-\[calc\([^)]*safe-area-inset-bottom/);
+  it("puts the key identity button in the right cluster and the same menu in the More sheet", () => {
+    expect(layout).toMatch(/snippet right\(\)[\s\S]*?<KeyMenu \/>/);
+    expect(layout).toMatch(/snippet moreMenu\(\)[\s\S]*?<KeyMenuPanel \/>/);
+  });
+});
+
+describe("Portal key menu", () => {
+  it("is the shared account menu button with the short fingerprint", () => {
+    expect(keyMenu).toContain("<AccountMenu");
+    expect(keyMenu).toContain("shortKeyFingerprint");
+    expect(keyMenu).toContain('testid="key-menu"');
   });
 
-  it("keeps the key menu with language and sign out, and the locale switcher in the header from 1024px up", () => {
-    expect(layout).toContain("<KeyMenu");
-    expect(layout).toMatch(/hidden lg:block[\s\S]{0,80}<LocaleSwitcher/);
-    expect(keyMenu).toContain("clearKey");
-    expect(keyMenu).toContain('$t("Sign out")');
-    expect(keyMenu).toContain('role="radiogroup"');
-    expect(keyMenu).toContain("lg:hidden");
-  });
-
-  it("sizes the shell with dvh", () => {
-    expect(layout).toContain("min-h-dvh");
-    expect(layout).not.toContain("h-screen");
+  it("holds the key, the shared language grid, the version and a red sign out", () => {
+    expect(keyMenuPanel).toContain("keyFingerprint($apiKey)");
+    expect(keyMenuPanel).toContain("<LanguageGrid");
+    expect(keyMenuPanel).toContain("getVersion");
+    expect(keyMenuPanel).toContain("clearKey");
+    expect(keyMenuPanel).toContain('$t("Sign out")');
+    expect(keyMenuPanel).toContain("text-danger");
   });
 });

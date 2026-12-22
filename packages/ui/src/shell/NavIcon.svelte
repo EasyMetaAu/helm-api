@@ -1,6 +1,6 @@
 <script lang="ts">
-  // One outline glyph from a single SVG path (see lib/shell.ts). Decorative: the link or
-  // button around it carries the accessible name.
+  // One outline glyph from a single SVG path. Decorative: the link or button around it
+  // carries the accessible name.
   let { d, class: className = 'h-5 w-5' }: { d: string; class?: string } = $props();
 </script>
 
