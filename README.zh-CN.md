@@ -4,10 +4,10 @@
 
 # Helm API
 
-### 你付费的每个模型、订阅和 key，一个入口全搞定。
+### 花钱买的模型、订阅和密钥，统统从一个入口用。
 
-**Claude Code 用上一池 Claude 账号，Codex 用上谁还有额度。一条兜底链，每个请求去了哪里一清二楚。**<br>
-应用只需接入一次 Helm：它负责选 lane、选模型、选账号，上游出问题就自动换下一个，还会告诉你为什么这样选。
+**多个 Claude 账号轮流供 Claude Code 使用，Codex 自动挑还有额度的账号；一个模型出错，下一个马上顶上，每个请求的去向都查得到。**<br>
+应用只要接一次 Helm。选通道、选模型、选账号都交给它；上游出了问题它会自动换人，事后还能告诉你当时为什么这么选。
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Version](https://img.shields.io/github/package-json/v/EasyMetaAu/helm-api)](package.json)
@@ -20,9 +20,9 @@
 
 <br>
 
-[![一个请求从 Claude Code 进来：Anthropic 触发限流，Codex 账号因熔断器打开被跳过，最终由 Google Gemini 作答。图中依次是请求卡片、分类条、四个按顺序排列的候选模型和结果卡片。](docs/assets/screenshots/01-request-flow.png)](docs/assets/screenshots/01-request-flow.png)
+[![一个从 Claude Code 发来的请求：Anthropic 被限流，Codex 因熔断被跳过，最后由 Google Gemini 回答。图中从左到右依次是请求、分类结果、按顺序排列的四个候选模型和最终结果。](docs/assets/screenshots/01-request-flow.png)](docs/assets/screenshots/01-request-flow.png)
 
-<sub>一个请求的完整旅程：从哪里进来，试过哪些模型、为什么换，最后从哪里出去。取自管理面板的请求详情页，数据为示例。</sub>
+<sub>一个请求从进到出的全过程：从哪个客户端进来，依次试了哪些模型、为什么换，最后由谁回答。截自管理面板的请求详情页，数据为虚构示例。</sub>
 
 </div>
 
@@ -30,28 +30,28 @@
 
 ## Helm 适合你吗？
 
-每个工具各管各的模型列表、key 和兜底习惯：订阅只能在一个应用里用，供应商一出故障，每个应用都得自己扛。Helm 把这些都收到一个由你自己运行的入口后面。
+现在每个工具都各管一摊：模型列表自己配，密钥自己存，出错了自己想办法。订阅买了只能在一个应用里用；哪家服务一出故障，所有应用都得各自扛着。Helm 把这些事收拢到一个你自己部署的入口里统一处理。
 
-- **把花钱买的资源汇成一池。** Claude、ChatGPT Codex、Copilot、SuperGrok 订阅，各家 API key，以及 ZenMux、OpenRouter 这类中转，统一放在同一个地址后面。同一个订阅可以接多个账号共同分担流量，额度宽裕的账号优先。
-- **一个挂了，照常往下走。** 每条 lane 是一个主模型加一条有序的兜底链。限流、故障、熔断器打开，都会让请求换到下一个模型，客户端看不到报错。
-- **任何客户端都能接。** 入口支持 OpenAI Chat、Anthropic Messages、OpenAI Responses 和 Google Gemini，出口可以是任意上游，流式和工具调用都照常工作。客户端通常只改 `base_url` 和 key。
-- **每个请求去了哪里，都查得到。** 每个请求都留着完整路径：谁做的分类、走了哪条 lane、试过哪些模型、用了哪个账号、花了多少钱。上面那张图就是由这份记录画出来的。
-- **发 key 就能设限。** 每把 key 有自己的 lane、限流、预算和记忆设置；key 持有者进自己的门户，只看得到自己的用量。
+- **买过的资源，放进一个池子。** Claude、ChatGPT Codex、Copilot、SuperGrok 订阅，各家 API 密钥，还有 ZenMux、OpenRouter 这类中转，都挂在同一个地址后面。同一种订阅可以接好几个账号一起分担流量，谁的额度多就先用谁。
+- **一个倒下，下一个接上。** 每个通道都有一个主模型和一串排好顺序的备用模型。遇到限流、故障或熔断，请求会自动交给下一个模型，客户端感觉不到。
+- **什么客户端都能接。** 支持 OpenAI Chat、Anthropic Messages、OpenAI Responses 和 Google Gemini 四种协议接入，背后可以是任意上游，流式输出和工具调用都不受影响。客户端一般只需改 `base_url` 和密钥。
+- **每个请求去了哪，都有记录。** 怎么分的类、走了哪个通道、试过哪些模型、用的哪个账号、花了多少钱，全都留档。上面那张图就是根据这份记录画出来的。
+- **发出去的密钥，各有各的规矩。** 每把密钥可以单独限定通道、频率、预算和记忆；拿到密钥的人登录自己的门户，只看得到自己的用量。
 
-如果你同时用多个 agent、多个供应商或多个账号，或者要和团队分享其中几个，Helm 就很合适。如果只用一个应用、一家官方套餐就已经够用，就不需要它。
+如果你同时在用好几个 AI 工具、好几家服务或好几个账号，又或者想和团队共用其中一部分，Helm 会很顺手。如果你只用一个应用，一家的官方套餐也够用，那就用不着它。
 
 ## 快速上手
 
-**前置条件：** [Docker](https://docs.docker.com/get-docker/)；或 **Node ≥ 22** + **pnpm 10**，从源码构建。
+**准备：** 装好 [Docker](https://docs.docker.com/get-docker/)；如果想从源码构建，则需要 **Node ≥ 22** 和 **pnpm 10**。
 
 ```bash
 git clone https://github.com/EasyMetaAu/helm-api.git && cd helm-api
 ./scripts/quickstart.sh
 ```
 
-打开脚本打印出的完整 `/setup#token=...` 地址。向导会先设置管理账号，然后让你填写并测试供应商 key（也可以一把都不填，稍后到 **管理面板 → Providers** 连接 ChatGPT/Codex、Claude、Copilot 或 Grok 订阅），最后给出可直接复制的 Claude Code、Codex 和 SDK 接入配置。整个过程不需要重启。
+脚本跑完会打印一个带 `/setup#token=...` 的地址，用浏览器打开。按向导操作：先设置管理员账号，再填入服务商密钥并测试连通。暂时没有密钥也没关系，可以跳过，之后到 **管理面板 → Providers** 里连接 ChatGPT/Codex、Claude、Copilot 或 Grok 订阅。最后一步会给出 Claude Code、Codex 和各种 SDK 的接入配置，复制即可用。全程不用重启。
 
-接着让客户端指向 Helm：
+然后把客户端指向 Helm：
 
 ```python
 from openai import OpenAI
@@ -61,94 +61,100 @@ client.chat.completions.create(model="auto", messages=[{"role": "user", "content
 ```
 
 ```bash
-export ANTHROPIC_BASE_URL=http://localhost:8080   # Claude Code：不带 /v1
-export OPENAI_BASE_URL=http://localhost:8080/v1   # Codex 和 OpenAI SDK：带 /v1
+export ANTHROPIC_BASE_URL=http://localhost:8080   # Claude Code：不要加 /v1
+export OPENAI_BASE_URL=http://localhost:8080/v1   # Codex 和 OpenAI SDK：要加 /v1
 ```
 
 | 入口 | 地址 |
 |---|---|
-| 网关 | `http://localhost:8080`（`/` 是状态页） |
-| 首次初始化 | 完成前使用 `http://localhost:8080/setup` |
-| 管理面板 | `http://localhost:8080/admin`，使用向导中设置的账号密码 |
-| API Key 自助门户 | `http://localhost:8080/portal`，用 Helm key 登录 |
+| 网关 | `http://localhost:8080`（打开 `/` 可看运行状态） |
+| 首次设置 | 设置完成前访问 `http://localhost:8080/setup` |
+| 管理面板 | `http://localhost:8080/admin`，用向导里设置的账号密码登录 |
+| 密钥持有者门户 | `http://localhost:8080/portal`，用 Helm 密钥登录 |
 | API 文档 | `GET /docs`（Swagger UI）· `GET /openapi.json` |
-| 健康 / 版本 | `GET /healthz` · `GET /version` |
+| 健康检查 / 版本 | `GET /healthz` · `GET /version` |
 
-脚本只会写一份私有 `.env`（端口、UID/GID），然后启动 Compose 并等待初始化就绪。`./config` 和 `./data` 会被挂载，重启不会丢配置和数据库。需要纯命令行或自动化安装，可运行 `./scripts/quickstart.sh --cli`，或自行设置 `HELM_ADMIN_*` 与供应商环境变量，手动使用 Compose 时，先创建 `./data`，Linux 上把 `HELM_UID`、`HELM_GID` 设为 `id -u`、`id -g` 的输出，再执行 `docker compose up -d --wait`；`HELM_PORT` 统一控制宿主机端口、监听端口和健康检查，`HELM_STOP_GRACE_PERIOD`（默认 30 分钟）让队列里的写入在停机时有时间完成。更多说明见 [10 部署](docs/10-deployment.md)。尚未接入任何供应商时，健康检查和管理面板照常可用，推理请求会返回 `503 lane_unavailable` 并提示去完成配置。
+脚本只做三件事：写一份仅自己可读的 `.env`（端口、UID/GID），用 Compose 启动服务，然后等它准备就绪。`./config` 和 `./data` 是挂载进去的，重启后配置和数据库都还在。
+
+- 想全程用命令行或做自动化安装，可以运行 `./scripts/quickstart.sh --cli`，或者自己设置 `HELM_ADMIN_*` 和各服务商的环境变量。
+- 想手动跑 Compose：先建好 `./data`；在 Linux 上把 `HELM_UID`、`HELM_GID` 设成 `id -u`、`id -g` 的结果；然后执行 `docker compose up -d --wait`。
+- `HELM_PORT` 一个变量同时决定宿主机端口、监听端口和健康检查端口。`HELM_STOP_GRACE_PERIOD`（默认 30 分钟）是停机时留给排队写入的收尾时间。
+
+更多部署细节见 [10 部署](docs/10-deployment.md)。还没接任何服务商时，健康检查和管理面板都能正常用，只是推理请求会返回 `503 lane_unavailable`，提醒你先去完成配置。
 
 ## 整体结构
 
-文本协议、图片端点和可选的记忆工具都从同一个网关进来。路由工作由一个不依赖 Web 框架的内核完成，每个阶段都由 `config/*.yaml` 驱动。
+文本对话、图片接口和可选的记忆工具，都走同一个网关。真正负责路由的是一个不依赖任何 Web 框架的内核，每一步怎么走都写在 `config/*.yaml` 里。
 
-[![架构图：应用以 OpenAI、Anthropic、Responses 或 Gemini 协议把请求发给 Helm 网关。请求依次经过鉴权与 key 限额、分类、策略与 lane 选择、带熔断器和兜底的账号池、协议互译，然后发往 OAuth 订阅、API key、中转，或图片、视频、语音供应商。网关同时记录决策链路和可选的记忆，并提供管理面板与 key 持有者门户。](docs/assets/architecture.svg)](docs/assets/architecture.svg)
+[![架构图：应用用 OpenAI、Anthropic、Responses 或 Gemini 协议把请求发给 Helm 网关。请求在网关里依次经过：密钥鉴权与限额、分类、规则与通道选择、带熔断和备用切换的账号池、协议转换，然后发往 OAuth 订阅、API 密钥、中转服务，或图片、视频、语音服务。网关同时留下决策记录和可选的记忆，并提供管理面板和密钥持有者门户。](docs/assets/architecture.svg)](docs/assets/architecture.svg)
 
-Helm 对两类失败区别对待：
+出了问题，Helm 分两种情况处理：
 
-- **边界上一律关闭（fail-closed）。** 配置不合法、鉴权失败、触及硬限制、请求本身无效，都会被拒绝；YAML 不合法时网关根本不会启动。
-- **辅助环节自己兜底（fail-open）。** 分类或 eval 失败，请求进入默认 lane（`balanced`）；记忆失败，请求原样放行；供应商失败，就换链里的下一个模型。
+- **该拦的坚决拦（fail-closed）。** 配置写错、鉴权失败、超过硬性限额、请求本身不合法，一律拒绝。YAML 有错的话，网关干脆不启动。
+- **能放行的尽量放行（fail-open）。** 分类或 eval 出错，请求就走默认通道（`balanced`）；记忆出错，请求照常发出、不做改动；服务商出错，就换备用链里的下一个模型。
 
-*分类兜底*（分不出来，走默认 lane）和*执行兜底*（供应商失败，换下一个模型）是两套独立的机制，在决策记录里有各自的字段，所以你总能分清触发的是哪一个。时序图和状态图见 [架构与数据流](docs/architecture.md)。
+注意这里有两种"兜底"，彼此独立：**分类兜底**是分不出类时改走默认通道，**执行兜底**是服务商失败时换下一个模型。两者在决策记录里各有字段，事后一看就知道是哪一种起了作用。时序图和状态图见 [架构与数据流](docs/architecture.md)。
 
 ## 它能做什么
 
-### 每个请求去了哪里，一眼看清
+### 每个请求的来龙去脉，一目了然
 
-打开任意请求，从左到右读它的路径：哪个客户端、什么协议，怎么分类的，这条 lane 的候选按兜底顺序排开，最后是谁作的答。被限流的模型会标出 HTTP 状态码，熔断器打开的模型会带着原因被跳过，没轮到的模型保持空心。开启完整正文捕获后，同一页还能看到完整的请求和响应，点 **Retry** 就能把它作为一次独立的调试调用重放。
+打开任意一个请求，从左往右看就是它走过的路：哪个客户端、用的什么协议、被分成了哪一类，这个通道的候选模型按切换顺序排好，最后是谁给出了回答。被限流的模型会标出 HTTP 状态码，因熔断被跳过的会写明原因，没轮到的保持空心。如果开启了正文记录，同一页还能看到完整的请求和响应，点 **Retry** 就能把它单独重放一次，方便调试。
 
-### 把订阅账号汇成一池
+### 多个订阅账号，合成一个池子用
 
-接入多个 Claude、ChatGPT Codex、Copilot 或 SuperGrok 账号，Helm 把它们当作一个池来调度。每个请求都会比较各账号：参考实时的 5 小时和 7 天额度、冷却状态和优先级，并把比较结果展示出来。同一个会话会留在最初的账号上，不会中途换人。每个账号可以单独设置可用模型、出口代理和调度，也可以暂停某个账号而不必断开连接。
+接入多个 Claude、ChatGPT Codex、Copilot 或 SuperGrok 账号后，Helm 会把它们当成一个池子来分配。每来一个请求，它都会比较各账号的 5 小时和 7 天剩余额度、是否在冷却、优先级高低，并把比较过程展示出来。同一段对话会一直用同一个账号，不会中途换。每个账号都能单独设置可用模型、出口代理和调度方式；想让某个账号歇一歇，暂停就行，不用断开连接。
 
-[![一个首次尝试就成功的请求的路由图，其中 Claude 账号池已展开：team-a 被选中，额度已用 34%；team-b 可用，已用 58%；team-c 额度用完；side-project 出错后冷却中。](docs/assets/screenshots/02-account-pool.png)](docs/assets/screenshots/02-account-pool.png)
+[![一个第一次就成功的请求，Claude 账号池已展开：team-a 被选中，额度用了 34%；team-b 可用，用了 58%；team-c 额度已用完；side-project 出错后正在冷却。](docs/assets/screenshots/02-account-pool.png)](docs/assets/screenshots/02-account-pool.png)
 
-> ⚠️ 通过网关路由 Claude、ChatGPT 或 Copilot **订阅账号**，可能违反供应商的服务条款并导致账号被停用。这是需要主动开启、面向个人自用的功能，合规责任在你。拿不准就改用 API key。完整说明见[服务条款提示](docs/reference.zh-CN.md#oauth-订阅类供应商claude-promaxchatgpt-codexgithub-copilot)。
+> ⚠️ 通过网关转发 Claude、ChatGPT 或 Copilot 的**订阅账号**，可能违反服务商的使用条款，导致账号被封。这个功能需要你主动开启，只适合个人自用，合规风险由你自己承担。拿不准的话，请改用 API 密钥。详细说明见[使用条款提示](docs/reference.zh-CN.md#oauth-订阅类供应商claude-promaxchatgpt-codexgithub-copilot)。
 
-### Lane、规则与兜底链
+### 通道、路由规则和备用链
 
-客户端只需要说 `auto` 或某条 lane，不必知道供应商。请求先分类（先用规则，需要时再让小模型 eval），再由第一条命中的策略选定 lane；lane 里是一个主模型和一条有序的兜底链。想换某条 lane 背后的模型，在面板里改，或改 `lanes.yaml`，应用端不用动。写死模型名的客户端也能用，比如 Claude Code 请求 `claude-opus-4-8`：标准 key 会按 `auto` 重新分类，自定义模型 key 则可以把各家的模型家族映射到某条 lane。
+客户端只需要写 `auto` 或某个通道名，不用关心背后是哪家服务。请求先被分类（先过规则，必要时再让小模型 eval），再由第一条匹配的路由规则选定通道；每个通道由一个主模型和一串排好顺序的备用模型组成。想换某个通道背后的模型，在管理面板里改一下或者改 `lanes.yaml` 就行，应用那边什么都不用动。就算客户端写死了模型名也没问题，比如 Claude Code 请求的是 `claude-opus-4-8`：普通密钥会照样当作 `auto` 重新分类；自定义模型密钥则可以把各家的模型系列映射到指定通道。
 
-[![Lanes 页面。顶部一条流程带依次是 Classification、Routing rules、Lanes、Providers；下面是 economy、balanced、premium、coding 的 lane 卡片，每张卡片列出主模型和带编号的兜底模型，并配有供应商图标。](docs/assets/screenshots/05-lanes.png)](docs/assets/screenshots/05-lanes.png)
+[![Lanes 页面。顶部是 Classification → Routing rules → Lanes → Providers 的流程条；下方是 economy、balanced、premium、coding 四个通道卡片，每张卡片列出主模型和编号的备用模型，并带有服务商图标。](docs/assets/screenshots/05-lanes.png)](docs/assets/screenshots/05-lanes.png)
 
-### 流量、花费、速度，实时掌握
+### 流量、花费和速度，随时心里有数
 
-总览页展示请求数、成功率、延迟、花费和 token，以及 token 随时间变化的曲线和按模型的占比。请求列表的每一行都写明：谁发起、哪个模型作答、走了哪条 lane、为什么这样选、token、费用和速度。时间按本地时区显示，列表随滚动自动加载。
+总览页显示请求数、成功率、延迟、花费和 token 用量，还有 token 的变化曲线和各模型的占比。请求列表每一行都说得清清楚楚：谁发的、哪个模型回答的、走了哪个通道、为什么这么选、用了多少 token、花了多少钱、速度多快。时间按你所在的时区显示，往下滚动会自动加载更多。
 
-[![总览页：六个关键指标、token 用量曲线、按模型的 token 环形图，以及最近请求；每行显示客户端图标、箭头和作答的模型。](docs/assets/screenshots/03-overview.png)](docs/assets/screenshots/03-overview.png)
+[![总览页：六项关键指标、token 用量曲线、按模型划分的 token 环形图，以及最近的请求；每行显示客户端图标、箭头和回答的模型。](docs/assets/screenshots/03-overview.png)](docs/assets/screenshots/03-overview.png)
 
-[![请求列表。每行有时间、客户端与作答模型（带图标）、lane 与决策标签、token、费用和速度。](docs/assets/screenshots/04-requests.png)](docs/assets/screenshots/04-requests.png)
+[![请求列表。每行包括时间、客户端和回答的模型（带图标）、通道与决策标签、token、费用和速度。](docs/assets/screenshots/04-requests.png)](docs/assets/screenshots/04-requests.png)
 
-### 供应商与额度，一张列表
+### 服务商和额度，一页看全
 
-订阅账号和 API key 放在同一张列表里，按厂商分组，用进度条显示 5 小时和 7 天额度，附带用量、健康状态和每个账号的开关。被限流的 key 会自己冷却，恢复后自动回到队列。
+订阅账号和 API 密钥放在同一个列表里，按厂商分组。每个账号用进度条显示 5 小时和 7 天的额度，旁边是用量、健康状态和启用开关。被限流的密钥会自动冷却，恢复后自己回到队列里。
 
-[![Providers 页面。Claude 有三个账号，OpenAI 有两个，每个都带 5 小时和 7 天额度条、用量和启用开关；DeepSeek 的 API key 显示各自状态。](docs/assets/screenshots/06-providers.png)](docs/assets/screenshots/06-providers.png)
+[![Providers 页面。Claude 下有三个账号，OpenAI 下有两个，每个都有 5 小时和 7 天额度条、用量和启用开关；DeepSeek 的 API 密钥各自显示状态。](docs/assets/screenshots/06-providers.png)](docs/assets/screenshots/06-providers.png)
 
-### 有限额的 key，和给持有者的门户
+### 带限额的密钥，外加持有者门户
 
-每个请求都必须带 key。key 只保存 SHA-256 哈希，还可以单独设置可用 lane、自定义模型权限、限流、超额后降级或拒绝的预算、并发上限和记忆模式；支持原地轮转，先软吊销、之后再删除。持有者用自己的 key 登录 `/portal`，只能看到自己的用量、预算、请求和接入指引。
+所有请求都必须带密钥。Helm 只保存密钥的 SHA-256 哈希。每把密钥都可以单独设置：能用哪些通道、能不能自选模型、频率限制、预算（超了是降级还是拒绝）、并发上限和记忆模式。密钥支持原地轮换，也可以先停用、过段时间再删除。拿到密钥的人用它登录 `/portal`，只能看到自己的用量、预算、请求记录和接入说明。
 
-[![名为 Claude Code 的 API key 详情页：今日数据、权限、限额与预算、用量图表和最近请求。](docs/assets/screenshots/07-api-key.png)](docs/assets/screenshots/07-api-key.png)
+[![名为 Claude Code 的 API 密钥详情页：今日数据、权限、限额与预算、用量图表和最近请求。](docs/assets/screenshots/07-api-key.png)](docs/assets/screenshots/07-api-key.png)
 
-[![key 持有者门户的总览页：持有者自己的请求数、花费、token、预算和最近请求。](docs/assets/screenshots/08-portal.png)](docs/assets/screenshots/08-portal.png)
+[![密钥持有者门户的总览页：持有者自己的请求数、花费、token、预算和最近请求。](docs/assets/screenshots/08-portal.png)](docs/assets/screenshots/08-portal.png)
 
 ### 跟着项目走的记忆
 
-按 key 打开记忆（`observe` 或 `inject`）。Helm 会记下关于项目的简短事实和一份持续更新的总结，下次请求时把相关内容带上，不论请求来自哪个客户端。事实会按重要性和时间逐渐淡出，每一条你都能查看、编辑或删除。新建的 key 默认关闭记忆。
+记忆按密钥开启，有 `observe`（只记录）和 `inject`（记录并带入）两种模式。Helm 会把项目里的关键事实记成短条目，再维护一份持续更新的总结；下次请求时自动带上相关内容，不管请求来自哪个客户端。事实会按重要程度和时间慢慢淡出，每一条都可以查看、修改或删除。新建的密钥默认不开记忆。
 
-[![某个 key 的 Memory 页面：一段概括项目的反思，以及带重要度、状态和更新时间的事实表。](docs/assets/screenshots/09-memory.png)](docs/assets/screenshots/09-memory.png)
+[![某把密钥的 Memory 页面：一段概括项目的总结，以及一张事实表，列出重要程度、状态和更新时间。](docs/assets/screenshots/09-memory.png)](docs/assets/screenshots/09-memory.png)
 
-### 还有这些
+### 其他能力
 
-- **图片、视频和语音。** OpenAI Images、Gemini 图片模型与 Interactions、MiniMax 的文本/图片/语音/视频，以及 Grok Imagine，同样享有故障切换和 key 规则。详见[图片与媒体](docs/reference.zh-CN.md#图片生成)。
-- **可靠的执行层。** 熔断器加单探针、带明确跳过原因的能力过滤、按 key 排队。客户端主动断开不会算作供应商故障。
-- **存储。** 默认单文件 SQLite；改一个环境变量即可换成 Postgres 或 Supabase。
-- **七种语言**，管理面板和门户都支持。
+- **图片、视频和语音。** 支持 OpenAI Images、Gemini 图片模型与 Interactions、MiniMax 的文本/图片/语音/视频，以及 Grok Imagine，同样享有自动切换和密钥规则。详见[图片与媒体](docs/reference.zh-CN.md#图片生成)。
+- **稳当的执行层。** 熔断后只放一个探测请求试水；按能力过滤模型，并写明跳过原因；按密钥排队。客户端自己断开连接，不会被算成服务商故障。
+- **存储。** 默认用单个 SQLite 文件；改一个环境变量就能换成 Postgres 或 Supabase。
+- **七种界面语言**，管理面板和门户都支持。
 
-文中截图取自 Helm v0.30.160 的管理面板，数据均为虚构示例（[制作方式](docs/11-admin-ui.md#screenshot-provenance)）。
+文中截图来自 Helm v0.30.160 的管理面板，数据均为虚构（[截图是怎么做的](docs/11-admin-ui.md#screenshot-provenance)）。
 
 ## 调用网关
 
-任何兼容 OpenAI 的客户端都能接入，使用一把 Helm key 即可：
+任何兼容 OpenAI 的客户端都能直接接入，带上一把 Helm 密钥即可：
 
 ```bash
 curl http://localhost:8080/v1/chat/completions \
@@ -157,80 +163,80 @@ curl http://localhost:8080/v1/chat/completions \
   -d '{"model": "auto", "messages": [{"role": "user", "content": "用两句话解释一致性哈希。"}], "stream": true}'
 ```
 
-| 端点 | 协议 |
+| 接口 | 协议 |
 |---|---|
 | `POST /v1/chat/completions` | OpenAI Chat Completions，支持流式 |
 | `POST /v1/messages` | Anthropic Messages，支持流式 |
 | `POST /v1/responses` | OpenAI Responses，支持流式 |
-| `POST /v1beta/models/{model}:generateContent` | Google Gemini（流式用 `:streamGenerateContent`；用 `x-goog-api-key` 鉴权） |
-| `POST /v1/images/generations` · `POST /v1/images/edits` · `POST /v1beta/interactions` | 图片生成与编辑（[详情](docs/reference.zh-CN.md#图片生成)） |
-| `POST /v1/videos/generations` · `GET /v1/videos/{request_id}` | 视频任务，支持 MiniMax H3、Grok Imagine 等 |
+| `POST /v1beta/models/{model}:generateContent` | Google Gemini（流式用 `:streamGenerateContent`，鉴权用 `x-goog-api-key`） |
+| `POST /v1/images/generations` · `POST /v1/images/edits` · `POST /v1beta/interactions` | 生成和编辑图片（[详情](docs/reference.zh-CN.md#图片生成)） |
+| `POST /v1/videos/generations` · `GET /v1/videos/{request_id}` | 视频生成任务，支持 MiniMax H3、Grok Imagine 等 |
 | `POST /v1/audio/speech` · `WS /v1/audio/tts` | 语音合成，支持 MiniMax 等（[MiniMax 指南](docs/reference.zh-CN.md#minimax-文本图片语音与视频)） |
-| `POST /v1/realtime/calls` · `POST /v1/live` | OpenAI Realtime Voice（WebRTC 与 WebSocket） |
-| `GET /v1/tts/voices` · `POST /v1/tts` | xAI / SuperGrok TTS（[TTS 接口文档](docs/15-tts-api.md)） |
+| `POST /v1/realtime/calls` · `POST /v1/live` | OpenAI 实时语音（WebRTC 和 WebSocket） |
+| `GET /v1/tts/voices` · `POST /v1/tts` | xAI / SuperGrok 语音合成（[TTS 接口文档](docs/15-tts-api.md)） |
 
-模型列表、用量、token 计数、MCP 等辅助端点见 [其他端点](docs/reference.zh-CN.md#其他端点)。
+模型列表、用量查询、token 计数、MCP 等辅助接口，见[其他端点](docs/reference.zh-CN.md#其他端点)。
 
-**`model` 怎么填：**
+**`model` 该怎么填：**
 
-| 取值 | Helm 的行为 |
+| 填什么 | Helm 怎么处理 |
 |---|---|
-| `auto`（推荐） | 对请求做分类，路由到最合适的 lane。 |
-| **标准 key** 传入任意模型或 lane | Helm 仍按 `auto` 分类并路由，`model` 字段**不会决定 lane**。如果指定模型本就在所选 lane 的候选链里，它会排到最前；如果该精确 id 被这把 key 的 `blocked_models` 拦住，则在分类前直接拒绝。 |
-| 写死的供应商模型 id，如 `claude-opus-4-8`——**自定义模型 key** | 兼容层按 `config/model-aliases.yaml` 把它映射到一条 lane，且不会超出该 key 允许的 lane。 |
-| lane 名（`premium`）或具体别名（`deepseek/deepseek-v4-pro`）——**自定义模型 key** | 直接进入该 lane / 模型，跳过分类。 |
+| `auto`（推荐） | 先给请求分类，再交给最合适的通道。 |
+| **普通密钥**填了任意模型名或通道名 | 仍然按 `auto` 分类和路由，`model` 字段**不决定走哪个通道**。如果填的模型刚好在选中通道的候选链里，就把它排到第一位；如果这个模型 id 在该密钥的 `blocked_models` 里，请求会在分类之前直接被拒绝。 |
+| **自定义模型密钥**填写死的模型 id，比如 `claude-opus-4-8` | 按 `config/model-aliases.yaml` 映射到某个通道，而且不会超出这把密钥允许的通道范围。 |
+| **自定义模型密钥**填通道名（`premium`）或具体别名（`deepseek/deepseek-v4-pro`） | 跳过分类，直接走这个通道或这个模型。 |
 
-标准 key 只需要传 `auto`。要固定某条 lane、某个供应商家族，或 lane 之外的文本模型，必须使用开启 `allow_custom_model` 的**自定义模型 key**。Lane 由运维方通过 `lanes.yaml` 或管理面板配置。
+普通密钥填 `auto` 就够了。如果要固定某个通道、某个厂商的模型系列，或者用通道之外的文本模型，就得用开启了 `allow_custom_model` 的**自定义模型密钥**。通道本身由运维人员在 `lanes.yaml` 或管理面板里配置。
 
 ## 配置
 
-启动时使用的配置都在 `config/*.yaml`，加载时由 Zod 校验，**配置不合法，网关就拒绝启动**。Lane、策略和分类器规则可在管理面板实时编辑，并写回 YAML，原有注释会保留。运行时设置、key、供应商账号和记忆存放在 Store 里，修改后无需重启。每个配置文件、常用环境变量、存储和 OAuth 设置，都在**[参考手册](docs/reference.zh-CN.md#配置)**里。
+网关启动时读取 `config/*.yaml`，并用 Zod 逐项校验：**只要有一处配置不合法，网关就拒绝启动**。通道、路由规则和分类规则可以在管理面板里直接改，改完会写回 YAML，原来的注释也会保留。运行时设置、密钥、服务商账号和记忆都存在数据库里，改了立即生效，不用重启。每个配置文件的说明、常用环境变量、存储和 OAuth 设置，都在**[参考手册](docs/reference.zh-CN.md#配置)**里。
 
 ## 开发
 
-需要 **Node ≥ 22** 和 **pnpm 10**。`core` 不引入任何 Web 框架（有架构测试守着这条线），Hono 和 SvelteKit 只是轻量的外壳。
+需要 **Node ≥ 22** 和 **pnpm 10**。`core` 不引入任何 Web 框架（有架构测试专门把关），Hono 和 SvelteKit 只是外面薄薄的一层壳。
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm build
-pnpm start        # 启动后打开 /setup；如有 .env 会自动读取
-pnpm dev          # 管理面板开发服务器（Vite），只会启动 admin SPA
-pnpm --filter @helm/portal dev # 启动 Portal 开发服务器
-CI=true pnpm exec vitest run path/to/relevant.test.ts # 运行指定 Vitest 用例
-CI=true pnpm test:e2e     # Playwright 端到端套件（也是 CI 门禁）
+pnpm start        # 启动后打开 /setup；有 .env 会自动读取
+pnpm dev          # 管理面板开发服务器（Vite），只起 admin SPA
+pnpm --filter @helm/portal dev # 起门户开发服务器
+CI=true pnpm exec vitest run path/to/relevant.test.ts # 只跑指定的 Vitest 用例
+CI=true pnpm test:e2e     # Playwright 端到端测试（CI 也会跑）
 pnpm typecheck    # 全仓库 tsc --noEmit
 pnpm lint         # Biome
-pnpm sync:catalog # 刷新生成的模型目录（能力 + 定价）
+pnpm sync:catalog # 更新自动生成的模型目录（能力 + 价格）
 ```
 
 ```text
 helm-api/
 ├─ apps/
-│  ├─ gateway/   # Hono API + 托管面板与门户 + /healthz、/version
-│  ├─ admin/     # SvelteKit + Tailwind 运维面板（静态 SPA）
-│  └─ portal/    # SvelteKit API Key 自助门户（静态 SPA）
+│  ├─ gateway/   # Hono API，托管管理面板和门户，提供 /healthz、/version
+│  ├─ admin/     # SvelteKit + Tailwind 管理面板（静态 SPA）
+│  └─ portal/    # SvelteKit 密钥持有者门户（静态 SPA）
 ├─ packages/
-│  ├─ core/      # 路由、分类、provider、协议互译、存储端口（不依赖框架）
-│  └─ shared/    # Zod schema + 共享类型（类型唯一来源）
-├─ config/       # 默认 lanes / policies / classifier / providers / model-aliases / … YAML
-├─ docs/         # 文档（从 docs/README.md 开始读）
-└─ scripts/      # sync:catalog 等构建期工具
+│  ├─ core/      # 路由、分类、服务商、协议转换、存储接口（不依赖框架）
+│  └─ shared/    # Zod schema 和共享类型（类型的唯一来源）
+├─ config/       # 默认的 lanes / policies / classifier / providers / model-aliases 等 YAML
+├─ docs/         # 文档（从 docs/README.md 读起）
+└─ scripts/      # sync:catalog 等构建工具
 ```
 
-开发遵循测试先行：局部逻辑和路由用 Vitest，完整链路用 Playwright。设计决策记录在 [`implementation-notes.md`](implementation-notes.md)。仓库 CI 会跑 typecheck、lint、build、单元测试、Playwright 和 Docker smoke；在开发机上运行 Vitest 时，必须带 `CI=true`，并且只跑相关用例。规格文档目前仅有英文版。
+开发坚持先写测试：局部逻辑和路由用 Vitest，完整链路用 Playwright。设计上的取舍记在 [`implementation-notes.md`](implementation-notes.md) 里。CI 会依次跑类型检查、lint、构建、单元测试、Playwright 和 Docker 冒烟测试。在自己机器上跑 Vitest 时，记得加 `CI=true`，而且只跑相关的用例。规格文档目前只有英文版。
 
 ## 文档
 
-建议从 [`docs/README.md`](docs/README.md) 开始。本页放不下的细节在[参考手册](docs/reference.zh-CN.md)里，整条处理链路的图见 [架构与数据流](docs/architecture.md)。编号规格的阅读顺序如下：
+建议从 [`docs/README.md`](docs/README.md) 读起。本页没写到的细节在[参考手册](docs/reference.zh-CN.md)里，整条处理流程的图解见 [架构与数据流](docs/architecture.md)。编号规格建议按下面的顺序读：
 
 [01 概览](docs/01-overview.md) ·
 [02 架构](docs/02-architecture.md) ·
 [03 分类](docs/03-classification.md) ·
-[04 路由与 Lane](docs/04-routing-and-lanes.md) ·
-[05 协议互译](docs/05-protocol-translation.md) ·
+[04 路由与通道](docs/04-routing-and-lanes.md) ·
+[05 协议转换](docs/05-protocol-translation.md) ·
 [06 鉴权与限流](docs/06-auth-and-rate-limits.md) ·
 [07 可观测性](docs/07-observability.md) ·
-[08 Memory 中间件](docs/08-memory-middleware.md) ·
+[08 记忆中间件](docs/08-memory-middleware.md) ·
 [09 路线图](docs/09-roadmap.md) ·
 [10 部署](docs/10-deployment.md) ·
 [11 管理界面](docs/11-admin-ui.md) ·
@@ -242,7 +248,7 @@ helm-api/
 
 ## 项目状态
 
-Helm API 已具备可运行的端到端实现，并非只搭好了框架。配置 → 鉴权 → 分类 → 路由 → 执行（含熔断与兜底）→ 协议互译 → 遥测 → 记忆的完整链路均已接通，并有大量 Vitest 单元测试和 Playwright 端到端用例覆盖。页面顶部的版本徽章会跟随当前发布版本。账户 / 客户级计费不在范围内，见[路线图](docs/09-roadmap.md)。
+Helm API 已经是一套能跑通全流程的实现，不是空架子。从配置、鉴权、分类、路由，到带熔断和备用切换的执行、协议转换、遥测和记忆，整条链路都已接通，并有大量 Vitest 单元测试和 Playwright 端到端测试覆盖。页面顶部的版本徽章始终显示最新发布的版本。账户和客户计费不在本项目范围内，见[路线图](docs/09-roadmap.md)。
 
 ## 许可
 
