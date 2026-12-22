@@ -2,13 +2,12 @@
   import { errorText } from '$lib/errors';
   import {
     Callout,
+    Card,
+    CardGrid,
     countFieldChanges,
     Page,
-    Section,
     SectionNav,
     Select,
-    SettingGroup,
-    SettingGroups,
     SettingRow,
     Switch,
   } from '@helm/ui';
@@ -316,11 +315,18 @@
       note: () => $t('days · deleted (opt-in)'),
     },
   ];
+
+  // Every card is a form of about 34-48rem: one column on a phone, two on a laptop, three and
+  // then four on wide and ultrawide pages (page widths 64 / 96 / 128rem). The archive list is
+  // a plain list, so on a laptop it takes a whole row.
+  const CARD_SPAN = { base: 12, lg: 6, xl: 4, xxl: 3 };
+  const ARCHIVES_SPAN = { base: 12, lg: 12, xl: 4, xxl: 3 };
 </script>
 
 <Page
   title={$t('Settings')}
   description={$t('Runtime settings that take effect immediately, no restart needed.')}
+  canvas
   testid="settings-page"
 >
   {#if loadError}
@@ -337,14 +343,13 @@
       testid="settings-sections"
     />
 
-    <!-- ——— Traffic controls ——— -->
-    <Section
-      id="traffic"
-      title={$t('Traffic controls')}
-      description={$t('Routing, limits, queues, and request shaping.')}
-    >
-      <SettingGroups>
-        <SettingGroup title={$t('Routing')}>
+    <!-- One flowing grid of form cards: 1 column on a phone, 2 on a laptop, 3 and then 4 on
+         wide screens, so a card stays about 34-48rem wide and its label sits beside its control.
+         The index above points at the first card of each of its sections. -->
+    <CardGrid testid="settings-cards">
+      <!-- ——— Traffic controls ——— -->
+      <Card id="traffic" title={$t('Routing')} span={CARD_SPAN}>
+        <div class="setting-rows">
           <SettingRow
             title={$t('Default fallback lane')}
             help={$t(
@@ -356,7 +361,7 @@
                 {id}
                 aria-describedby={describedby}
                 data-testid="default-lane"
-                fullWidth
+                class="w-52"
                 bind:value={form.default_lane}
                 options={plainOptions(laneOptions)}
               />
@@ -373,7 +378,7 @@
                 {id}
                 aria-describedby={describedby}
                 data-testid="visual-context-compression"
-                fullWidth
+                class="w-52"
                 bind:value={form.visual_context_compression}
                 options={VISUAL_CONTEXT_COMPRESSION_OPTIONS.map((mode) => ({
                   value: mode,
@@ -382,9 +387,11 @@
               />
             {/snippet}
           </SettingRow>
-        </SettingGroup>
+        </div>
+      </Card>
 
-        <SettingGroup title={$t('Rate limiting')}>
+      <Card title={$t('Rate limiting')} span={CARD_SPAN}>
+        <div class="setting-rows">
           <SettingRow
             title={$t('Enable rate limiting')}
             help={$t('Apply the configured per-key request and token limits.')}
@@ -413,7 +420,7 @@
                 min="0"
                 step="1"
                 data-testid="rate-limit-default-rpm"
-                class="input-sm w-full"
+                class="input-sm w-28"
                 bind:value={form.rate_limit_default_rpm}
               />
             {/snippet}
@@ -432,14 +439,16 @@
                 min="0"
                 step="1"
                 data-testid="rate-limit-default-tpm"
-                class="input-sm w-full"
+                class="input-sm w-28"
                 bind:value={form.rate_limit_default_tpm}
               />
             {/snippet}
           </SettingRow>
-        </SettingGroup>
+        </div>
+      </Card>
 
-        <SettingGroup title={$t('Request queueing')}>
+      <Card title={$t('Request queueing')} span={CARD_SPAN}>
+        <div class="setting-rows">
           <SettingRow
             title={$t('Queue requests over a key’s concurrency limit')}
             help={$t(
@@ -471,7 +480,7 @@
                 max="1000"
                 step="1"
                 data-testid="global-concurrency-limit"
-                class="input-sm w-full"
+                class="input-sm w-28"
                 bind:value={form.global_concurrency_limit}
               />
             {/snippet}
@@ -489,7 +498,7 @@
                 max="100"
                 step="1"
                 data-testid="concurrency-queue-min-size"
-                class="input-sm w-full"
+                class="input-sm w-28"
                 bind:value={form.concurrency_queue_min_size}
               />
             {/snippet}
@@ -508,7 +517,7 @@
                 min="0"
                 step="0.5"
                 data-testid="concurrency-queue-multiplier"
-                class="input-sm w-full"
+                class="input-sm w-28"
                 bind:value={form.concurrency_queue_size_multiplier}
               />
             {/snippet}
@@ -526,11 +535,16 @@
                 max="300000"
                 step="1000"
                 data-testid="concurrency-queue-timeout"
-                class="input-sm w-full"
+                class="input-sm w-28"
                 bind:value={form.concurrency_queue_wait_timeout_ms}
               />
             {/snippet}
           </SettingRow>
+        </div>
+      </Card>
+
+      <Card title={$t('Subscription account queue')} span={CARD_SPAN}>
+        <div class="setting-rows">
           <SettingRow
             title={$t('Serialize user messages per subscription account')}
             help={$t(
@@ -560,7 +574,7 @@
                 max="10000"
                 step="50"
                 data-testid="user-message-queue-delay"
-                class="input-sm w-full"
+                class="input-sm w-28"
                 bind:value={form.user_message_queue_delay_ms}
               />
             {/snippet}
@@ -580,84 +594,83 @@
                 max="300000"
                 step="500"
                 data-testid="user-message-queue-timeout"
-                class="input-sm w-full"
+                class="input-sm w-28"
                 bind:value={form.user_message_queue_wait_timeout_ms}
               />
             {/snippet}
           </SettingRow>
-        </SettingGroup>
-      </SettingGroups>
-    </Section>
+        </div>
+      </Card>
 
-    <!-- ——— Privacy and content recording ——— -->
-    <Section
-      id="privacy"
-      title={$t('Privacy and content recording')}
-      description={$t('What the gateway keeps about each request, and for how long.')}
-    >
-      <SettingGroups>
-        <SettingGroup>
-          <SettingRow
-            title={$t('Request content storage')}
-            help={$t(
-              'Session mode stores repeated conversation history once, reconstructs each request semantically, and keeps available response snapshots.',
+      <!-- ——— Privacy and content recording ——— -->
+      <Card
+        id="privacy"
+        title={$t('Privacy and content recording')}
+        meta={$t('What the gateway keeps about each request, and for how long.')}
+        span={CARD_SPAN}
+      >
+        <div class="flex flex-col gap-4">
+          <div class="setting-rows">
+            <SettingRow
+              title={$t('Request content storage')}
+              help={$t(
+                'Session mode stores repeated conversation history once, reconstructs each request semantically, and keeps available response snapshots.',
+              )}
+            >
+              {#snippet control({ id, describedby })}
+                <Select
+                  {id}
+                  aria-describedby={describedby}
+                  data-testid="capture-mode"
+                  class="w-64"
+                  value={captureMode()}
+                  options={[
+                    { value: 'none', label: $t(enumLabel('payloadMode', 'none')) },
+                    { value: 'payload', label: $t(enumLabel('payloadMode', 'payload')) },
+                    { value: 'session', label: $t(enumLabel('payloadMode', 'session')) },
+                  ]}
+                  onchange={(value) => setCaptureMode(value)}
+                />
+              {/snippet}
+            </SettingRow>
+            <SettingRow
+              title={$t('Keep request/session content for (days)')}
+              help={$t(
+                'Full payloads expire by request age; whole session transcripts expire after their last activity.',
+              )}
+            >
+              {#snippet control({ id, describedby })}
+                <input
+                  {id}
+                  aria-describedby={describedby}
+                  type="number"
+                  min="1"
+                  max="3650"
+                  data-testid="retention-days"
+                  class="input-sm w-28"
+                  bind:value={form.payload_retention_days}
+                />
+              {/snippet}
+            </SettingRow>
+          </div>
+          <Callout tone="warn">
+            {$t(
+              'Privacy note: full payload and session modes store request and response content, which may include tool arguments, reasoning, and media. Choose metadata only to store no bodies.',
             )}
-          >
-            {#snippet control({ id, describedby })}
-              <Select
-                {id}
-                aria-describedby={describedby}
-                data-testid="capture-mode"
-                fullWidth
-                value={captureMode()}
-                options={[
-                  { value: 'none', label: $t(enumLabel('payloadMode', 'none')) },
-                  { value: 'payload', label: $t(enumLabel('payloadMode', 'payload')) },
-                  { value: 'session', label: $t(enumLabel('payloadMode', 'session')) },
-                ]}
-                onchange={(value) => setCaptureMode(value)}
-              />
-            {/snippet}
-          </SettingRow>
-          <SettingRow
-            title={$t('Keep request/session content for (days)')}
-            help={$t(
-              'Full payloads expire by request age; whole session transcripts expire after their last activity.',
-            )}
-          >
-            {#snippet control({ id, describedby })}
-              <input
-                {id}
-                aria-describedby={describedby}
-                type="number"
-                min="1"
-                max="3650"
-                data-testid="retention-days"
-                class="input-sm w-full"
-                bind:value={form.payload_retention_days}
-              />
-            {/snippet}
-          </SettingRow>
-        </SettingGroup>
-      </SettingGroups>
-      <Callout tone="warn">
-        {$t(
-          'Privacy note: full payload and session modes store request and response content, which may include tool arguments, reasoning, and media. Choose metadata only to store no bodies.',
-        )}
-      </Callout>
-      <div class="flex flex-col gap-1 text-caption text-ink-muted">
-        <p>{$t('Only affects requests made after you save.')}</p>
-        <p>
-          {$t('A single key can have its own setting.')}
-          <a class="link-inline" href={`${base}/keys`}>{$t('API Keys')}</a>
-        </p>
-      </div>
-    </Section>
+          </Callout>
+          <div class="flex flex-col gap-1 text-caption text-ink-muted">
+            <p>{$t('Only affects requests made after you save.')}</p>
+            <p>
+              {$t('A single key can have its own setting.')}
+              <a class="link-inline" href={`${base}/keys`}>{$t('API Keys')}</a>
+            </p>
+          </div>
+        </div>
+      </Card>
 
-    <!-- ——— Logging ——— -->
-    <Section id="logging" title={$t('Logging')}>
-      <SettingGroups>
-        <SettingGroup>
+      <!-- ——— Logging ——— -->
+      <Card id="logging" title={$t('Logging')} span={CARD_SPAN} fit>
+        <div class="setting-rows">
           <SettingRow
             title={$t('Log level')}
             help={$t('How much detail the gateway writes to its logs.')}
@@ -667,7 +680,7 @@
                 {id}
                 aria-describedby={describedby}
                 data-testid="log-level"
-                fullWidth
+                class="w-52"
                 bind:value={form.log_level}
                 options={LOG_LEVEL_OPTIONS.map((level) => ({
                   value: level,
@@ -676,98 +689,99 @@
               />
             {/snippet}
           </SettingRow>
-        </SettingGroup>
-      </SettingGroups>
-    </Section>
+        </div>
+      </Card>
 
-    <!-- ——— Data retention & cleanup ——— -->
-    <Section
-      id="retention"
-      title={$t('Data retention & cleanup')}
-      description={$t(
-        'A scheduled sweep deletes old data per the windows below. Training/audit data is archived to a compressed file before deletion; you can download those archives or clean up immediately.',
-      )}
-    >
-      <SettingGroups>
-        <SettingGroup title={$t('Cleanup schedule')}>
-          <SettingRow
-            title={$t('Enable automatic cleanup')}
-            help={$t('Master switch. When off, nothing is deleted automatically.')}
-          >
-            {#snippet control({ id, describedby, label })}
-              <Switch
-                {id}
-                aria-describedby={describedby}
-                {label}
-                data-testid="cleanup-enabled"
-                bind:checked={form.cleanup_enabled}
-              />
-            {/snippet}
-          </SettingRow>
-          <SettingRow
-            title={$t('Run every (hours)')}
-            help={$t('Interval changes take effect on the next restart.')}
-          >
-            {#snippet control({ id, describedby })}
-              <input
-                {id}
-                aria-describedby={describedby}
-                type="number"
-                min="1"
-                max="168"
-                step="1"
-                data-testid="cleanup-interval-hours"
-                class="input-sm w-full"
-                bind:value={form.cleanup_interval_hours}
-              />
-            {/snippet}
-          </SettingRow>
-          <SettingRow title={$t('Archive before deleting')}>
-            {#snippet control({ id, describedby, label })}
-              <Switch
-                {id}
-                aria-describedby={describedby}
-                {label}
-                data-testid="cleanup-archive-enabled"
-                bind:checked={form.cleanup_archive_enabled}
-              />
-            {/snippet}
-          </SettingRow>
-          <SettingRow
-            title={$t('Compact database automatically')}
-            help={$t(
-              'Once a day, frees the disk space that deleted data still takes up. The database is briefly locked while it runs.',
+      <!-- ——— Data retention & cleanup ——— -->
+      <Card id="retention" title={$t('Cleanup schedule')} span={CARD_SPAN}>
+        <div class="flex flex-col gap-4">
+          <p class="text-body text-ink-muted">
+            {$t(
+              'A scheduled sweep deletes old data per the windows below. Training/audit data is archived to a compressed file before deletion; you can download those archives or clean up immediately.',
             )}
-          >
-            {#snippet control({ id, describedby, label })}
-              <Switch
-                {id}
-                aria-describedby={describedby}
-                {label}
-                data-testid="vacuum-enabled"
-                bind:checked={form.vacuum_enabled}
-              />
-            {/snippet}
-          </SettingRow>
-          <SettingRow title={$t('Run at hour (0-23, server local time)')}>
-            {#snippet control({ id, describedby })}
-              <input
-                {id}
-                aria-describedby={describedby}
-                type="number"
-                min="0"
-                max="23"
-                step="1"
-                data-testid="vacuum-hour"
-                class="input-sm w-full"
-                bind:value={form.vacuum_hour}
-                disabled={!form.vacuum_enabled}
-              />
-            {/snippet}
-          </SettingRow>
-        </SettingGroup>
+          </p>
+          <div class="setting-rows">
+            <SettingRow
+              title={$t('Enable automatic cleanup')}
+              help={$t('Master switch. When off, nothing is deleted automatically.')}
+            >
+              {#snippet control({ id, describedby, label })}
+                <Switch
+                  {id}
+                  aria-describedby={describedby}
+                  {label}
+                  data-testid="cleanup-enabled"
+                  bind:checked={form.cleanup_enabled}
+                />
+              {/snippet}
+            </SettingRow>
+            <SettingRow
+              title={$t('Run every (hours)')}
+              help={$t('Interval changes take effect on the next restart.')}
+            >
+              {#snippet control({ id, describedby })}
+                <input
+                  {id}
+                  aria-describedby={describedby}
+                  type="number"
+                  min="1"
+                  max="168"
+                  step="1"
+                  data-testid="cleanup-interval-hours"
+                  class="input-sm w-28"
+                  bind:value={form.cleanup_interval_hours}
+                />
+              {/snippet}
+            </SettingRow>
+            <SettingRow title={$t('Archive before deleting')}>
+              {#snippet control({ id, describedby, label })}
+                <Switch
+                  {id}
+                  aria-describedby={describedby}
+                  {label}
+                  data-testid="cleanup-archive-enabled"
+                  bind:checked={form.cleanup_archive_enabled}
+                />
+              {/snippet}
+            </SettingRow>
+            <SettingRow
+              title={$t('Compact database automatically')}
+              help={$t(
+                'Once a day, frees the disk space that deleted data still takes up. The database is briefly locked while it runs.',
+              )}
+            >
+              {#snippet control({ id, describedby, label })}
+                <Switch
+                  {id}
+                  aria-describedby={describedby}
+                  {label}
+                  data-testid="vacuum-enabled"
+                  bind:checked={form.vacuum_enabled}
+                />
+              {/snippet}
+            </SettingRow>
+            <SettingRow title={$t('Run at hour (0-23, server local time)')}>
+              {#snippet control({ id, describedby })}
+                <input
+                  {id}
+                  aria-describedby={describedby}
+                  type="number"
+                  min="0"
+                  max="23"
+                  step="1"
+                  data-testid="vacuum-hour"
+                  class="input-sm w-28"
+                  bind:value={form.vacuum_hour}
+                  disabled={!form.vacuum_enabled}
+                />
+              {/snippet}
+            </SettingRow>
+          </div>
+        </div>
+      </Card>
 
-        <SettingGroup title={$t('Retention windows')}>
+      <Card title={$t('Retention windows')} span={CARD_SPAN}>
+        <div class="setting-rows">
           {#each windows as row (row.enabled)}
             <SettingRow title={row.title()} help={row.note()}>
               {#snippet control({ id, describedby, label })}
@@ -790,110 +804,111 @@
               {/snippet}
             </SettingRow>
           {/each}
-        </SettingGroup>
-      </SettingGroups>
-    </Section>
+        </div>
+      </Card>
 
-    <!-- ——— Maintenance: runs now, never part of the save bar ——— -->
-    <Section
-      id="maintenance"
-      title={$t('Maintenance actions')}
-      description={$t(
-        'These actions run immediately. They do not use the save bar, and changes you have not saved are not applied.',
-      )}
-    >
-      {#if cleanupError}
-        <Callout tone="danger">{cleanupError}</Callout>
+      <!-- ——— Maintenance: runs now, never part of the save bar ——— -->
+      <Card id="maintenance" title={$t('Maintenance actions')} span={CARD_SPAN}>
+        <div class="flex flex-col gap-4">
+          <p class="text-body text-ink-muted">
+            {$t(
+              'These actions run immediately. They do not use the save bar, and changes you have not saved are not applied.',
+            )}
+          </p>
+          {#if cleanupError}
+            <Callout tone="danger">{cleanupError}</Callout>
+          {/if}
+          <div class="setting-rows">
+            <SettingRow
+              title={$t('Delete old data now')}
+              help={$t(
+                'This deletes old data immediately using the retention windows above. Categories set to archive are saved to a compressed file first, but the deletion itself cannot be undone.',
+              )}
+            >
+              {#snippet control({ id, describedby })}
+                <button
+                  {id}
+                  aria-describedby={describedby}
+                  type="button"
+                  class="btn-danger-outline"
+                  data-testid="cleanup-run-now"
+                  onclick={() => (confirmingClean = true)}
+                  disabled={cleaning}
+                >
+                  {cleaning ? $t('Cleaning…') : $t('Clean now')}
+                </button>
+              {/snippet}
+            </SettingRow>
+            <SettingRow
+              title={$t('Free up disk space')}
+              help={$t(
+                'This frees up disk space that deleted data still takes up. The database is briefly locked while it runs, so requests in progress may pause until it finishes.',
+              )}
+            >
+              {#snippet control({ id, describedby })}
+                <button
+                  {id}
+                  aria-describedby={describedby}
+                  type="button"
+                  class="btn-secondary"
+                  data-testid="cleanup-vacuum"
+                  onclick={() => (confirmingVacuum = true)}
+                  disabled={vacuuming}
+                >
+                  {vacuuming ? $t('Compacting…') : $t('Compact database')}
+                </button>
+              {/snippet}
+            </SettingRow>
+          </div>
+        </div>
+      </Card>
+
+      {#if lastRun}
+        <Card
+          title={$t('Last run')}
+          meta={`${formatTimestamp(lastRun.finishedAtMs, $locale)} · ${lastRun.trigger} · ${lastRun.ok ? $t('ok') : $t('with errors')}`}
+          span={CARD_SPAN}
+          testid="cleanup-last-run"
+        >
+          <ul class="divide-y divide-border-hair">
+            {#each lastRun.tables as row (row.table)}
+              <li
+                class="flex flex-wrap justify-between gap-x-4 py-2 text-body first:pt-0 last:pb-0"
+              >
+                <span class="font-mono text-ink">{row.table}</span>
+                <span class="text-ink-muted">
+                  {#if row.skipped}
+                    {$t('skipped')}{row.error ? ` (${row.error})` : ''}
+                  {:else}
+                    {row.deletedRows}
+                    {$t('deleted')}{row.archived ? `, ${row.archivedRows} ${$t('archived')}` : ''}
+                  {/if}
+                </span>
+              </li>
+            {/each}
+          </ul>
+        </Card>
       {/if}
 
-      <SettingGroups>
-        <SettingGroup>
-          <SettingRow
-            title={$t('Delete old data now')}
-            help={$t(
-              'This deletes old data immediately using the retention windows above. Categories set to archive are saved to a compressed file first, but the deletion itself cannot be undone.',
-            )}
-          >
-            {#snippet control({ id, describedby })}
-              <button
-                {id}
-                aria-describedby={describedby}
-                type="button"
-                class="btn-danger-outline"
-                data-testid="cleanup-run-now"
-                onclick={() => (confirmingClean = true)}
-                disabled={cleaning}
+      {#if archives.length > 0}
+        <Card title={$t('Archives')} span={ARCHIVES_SPAN}>
+          <ul class="divide-y divide-border-hair">
+            {#each archives as a (a.runId + a.file)}
+              <li
+                class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 text-body first:pt-0 last:pb-0"
               >
-                {cleaning ? $t('Cleaning…') : $t('Clean now')}
-              </button>
-            {/snippet}
-          </SettingRow>
-          <SettingRow
-            title={$t('Free up disk space')}
-            help={$t(
-              'This frees up disk space that deleted data still takes up. The database is briefly locked while it runs, so requests in progress may pause until it finishes.',
-            )}
-          >
-            {#snippet control({ id, describedby })}
-              <button
-                {id}
-                aria-describedby={describedby}
-                type="button"
-                class="btn-secondary"
-                data-testid="cleanup-vacuum"
-                onclick={() => (confirmingVacuum = true)}
-                disabled={vacuuming}
-              >
-                {vacuuming ? $t('Compacting…') : $t('Compact database')}
-              </button>
-            {/snippet}
-          </SettingRow>
-        </SettingGroup>
-
-        {#if lastRun}
-          <SettingGroup title={$t('Last run')} testid="cleanup-last-run">
-            <p class="py-3 text-body font-medium text-ink">
-              {formatTimestamp(lastRun.finishedAtMs, $locale)}
-              · {lastRun.trigger}
-              · {lastRun.ok ? $t('ok') : $t('with errors')}
-            </p>
-            <ul class="divide-y divide-border-hair border-t border-border-hair">
-              {#each lastRun.tables as row (row.table)}
-                <li class="flex flex-wrap justify-between gap-x-4 py-2 text-body">
-                  <span class="font-mono text-ink">{row.table}</span>
-                  <span class="text-ink-muted">
-                    {#if row.skipped}
-                      {$t('skipped')}{row.error ? ` (${row.error})` : ''}
-                    {:else}
-                      {row.deletedRows}
-                      {$t('deleted')}{row.archived ? `, ${row.archivedRows} ${$t('archived')}` : ''}
-                    {/if}
-                  </span>
-                </li>
-              {/each}
-            </ul>
-          </SettingGroup>
-        {/if}
-
-        {#if archives.length > 0}
-          <SettingGroup title={$t('Archives')}>
-            <ul class="divide-y divide-border-hair">
-              {#each archives as a (a.runId + a.file)}
-                <li
-                  class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 text-body"
+                <a class="link-inline break-all" href={archiveDownloadUrl(a)} download
+                  >{a.runId}/{a.file}</a
                 >
-                  <a class="link-inline" href={archiveDownloadUrl(a)} download>{a.runId}/{a.file}</a
-                  >
-                  <span class="text-caption text-ink-muted"
-                    >{formatBytes(a.bytes)} · {formatTimestamp(a.modifiedMs, $locale)}</span
-                  >
-                </li>
-              {/each}
-            </ul>
-          </SettingGroup>
-        {/if}
-      </SettingGroups>
-    </Section>
+                <span class="text-caption text-ink-muted"
+                  >{formatBytes(a.bytes)} · {formatTimestamp(a.modifiedMs, $locale)}</span
+                >
+              </li>
+            {/each}
+          </ul>
+        </Card>
+      {/if}
+    </CardGrid>
 
     {#if confirmingClean}
       <Modal
