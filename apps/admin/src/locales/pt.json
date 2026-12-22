@@ -1779,5 +1779,8 @@
   "{count} dimensions": "{count} dimensões",
   "1 model": "1 modelo",
   "{count} models": "{count} modelos",
-  "1 fact": "1 fato"
+  "1 fact": "1 fato",
+  "{count} account needs attention": "{count} conta precisa de atenção",
+  "{count} error ({rate}%)": "{count} erro ({rate}%)",
+  "{count} key over budget": "{count} chave acima do orçamento"
 }

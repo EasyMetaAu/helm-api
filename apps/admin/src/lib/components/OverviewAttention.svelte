@@ -11,17 +11,23 @@
   let { summary }: { summary: AttentionSummary | null } = $props();
 
   function label(item: AttentionSummary['items'][number]): string {
+    const count = formatCount(item.count);
+    const one = item.count === 1;
     if (item.kind === 'accounts') {
-      return $t('{count} accounts need attention', { count: formatCount(item.count) });
+      return one
+        ? $t('{count} account needs attention', { count })
+        : $t('{count} accounts need attention', { count });
     }
     if (item.kind === 'errors') {
-      return $t('{count} errors ({rate}%)', {
-        count: formatCount(item.count),
-        rate:
-          (item.ratePct ?? 0) < 10 ? (item.ratePct ?? 0).toFixed(1) : Math.round(item.ratePct ?? 0),
-      });
+      const rate =
+        (item.ratePct ?? 0) < 10 ? (item.ratePct ?? 0).toFixed(1) : Math.round(item.ratePct ?? 0);
+      return one
+        ? $t('{count} error ({rate}%)', { count, rate })
+        : $t('{count} errors ({rate}%)', { count, rate });
     }
-    return $t('{count} keys over budget', { count: formatCount(item.count) });
+    return one
+      ? $t('{count} key over budget', { count })
+      : $t('{count} keys over budget', { count });
   }
 
   // A link, not a chip: coloured text with a dot, no border and no fill.

@@ -1779,5 +1779,8 @@
   "{count} dimensions": "{count} dimensions",
   "1 model": "1 model",
   "{count} models": "{count} models",
-  "1 fact": "1 fact"
+  "1 fact": "1 fact",
+  "{count} account needs attention": "{count} account needs attention",
+  "{count} error ({rate}%)": "{count} error ({rate}%)",
+  "{count} key over budget": "{count} key over budget"
 }
