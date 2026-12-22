@@ -81,9 +81,10 @@ export function queryTerms(query: string, mode: "search" | "inject" = "search") 
       negative.push(term);
       return " ";
     });
-  // Automatic recall needs a topic beyond generic fields and answer formatting.
-  // Preserve explicit exclusions and allow literal searches for these fields.
-  const topic = mode === "inject" ? clean.replace(/项目|代号|编号|记录|的/gu, " ") : clean;
+  // With a named topic, matching just a field like “代号” is insufficient.
+  // A deliberate search for the field alone should still find literal hits.
+  const specific = clean.replace(/项目|代号|编号|记录|的/gu, " ");
+  const topic = mode === "search" && !specific.trim() ? clean : specific;
   const positive = new Set<string>();
   for (const word of topic.match(/[\p{Script=Han}]+|[a-z0-9]+(?:[-._/][a-z0-9]+)*/gu) ?? []) {
     if (ignored.has(word)) continue;
@@ -156,6 +157,8 @@ export function rankFacts(
     .map((x) => x.f);
 }
 
+const completion = /(?:任务已完成|目标已完成|已经解决|取消任务|done with|task completed)/i;
+
 export async function shortTerm(
   store: MemoryStore,
   scope: EvidenceScope,
@@ -163,7 +166,7 @@ export async function shortTerm(
   window?: Map<string, number>,
   query?: string,
 ) {
-  if (!scope.threadId || !store.evidenceMessages) return [];
+  if (!scope.threadId || !store.evidenceMessages || (query && completion.test(query))) return [];
   const rows = await store.evidenceMessages({ ...scope, limit: 12, since: +now - 86400000 });
   // Compaction is a hint, never an authority. Only recall a still-retained
   // user turn covered by an active observation, never its unverified prose.
@@ -191,8 +194,7 @@ export async function shortTerm(
   const seen = new Set(window?.keys());
   for (const m of rows) {
     if (m.role !== "user") continue;
-    if (/(?:任务已完成|目标已完成|已经解决|取消任务|done with|task completed)/i.test(m.content))
-      break;
+    if (completion.test(m.content)) break;
     const goal =
       m.content.length <= 512 &&
       /(?:当前目标|卡在|卡点|临时|本次仅|这次只|暂时|blocked by|current goal)/i.test(m.content);
