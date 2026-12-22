@@ -952,7 +952,9 @@
     .recent-result > .status-dot {
       grid-area: dot;
       align-self: end;
-      margin-bottom: 0.3rem;
+      /* The same line box as the time beside it (bottom-aligned like it), so the dot sits on the
+         middle of that line. */
+      line-height: 1.25;
       gap: 0;
       /* Only the dot shows: the word after it is clipped away (it is still in the text, and the
          dot's title says it). */
