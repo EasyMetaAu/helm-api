@@ -144,7 +144,7 @@ Turn memory on per key (`observe` or `inject`). Helm learns short facts and a ru
 - **Storage.** SQLite by default (one file). Postgres or Supabase with one environment variable.
 - **Seven languages** in the console and the portal.
 
-The screenshots come from the admin console of Helm v0.30.159 with invented sample data ([how they were made](docs/11-admin-ui.md#screenshot-provenance)).
+The screenshots come from the admin console of Helm v0.30.160 with invented sample data ([how they were made](docs/11-admin-ui.md#screenshot-provenance)).
 
 ## Calling the gateway
 

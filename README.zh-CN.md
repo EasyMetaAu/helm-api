@@ -144,7 +144,7 @@ Helm 对两类失败区别对待：
 - **存储。** 默认单文件 SQLite；改一个环境变量即可换成 Postgres 或 Supabase。
 - **七种语言**，管理面板和门户都支持。
 
-文中截图取自 Helm v0.30.159 的管理面板，数据均为虚构示例（[制作方式](docs/11-admin-ui.md#screenshot-provenance)）。
+文中截图取自 Helm v0.30.160 的管理面板，数据均为虚构示例（[制作方式](docs/11-admin-ui.md#screenshot-provenance)）。
 
 ## 调用网关
 

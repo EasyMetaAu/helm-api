@@ -82,7 +82,7 @@ tag falls back to `en`.
 ## Screenshot provenance
 
 The images in this chapter and in the READMEs were captured on 2026-12-22 from
-the admin console and portal of **v0.30.159** (the v3 layout), in English, at a
+the admin console and portal of **v0.30.160** (the v3 layout), in English, at a
 1440 px wide browser at 2x pixel density, then cropped to the feature. All data
 is invented: `example.com` accounts, made-up key names, rounded numbers. No live
 gateway was used. The pages were rendered by the Vite dev servers with every
