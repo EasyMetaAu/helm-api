@@ -716,7 +716,10 @@ export async function getSessionRequest(
       if (remainingBytes <= 0) return { status: "unavailable", reason: "session_recovery_limited" };
       const page = await listPage.call(deps.telemetry, sessionRef, {
         afterSequence,
-        limit: meta?.recoveryAfterSequence === undefined ? 100 : 1,
+        limit:
+          meta?.recoveryAfterSequence === undefined
+            ? 100
+            : Math.min(100, Math.max(1, (meta.recoveryRevisionCount ?? 1) - revisions.length)),
         maxBytes: remainingBytes,
       });
       if (page.limited) return { status: "unavailable", reason: "session_recovery_limited" };

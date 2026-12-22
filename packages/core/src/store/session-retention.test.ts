@@ -62,6 +62,11 @@ it("keeps only recent complete PostgreSQL history, with monotonic cursors and te
     expect((await t.listSessionRevisions("s")).map((r) => r.sequence)).toEqual([3, 4]);
     expect((await t.getSessionByRef("s"))?.storedBytes).toBe(28);
     expect((await t.getSessionRevisionMeta("r4"))?.recoveryAfterSequence).toBe(3);
+    const wide = new PgTelemetryStore(db, undefined, 500);
+    await wide.upsertSessionRevision({ ...input, requestId: "r5", parentRequestId: "r4" });
+    expect((await wide.getSessionRevisionMeta("r5"))?.recoveryAfterSequence).toBe(3);
+    await wide.upsertSessionRevision({ ...input, requestId: "r6", parentRequestId: "r3" });
+    expect((await wide.getSessionRevisionMeta("r6"))?.recoveryAfterSequence).toBe(2);
     expect((await t.getSessionByRef("other"))?.revisionCount).toBe(1);
   } finally {
     await db.$close();

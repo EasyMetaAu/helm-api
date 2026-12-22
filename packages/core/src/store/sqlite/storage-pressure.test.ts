@@ -145,6 +145,14 @@ it("restores a fresh checkpoint without charging unrelated earlier segments to t
     const meta = await t.getSessionRevisionMeta("latest");
     expect(meta?.recoveryWireBytes).toBeLessThan(200);
     expect(meta?.recoveryAfterSequence).toBe(1);
+    await t.upsertSessionRevision({ ...input, requestId: "child", parentRequestId: "latest" });
+    const child = await t.getSessionRevisionMeta("child");
+    expect(child?.recoveryAfterSequence).toBe(1);
+    expect(child?.recoveryWireBytes).toBeLessThan(400);
+    await t.upsertSessionRevision({ ...input, requestId: "branch", parentRequestId: "large" });
+    const branch = await t.getSessionRevisionMeta("branch");
+    expect(branch?.recoveryAfterSequence).toBeUndefined();
+    expect(branch?.recoveryWireBytes).toBeGreaterThan(5000);
   } finally {
     db.$sqlite.close();
   }

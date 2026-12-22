@@ -32,3 +32,24 @@ export function retiredSegment<T extends Revision>(rows: readonly T[], limit: nu
   if (first === rows.length || first === 0) return [];
   return rows.slice(Math.max(0, first - 128), first);
 }
+
+interface Cursor {
+  sequence: number;
+  requestId: string;
+  parentRequestId: string | null;
+}
+
+// Walk the target's own parent pointers, not the nearest unrelated root.
+// Descending metadata is bounded to the checkpoint interval. Older chains fall
+// back to the existing full-history budget rather than guessing an ancestor.
+export function recoveryWindow(target: Cursor, previous: readonly Cursor[]) {
+  let current = target;
+  let count = 1;
+  for (const row of previous) {
+    if (current.parentRequestId === null) break;
+    count++;
+    if (row.requestId === current.parentRequestId) current = row;
+  }
+  if (current.parentRequestId !== null || current.sequence <= 1) return {};
+  return { recoveryAfterSequence: current.sequence - 1, recoveryRevisionCount: count };
+}

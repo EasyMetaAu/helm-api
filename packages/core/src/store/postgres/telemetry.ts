@@ -50,7 +50,7 @@ import type {
 } from "../ports.js";
 import { PERSISTED_SESSION_MAX_REVISIONS } from "../ports.js";
 import { selectStreamingSessionRevisions } from "../session-page.js";
-import { retiredSegment } from "../session-retention.js";
+import { recoveryWindow, retiredSegment } from "../session-retention.js";
 import { likeContains } from "../sql-like.js";
 import {
   denormalizedDecisionCost,
@@ -791,7 +791,26 @@ export class PgTelemetryStore implements TelemetryStore {
       .limit(1);
     const row = rows[0];
     if (!row) return null;
-    const after = row.parentRequestId === null && row.sequence > 1 ? row.sequence - 1 : 0;
+    const previous =
+      row.parentRequestId === null
+        ? []
+        : await this.db
+            .select({
+              requestId: sessionRevisions.requestId,
+              parentRequestId: sessionRevisions.parentRequestId,
+              sequence: sessionRevisions.sequence,
+            })
+            .from(sessionRevisions)
+            .where(
+              and(
+                eq(sessionRevisions.sessionRef, row.sessionRef),
+                lt(sessionRevisions.sequence, row.sequence),
+              ),
+            )
+            .orderBy(desc(sessionRevisions.sequence))
+            .limit(127);
+    const window = recoveryWindow(row, previous);
+    const after = window.recoveryAfterSequence ?? 0;
     const recoveryRows = await this.db
       .select({
         bytes: sql<number>`sum(${sessionRevisionWireBytes})`,
@@ -811,7 +830,7 @@ export class PgTelemetryStore implements TelemetryStore {
       requestId: row.requestId,
       sessionRef: row.sessionRef,
       responseBodyStored: row.responseBodyStored,
-      ...(after > 0 ? { recoveryAfterSequence: after } : {}),
+      ...window,
       recoveryWireBytes:
         Number.isSafeInteger(recoveryWireBytes) && recoveryWireBytes >= 0
           ? recoveryWireBytes

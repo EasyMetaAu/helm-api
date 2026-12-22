@@ -511,6 +511,7 @@ export interface SessionRevisionMetaRecord extends SessionContinuationRecord {
   recoveryWireBytes: number | null;
   // Independent checkpoints can be read without replaying earlier segments.
   recoveryAfterSequence?: number;
+  recoveryRevisionCount?: number;
   // Largest decoded revision through the target. Admin uses the same JSON
   // amplification bound as its paging endpoint before offering browser recovery.
   maxRevisionWireBytes: number | null;
