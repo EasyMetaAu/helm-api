@@ -39,7 +39,11 @@
       >
         <span class="tabular-nums text-ink-muted" aria-hidden="true">{group.glyph}</span>
         {group.title}
-        <span class="text-caption font-normal text-ink-muted">{group.all.length}</span>
+        <span class="text-caption font-normal text-ink-muted"
+          >{group.all.length === 1
+            ? $t('1 dimension')
+            : $t('{count} dimensions', { count: group.all.length })}</span
+        >
       </h4>
       <table class="w-full text-body">
         <thead class="sr-only">

@@ -1748,5 +1748,14 @@
   "vs yesterday": "어제 대비",
   "vs the day before": "전날 대비",
   "In": "입력",
-  "Out": "출력"
+  "Out": "출력",
+  "1 lane": "레인 1개",
+  "{count} lanes": "레인 {count}개",
+  "1 rule": "규칙 1개",
+  "{count} rules": "규칙 {count}개",
+  "1 dimension": "차원 1개",
+  "{count} dimensions": "차원 {count}개",
+  "1 model": "모델 1개",
+  "{count} models": "모델 {count}개",
+  "1 fact": "사실 1개"
 }

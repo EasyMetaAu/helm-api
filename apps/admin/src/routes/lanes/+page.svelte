@@ -140,9 +140,15 @@
       {#each groups as group (group.id)}
         {@const open = groupOpen(group.id, group.lanes.length)}
         <div data-testid="lane-group" data-group={group.id}>
-          <CardGrid label={GROUP_TITLE[group.id]()} note={GROUP_HELP[group.id]()}>
+          <CardGrid
+            label={GROUP_TITLE[group.id]()}
+            meta={group.lanes.length === 1
+              ? $t('1 lane')
+              : $t('{count} lanes', { count: group.lanes.length })}
+            metaTestid="section-count"
+            note={GROUP_HELP[group.id]()}
+          >
             {#snippet actions()}
-              <span class="tabular-nums" data-testid="section-count">{group.lanes.length}</span>
               {#if group.lanes.length > LONG_GROUP}
                 <button
                   type="button"

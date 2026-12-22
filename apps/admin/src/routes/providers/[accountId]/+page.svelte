@@ -713,7 +713,9 @@
       <Card
         id="models"
         title={$t('Models')}
-        meta={String(models.length)}
+        meta={models.length === 1
+          ? $t('1 model')
+          : $t('{count} models', { count: models.length })}
         span={{ base: 12, lg: 6 }}
         testid="account-models"
       >

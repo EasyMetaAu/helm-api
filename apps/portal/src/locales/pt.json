@@ -1346,5 +1346,7 @@
   "Responses": "Responses",
   "Rules": "Regras",
   "Browser": "Navegador",
-  "Other client": "Outro cliente"
+  "Other client": "Outro cliente",
+  "1 fact": "1 fato",
+  "{count} facts": "{count} fatos"
 }

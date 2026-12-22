@@ -268,8 +268,8 @@ args = ["-y", "mcp-remote", "${mcpUrl}", "--header", "Authorization:Bearer <KEY>
   <!-- Three vertical steps, each one card: choose a client, apply the configuration, test.
        On a very wide page steps 2 and 3 sit side by side instead of stretching. -->
   <CardGrid testid="connect-grid">
-  <!-- ① Choose a client: one row of options, wrapping on a phone. The selected one has an
-       ink 1px border. -->
+  <!-- ① Choose a client: one row of options, wrapping on a phone. The selected one wears the
+       shared selected surface (soft grey + a filled dot), never an ink border. -->
   <Card title={$t("1. Choose a client")} testid="connect-step-client">
     <div class="flex flex-wrap gap-3" role="tablist" aria-label={$t("Client")}>
       {#each clientTabs as ct (ct.id)}
@@ -280,10 +280,10 @@ args = ["-y", "mcp-remote", "${mcpUrl}", "--header", "Authorization:Bearer <KEY>
           data-testid={`client-${ct.id}`}
           aria-label={ct.label}
           aria-describedby={`client-hint-${ct.id}`}
-          class="flex min-h-11 min-w-0 flex-1 basis-64 cursor-pointer items-center gap-3 rounded-container border bg-surface px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60 {tab ===
+          class="flex min-h-11 min-w-0 flex-1 basis-64 cursor-pointer items-center gap-3 rounded-container border border-border-frame px-4 py-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:cursor-not-allowed disabled:opacity-60 {tab ===
           ct.id
-            ? 'border-ink-strong text-ink'
-            : 'border-border-frame text-ink-body hover:bg-canvas'}"
+            ? 'bg-neutral-soft text-ink'
+            : 'bg-surface text-ink-body hover:bg-canvas'}"
           disabled={testRunning}
           onclick={() => navigate({ client: ct.id, os: osChosen ? os : null })}
         >
@@ -294,6 +294,11 @@ args = ["-y", "mcp-remote", "${mcpUrl}", "--header", "Authorization:Bearer <KEY>
               >{ct.hint}</span
             >
           </span>
+          <span
+            class="stage-dot ml-auto"
+            data-state={tab === ct.id ? "served" : "idle"}
+            aria-hidden="true"
+          ></span>
         </button>
       {/each}
     </div>

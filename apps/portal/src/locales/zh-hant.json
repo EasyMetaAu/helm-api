@@ -1346,5 +1346,7 @@
   "Responses": "Responses 介面",
   "Rules": "規則",
   "Browser": "瀏覽器",
-  "Other client": "其他用戶端"
+  "Other client": "其他用戶端",
+  "1 fact": "1 則事項",
+  "{count} facts": "{count} 則事項"
 }

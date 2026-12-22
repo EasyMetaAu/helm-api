@@ -339,6 +339,10 @@ describe('provider account detail', () => {
       });
       const models = screen.getByTestId('account-models');
       expect(within(models).getAllByRole('listitem')).toHaveLength(20);
+      // The count names its unit, right after the title.
+      expect(within(models).getByRole('heading', { name: 'Models' }).parentElement).toHaveTextContent(
+        'Models · 20 models',
+      );
       expect(within(models).queryByRole('button', { name: /Show the other/ })).toBeNull();
       expect(within(models).getByRole('button', { name: 'Edit models' })).toBeInTheDocument();
     });

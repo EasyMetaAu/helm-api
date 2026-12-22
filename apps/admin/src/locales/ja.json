@@ -1748,5 +1748,14 @@
   "vs yesterday": "昨日比",
   "vs the day before": "前日比",
   "In": "入力",
-  "Out": "出力"
+  "Out": "出力",
+  "1 lane": "1 件のレーン",
+  "{count} lanes": "{count} 件のレーン",
+  "1 rule": "1 件のルール",
+  "{count} rules": "{count} 件のルール",
+  "1 dimension": "1 件のディメンション",
+  "{count} dimensions": "{count} 件のディメンション",
+  "1 model": "1 件のモデル",
+  "{count} models": "{count} 件のモデル",
+  "1 fact": "1 件の事実"
 }

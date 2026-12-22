@@ -70,7 +70,7 @@ describe('policies page', () => {
     const heading = screen.getByRole('heading', { name: 'Rules', level: 2 });
     const rules = heading.closest('[data-ui="card"]') as HTMLElement;
     expect(rules).not.toBeNull();
-    expect(within(rules).getByTestId('policies-count')).toHaveTextContent('2');
+    expect(within(rules).getByTestId('policies-count')).toHaveTextContent(/^2 rules$/);
     expect(within(rules).getAllByTestId('policy-row')).toHaveLength(2);
     expect(within(rules).getByRole('button', { name: /add policy/i })).toBeInTheDocument();
     // The explanation is a muted paragraph in its own card, in the same grid.

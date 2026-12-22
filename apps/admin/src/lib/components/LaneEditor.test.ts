@@ -72,6 +72,12 @@ describe('LaneEditor', () => {
     const rows = within(chain).getAllByTestId('lane-candidate');
     expect(rows[0]).toHaveAttribute('data-primary', 'true');
     expect(rows[1]).not.toHaveAttribute('data-primary');
+    // The primary row is marked by the shared selected surface, a filled disc and a word;
+    // every row keeps the same light frame border (no ink border).
+    expect(rows[0]).toHaveClass('bg-neutral-soft', 'border-border-frame');
+    expect(rows[1]).toHaveClass('bg-surface', 'border-border-frame');
+    expect(rows[0].className).not.toMatch(/border-ink/);
+    expect(within(rows[0] as HTMLElement).getByText('Primary')).toBeInTheDocument();
     // The stored value (`high`) never shows; the plain-language label does.
     const effort = within(card).getByTestId('lane-effort');
     expect(effort).toHaveTextContent('Reasoning effort High');

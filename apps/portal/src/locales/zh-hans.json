@@ -1346,5 +1346,7 @@
   "Responses": "Responses 接口",
   "Rules": "规则",
   "Browser": "浏览器",
-  "Other client": "其他客户端"
+  "Other client": "其他客户端",
+  "1 fact": "1 条事项",
+  "{count} facts": "{count} 条事项"
 }

@@ -299,7 +299,9 @@
       <!-- Read-only: rule dimensions, all of them on the page (the first 12, then a button). -->
       <Card
         title={$t('Rule dimensions')}
-        meta={String(cfg.rules.dimensions.length)}
+        meta={cfg.rules.dimensions.length === 1
+          ? $t('1 dimension')
+          : $t('{count} dimensions', { count: cfg.rules.dimensions.length })}
         level={3}
         span={{ base: 12, xxl: 8 }}
       >
@@ -411,7 +413,7 @@
             movedLabel={(position, total) =>
               $t('Classifier moved to position {position} of {total}', { position, total })}
             rowTestid="classifier-candidate"
-            rowClass="@container flex min-w-0 flex-col gap-3 rounded-node border border-border-frame bg-surface p-4 first:border-ink"
+            rowClass="@container flex min-w-0 flex-col gap-3 rounded-node border border-border-frame bg-surface p-4 first:bg-neutral-soft"
           >
             {#snippet row(candidate, index, handle)}
               <div class="flex flex-wrap items-center justify-between gap-2">

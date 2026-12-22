@@ -1748,5 +1748,14 @@
   "vs yesterday": "较昨天",
   "vs the day before": "较前一天",
   "In": "入",
-  "Out": "出"
+  "Out": "出",
+  "1 lane": "1 个通道",
+  "{count} lanes": "{count} 个通道",
+  "1 rule": "1 条规则",
+  "{count} rules": "{count} 条规则",
+  "1 dimension": "1 个维度",
+  "{count} dimensions": "{count} 个维度",
+  "1 model": "1 个模型",
+  "{count} models": "{count} 个模型",
+  "1 fact": "1 条事项"
 }

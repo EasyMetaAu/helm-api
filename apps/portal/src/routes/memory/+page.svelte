@@ -636,7 +636,9 @@
     <!-- The facts: ONE toolbar row, then a table that loads as you scroll. -->
     <Card
       title={$t("Facts")}
-      meta={formatCount(filteredFacts.length)}
+      meta={filteredFacts.length === 1
+        ? $t("1 fact")
+        : $t("{count} facts", { count: formatCount(filteredFacts.length) })}
       padding="none"
       span={{ base: 12 }}
       testid="memory-facts"

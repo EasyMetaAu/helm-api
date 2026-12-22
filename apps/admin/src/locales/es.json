@@ -1748,5 +1748,14 @@
   "vs yesterday": "vs ayer",
   "vs the day before": "vs el día anterior",
   "In": "Ent.",
-  "Out": "Sal."
+  "Out": "Sal.",
+  "1 lane": "1 lane",
+  "{count} lanes": "{count} lanes",
+  "1 rule": "1 regla",
+  "{count} rules": "{count} reglas",
+  "1 dimension": "1 dimensión",
+  "{count} dimensions": "{count} dimensiones",
+  "1 model": "1 modelo",
+  "{count} models": "{count} modelos",
+  "1 fact": "1 hecho"
 }

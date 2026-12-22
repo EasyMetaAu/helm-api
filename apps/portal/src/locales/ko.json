@@ -1346,5 +1346,7 @@
   "Responses": "Responses",
   "Rules": "규칙",
   "Browser": "브라우저",
-  "Other client": "기타 클라이언트"
+  "Other client": "기타 클라이언트",
+  "1 fact": "사실 1개",
+  "{count} facts": "사실 {count}개"
 }
