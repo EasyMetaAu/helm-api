@@ -14,7 +14,8 @@
     },
     "./helm.css": "./src/styles/helm.css",
     "./request-detail/selection": "./src/request-detail/selection.ts",
-    "./shell/nav": "./src/shell/nav.ts"
+    "./shell/nav": "./src/shell/nav.ts",
+    "./memory": "./src/memory.ts"
   },
   "scripts": {
     "typecheck": "svelte-check --tsconfig ./tsconfig.json",

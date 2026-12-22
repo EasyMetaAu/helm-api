@@ -3,7 +3,7 @@ import {
   SKIP_REASON_TEXT,
   THREAD_SOURCE_TEXT,
   WRITEBACK_TEXT,
-} from "@helm/ui";
+} from "@helm/ui/memory";
 import { describe, expect, it } from "vitest";
 import {
   type Tr,
