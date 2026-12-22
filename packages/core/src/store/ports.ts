@@ -1763,6 +1763,8 @@ export interface OAuthResetPeriodStore {
 }
 
 export interface OAuthTokenStore {
+  // A temporary gateway draining traffic may adopt credentials but must never rotate them.
+  readonly refreshDisabled?: boolean;
   // Load the stored credential for a provider/account, or null if none.
   get(providerId: string, account: string): Promise<OAuthTokenRecord | null>;
   // Upsert (login + every rotation write-back). Overwrites the row for the

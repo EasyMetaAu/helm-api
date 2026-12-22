@@ -576,6 +576,14 @@ export function createTokenManager(deps: TokenManagerDeps): TokenManager {
         invalidatedAccess = null;
         return;
       }
+      if (store.refreshDisabled) {
+        throw new TokenRefreshError(
+          "credential refresh belongs to the primary gateway",
+          null,
+          false,
+          true,
+        );
+      }
       await doPresetRefresh();
       forcedRefresh = false;
       invalidatedAccess = null;

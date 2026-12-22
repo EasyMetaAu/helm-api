@@ -226,6 +226,15 @@ Configuration comes from **files** and **environment variables**, and env vars
     `HELM_MEMORY_WORKER_CONCURRENCY` (default `3`, capped at `8` to avoid a
     background LLM fan-out spike on small self-hosted machines). Cleanup can be
     disabled wholesale with `HELM_CLEANUP_DISABLED=1`.
+  - For a short, migration-free handover only, `HELM_DRAIN_STANDBY=1`
+    starts a temporary gateway against the same Store. It requires an active
+    internal user, authenticates loopback calls with its own in-memory key,
+    skips scheduled work and never rotates preset OAuth credentials. Confirm
+    sufficient credential lifetime and identical configuration before routing
+    new connections. Keep only one primary, allow existing streams to finish,
+    and avoid concurrent administration. This mode does not coordinate
+    process-local concurrency limits or provide a general multi-writer cluster.
+    Leave the variable unset on the permanent gateway.
   - Write/runtime safety knobs: `HELM_AUTH_CACHE_TTL_MS`,
     `HELM_WRITE_QUEUE_FLUSH_MS`, `HELM_WRITE_QUEUE_MAX_DEPTH`,
     `HELM_MEMORY_INJECT_TOKEN_BUDGET`, and `HELM_SHUTDOWN_DRAIN_MS`.
