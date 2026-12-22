@@ -229,45 +229,65 @@ describe('settings layout', () => {
     'vacuum-hour',
   ];
 
-  it('puts every setting in a shared row inside a group, so all controls share one axis', () => {
+  it('puts every setting in a row inside a card, so its label sits right beside its control', () => {
     render(SettingsPage, { data });
     for (const testid of CONTROLS) {
       const control = screen.getByTestId(testid);
       const row = control.closest('.setting-row');
       expect(row, testid).not.toBeNull();
-      expect(row?.parentElement, testid).toHaveAttribute('data-ui', 'setting-rows');
-      expect(row?.closest('[data-ui="setting-group"]'), testid).not.toBeNull();
+      expect(row?.closest('[data-ui="card"]'), testid).not.toBeNull();
+      expect(row?.closest('[data-ui="setting-group"]'), testid).toBeNull();
     }
   });
 
-  it('is flat: sections with a 20px heading, no card boxes, no rail beside the content', () => {
+  it('sits on the v3 canvas as one grid of titled cards; each section starts at a card', () => {
     render(SettingsPage, { data });
-    expect(document.querySelector('.card')).toBeNull();
+    expect(screen.getByTestId('settings-page')).toHaveAttribute('data-canvas', 'true');
     const titles = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
     expect(titles).toEqual([
-      'Traffic controls',
+      'Routing',
+      'Rate limiting',
+      'Request queueing',
+      'Subscription account queue',
       'Privacy and content recording',
       'Logging',
-      'Data retention & cleanup',
+      'Cleanup schedule',
+      'Retention windows',
       'Maintenance actions',
     ]);
-    for (const id of SECTIONS)
-      expect(document.getElementById(id)).toHaveAttribute('data-ui', 'section');
+    for (const id of SECTIONS) {
+      // The index entry scrolls to the first card of its section.
+      expect(document.getElementById(id), id).toHaveAttribute('data-ui', 'card');
+    }
+    expect(document.querySelector('[data-ui="section"]')).toBeNull();
   });
 
-  it('names the groups inside the sections that have several', () => {
+  it('shows the section intro texts inside their first card', () => {
     render(SettingsPage, { data });
-    const traffic = document.getElementById('traffic') as HTMLElement;
-    const groups = within(traffic)
-      .getAllByRole('heading', { level: 3 })
-      .map((h) => h.textContent);
-    expect(groups).toEqual(['Routing', 'Rate limiting', 'Request queueing']);
     const retention = document.getElementById('retention') as HTMLElement;
+    expect(within(retention).getByText(/A scheduled sweep deletes old data/)).toBeInTheDocument();
+    const maintenance = document.getElementById('maintenance') as HTMLElement;
+    expect(within(maintenance).getByText(/These actions run immediately/)).toBeInTheDocument();
+  });
+
+  it('keeps the account-queue switch and its two numbers together in their own card', () => {
+    render(SettingsPage, { data });
+    const card = screen.getByTestId('user-message-queue-enabled').closest('[data-ui="card"]');
+    expect(card).not.toBeNull();
+    expect(within(card as HTMLElement).getByTestId('user-message-queue-delay')).toBeInTheDocument();
     expect(
-      within(retention)
-        .getAllByRole('heading', { level: 3 })
-        .map((h) => h.textContent),
-    ).toEqual(['Cleanup schedule', 'Retention windows']);
+      within(card as HTMLElement).getByTestId('user-message-queue-timeout'),
+    ).toBeInTheDocument();
+    expect(
+      within(card as HTMLElement).queryByTestId('concurrency-queue-enabled'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('puts the privacy warning inside the privacy card, as a callout', () => {
+    render(SettingsPage, { data });
+    const callout = document.querySelector('#privacy [data-ui="callout"]');
+    expect(callout).not.toBeNull();
+    expect(callout).toHaveTextContent(/Privacy note/);
   });
 
   it('keeps help text visible beside its setting (no tooltip)', () => {

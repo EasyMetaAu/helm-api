@@ -47,6 +47,16 @@ describe("Admin login page", () => {
     expect(html).not.toContain(AUTH.password);
   });
 
+  it("follows the v3 look: a white card on the flat grey canvas, no glow, drop shadow or blur", async () => {
+    const res = await appWithLogin().request("/admin/login");
+    const html = await res.text();
+    const css = html.match(/<style[^>]*>([\s\S]*?)<\/style>/)?.[1] ?? "";
+    expect(css).toContain("#f4f4f6");
+    expect(css).not.toMatch(/box-shadow:[^;}]*rgba/);
+    expect(css).not.toContain("radial-gradient");
+    expect(css).not.toContain("backdrop-filter");
+  });
+
   it("sets a hardened session cookie and redirects after valid credentials", async () => {
     const res = await appWithLogin().request(
       "/admin/login",

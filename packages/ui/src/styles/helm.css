@@ -524,6 +524,11 @@
   .ui-card-grid > [data-ui='card'] {
     grid-column: span var(--span, 12);
   }
+  /* While one card of a grid is being edited in place (it marks its body `data-open`), its
+     row-mates keep their own height instead of stretching to the open card's. */
+  .ui-card-grid:has([data-open='true']) > [data-ui='card']:not(:has([data-open='true'])) {
+    align-self: start;
+  }
   @container page (width >= 40rem) {
     .ui-card-grid > [data-ui='card'] {
       grid-column: span var(--span-md, var(--span, 12));
@@ -1601,6 +1606,20 @@
   @container page (width >= 103rem) {
     .setting-groups {
       column-count: 2;
+    }
+  }
+  /* v3: a setting row inside a `Card` (a size container named `card`). The title and help
+     text sit on the left and the control right beside them, on the card's right edge: a
+     control is never half a screen from its label, whatever the page width. Under 30rem the
+     control drops under the text. */
+  @container card (width >= 30rem) {
+    .ui-card .setting-row {
+      grid-template-columns: minmax(0, 1fr) auto;
+      column-gap: 1.5rem;
+      align-items: center;
+    }
+    .ui-card .setting-row > :last-child {
+      justify-content: flex-end;
     }
   }
   /* A save bar inside a v2 `Page` cancels the page padding by its token, not a fixed 16/32. */
