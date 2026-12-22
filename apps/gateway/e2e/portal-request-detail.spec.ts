@@ -88,6 +88,9 @@ test("Portal shows the full owned request trail and loads upstream bodies with b
   });
   await page.goto("/portal/requests/portal-detail");
   await expect(page.getByTestId("request-summary")).toContainText("My key");
+  // The routing stage draws the route; the full step-by-step list opens under it.
+  await expect(page.getByTestId("routing-stage")).toBeVisible();
+  await page.getByTestId("stage-steps-toggle").click();
   for (const id of [
     "chain-classifier",
     "chain-eval",

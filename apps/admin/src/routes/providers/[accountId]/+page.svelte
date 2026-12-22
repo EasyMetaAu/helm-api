@@ -1,12 +1,14 @@
 <script lang="ts">
   import {
+    BrandIcon,
     Callout,
+    Card,
+    CardGrid,
     type DataColumn,
     DataTable,
     EmptyState,
     FactGrid,
     Page,
-    Section,
     SectionNav,
     Segmented,
     StatStrip,
@@ -352,6 +354,7 @@
       testid: 'account-stat-cost',
     },
   ]);
+  const noUsage = $derived(windowKeys.length === 0 && history.length === 0);
   const windowOptions = $derived(
     windowKeys.map((key) => ({
       value: key,
@@ -424,8 +427,40 @@
   });
 </script>
 
-<Page title={displayAccount($accountPrivacy, data.providerId, data.account)} testid="account-page">
+{#snippet quotaActions()}
+  {#if listQuota}
+    <QuotaDetails
+      quota={listQuota}
+      labelOf={(w) => windowLabel(w.key, w.windowMinutes)}
+      stale={Date.now() - listQuota.capturedAt > 300_000}
+    />
+  {/if}
+{/snippet}
+
+{#snippet periodActions()}
+  {#if windowKeys.length > 1}
+    <Segmented
+      label={$t('Reset window')}
+      value={activeKey ?? ''}
+      options={windowOptions}
+      onchange={(key) => (activeKey = key)}
+    />
+  {:else if activeKey}
+    <span class="badge-neutral">{windowOptions[0]?.label}</span>
+  {/if}
+{/snippet}
+
+{#snippet trendActions()}
+  <Segmented label={$t('Usage history')} bind:value={granularity} options={granularityOptions} />
+{/snippet}
+
+<Page
+  title={displayAccount($accountPrivacy, data.providerId, data.account)}
+  testid="account-page"
+  canvas
+>
   {#snippet titleExtra()}
+    <BrandIcon kind="provider" name={data.providerId} size="md" />
     <code class="font-mono text-body text-ink-muted">{data.providerId}</code>
     {#if manageable && status.label}
       {#if status.tone === 'ok'}
@@ -513,80 +548,116 @@
     testid="account-sections"
   />
 
-  <Section id="overview" title={$t('Quota and balance')} testid="account-overview">
-    {#snippet actions()}
-      {#if listQuota}
-        <QuotaDetails
-          quota={listQuota}
-          labelOf={(w) => windowLabel(w.key, w.windowMinutes)}
-          stale={Date.now() - listQuota.capturedAt > 300_000}
-        />
+  <!-- Canvas + cards: quota and the period's numbers side by side (and the trend too on a very
+       wide page: 4 + 4 + 4), the trend across the full width below that, then the history,
+       models and settings. -->
+  <CardGrid>
+    <Card
+      id="overview"
+      title={$t('Quota and balance')}
+      actions={quotaActions}
+      span={{ base: 12, lg: 6, xxl: 4 }}
+      testid="account-overview"
+    >
+      {#if quotaRows.length === 0}
+        <p class="text-body text-ink-muted">{$t('Quota unavailable')}</p>
+      {:else}
+        <QuotaRows windows={quotaRows} />
       {/if}
-    {/snippet}
-    {#if quotaRows.length === 0}
-      <p class="text-body text-ink-muted">{$t('Quota unavailable')}</p>
-    {:else}
-      <QuotaRows windows={quotaRows} />
-    {/if}
-  </Section>
+    </Card>
 
-  <Section id="usage" title={$t('Current period')} testid="account-current-period">
-    {#snippet actions()}
-      {#if windowKeys.length > 1}
-        <Segmented
-          label={$t('Reset window')}
-          value={activeKey ?? ''}
-          options={windowOptions}
-          onchange={(key) => (activeKey = key)}
-        />
-      {:else if activeKey}
-        <span class="badge-neutral">{windowOptions[0]?.label}</span>
+    <Card
+      id="usage"
+      title={$t('Current period')}
+      actions={periodActions}
+      padding={noUsage ? 'md' : 'none'}
+      span={{ base: 12, lg: 6, xxl: 4 }}
+      testid="account-current-period"
+    >
+      {#if noUsage}
+        <EmptyState title={$t('No usage recorded for this account yet.')} />
+      {:else}
+        <StatStrip items={periodStats} variant="cells" testid="account-period-stats" />
+        {#if currentPeriod}
+          <!-- The period's own span and how much of its limit is gone: fills the card the
+               quota neighbour makes tall, with something worth reading. -->
+          <div class="flex flex-col gap-3 border-t border-border-hair p-[var(--space-card)]">
+            <p class="text-body text-ink-muted" data-testid="account-period-range">
+              {formatTimestamp(currentPeriod.periodStartMs, $locale)} – {formatTimestamp(
+                currentPeriod.periodEndMs,
+                $locale,
+              )}
+            </p>
+            {#if currentPeriod.usedPercent != null}
+              <div class="flex flex-col gap-1.5">
+                <div class="flex items-baseline justify-between gap-3">
+                  <span class="text-body text-ink-muted">{$t('Used')}</span>
+                  <span class="text-title font-semibold tabular-nums text-ink"
+                    >{Math.round(currentPeriod.usedPercent)}%</span
+                  >
+                </div>
+                <div
+                  class="progress-track"
+                  role="progressbar"
+                  aria-label={$t('Used')}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={Math.round(currentPeriod.usedPercent)}
+                >
+                  <div
+                    class="progress-bar bg-ink"
+                    style:width="{Math.min(100, Math.max(0, currentPeriod.usedPercent))}%"
+                  ></div>
+                </div>
+              </div>
+            {/if}
+          </div>
+        {/if}
       {/if}
-    {/snippet}
-    {#if windowKeys.length === 0 && history.length === 0}
-      <EmptyState title={$t('No usage recorded for this account yet.')} />
-    {:else}
-      <StatStrip items={periodStats} testid="account-period-stats" />
-      {#if currentPeriod?.approximate || currentPeriod?.partial}
-        <p class="text-caption text-ink-muted">
-          {#if currentPeriod.approximate}≈{/if}
-          {#if currentPeriod.partial}{$t('(partial)')}{/if}
-        </p>
-      {/if}
-      {#if isScopedWindow}
-        <Callout tone="warn">
-          {$t(
-            'This window caps one model, but the history below is account-wide (usage is not tracked per model). Use “Used %” for this window’s own consumption.',
-          )}
-        </Callout>
-      {/if}
+      {#snippet footer()}
+        {#if currentPeriod?.approximate || currentPeriod?.partial}
+          <p>
+            {#if currentPeriod.approximate}≈{/if}
+            {#if currentPeriod.partial}{$t('(partial)')}{/if}
+          </p>
+        {/if}
+        {#if isScopedWindow}
+          <p>
+            {$t(
+              'This window caps one model, but the history below is account-wide (usage is not tracked per model). Use “Used %” for this window’s own consumption.',
+            )}
+          </p>
+        {/if}
+      {/snippet}
+    </Card>
 
-      <div class="flex flex-col gap-3" data-testid="account-trend">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-heading font-semibold text-ink">{$t('Usage trend')}</h3>
-          <Segmented
-            label={$t('Usage history')}
-            bind:value={granularity}
-            options={granularityOptions}
-          />
-        </div>
+    {#if windowKeys.length > 0 || history.length > 0}
+      <Card
+        title={$t('Usage trend')}
+        actions={trendActions}
+        span={{ base: 12, xxl: 4 }}
+        testid="account-trend"
+      >
         {#if trend.length > 0}
           <!-- Each column is a full-height flex item so the bar inside can size to a
-               percentage of the h-40 track (a % height needs a parent with a resolved
-               height: the column itself must be h-full, not shrink-to-content). -->
-          <div class="flex h-40 items-end gap-1">
+               percentage of the track (a % height needs a parent with a resolved height: the
+               column itself must be h-full, not shrink-to-content). A bar is a light tint
+               with a solid cap on top; the running period takes the accent colour. -->
+          <div class="trend-bars">
             {#each trend as p, i (i)}
-              <div class="flex h-full flex-1 items-end">
+              <div class="trend-col">
                 <div
                   data-testid="account-trend-bar"
-                  class={`w-full rounded-t ${p === currentPeriod ? 'bg-emerald-400' : p.partial ? 'bg-border-control' : 'bg-indigo-400'}`}
+                  class="trend-bar"
+                  data-current={p === currentPeriod ? 'true' : undefined}
+                  data-partial={p.partial ? 'true' : undefined}
                   style={`height: ${Math.max(2, (p.tokens / trendMax) * 100)}%`}
                   title={`${periodLabel(p)} — ${formatTokens(p.tokens)} ${$t('Tokens')}${p.partial ? ` ${$t('(partial)')}` : ''}`}
                 ></div>
               </div>
             {/each}
           </div>
-          <div class="flex justify-between text-caption text-ink-muted">
+          <div class="mt-3 flex justify-between text-caption text-ink-muted">
             <span>{formatDate(trend[0]!.periodStartMs, $locale)}</span>
             <span>{formatTokens(trendMax)} {$t('Tokens')}</span>
             <span>{formatDate(periodLastDay(trend[trend.length - 1]!), $locale)}</span>
@@ -594,130 +665,133 @@
         {:else}
           <EmptyState title={$t('No usage recorded for this account yet.')} />
         {/if}
-      </div>
+      </Card>
     {/if}
-  </Section>
 
-  {#if history.length > 0}
-    <Section
-      title={$t('Usage history')}
-      description={$t(
-        'Token usage per quota reset period. Periods marked ≈ have approximate boundaries.',
-      )}
-      testid="account-history"
-    >
-      <DataTable
-        columns={historyColumns}
-        rows={historyRows}
-        rowKey={(p) => `${p.windowKey}-${p.periodStartMs}`}
-        stackBelow="compact"
-        onMore={history.length > shownRows ? () => (shownRows += HISTORY_BATCH) : undefined}
+    {#if history.length > 0}
+      <Card
+        title={$t('Usage history')}
+        meta={$t(
+          'Token usage per quota reset period. Periods marked ≈ have approximate boundaries.',
+        )}
+        padding="none"
+        testid="account-history"
       >
-        {#snippet cell(p, column)}
-          {#if column.id === 'period'}
-            {periodLabel(p)}
-            {#if p === currentPeriod}
-              <span class="badge-ok ml-1">{$t('Current period')}</span>
+        <DataTable
+          columns={historyColumns}
+          rows={historyRows}
+          rowKey={(p) => `${p.windowKey}-${p.periodStartMs}`}
+          stackBelow="compact"
+          onMore={history.length > shownRows ? () => (shownRows += HISTORY_BATCH) : undefined}
+        >
+          {#snippet cell(p, column)}
+            {#if column.id === 'period'}
+              {periodLabel(p)}
+              {#if p === currentPeriod}
+                <span class="badge-ok ml-1">{$t('Current period')}</span>
+              {/if}
+              {#if p.approximate}
+                <span class="ml-1 text-caption text-ink-muted">≈</span>
+              {/if}
+              {#if p.partial}
+                <span class="ml-1 text-caption text-warning-fg">{$t('(partial)')}</span>
+              {/if}
+            {:else if column.id === 'requests'}
+              <span class="font-mono">{formatCount(p.requests)}</span>
+            {:else if column.id === 'tokens'}
+              <span class="font-mono">{formatTokens(p.tokens)}</span>
+            {:else if column.id === 'cost'}
+              <span class="font-mono">{formatUsd(p.costUsd)}</span>
+            {:else}
+              <span class="font-mono"
+                >{granularity === 'period' && p.usedPercent != null
+                  ? `${Math.round(p.usedPercent)}%`
+                  : '—'}</span
+              >
             {/if}
-            {#if p.approximate}
-              <span class="ml-1 text-caption text-ink-muted">≈</span>
-            {/if}
-            {#if p.partial}
-              <span class="ml-1 text-caption text-warning-fg">{$t('(partial)')}</span>
-            {/if}
-          {:else if column.id === 'requests'}
-            <span class="font-mono">{formatCount(p.requests)}</span>
-          {:else if column.id === 'tokens'}
-            <span class="font-mono">{formatTokens(p.tokens)}</span>
-          {:else if column.id === 'cost'}
-            <span class="font-mono">{formatUsd(p.costUsd)}</span>
-          {:else}
-            <span class="font-mono"
-              >{granularity === 'period' && p.usedPercent != null
-                ? `${Math.round(p.usedPercent)}%`
-                : '—'}</span
-            >
-          {/if}
+          {/snippet}
+        </DataTable>
+      </Card>
+    {/if}
+
+    {#if manageable && provider && accountRow}
+      <Card id="models" title={$t('Models')} meta={String(models.length)} testid="account-models">
+        {#snippet actions()}
+          <button
+            type="button"
+            class="btn-secondary"
+            onclick={() => dialogs?.manage(provider, accountRow.account, 'models')}
+            >{$t('Edit models')}</button
+          >
         {/snippet}
-      </DataTable>
-    </Section>
-  {/if}
-
-  {#if manageable && provider && accountRow}
-    <Section id="models" title={$t('Models')} count={models.length} testid="account-models">
-      {#snippet actions()}
-        <button
-          type="button"
-          class="btn-secondary"
-          onclick={() => dialogs?.manage(provider, accountRow.account, 'models')}
-          >{$t('Edit models')}</button
-        >
-      {/snippet}
-      {#if models.length === 0}
-        <p class="text-body text-ink-muted">{$t('No models')}</p>
-      {:else}
-        <ul class="m-0 flex list-none flex-wrap gap-2 p-0">
-          {#each shownModels as model (model)}
-            <li class="badge-neutral max-w-full truncate font-mono">{model}</li>
-          {/each}
-        </ul>
-        {#if shownModels.length < models.length}
-          <div>
-            <button type="button" class="btn-secondary" onclick={() => (allModels = true)}
-              >{$t('Show the other {count}', { count: models.length - shownModels.length })}</button
-            >
-          </div>
+        {#if models.length === 0}
+          <p class="text-body text-ink-muted">{$t('No models')}</p>
+        {:else}
+          <ul class="m-0 flex list-none flex-wrap gap-2 p-0">
+            {#each shownModels as model (model)}
+              <li class="badge-neutral max-w-full truncate font-mono">{model}</li>
+            {/each}
+          </ul>
+          {#if shownModels.length < models.length}
+            <div>
+              <button type="button" class="btn-secondary" onclick={() => (allModels = true)}
+                >{$t('Show the other {count}', {
+                  count: models.length - shownModels.length,
+                })}</button
+              >
+            </div>
+          {/if}
         {/if}
-      {/if}
-    </Section>
+      </Card>
 
-    <Section id="settings" title={$t('Account settings')}>
-      {#snippet actions()}
-        <button
-          type="button"
-          class="btn-secondary"
-          aria-expanded={editingSettings}
-          onclick={() => (editingSettings = !editingSettings)}
-          >{editingSettings ? $t('Done') : $t('Edit settings')}</button
-        >
-      {/snippet}
-      {#if editingSettings}
-        <div class="flex flex-col gap-4" data-testid="account-settings">
-          <AccountSettings
-            priority={accountRow.priority}
-            saving={savingSchedule}
-            options={settingOptions()}
-            proxy={proxyView}
-            onpriority={savePriority}
-            ontoggle={(id, next) => updateSchedule({ [id]: next })}
-          />
-          <div class="flex flex-wrap items-center gap-2 border-t border-border-hair pt-4">
-            <span class="text-body text-ink-muted">{$t('More settings')}</span>
-            <button
-              type="button"
-              class="btn-secondary"
-              onclick={() => dialogs?.manage(provider, accountRow.account, 'proxy')}
-              >{$t('Proxy')}</button
-            >
-            <button
-              type="button"
-              class="btn-secondary"
-              onclick={() => dialogs?.manage(provider, accountRow.account, 'schedule')}
-              >{$t('Schedule')}</button
-            >
-            {#if data.providerId === 'anthropic'}
+      <Card id="settings" title={$t('Account settings')}>
+        {#snippet actions()}
+          <button
+            type="button"
+            class="btn-secondary"
+            aria-expanded={editingSettings}
+            onclick={() => (editingSettings = !editingSettings)}
+            >{editingSettings ? $t('Done') : $t('Edit settings')}</button
+          >
+        {/snippet}
+        {#if editingSettings}
+          <div class="flex flex-col gap-4" data-testid="account-settings">
+            <AccountSettings
+              priority={accountRow.priority}
+              saving={savingSchedule}
+              options={settingOptions()}
+              proxy={proxyView}
+              onpriority={savePriority}
+              ontoggle={(id, next) => updateSchedule({ [id]: next })}
+            />
+            <div class="flex flex-wrap items-center gap-2 border-t border-border-hair pt-4">
+              <span class="text-body text-ink-muted">{$t('More settings')}</span>
               <button
                 type="button"
                 class="btn-secondary"
-                onclick={() => dialogs?.manage(provider, accountRow.account, 'timezone')}
-                >{$t('Timezone')}</button
+                onclick={() => dialogs?.manage(provider, accountRow.account, 'proxy')}
+                >{$t('Proxy')}</button
               >
-            {/if}
+              <button
+                type="button"
+                class="btn-secondary"
+                onclick={() => dialogs?.manage(provider, accountRow.account, 'schedule')}
+                >{$t('Schedule')}</button
+              >
+              {#if data.providerId === 'anthropic'}
+                <button
+                  type="button"
+                  class="btn-secondary"
+                  onclick={() => dialogs?.manage(provider, accountRow.account, 'timezone')}
+                  >{$t('Timezone')}</button
+                >
+              {/if}
+            </div>
           </div>
-        </div>
-      {:else}
-        <FactGrid items={settingFacts} testid="account-settings-summary" />
-      {/if}
-    </Section>
-  {/if}
+        {:else}
+          <FactGrid items={settingFacts} testid="account-settings-summary" />
+        {/if}
+      </Card>
+    {/if}
+  </CardGrid>
 </Page>

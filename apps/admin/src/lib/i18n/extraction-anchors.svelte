@@ -137,6 +137,17 @@
   {$t('OpenAI blocked Codex usage for {account}.')}
   {$t('The request succeeded; stream completion was not recorded.')}
   {$t('No completion evidence was recorded.')}
+  <!-- Request detail routing stage (@helm/ui request-detail/RoutingStage, stage.ts; passed as `t`) -->
+  {$t('No model answered this request')}
+  {$t('{model} started answering, but the response was cut off')}
+  {$t('{model} answered in {time} on the first try')}
+  {$t('{model} answered in {time} after 1 fallback')}
+  {$t('{model} answered in {time} after {count} fallbacks')}
+  {$t('Answered')}{$t('Cut off')}{$t('Not reached')}{$t('Decided')}{$t('Ran, did not decide')}
+  {$t('not triggered')}{$t('Candidates, in fallback order')}{$t('Attempts')}{$t('Step by step')}
+  {$t('Rules')}{$t('Eval')}{$t('Policy')}{$t('Chat')}{$t('Responses')}{$t('Messages')}{$t('Gemini')}
+  {$t('Request')}{$t('Result')}{$t('Classification')}{$t('Succeeded')}{$t('Failed')}
+  {$t('Show fewer')}{$t('Show the other {count}')}{$t('First token')}{$t('Fallbacks')}
   <!-- Lanes page: descriptions of the shipped lanes (lib/lane-purposes.ts, rendered via translate(variable)) -->
   {$t('Cheap and fast for simple tasks')}
   {$t('Default quality/cost tradeoff (classification fallback terminal)')}

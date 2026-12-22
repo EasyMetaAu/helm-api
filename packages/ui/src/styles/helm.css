@@ -94,6 +94,9 @@
   --color-surface-300: var(--color-slate-100);
   --color-surface-content: var(--color-slate-700); /* tooltip text, axis/grid strokes */
 
+  /* — v3 canvas: pages built from cards sit on a light neutral grey, cards are white — */
+  --color-surface-canvas: #f4f4f6;
+
   /* — Type scale: five sizes, two weights (400 / 600). Use via text-caption … text-display
      or the recipes below; do not hand-pick text-xl / text-2xl. — */
   --text-caption: 0.75rem; /* 12/16 labels, hints, table heads */
@@ -108,10 +111,17 @@
   --text-section--line-height: 1.75rem;
   --text-display: 1.75rem; /* 28/36 page titles, KPI values */
   --text-display--line-height: 2.25rem;
+  /* v3 additions: the card title (15/22) and the big number of a KPI cell (32/36). */
+  --text-title: 0.9375rem;
+  --text-title--line-height: 1.375rem;
+  --text-stat: 2rem;
+  --text-stat--line-height: 2.25rem;
 
-  /* — Radius: two tiers only — */
+  /* — Radius: two tiers only, plus the v3 card — */
   --radius-control: 0.25rem; /* buttons, inputs, pills (rounded) */
   --radius-container: 0.5rem; /* cards, dialogs, tables (rounded-lg) */
+  --radius-card: 0.875rem; /* v3 card (14px) */
+  --radius-node: 0.625rem; /* rows and node cards inside a card (10px) */
 }
 
 /* Chart palette — ONE categorical palette for every chart (trend series, donut
@@ -137,6 +147,9 @@
   --space-page: 1rem;
   --space-section: 2rem;
   --space-panel: 1rem;
+  /* v3 cards: inner padding 20 (24 from a 40rem page) and the gap between cards 16 (20). */
+  --space-card: 1.25rem;
+  --space-card-gap: 1rem;
 }
 
 /* The soft drop shadow LayerChart's tooltip applies via `elevation-1`. Without
@@ -429,11 +442,234 @@
       --space-page: 2rem;
       --space-section: 2.5rem;
       --space-panel: 1.5rem;
+      --space-card: 1.5rem;
     }
   }
   @container page (width >= 72rem) {
     .ui-page-body {
       --space-page: 2.5rem;
+      --space-card-gap: 1.25rem;
+    }
+  }
+
+  /* — v3: canvas + cards (@helm/ui Card, CardGrid; Page `canvas`) —
+     A canvas page sits on a light neutral grey; content lives in white cards with a soft
+     1px border, radius 14 and NO shadow. `main` takes the grey (the page itself can be
+     shorter than the window). Cards are laid on a 12-column grid whose spans each card
+     states per PAGE width (40 / 64 / 96 / 128rem), never per viewport. */
+  main:has(.ui-page[data-canvas='true']) {
+    /* `main` carries the `bg-surface` utility in the shell, which outranks a component rule. */
+    background-color: var(--color-surface-canvas) !important;
+  }
+  .ui-page[data-canvas='true'] .ui-page-body {
+    --space-section: 1.5rem;
+    /* A sticky strip (section tabs) wears the canvas grey, not white. */
+    --nav-bg: var(--color-surface-canvas);
+  }
+  .ui-card {
+    container: card / inline-size;
+    @apply flex min-w-0 scroll-mt-16 flex-col rounded-card border border-border-frame bg-surface;
+  }
+  .ui-card-head {
+    @apply flex flex-wrap items-center justify-between gap-x-4 gap-y-2;
+    padding: var(--space-card) var(--space-card) 0;
+  }
+  .ui-card-title {
+    @apply text-title font-semibold text-ink;
+  }
+  .ui-card-meta {
+    @apply text-body text-ink-muted;
+  }
+  .ui-card-body {
+    @apply min-w-0 flex-1;
+    padding: var(--space-card);
+  }
+  .ui-card-head + .ui-card-body {
+    padding-top: 1rem;
+  }
+  .ui-card[data-padding='none'] > .ui-card-body {
+    padding: 0;
+  }
+  /* A list that owns its edges still needs air between the heading and its first row. */
+  .ui-card[data-padding='none'] > .ui-card-head {
+    padding-bottom: 0.875rem;
+  }
+  .ui-card-foot {
+    @apply rounded-b-card border-t border-border-frame bg-canvas text-body text-ink-muted;
+    padding: 0.75rem var(--space-card);
+  }
+  .ui-card-grid-wrap {
+    @apply flex min-w-0 flex-col gap-3;
+  }
+  .ui-card-label {
+    @apply flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-1;
+  }
+  .ui-card-label-title {
+    @apply text-caption font-semibold uppercase tracking-widest text-ink-muted;
+  }
+  .ui-card-label-note {
+    @apply flex flex-wrap items-center gap-x-3 text-caption text-ink-muted;
+  }
+  .ui-card-grid {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: var(--space-card-gap);
+  }
+  .ui-card-grid > [data-ui='card'] {
+    grid-column: span var(--span, 12);
+  }
+  @container page (width >= 40rem) {
+    .ui-card-grid > [data-ui='card'] {
+      grid-column: span var(--span-md, var(--span, 12));
+    }
+  }
+  @container page (width >= 64rem) {
+    .ui-card-grid > [data-ui='card'] {
+      grid-column: span var(--span-lg, var(--span-md, var(--span, 12)));
+    }
+  }
+  @container page (width >= 96rem) {
+    .ui-card-grid > [data-ui='card'] {
+      grid-column: span var(--span-xl, var(--span-lg, var(--span-md, var(--span, 12))));
+    }
+  }
+  @container page (width >= 128rem) {
+    .ui-card-grid > [data-ui='card'] {
+      grid-column: span var(
+        --span-xxl,
+        var(--span-xl, var(--span-lg, var(--span-md, var(--span, 12))))
+      );
+    }
+  }
+
+  /* KPI cells: ONE strip of cells with 1px dividers inside a card (value, label, sub-line).
+     The cells follow the CARD's width, not the page: two columns on a phone, then a row
+     once the card gives every cell about 10rem (`data-count` is the number of cells). */
+  .stat-cells {
+    @apply m-0 grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stat-cell {
+    @apply m-0 flex min-w-0 flex-col gap-1 border-solid border-border-frame;
+    padding: 1.125rem var(--space-card);
+    border-width: 1px 0 0 1px;
+  }
+  .stat-cell:nth-child(-n + 2) {
+    border-top-width: 0;
+  }
+  .stat-cell:nth-child(2n + 1) {
+    border-left-width: 0;
+  }
+  /* A short last row: its lone cell takes the rest of the row, so the divider above it runs
+     to the card's edge instead of stopping mid-card. */
+  .stat-cell:last-child:nth-child(odd) {
+    grid-column: span 2;
+  }
+  .stat-cell-value {
+    @apply text-stat font-semibold tracking-tight whitespace-nowrap tabular-nums text-ink;
+  }
+  .stat-cell-label {
+    @apply text-caption font-semibold uppercase tracking-widest text-ink-muted;
+  }
+  .stat-cell[data-tone='warn'] .stat-cell-value {
+    @apply text-warning-fg;
+  }
+  .stat-cell[data-tone='danger'] .stat-cell-value {
+    @apply text-danger-fg;
+  }
+  @container card (width >= 28rem) {
+    .stat-cells[data-count='3'] {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .stat-cells[data-count='3'] .stat-cell:nth-child(n) {
+      border-width: 0 0 0 1px;
+    }
+    .stat-cells[data-count='3'] .stat-cell:first-child {
+      border-left-width: 0;
+    }
+    .stat-cells[data-count='3'] .stat-cell:last-child {
+      grid-column: auto;
+    }
+  }
+  @container card (width >= 40rem) {
+    .stat-cells:not([data-count='3']) .stat-cell:last-child {
+      grid-column: auto;
+    }
+    .stat-cells[data-count='5'] .stat-cell:last-child,
+    .stat-cells[data-count='7'] .stat-cell:last-child {
+      grid-column: span 2;
+    }
+    .stat-cells:not([data-count='3']) {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .stat-cells:not([data-count='3']) .stat-cell:nth-child(n) {
+      border-width: 1px 0 0 1px;
+    }
+    .stat-cells:not([data-count='3']) .stat-cell:nth-child(-n + 3) {
+      border-top-width: 0;
+    }
+    .stat-cells:not([data-count='3']) .stat-cell:nth-child(3n + 1) {
+      border-left-width: 0;
+    }
+    .stat-cells[data-count='4'] {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .stat-cells[data-count='4'] .stat-cell:nth-child(n) {
+      border-width: 0 0 0 1px;
+    }
+    .stat-cells[data-count='4'] .stat-cell:first-child {
+      border-left-width: 0;
+    }
+    .stat-cells[data-count='7'] {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .stat-cells[data-count='7'] .stat-cell:nth-child(n) {
+      border-width: 1px 0 0 1px;
+    }
+    .stat-cells[data-count='7'] .stat-cell:nth-child(-n + 4) {
+      border-top-width: 0;
+    }
+    .stat-cells[data-count='7'] .stat-cell:nth-child(4n + 1) {
+      border-left-width: 0;
+    }
+  }
+  @container card (width >= 52rem) {
+    .stat-cells[data-count='5'] {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+    .stat-cells[data-count='5'] .stat-cell:nth-child(n) {
+      border-width: 0 0 0 1px;
+    }
+    .stat-cells[data-count='5'] .stat-cell:first-child {
+      border-left-width: 0;
+    }
+    .stat-cells[data-count='5'] .stat-cell:last-child {
+      grid-column: auto;
+    }
+  }
+  @container card (width >= 60rem) {
+    .stat-cells[data-count='6'] {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+    .stat-cells[data-count='6'] .stat-cell:nth-child(n) {
+      border-width: 0 0 0 1px;
+    }
+    .stat-cells[data-count='6'] .stat-cell:first-child {
+      border-left-width: 0;
+    }
+  }
+  @container card (width >= 72rem) {
+    .stat-cells[data-count='7'] {
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+    }
+    .stat-cells[data-count='7'] .stat-cell:nth-child(n) {
+      border-width: 0 0 0 1px;
+    }
+    .stat-cells[data-count='7'] .stat-cell:first-child {
+      border-left-width: 0;
+    }
+    .stat-cells[data-count='7'] .stat-cell:last-child {
+      grid-column: auto;
     }
   }
   /* SectionRow: two flat sections stacked like any others, and in ONE row (3 : 2, tops
@@ -451,6 +687,355 @@
       align-items: start;
     }
   }
+  /* — Usage bars (provider detail): a light tint with a solid cap on top, the running period
+     in the accent colour, a partial one fainter. One bar per period, bounded by its card. — */
+  .trend-bars {
+    @apply flex h-48 items-end gap-1;
+  }
+  .trend-col {
+    @apply flex h-full min-w-0 flex-1 items-end;
+  }
+  .trend-bar {
+    @apply relative w-full rounded-t-md;
+    background-color: var(--color-slate-200);
+  }
+  .trend-bar::before {
+    content: '';
+    @apply absolute inset-x-0 top-0 h-[3px] rounded-t-md;
+    background-color: var(--color-slate-500);
+  }
+  .trend-bar[data-current='true'] {
+    background-color: var(--color-emerald-100);
+  }
+  .trend-bar[data-current='true']::before {
+    background-color: var(--color-emerald-500);
+  }
+  .trend-bar[data-partial='true']:not([data-current='true']) {
+    opacity: 0.6;
+  }
+  /* — Recent requests (admin RecentRequests): one scannable row per request inside a card.
+     The row follows its CARD's width: three short lines first, one line from 52rem. — */
+  .recent-list {
+    @apply flex flex-col;
+  }
+  .recent-row {
+    @apply relative min-w-0 cursor-pointer items-center text-body text-ink-body;
+    display: grid;
+    gap: 0.375rem 0.75rem;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'when result cost'
+      'route route route'
+      'lane tokens duration';
+    padding: 0.875rem var(--space-card);
+    border-top: 1px solid var(--color-border-hair);
+  }
+  .recent-row:hover {
+    background-color: var(--color-canvas);
+  }
+  .recent-row:focus-visible {
+    @apply outline-none ring-2 ring-inset ring-slate-400;
+  }
+  .recent-when {
+    grid-area: when;
+    @apply flex min-w-0 flex-col leading-tight;
+  }
+  .recent-time {
+    @apply whitespace-nowrap font-medium text-ink hover:underline;
+  }
+  .recent-sub {
+    @apply text-caption text-ink-muted;
+  }
+  .recent-result {
+    grid-area: result;
+    @apply flex min-w-0 flex-col leading-tight;
+  }
+  .recent-route {
+    grid-area: route;
+    @apply flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1;
+  }
+  .recent-who {
+    @apply flex min-w-0 max-w-full items-center gap-2 text-ink-strong;
+  }
+  a.recent-who:hover .recent-who-name {
+    @apply underline;
+  }
+  .recent-who-name {
+    @apply truncate;
+  }
+  .recent-arrow {
+    @apply shrink-0 text-ink-faint;
+  }
+  .recent-to {
+    @apply flex min-w-0 items-center gap-2;
+  }
+  .recent-model {
+    @apply min-w-0 truncate font-mono text-ink;
+  }
+  .recent-muted {
+    @apply text-ink-muted;
+  }
+  .recent-lane {
+    grid-area: lane;
+    @apply min-w-0;
+  }
+  .recent-tokens {
+    grid-area: tokens;
+    @apply text-caption text-ink-muted;
+  }
+  .recent-cost {
+    grid-area: cost;
+    @apply text-right tabular-nums text-ink;
+  }
+  .recent-duration {
+    grid-area: duration;
+    @apply text-right tabular-nums;
+  }
+  .recent-chevron {
+    @apply hidden text-ink-faint;
+    grid-area: chevron;
+  }
+  .recent-row:hover .recent-chevron {
+    @apply text-ink;
+  }
+  @container card (width >= 52rem) {
+    .recent-row {
+      gap: 0 0.875rem;
+      grid-template-columns:
+        minmax(8.5rem, 0.7fr) minmax(5.25rem, 0.4fr) minmax(23rem, 4fr) minmax(5.5rem, 0.8fr)
+        minmax(6.75rem, 0.7fr) minmax(4.25rem, 0.4fr) minmax(3.5rem, 0.35fr) 1rem;
+      grid-template-areas: 'when result route lane tokens cost duration chevron';
+    }
+    .recent-tokens {
+      @apply text-right;
+    }
+    .recent-chevron {
+      @apply flex justify-end;
+    }
+    /* One line: when the route is tight the names shorten (full text in the tooltip) rather
+       than the row growing a second line. */
+    .recent-route {
+      @apply flex-nowrap;
+    }
+    .recent-who {
+      @apply shrink;
+    }
+  }
+  /* — Routing stage (@helm/ui RoutingStage): request → candidates → result, joined by wires.
+     States (the same language everywhere): ink 1px border = served / selected, dashed + dim =
+     skipped or inactive, a red tag on the top edge = failed, a hollow dot = not reached. — */
+  .stage-canvas {
+    @apply relative;
+    /* The wires are drawn from the last measured width: right after a resize that drawing is
+       briefly wider than the stage, and must not push the page sideways. */
+    overflow-x: clip;
+  }
+  .stage-wires {
+    @apply pointer-events-none absolute top-0 left-0 overflow-visible;
+  }
+  .stage-wire {
+    fill: none;
+    stroke-linecap: round;
+    stroke-width: 1.5;
+  }
+  .stage-wire[data-kind='served'] {
+    stroke: var(--color-ink);
+  }
+  .stage-wire[data-kind='rest'] {
+    stroke: var(--color-ink-muted);
+    stroke-dasharray: 2 6;
+    opacity: 0.45;
+  }
+  .stage-grid {
+    @apply relative grid items-center;
+    grid-template-columns: minmax(11rem, 14rem) minmax(0, 1fr) minmax(11rem, 15rem);
+    column-gap: clamp(2.5rem, 6cqw, 6rem);
+  }
+  .stage[data-layout='wide'] .stage-grid {
+    grid-template-columns: minmax(14rem, 20rem) minmax(0, 76rem) minmax(14rem, 22rem);
+    justify-content: center;
+    column-gap: clamp(4rem, 7cqw, 9rem);
+  }
+  .stage[data-layout='stack'] .stage-grid {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 1.5rem;
+  }
+  .stage[data-layout='stack'] .stage-mid {
+    padding-left: 1.75rem;
+  }
+  .stage-side,
+  .stage-mid {
+    @apply relative min-w-0;
+  }
+  .stage-node {
+    @apply relative flex min-w-0 flex-col gap-3 rounded-node border border-border-frame bg-surface;
+    padding: 0.875rem 1rem;
+  }
+  .stage-node[data-outcome='ok'] {
+    border-color: var(--color-ink);
+  }
+  .stage-node[data-outcome='partial'] {
+    border-color: var(--color-warning);
+  }
+  .stage-node[data-outcome='error'] {
+    border-color: color-mix(in srgb, var(--color-danger) 45%, var(--color-border-frame));
+  }
+  .stage-node-label,
+  .stage-caption {
+    @apply text-caption font-semibold uppercase tracking-widest text-ink-muted;
+  }
+  .stage-caption {
+    margin-bottom: 0.5rem;
+  }
+  .stage-strip {
+    @apply border-b border-dashed border-border-control;
+    padding-bottom: 0.875rem;
+  }
+  .stage-step {
+    @apply inline-flex h-7 items-center gap-1.5 rounded-full border border-border-frame bg-surface px-2.5 text-label text-ink-body;
+  }
+  .stage-step[data-state='decided'] {
+    @apply border-ink font-semibold text-ink;
+  }
+  .stage-step[data-state='idle'] {
+    @apply border-dashed opacity-50;
+  }
+  .stage-pill {
+    @apply inline-flex h-6 items-center rounded-full bg-neutral-soft px-2.5 text-caption whitespace-nowrap text-ink-body;
+  }
+  .stage-pill[data-tone='warn'] {
+    @apply bg-warning-soft text-warning-fg;
+  }
+  .stage-chip {
+    @apply inline-block rounded-md border border-border-hair bg-canvas px-1.5 py-px text-caption text-ink-body;
+  }
+  .stage-dot {
+    @apply inline-block size-2.5 shrink-0 rounded-full bg-surface;
+    border: 1.5px solid var(--color-ink-faint);
+  }
+  .stage-dot[data-state='served'] {
+    background: var(--color-ink);
+    border-color: var(--color-ink);
+  }
+  .stage-dot[data-state='failed'] {
+    background: var(--color-danger);
+    border-color: var(--color-danger);
+  }
+  .stage-dot[data-state='partial'] {
+    background: var(--color-warning);
+    border-color: var(--color-warning);
+  }
+  .stage-rows {
+    @apply m-0 flex list-none flex-col p-0;
+    gap: 0.875rem;
+  }
+  .stage-unit {
+    @apply relative flex min-w-0 flex-col;
+  }
+  .stage-row {
+    @apply relative grid w-full items-center rounded-node border border-border-frame bg-surface text-left text-ink;
+    grid-template-columns: 0.625rem minmax(0, 1fr) auto;
+    column-gap: 0.75rem;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.875rem;
+  }
+  button.stage-row {
+    @apply cursor-pointer transition-colors hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400;
+  }
+  .stage-row[data-state='served'] {
+    border-color: var(--color-ink);
+  }
+  .stage-row[data-state='partial'] {
+    border-color: var(--color-warning);
+  }
+  .stage-row[data-state='failed'] {
+    border-color: color-mix(in srgb, var(--color-danger) 40%, var(--color-border-frame));
+  }
+  .stage-row[data-state='skipped'] {
+    @apply border-dashed;
+  }
+  .stage-row[data-state='skipped'] .stage-row-main {
+    opacity: 0.5;
+  }
+  .stage-status {
+    @apply inline-flex items-baseline justify-self-end gap-2 text-label whitespace-nowrap text-ink-body;
+  }
+  .stage-tag {
+    @apply absolute rounded-sm bg-danger px-1.5 text-caption font-semibold text-white;
+    top: -0.6rem;
+    left: 0.875rem;
+    line-height: 1.1rem;
+  }
+  .stage-pool {
+    @apply flex flex-col gap-2 border-l border-border-frame;
+    margin: 0.5rem 0 0 1.25rem;
+    padding-left: 1rem;
+  }
+  .stage-account {
+    @apply flex flex-wrap items-center rounded-node border border-border-frame bg-surface;
+    gap: 0.25rem 0.75rem;
+    padding: 0.375rem 0.75rem;
+  }
+  .stage-account[data-selected='true'] {
+    border-color: var(--color-ink);
+  }
+  .stage-account[data-muted='true'] {
+    @apply border-dashed;
+  }
+  .stage-account[data-muted='true'] > :not(.stage-dot) {
+    opacity: 0.6;
+  }
+  .stage[data-layout='wide'] .stage-unit:has(.stage-pool) {
+    @apply grid items-start;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 1rem;
+  }
+  .stage[data-layout='wide'] .stage-pool {
+    @apply m-0 border-l-0 pl-0;
+  }
+  .stage[data-layout='stack'] .stage-row {
+    grid-template-columns: 0.625rem minmax(0, 1fr);
+    row-gap: 0.125rem;
+  }
+  .stage[data-layout='stack'] .stage-status {
+    @apply justify-self-start;
+    grid-column: 2;
+  }
+  .stage-outcome {
+    @apply inline-flex items-center gap-2 text-body font-medium text-ink;
+  }
+  .stage-facts {
+    @apply grid gap-x-3 gap-y-2 border-t border-border-hair;
+    grid-template-columns: repeat(auto-fit, minmax(4.5rem, 1fr));
+    padding-top: 0.625rem;
+  }
+  .stage-facts > span {
+    @apply min-w-0;
+  }
+  .stage-fact-value {
+    @apply block truncate text-body font-semibold tabular-nums text-ink;
+  }
+  .stage-fact-label {
+    @apply block text-caption text-ink-muted;
+  }
+  .stage-foot {
+    @apply flex flex-wrap items-center justify-between border-t border-border-frame;
+    gap: 1rem 2rem;
+    margin-top: 1.5rem;
+    padding-top: 1.25rem;
+  }
+  .stage-sentence {
+    @apply text-body text-ink;
+    max-width: 48rem;
+  }
+  .stage-stats {
+    @apply flex flex-wrap;
+    gap: 0.75rem 2rem;
+  }
+  .stage-stat-value {
+    @apply block text-section font-semibold tabular-nums text-ink;
+  }
+
   /* The request hero keeps its numbers within the first screen on a phone: three tight
      columns of 20px values instead of two columns of 28px ones. */
   @container page (width < 40rem) {
@@ -738,11 +1323,31 @@
   }
 
   /* — Segmented control (@helm/ui <Segmented>) and filter chips — */
+  /* A grey track with ONE white thumb that slides to the checked option (the thumb is
+     measured by Segmented.svelte and moved with --thumb-x / --thumb-w). */
   .segmented {
-    @apply inline-flex max-w-full items-center rounded border border-slate-300 bg-white p-0.5;
+    @apply relative inline-flex max-w-full items-center rounded-lg bg-neutral-soft p-0.5;
+  }
+  .segmented-thumb {
+    @apply pointer-events-none absolute top-0.5 bottom-0.5 left-0 rounded-md bg-surface shadow-sm ring-1 ring-black/5;
+    width: var(--thumb-w, 0);
+    transform: translateX(var(--thumb-x, 0));
+  }
+  .segmented-thumb[data-hidden='true'] {
+    opacity: 0;
+  }
+  .segmented-thumb[data-animate='true'] {
+    transition:
+      transform 200ms cubic-bezier(0.2, 0.7, 0.1, 1),
+      width 200ms cubic-bezier(0.2, 0.7, 0.1, 1);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .segmented-thumb[data-animate='true'] {
+      transition: none;
+    }
   }
   .segmented-item {
-    @apply inline-flex min-h-11 cursor-pointer items-center justify-center whitespace-nowrap rounded-sm px-3 text-sm text-ink-body transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 aria-checked:bg-slate-100 aria-checked:font-semibold aria-checked:text-ink fine:min-h-7;
+    @apply relative z-10 inline-flex min-h-11 cursor-pointer items-center justify-center whitespace-nowrap rounded-md px-3 text-body font-medium text-ink-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 aria-checked:text-ink fine:min-h-7;
   }
   /* Preset chip (date range): one tap target, `aria-pressed` marks the active one. */
   .chip {

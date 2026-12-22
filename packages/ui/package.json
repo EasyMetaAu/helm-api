@@ -20,7 +20,8 @@
     "format": "prettier --write src --plugin prettier-plugin-svelte"
   },
   "dependencies": {
-    "@floating-ui/dom": "^1.8.1"
+    "@floating-ui/dom": "^1.8.1",
+    "@lobehub/icons-static-svg": "^1.107.0"
   },
   "peerDependencies": {
     "svelte": "^5.0.0"

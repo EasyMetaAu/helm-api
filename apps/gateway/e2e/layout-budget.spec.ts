@@ -261,18 +261,19 @@ const PAGES: Array<{
   { name: "lanes", path: "/admin/lanes", phase: "F", migrated: true },
 ];
 
-// The trend and tokens by model are one SectionRow: stacked on a laptop, side by side (about
-// 3 : 2, tops aligned, nothing left empty) on a wide page. The chart keeps its height.
+// v3: the trend (8 of 12 columns) and tokens by model (4) are two cards on one grid: stacked on
+// a phone and tablet, side by side (about 2 : 1, tops aligned, nothing left empty) from a
+// laptop up (the page is >= 64rem wide). The chart keeps its height.
 async function expectChartsRow(page: Page, width: number) {
   const { trend, share, chart } = await measureChartsRow(page);
   const label = `${width}px`;
   expect(chart.height, label).toBeGreaterThan(150);
-  if (width >= 1920) {
+  if (width >= 1440) {
     expect(Math.abs(trend.top - share.top), label).toBeLessThanOrEqual(2);
     expect(share.left, label).toBeGreaterThanOrEqual(trend.right);
     const ratio = trend.width / share.width;
-    expect(ratio, label).toBeGreaterThan(1.3);
-    expect(ratio, label).toBeLessThan(1.7);
+    expect(ratio, label).toBeGreaterThan(1.7);
+    expect(ratio, label).toBeLessThan(2.3);
     // together they fill the content width: no large empty area on the right
     expect(share.right, label).toBeGreaterThan(width * 0.9);
   } else {

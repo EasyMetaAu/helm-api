@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Section } from '@helm/ui';
+  import { Card } from '@helm/ui';
   import { base } from '$app/paths';
   import { t } from '$lib/i18n';
   import {
@@ -32,14 +32,15 @@
 </script>
 
 {#if state?.show}
-  <Section title={$t('Get started')} testid="onboarding">
+  <Card title={$t('Get started')} testid="onboarding">
     {#snippet actions()}
       <span class="text-body text-ink-muted">
         {$t('{done} of {total} done', { done: doneCount, total: state.steps.length })}
       </span>
     {/snippet}
-    <!-- Flat rows on hairlines, not four boxes: one column on a phone, two once the page is wide. -->
-    <ol class="grid gap-x-8 @3xl:grid-cols-2">
+    <!-- Flat rows on hairlines, not four boxes: one column on a phone, two, then four as the
+         card widens. -->
+    <ol class="grid gap-x-8 @xl:grid-cols-2 @5xl:grid-cols-4">
       {#each state.steps as step, i (step.id)}
         <li class="border-t border-border-hair">
           <a
@@ -67,5 +68,5 @@
         </li>
       {/each}
     </ol>
-  </Section>
+  </Card>
 {/if}

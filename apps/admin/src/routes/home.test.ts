@@ -541,15 +541,31 @@ describe('overview dashboard layout', () => {
     ]);
   });
 
-  it('puts the trend and tokens by model in one section row: stacked, or 3:2 on a wide page', () => {
+  it('lays the trend (8 of 12 columns) beside tokens by model (4) on one card grid', () => {
     render(HomePage, { data: withModels(7) });
 
-    const row = screen.getByTestId('charts-row');
-    expect(row).toHaveAttribute('data-ui', 'section-row');
-    expect([...row.children].map((el) => el.getAttribute('data-testid'))).toEqual([
-      'trend-card',
-      'model-share-card',
-    ]);
+    const grid = screen.getByTestId('overview-grid');
+    expect(grid).toHaveAttribute('data-ui', 'card-grid');
+    const trend = screen.getByTestId('trend-card');
+    const share = screen.getByTestId('model-share-card');
+    expect(trend.parentElement).toBe(share.parentElement);
+    expect(trend).toHaveAttribute('data-ui', 'card');
+    // stacked first (12 columns each), side by side once the page is 64rem wide
+    expect(trend.style.getPropertyValue('--span')).toBe('12');
+    expect(trend.style.getPropertyValue('--span-lg')).toBe('8');
+    expect(share.style.getPropertyValue('--span')).toBe('12');
+    expect(share.style.getPropertyValue('--span-lg')).toBe('4');
+    expect(trend.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('is a canvas page: the numbers are ONE card holding the strip of cells', () => {
+    const { container } = render(HomePage, { data: busy() });
+
+    expect(container.querySelector('[data-ui=page]')).toHaveAttribute('data-canvas', 'true');
+    const card = screen.getByTestId('overview-stats-card');
+    expect(card).toHaveAttribute('data-ui', 'card');
+    expect(within(card).getByTestId('overview-stats')).toHaveAttribute('data-variant', 'cells');
+    expect(within(card).getAllByTestId(/^stat-/).length).toBeGreaterThanOrEqual(6);
   });
 
   it('shows no donut when no model used any tokens', () => {
@@ -587,10 +603,11 @@ describe('overview dashboard layout', () => {
     const recent = screen.getByTestId('recent-requests');
     const trend = screen.getByTestId('trend-card');
     expect(trend.compareDocumentPosition(recent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // Same column as the charts: no wrapper that splits the page into two columns.
+    // On the same grid as the charts, and it takes the whole row (no side rail).
     const root = container.firstElementChild as HTMLElement;
-    expect(recent.parentElement?.contains(trend)).toBe(true);
-    expect(recent.parentElement?.className).not.toMatch(/grid-cols/);
+    expect(recent.parentElement).toBe(trend.parentElement);
+    expect(recent.style.getPropertyValue('--span')).toBe('12');
+    expect(recent.style.getPropertyValue('--span-lg')).toBe('');
     expect(root.innerHTML).not.toMatch(/min-\[140rem\]/);
   });
 

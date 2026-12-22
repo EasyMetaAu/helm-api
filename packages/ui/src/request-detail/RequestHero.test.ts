@@ -8,15 +8,16 @@ const stats = [
 ];
 
 describe('RequestHero', () => {
-  it('is one tinted band with no border: the sentence, then the numbers as a stat strip', () => {
+  it('is one white card: the sentence on top, the numbers as a strip of cells below it', () => {
     render(RequestHero, { tone: 'success', text: 'Completed by x', stats });
     const hero = screen.getByTestId('conclusion-bar');
     expect(hero).toHaveAttribute('data-tone', 'success');
-    expect(hero.className).toContain('bg-canvas');
-    expect(hero.className).not.toContain('border');
+    expect(hero.className).toContain('ui-card');
+    expect(hero.className).toContain('bg-surface');
+    expect(hero.className).not.toContain('shadow');
     expect(screen.getByTestId('conclusion-text')).toHaveTextContent('Completed by x');
     expect(within(hero).getByTestId('metric-duration')).toHaveTextContent('2.6s');
-    expect(hero.querySelector('[data-ui="stat-strip"]')).not.toBeNull();
+    expect(hero.querySelector('[data-variant="cells"]')).not.toBeNull();
   });
 
   it('turns red on a failure so the reason is the first thing read', () => {

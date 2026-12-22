@@ -119,7 +119,7 @@
   aria-label={label}
   data-ui="section-nav"
   data-testid={testid}
-  class="sticky top-0 z-10 flex gap-5 overflow-x-auto border-b border-border-hair bg-surface/95 backdrop-blur"
+  class="sticky top-0 z-10 flex gap-5 overflow-x-auto border-b border-border-hair bg-[color-mix(in_srgb,var(--nav-bg,var(--color-surface))_95%,transparent)] backdrop-blur"
 >
   {#each items as item (item.id)}
     <a

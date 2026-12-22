@@ -81,6 +81,27 @@ export { default as Page } from './Page.svelte';
 export { default as Section } from './Section.svelte';
 export { default as SectionRow } from './SectionRow.svelte';
 export { default as Panel } from './Panel.svelte';
+// v3: canvas + cards, brand icons, the routing stage.
+export { default as Card } from './Card.svelte';
+export { default as CardGrid } from './CardGrid.svelte';
+export { default as BrandIcon } from './BrandIcon.svelte';
+export { clientIcon, providerIcon } from './icons.js';
+export type { BrandIconData } from './icons.js';
+export { default as RoutingStage } from './request-detail/RoutingStage.svelte';
+export {
+  classificationStrip,
+  foldRows,
+  protocolLabel,
+  stageRows,
+  stageSummary,
+} from './request-detail/stage.js';
+export type {
+  StageRow,
+  StageState,
+  StageStripStep,
+  StageSummary,
+} from './request-detail/stage.js';
+export { laneWirePath, relativeBox, wirePath } from './request-detail/wires.js';
 export { default as StatStrip } from './StatStrip.svelte';
 export { default as FactGrid } from './FactGrid.svelte';
 export { default as TileGrid } from './TileGrid.svelte';

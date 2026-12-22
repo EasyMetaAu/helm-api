@@ -253,6 +253,8 @@ describe("ui layout guard: primitive contract", () => {
   const PRIMITIVES = [
     "Page",
     "Section",
+    "Card",
+    "CardGrid",
     "Panel",
     "StatStrip",
     "FactGrid",

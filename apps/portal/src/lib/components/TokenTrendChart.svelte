@@ -17,7 +17,9 @@
     legend = true,
   }: { points: TrendPoint[]; bucket: TrendBucket; legend?: boolean } = $props();
 
-  const ticks = $derived(trendAxisTicks(points));
+  // A narrow chart (phone) keeps fewer time labels so neighbours never touch.
+  let width = $state(0);
+  const ticks = $derived(trendAxisTicks(points, width > 0 && width < 480 ? 3 : 7));
   // Both charts reserve the same left AND right gutter so their plots line up on x. The right
   // gutter is wide enough for half of the last x-axis label (centred on the end of the plot,
   // e.g. "6:46 AM"), so the label is drawn whole instead of cut off at the chart edge.
@@ -104,7 +106,11 @@
 
 <!-- The chart re-measures itself after a resize; until then its old, wider drawing must be
      clipped here, not push the page sideways. -->
-<div data-testid="token-trend" class="flex min-w-0 flex-col gap-2 overflow-x-clip">
+<div
+  data-testid="token-trend"
+  class="flex h-full min-w-0 flex-col gap-2 overflow-x-clip"
+  bind:clientWidth={width}
+>
   {#if legend}
     <ul class="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-ink-muted">
       <li class="flex items-center gap-1.5">
@@ -124,7 +130,8 @@
   <!-- LayerChart reads series labels and axis formatters once at mount, so a locale
        change must remount it or the labels stay in the old language. -->
   {#key $locale}
-    <div class="h-48 @min-[48rem]:h-64">
+    <!-- The input chart takes the height the card has to give (a neighbour can be taller). -->
+    <div class="min-h-48 flex-1 @min-[48rem]:min-h-64">
       <AreaChart
         data={points}
         x={(d) => d.date}

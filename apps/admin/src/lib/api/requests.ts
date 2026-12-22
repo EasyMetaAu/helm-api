@@ -170,6 +170,9 @@ export interface RequestDetail {
   // session's requests. Null for legacy or sessionless requests.
   session: SessionView | null;
   requested_model: string | null; // what the client asked for
+  // The protocol the request arrived on (openai_chat / anthropic_messages / openai_responses /
+  // gemini); null when the record predates it.
+  protocol?: string | null;
   reasoning_effort: string | null; // effective value after policy/lane overrides
   served_provider: string | null; // concrete provider that served the request
   serving_account: ServingAccountView | null; // final subscription account, if any
@@ -278,6 +281,9 @@ export interface RawDecisionRecord {
   created_at?: number;
   requested_model?: string;
   requested_reasoning_effort?: string | null;
+  // Which client protocol the request arrived on (openai_chat / anthropic_messages /
+  // openai_responses / gemini); null/absent on older records.
+  protocol?: string | null;
   reasoning_effort?: string | null;
   request_body_bytes?: number | null;
   request_content_mode?: 'none' | 'payload' | 'session';
@@ -730,6 +736,7 @@ export function toDetail(raw: RawDecisionRecord): RequestDetail {
     key_id: typeof raw.key_id === 'string' && raw.key_id.length > 0 ? raw.key_id : null,
     session: normalizeSession(raw),
     requested_model: raw.requested_model ?? null,
+    protocol: nonEmptyString(raw.protocol),
     reasoning_effort: nonEmptyString(raw.reasoning_effort),
     served_provider: servedProvider(raw, attempts),
     serving_account: account,

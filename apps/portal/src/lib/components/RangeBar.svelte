@@ -17,8 +17,11 @@
     onapply,
     onclear,
     trailing,
+    variant = 'chips',
     class: className = '',
   }: {
+    /** `segmented` is the canvas-page look: one grey track with a sliding thumb. */
+    variant?: 'chips' | 'segmented';
     range: RangeKey;
     start?: string;
     end?: string;
@@ -42,7 +45,7 @@
     class="flex min-w-0 flex-1 flex-nowrap items-center gap-2 overflow-x-auto py-1 sm:flex-none sm:flex-wrap sm:overflow-visible"
   >
     <div class="shrink-0" class:opacity-50={active}>
-      <RangeFilter value={range} onChange={onselect} />
+      <RangeFilter value={range} onChange={onselect} {variant} />
     </div>
     <DayRangePicker class="shrink-0" bind:start bind:end {active} {max} {onapply} {onclear} />
   </div>

@@ -72,9 +72,28 @@ export function headingInFold(tops: readonly number[], limit: number): boolean {
   return tops.some((top) => top >= 0 && top < limit);
 }
 
+/** The narrowest a v3 card may be: 22rem. Below it a card reads as a squeezed column. */
+export const MIN_CARD_WIDTH = 352;
+
+/**
+ * Cards squeezed below 22rem by sharing a row, named with their width. A card that fills its
+ * whole row (the one-column phone layout) is as wide as the screen allows and is never squeezed.
+ */
+export function narrowCards(
+  cards: ReadonlyArray<{ id: string; width: number; fillsRow?: boolean }>,
+): string[] {
+  return cards
+    .filter((card) => !card.fillsRow && card.width < MIN_CARD_WIDTH - ROUNDING)
+    .map((card) => `${card.id} (${Math.round(card.width)}px)`);
+}
+
 export interface LayoutSnapshot {
   sections: Rect[];
   boxes: Box[];
+  /** The v3 cards on the page (`[data-ui=card]`) with their width. */
+  cards: Array<{ id: string; width: number; fillsRow: boolean }>;
+  /** True when the page lays its cards on a `[data-ui=card-grid]`: cards may share rows. */
+  cardGrid: boolean;
   tileGrids: number[][];
   overflowing: string[];
   smallText: string[];
@@ -174,13 +193,35 @@ export async function collectLayout(page: Page): Promise<LayoutSnapshot> {
       if (size < 12) smallText.push(`${size}px "${node.textContent.trim().slice(0, 30)}"`);
     }
 
-    const headingTops = [...document.querySelectorAll("[data-ui=section] :is(h2, h3)")]
+    // The request hero states the verdict in one line (not a heading): it is what answers the
+    // page at once, so it counts like a section heading.
+    const headingTops = [
+      ...document.querySelectorAll(
+        "[data-ui=section] :is(h2, h3), [data-ui=card] :is(h2, h3), [data-ui=hero]",
+      ),
+    ]
       .filter(visible)
       .map((el) => el.getBoundingClientRect().top);
+
+    const cards = [...document.querySelectorAll("[data-ui=card]")]
+      .filter(visible)
+      .map((el, index) => {
+        const width = el.getBoundingClientRect().width;
+        const grid = el.closest("[data-ui=card-grid]");
+        return {
+          id: el.querySelector("h2, h3")?.textContent?.trim() || name(el, index),
+          width,
+          // Fills its row: as wide as the grid itself (one column on a phone).
+          fillsRow: grid !== null && width >= grid.getBoundingClientRect().width - 1,
+        };
+      });
+    const cardGrid = document.querySelector("[data-ui=card-grid]") !== null;
 
     return {
       sections,
       boxes,
+      cards,
+      cardGrid,
       tileGrids,
       overflowing,
       smallText: smallText.slice(0, 10),
@@ -206,9 +247,17 @@ export function evaluateLayout(snapshot: LayoutSnapshot, options: BudgetOptions 
   for (const [a, b] of sharedRowPairs(snapshot.sections)) {
     violations.push(`sections share a row: ${a} | ${b}`);
   }
-  const boxCount = boxesInFold(snapshot.boxes, fold);
-  if (boxCount > boxBudget) {
-    violations.push(`${boxCount} bordered boxes in the first ${fold}px (budget ${boxBudget})`);
+  // A card-grid page is made of cards, so the box budget (a flat-first rule) does not apply;
+  // its own rule is that no card is squeezed below 22rem.
+  if (snapshot.cardGrid) {
+    for (const card of narrowCards(snapshot.cards)) {
+      violations.push(`card narrower than 22rem: ${card}`);
+    }
+  } else {
+    const boxCount = boxesInFold(snapshot.boxes, fold);
+    if (boxCount > boxBudget) {
+      violations.push(`${boxCount} bordered boxes in the first ${fold}px (budget ${boxBudget})`);
+    }
   }
   snapshot.tileGrids.forEach((widths, index) => {
     if (unequalTiles(widths)) {
@@ -219,7 +268,8 @@ export function evaluateLayout(snapshot: LayoutSnapshot, options: BudgetOptions 
   });
   for (const item of snapshot.overflowing) violations.push(`horizontal overflow: ${item}`);
   for (const item of snapshot.smallText) violations.push(`text under 12px: ${item}`);
-  if (snapshot.sections.length > 0 && !headingInFold(snapshot.headingTops, headingLimit)) {
+  const hasHeadings = snapshot.sections.length > 0 || snapshot.cards.length > 0;
+  if (hasHeadings && !headingInFold(snapshot.headingTops, headingLimit)) {
     violations.push(`no section heading in the first ${headingLimit}px`);
   }
   return violations;

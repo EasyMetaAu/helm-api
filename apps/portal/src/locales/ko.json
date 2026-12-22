@@ -1328,5 +1328,21 @@
   "The other budgets are unlimited.": "나머지 예산은 제한이 없습니다.",
   "Your key has no spend, token or request limit.": "이 키에는 지출, 토큰, 요청 수 제한이 없습니다.",
   "Show {count} more models": "모델 {count}개 더 보기",
-  "Show fewer models": "모델 접기"
+  "Show fewer models": "모델 접기",
+  "No model answered this request": "이 요청에 응답한 모델이 없습니다",
+  "{model} started answering, but the response was cut off": "{model}이(가) 응답을 시작했지만 도중에 끊겼습니다",
+  "{model} answered in {time} on the first try": "{model}이(가) 첫 시도에 {time} 만에 응답했습니다",
+  "{model} answered in {time} after 1 fallback": "{model}이(가) 폴백 1번 뒤 {time} 만에 응답했습니다",
+  "{model} answered in {time} after {count} fallbacks": "{model}이(가) 폴백 {count}번 뒤 {time} 만에 응답했습니다",
+  "Answered": "응답함",
+  "Cut off": "중간에 끊김",
+  "Not reached": "시도 안 됨",
+  "Decided": "결정함",
+  "Ran, did not decide": "실행했지만 결정하지 않음",
+  "Candidates, in fallback order": "후보 (폴백 순서)",
+  "Attempts": "시도 횟수",
+  "Step by step": "단계별로 보기",
+  "Policy": "정책",
+  "Responses": "Responses",
+  "Rules": "규칙"
 }

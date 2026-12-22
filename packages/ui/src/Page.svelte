@@ -26,6 +26,7 @@
     error,
     loadingLabel = 'Loading',
     retryLabel = 'Retry',
+    canvas = false,
     testid,
     children,
   }: {
@@ -49,6 +50,8 @@
     error?: { message: string; onretry?: () => void };
     loadingLabel?: string;
     retryLabel?: string;
+    /** v3: the page sits on the light grey canvas and is built from `Card`s in a `CardGrid`. */
+    canvas?: boolean;
     testid?: string;
     children: Snippet;
   } = $props();
@@ -57,6 +60,7 @@
 <div
   class="ui-page"
   data-ui="page"
+  data-canvas={canvas ? 'true' : undefined}
   data-testid={testid}
   aria-busy={state === 'loading' ? 'true' : undefined}
 >

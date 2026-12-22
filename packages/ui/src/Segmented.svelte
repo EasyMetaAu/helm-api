@@ -19,6 +19,35 @@
     [key: `data-${string}`]: string | undefined;
   } = $props();
 
+  // The thumb: one white pill behind the checked option. It is measured from the real
+  // button (offsetLeft / offsetWidth), so it fits any label in any language, and it follows
+  // the group when its width changes (fonts loading, a container resize). It only animates
+  // after the first measurement, so it never slides in from the left on first paint.
+  let group = $state<HTMLElement>();
+  let thumb = $state<{ x: number; w: number } | null>(null);
+  let animate = $state(false);
+
+  function measure(): void {
+    const checked = group?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]');
+    thumb = checked ? { x: checked.offsetLeft, w: checked.offsetWidth } : null;
+  }
+
+  $effect(() => {
+    void value;
+    void options;
+    measure();
+    if (animate || !group) return;
+    const frame = requestAnimationFrame(() => (animate = true));
+    return () => cancelAnimationFrame(frame);
+  });
+
+  $effect(() => {
+    if (!group || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => measure());
+    observer.observe(group);
+    return () => observer.disconnect();
+  });
+
   function choose(next: V): void {
     if (next === value) return;
     value = next;
@@ -42,7 +71,16 @@
   }
 </script>
 
-<div {...rest} role="radiogroup" aria-label={label} class="segmented">
+<div {...rest} bind:this={group} role="radiogroup" aria-label={label} class="segmented">
+  <span
+    class="segmented-thumb"
+    data-segmented-thumb
+    data-hidden={thumb ? undefined : 'true'}
+    data-animate={animate ? 'true' : undefined}
+    style:--thumb-x={thumb ? `${thumb.x}px` : undefined}
+    style:--thumb-w={thumb ? `${thumb.w}px` : undefined}
+    aria-hidden="true"
+  ></span>
   {#each options as option, i (option.value)}
     <button
       type="button"

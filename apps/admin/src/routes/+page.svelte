@@ -1,12 +1,11 @@
 <script lang="ts">
   import {
-    CHART_COLORS,
+    Card,
+    CardGrid,
     EmptyState,
     ModelShare,
     Page,
     rankModels,
-    Section,
-    SectionRow,
     StatStrip,
     TrendLegend,
     trendLegend,
@@ -22,7 +21,7 @@
   import OverviewAttention from '$lib/components/OverviewAttention.svelte';
   import RangeBar from '$lib/components/RangeBar.svelte';
   import RefreshControl from '$lib/components/RefreshControl.svelte';
-  import RequestsTable from '$lib/components/RequestsTable.svelte';
+  import RecentRequests from '$lib/components/RecentRequests.svelte';
   import TokenTrendChart from '$lib/components/TokenTrendChart.svelte';
   import type { TrendBucket } from '$lib/dashboard-chart.js';
   import {
@@ -314,16 +313,23 @@
   <TrendLegend items={legend} />
 {/snippet}
 
-<!-- One column, top to bottom: the page head (title, window and refresh on the right, the
-     alert line under the title), the checklist on a fresh instance, the numbers strip, the
-     trend, tokens by model as ranked bars, then the recent requests at the page's full width.
-     Sections never share a row. -->
+{#snippet viewAllAction()}
+  <a class="link-inline text-body font-medium" href={viewAllHref}>
+    {$t('View all')} →
+  </a>
+{/snippet}
+
+<!-- Canvas + cards on a 12-column grid: the checklist on a fresh instance, the numbers as ONE
+     strip card, then the trend (8) beside tokens by model (4) on a wide page, then the recent
+     requests across the full width. The page head carries the title, the window (a segmented
+     control) and refresh; the alert line sits under the title. -->
 <Page
   title={$t('Overview')}
   description={$t(
     'A live snapshot of how the gateway is routing requests right now, plus shortcuts to manage it.',
   )}
   testid="overview"
+  canvas
 >
   {#snippet meta()}
     {#await data.sources then sources}
@@ -337,6 +343,7 @@
       bind:end={customEnd}
       active={customActive}
       max={today}
+      variant="segmented"
       onselect={selectRange}
       onapply={applyCustom}
       onclear={clearCustom}
@@ -349,23 +356,29 @@
     </RangeBar>
   {/snippet}
 
-  {#await data.sources then sources}
-    <OnboardingChecklist state={onboardingFor(sources)} onlanes={markLanesVisited} />
-  {/await}
+  <CardGrid testid="overview-grid">
+    {#await data.sources then sources}
+      <OnboardingChecklist state={onboardingFor(sources)} onlanes={markLanesVisited} />
+    {/await}
 
-  <StatStrip items={statItems} testid="overview-stats" />
+    <Card padding="none" testid="overview-stats-card">
+      <StatStrip items={statItems} variant="cells" testid="overview-stats" />
+    </Card>
 
-  <!-- Stacked below ~103rem of page; trend (3/5) and model share (2/5) side by side above it. -->
-  <SectionRow testid="charts-row">
-    <Section title={$t('Token usage over time')} actions={trendLegendActions} testid="trend-card">
+    <Card
+      title={$t('Token usage over time')}
+      actions={trendLegendActions}
+      span={{ base: 12, lg: 8 }}
+      testid="trend-card"
+    >
       {#if trend.length > 0}
         <TokenTrendChart points={trend} bucket={data.bucket} legend={false} />
       {:else}
         <EmptyState title={$t('No token usage recorded in this window yet.')} />
       {/if}
-    </Section>
+    </Card>
 
-    <Section title={$t('Tokens by model')} testid="model-share-card">
+    <Card title={$t('Tokens by model')} span={{ base: 12, lg: 4 }} testid="model-share-card">
       {#if ranking.top.length > 0}
         <ModelShare
           top={ranking.top}
@@ -384,27 +397,24 @@
       {:else}
         <EmptyState title={$t('No token usage recorded in this window yet.')} />
       {/if}
-    </Section>
-  </SectionRow>
+    </Card>
 
-  <Section
-    title={$t('Recent requests')}
-    description={$t('The latest requests and how the gateway picked a lane for each one.')}
-    testid="recent-requests"
-  >
-    {#snippet actions()}
-      <a class="link-inline text-body font-medium" href={viewAllHref}>
-        {$t('View all')} →
-      </a>
-    {/snippet}
-    {#if recent.length === 0}
-      <EmptyState
-        title={$t(
-          'No requests recorded yet. Point a client at the gateway to see routing activity here.',
-        )}
-      />
-    {:else}
-      <RequestsTable items={recent} {detailHref} keyHref={keyFilterHref} variant="recent" />
-    {/if}
-  </Section>
+    <Card
+      title={$t('Recent requests')}
+      meta={$t('The latest requests and how the gateway picked a lane for each one.')}
+      actions={viewAllAction}
+      padding={recent.length === 0 ? 'md' : 'none'}
+      testid="recent-requests"
+    >
+      {#if recent.length === 0}
+        <EmptyState
+          title={$t(
+            'No requests recorded yet. Point a client at the gateway to see routing activity here.',
+          )}
+        />
+      {:else}
+        <RecentRequests items={recent} {detailHref} keyHref={keyFilterHref} />
+      {/if}
+    </Card>
+  </CardGrid>
 </Page>

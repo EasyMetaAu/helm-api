@@ -27,11 +27,18 @@
   let {
     items,
     min = '9rem',
+    variant = 'band',
     testid,
   }: {
     items: Stat[];
     /** Smallest column width; the strip fits as many equal columns as this allows. */
     min?: string;
+    /**
+     * `band` (default) is the flat v2 strip. `cells` is the v3 KPI strip: put it in a
+     * `Card` with `padding="none"`; every cell shows the big number, then its label, then a
+     * muted sub-line, divided by 1px lines, and the cells follow the CARD's width.
+     */
+    variant?: 'band' | 'cells';
     testid?: string;
   } = $props();
 
@@ -46,7 +53,48 @@
   });
 </script>
 
-{#if shown.length > 0}
+{#snippet extras(item: Stat)}
+  {#if item.delta}
+    <span class="stat-delta" data-trend={item.delta.trend} title={item.delta.title}
+      >{item.delta.text}</span
+    >
+  {/if}
+  {#if typeof item.hint === 'function'}
+    <span class="text-caption text-ink-muted">{@render item.hint()}</span>
+  {:else if item.hint}
+    <span class="text-caption text-ink-muted">{item.hint}</span>
+  {/if}
+{/snippet}
+
+{#if shown.length > 0 && variant === 'cells'}
+  <dl
+    data-ui="stat-strip"
+    data-variant="cells"
+    data-count={shown.length}
+    data-testid={testid}
+    class="stat-cells"
+  >
+    {#each shown as item (item.key)}
+      <div data-testid={item.testid} data-tone={item.tone} class="stat-cell">
+        <dt class="stat-cell-label order-2" title={item.title}>{item.label}</dt>
+        <dd class="order-1 m-0">
+          {#if item.href}
+            <a href={item.href} class="stat-cell-value hover:underline"
+              >{item.value}{#if item.unit}<span class="stat-unit">{item.unit}</span>{/if}</a
+            >
+          {:else}
+            <span class="stat-cell-value"
+              >{item.value}{#if item.unit}<span class="stat-unit">{item.unit}</span>{/if}</span
+            >
+          {/if}
+        </dd>
+        {#if item.delta || item.hint}
+          <dd class="order-3 m-0 flex min-w-0 flex-col gap-0.5">{@render extras(item)}</dd>
+        {/if}
+      </div>
+    {/each}
+  </dl>
+{:else if shown.length > 0}
   <dl data-ui="stat-strip" data-testid={testid} class="stat-strip" style:--stat-min={min}>
     {#each shown as item (item.key)}
       <div data-testid={item.testid} data-tone={item.tone} class="flex min-w-0 flex-col gap-1">
