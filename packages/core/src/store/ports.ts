@@ -966,6 +966,12 @@ export interface EvidenceScope {
   resourceId?: string;
   threadId?: string;
 }
+export interface FactEvidenceFilter {
+  terms: string[];
+  since?: number;
+  until?: number;
+  currentAt?: number;
+}
 export interface EvidenceMessageQuery extends EvidenceScope {
   id?: string;
   since?: number;
@@ -1297,6 +1303,7 @@ export interface MemoryStore {
   // Injection only needs its bounded top-K facts. Keep the broad management read
   // above intact for callers that genuinely need the full scoped history.
   listInjectionFacts?(input: {
+    evidence?: FactEvidenceFilter;
     accountId: string;
     projectId?: string;
     resourceId?: string;
@@ -1438,6 +1445,7 @@ export interface MemoryStore {
   // fact_text; `subjectKey` an exact filter. Returns the page rows + the total
   // matching count (for the pager). Ordered updated_at DESC (admin recency).
   listFacts?(input: {
+    evidence?: FactEvidenceFilter;
     accountId: string;
     projectId?: string;
     resourceId?: string;

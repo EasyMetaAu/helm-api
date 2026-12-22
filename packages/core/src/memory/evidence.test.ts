@@ -19,6 +19,51 @@ it("extracts exact identifiers, exclusions and CJK without equating unrelated nu
   expect(terms.negative).toContain("测试版");
 });
 describe.each(["sqlite", "postgres"])("%s 跨客户端证据", (dialect) => {
+  it("finds an old decision beyond the candidate cap and applies time before limiting", async () => {
+    const store =
+      dialect === "sqlite"
+        ? new SqliteMemoryStore(createSqliteDb(":memory:"))
+        : new PgMemoryStore(await createPgliteDb());
+    const add = (facts: string[], time: Date) =>
+      store.insertFactsReconciled({
+        accountId,
+        scope: { projectId },
+        now: time,
+        facts: facts.map((factText, i) => ({
+          ownerId: accountId,
+          projectId,
+          subjectKey: "项" + i + "-" + time.getTime(),
+          factText,
+          validFrom: time,
+          contentHash: factContentHash(factText),
+        })),
+      });
+    const old = new Date(+now - 3600000);
+    await add(["青梅发布色为紫色"], old);
+    await add(
+      Array.from({ length: 257 }, (_, i) => "库存编号 " + i),
+      now,
+    );
+    const r = await findEvidence(store, scope, {
+      source: "fact",
+      query: "青梅",
+      until: now.toISOString(),
+    });
+    expect(r.hits.map((h) => h.excerpt)).toEqual(["青梅发布色为紫色"]);
+    const injected = await assembleInjectedContext(
+      { scope, query: "青梅发布色", tokenBudget: 500, injectKnownFacts: true },
+      {
+        memoryStore: store,
+        now: () => now,
+        estimateTokens: (t) => t.length,
+        log: () => {},
+        enqueueObserverJob: async () => "unused",
+        costSink: () => {},
+      },
+    );
+    expect(injected.memoryBlock).toContain("紫色");
+    expect(injected.memoryBlock).not.toContain("库存");
+  }, 25000);
   it("searches two characters, opens scoped originals, rejects stale cursors and enforces expiry", async () => {
     const store =
       dialect === "sqlite"

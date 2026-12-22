@@ -214,15 +214,21 @@ export async function findEvidence(
   const hits: EvidenceHit[] = [];
   const degraded: string[] = [];
   if ((args.source === "all" || args.source === "fact") && store.listFacts) {
+    const now = new Date();
     const candidates = (
       await store.listFacts({
         ...scope,
+        evidence: {
+          terms: terms.positive,
+          since,
+          until,
+          currentAt: args.history ? undefined : +now,
+        },
         status: args.history ? "all" : "active",
         offset: 0,
         limit: 256,
       })
     ).rows;
-    const now = new Date();
     const allowed = (f: Fact) =>
       f.ownerId === scope.accountId &&
       f.projectId === scope.projectId &&

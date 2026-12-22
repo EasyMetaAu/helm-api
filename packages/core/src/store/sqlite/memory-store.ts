@@ -41,6 +41,7 @@ import { reciprocalRankFusion } from "../../memory/recall/rrf.js";
 import {
   blockedFact,
   editCollision,
+  evidenceClauses,
   type LedgerRow,
   planEdit,
   planFact,
@@ -53,6 +54,7 @@ import { decodePayloadValue, encodePayloadText } from "../payload-codec.js";
 import type {
   EvidenceMessageQuery,
   EvidenceScope,
+  FactEvidenceFilter,
   MemoryAdminStats,
   MemoryAdminStatsScope,
   MemoryFactReconcileResult,
@@ -250,6 +252,7 @@ function latestPerScope(rows: Reflection[]): Reflection[] {
 // predicate so superseded rows are visible. SQLite LIKE is case-insensitive for
 // ASCII (the pg adapter mirrors this with ILIKE).
 function factListClauses(input: {
+  evidence?: FactEvidenceFilter;
   accountId: string;
   projectId?: string;
   resourceId?: string;
@@ -259,6 +262,7 @@ function factListClauses(input: {
   search?: string;
 }): SQL[] {
   const clauses: SQL[] = [eq(memoryFacts.ownerId, input.accountId)];
+  if (input.evidence) clauses.push(...evidenceClauses(input.evidence));
   const status = input.status ?? "active";
   if (status === "active") {
     // Live: active AND not yet superseded.
@@ -1826,6 +1830,7 @@ export class SqliteMemoryStore implements MemoryStore {
   }
 
   async listInjectionFacts(input: {
+    evidence?: FactEvidenceFilter;
     accountId: string;
     projectId?: string;
     resourceId?: string;
@@ -1847,6 +1852,7 @@ export class SqliteMemoryStore implements MemoryStore {
     if (input.projectId !== undefined) clauses.push(eq(memoryFacts.projectId, input.projectId));
     if (input.resourceId !== undefined) clauses.push(eq(memoryFacts.resourceId, input.resourceId));
     if (input.threadId !== undefined) clauses.push(eq(memoryFacts.threadId, input.threadId));
+    if (input.evidence) clauses.push(...evidenceClauses(input.evidence));
     const score = input.score;
     const scoreOrder =
       score === undefined
@@ -2184,6 +2190,7 @@ export class SqliteMemoryStore implements MemoryStore {
   // (status='active' AND expired_at IS NULL — matches inject), so an omitted
   // status defaults to live; 'all' imposes no predicate (superseded rows visible).
   async listFacts(input: {
+    evidence?: FactEvidenceFilter;
     accountId: string;
     projectId?: string;
     resourceId?: string;

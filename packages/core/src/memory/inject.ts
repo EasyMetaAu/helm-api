@@ -1,6 +1,6 @@
 import type { EvidenceRef, Fact, Observation, RawMessage, Reflection } from "@helm/shared";
 import type { MemoryStore } from "../store/ports.js";
-import { factRef, messageRef, rankFacts, shortTerm } from "./evidence.js";
+import { factRef, messageRef, queryTerms, rankFacts, shortTerm } from "./evidence.js";
 import { forgettingScore, type ScoreConfig } from "./forgetting/score.js";
 import { sha256Hex } from "./message-hash.js";
 import { alreadyObservedMessageIds, OBSERVER_PAGE_MESSAGES } from "./observer.js";
@@ -223,6 +223,7 @@ async function loadMemory(
   factLimit?: number,
   factScore?: ScoreConfig & { nowMs: number },
   evidenceOnly = false,
+  evidence?: { terms: string[]; currentAt: number },
 ): Promise<{
   projectReflection: Reflection | null;
   resourceReflection: Reflection | null;
@@ -242,8 +243,7 @@ async function loadMemory(
           resourceId: scope.resourceId,
         })
       : null;
-  // Salient-fact fast path (Change B): a STATIC scope load — the same read shape as
-  // reflections, NOT per-query retrieval. Read by the BROADEST cross-thread scope the
+  // Apply the query before the limit. Read by the broadest cross-thread scope the
   // request carries (project/resource); with NEITHER, fall back to the thread so a
   // thread-only request reads only its own facts. NEVER read with `accountId` alone —
   // omitted scope columns mean "no filter", which would surface every other
@@ -261,6 +261,7 @@ async function loadMemory(
             ...(!hasBroadFactScope && scope.threadId !== undefined
               ? { threadId: scope.threadId }
               : {}),
+            ...(evidence ? { evidence } : {}),
             limit: factLimit,
             ...(factScore !== undefined ? { score: factScore } : {}),
           })
@@ -372,6 +373,9 @@ export async function assembleInjectedContext(
         ? { nowMs: deps.now().getTime(), ...deps.forgetting.scoreConfig }
         : undefined,
       restricted || evidenceOnly,
+      input.query === undefined
+        ? undefined
+        : { terms: queryTerms(input.query).positive, currentAt: +deps.now() },
     );
   } catch (err) {
     return failOpenInjectResult(input, deps, err);

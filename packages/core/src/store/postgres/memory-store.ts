@@ -42,6 +42,7 @@ import { reciprocalRankFusion } from "../../memory/recall/rrf.js";
 import {
   blockedFact,
   editCollision,
+  evidenceClauses,
   type LedgerRow,
   lockFacts,
   planEdit,
@@ -54,6 +55,7 @@ import {
 import type {
   EvidenceMessageQuery,
   EvidenceScope,
+  FactEvidenceFilter,
   MemoryAdminStats,
   MemoryAdminStatsScope,
   MemoryFactReconcileResult,
@@ -238,6 +240,7 @@ function latestPerScope(rows: Reflection[]): Reflection[] {
 // case-insensitive search the sqlite adapter gets from LIKE). 'active' = the live
 // set (status='active' AND expired_at IS NULL); 'all' imposes no predicate.
 function factListClauses(input: {
+  evidence?: FactEvidenceFilter;
   accountId: string;
   projectId?: string;
   resourceId?: string;
@@ -247,6 +250,7 @@ function factListClauses(input: {
   search?: string;
 }): SQL[] {
   const clauses: SQL[] = [eq(memoryFacts.ownerId, input.accountId)];
+  if (input.evidence) clauses.push(...evidenceClauses(input.evidence));
   const status = input.status ?? "active";
   if (status === "active") {
     // Live: active AND not yet superseded.
@@ -1984,6 +1988,7 @@ export class PgMemoryStore implements MemoryStore {
   }
 
   async listInjectionFacts(input: {
+    evidence?: FactEvidenceFilter;
     accountId: string;
     projectId?: string;
     resourceId?: string;
@@ -2005,6 +2010,7 @@ export class PgMemoryStore implements MemoryStore {
     if (input.projectId !== undefined) clauses.push(eq(memoryFacts.projectId, input.projectId));
     if (input.resourceId !== undefined) clauses.push(eq(memoryFacts.resourceId, input.resourceId));
     if (input.threadId !== undefined) clauses.push(eq(memoryFacts.threadId, input.threadId));
+    if (input.evidence) clauses.push(...evidenceClauses(input.evidence));
     const score = input.score;
     const scoreOrder =
       score === undefined
@@ -2300,6 +2306,7 @@ export class PgMemoryStore implements MemoryStore {
   }
 
   async listFacts(input: {
+    evidence?: FactEvidenceFilter;
     accountId: string;
     projectId?: string;
     resourceId?: string;

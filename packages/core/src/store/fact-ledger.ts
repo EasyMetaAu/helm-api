@@ -13,7 +13,11 @@ import {
   normalizeSubjectKey,
 } from "../memory/forgetting/facts.js";
 import { sha256Hex } from "../memory/message-hash.js";
-import { MemoryFactContentHashConflictError, type MemoryFactReconcileResult } from "./ports.js";
+import {
+  type FactEvidenceFilter,
+  MemoryFactContentHashConflictError,
+  type MemoryFactReconcileResult,
+} from "./ports.js";
 
 // Both adapters run these single-table statements inside one transaction.
 // SQLite takes IMMEDIATE and PostgreSQL serializes writers for this account.
@@ -276,4 +280,22 @@ export function visibleMessages(rows: RawMessage[], disabled: Fact[]) {
         (b.topic && (key.includes(b.topic) || body.includes(b.topic.replaceAll("-", " ")))),
     );
   });
+}
+
+// Same single-table filter in both adapters. Bind literal substrings, including
+// two-character Chinese terms. Scope and time must apply before the candidate cap.
+export function evidenceClauses(input: FactEvidenceFilter): SQL[] {
+  const clauses = [sql`status = 'active' AND disabled_by IS NULL`];
+  if (input.since !== undefined) clauses.push(sql`valid_from >= ${input.since}`);
+  if (input.until !== undefined) clauses.push(sql`valid_from < ${input.until}`);
+  if (input.currentAt !== undefined)
+    clauses.push(
+      sql`valid_from <= ${input.currentAt} AND (invalid_at IS NULL OR invalid_at > ${input.currentAt}) AND expired_at IS NULL`,
+    );
+  const conditions = input.terms.map((term) => {
+    const pattern = "%" + term.replace(/[!_%]/g, "!$&") + "%";
+    return sql`lower(subject_key || ' ' || fact_text) LIKE ${pattern} ESCAPE '!'`;
+  });
+  clauses.push(conditions.length ? sql`(${sql.join(conditions, sql` OR `)})` : sql`1=0`);
+  return clauses;
 }
