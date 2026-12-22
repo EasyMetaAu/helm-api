@@ -12,7 +12,7 @@ const portal = (path: string) =>
   readFileSync(new URL(`./components/${path}`, import.meta.url), "utf8");
 
 describe("portal and admin share the overview widgets", () => {
-  it.each(["TokenTrendChart.svelte", "ModelShareCard.svelte", "RangeBar.svelte"])(
+  it.each(["TokenTrendChart.svelte", "ModelDonut.svelte", "RangeBar.svelte"])(
     "%s is the same component in both apps",
     (file) => {
       expect(portal(file)).toBe(admin(file));

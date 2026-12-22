@@ -34,9 +34,34 @@ describe('RankedBars', () => {
   });
 
   it('draws bars relative to the largest row', () => {
-    const { container } = render(RankedBarsHarness, { top });
-    const bars = [...container.querySelectorAll<HTMLElement>('[data-ui=ranked-bars] li span[style]')];
+    render(RankedBarsHarness, { top });
+    const bars = screen.getAllByTestId('model-share-bar');
     expect(bars.map((bar) => bar.style.width)).toEqual(['100%', '50%']);
+  });
+
+  it('keeps the single bar colour and shows no dot when the rows carry no colour', () => {
+    render(RankedBarsHarness, { top });
+    expect(screen.queryAllByTestId('model-share-dot')).toHaveLength(0);
+    for (const bar of screen.getAllByTestId('model-share-bar')) {
+      expect(bar.style.backgroundColor).toBe('var(--chart-1)');
+    }
+  });
+
+  it('paints each row dot and bar in the colour of its row, and Other rows in their own', async () => {
+    const coloured = [
+      { ...top[0]!, color: 'red' },
+      { ...top[1]!, color: 'green' },
+    ];
+    const grey = { ...other, color: 'gray' };
+    const greyRest = rest.map((r) => ({ ...r, color: 'gray' }));
+    render(RankedBarsHarness, { top: coloured, other: grey, rest: greyRest });
+    const colours = (id: string) =>
+      screen.getAllByTestId(id).map((el) => (el as HTMLElement).style.backgroundColor);
+    expect(colours('model-share-dot')).toEqual(['red', 'green', 'gray']);
+    expect(colours('model-share-bar')).toEqual(['red', 'green', 'gray']);
+
+    await fireEvent.click(screen.getByTestId('model-share-toggle'));
+    expect(colours('model-share-dot')).toEqual(['red', 'green', 'gray', 'gray', 'gray']);
   });
 
   it('folds the tail into one Other row and expands the models in place', async () => {

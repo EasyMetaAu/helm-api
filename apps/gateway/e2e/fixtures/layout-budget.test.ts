@@ -35,6 +35,27 @@ describe("sharedRowPairs", () => {
     expect(sharedRowPairs([rect("a", 0, 100.5), rect("b", 100, 200)])).toEqual([]);
   });
 
+  it("allows sections that sit in the same SectionRow (one deliberate wide-screen row)", () => {
+    const inRow = (id: string, left: number, right: number, group = "row-0"): Rect => ({
+      ...rect(id, 0, 300, left, right),
+      group,
+    });
+    expect(sharedRowPairs([inRow("a", 0, 600), inRow("b", 640, 1000)])).toEqual([]);
+  });
+
+  it("still reports sections side by side when they are not in the same SectionRow", () => {
+    const grouped = (id: string, left: number, right: number, group?: string): Rect => ({
+      ...rect(id, 0, 300, left, right),
+      ...(group ? { group } : {}),
+    });
+    expect(sharedRowPairs([grouped("a", 0, 600, "row-0"), grouped("b", 640, 1000)])).toEqual([
+      ["a", "b"],
+    ]);
+    expect(
+      sharedRowPairs([grouped("a", 0, 600, "row-0"), grouped("b", 640, 1000, "row-1")]),
+    ).toEqual([["a", "b"]]);
+  });
+
   it("ignores a section nested inside another", () => {
     expect(
       sharedRowPairs([rect("outer", 0, 400, 0, 1000), rect("inner", 50, 200, 0, 500)]),

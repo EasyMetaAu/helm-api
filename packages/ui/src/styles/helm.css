@@ -436,6 +436,21 @@
       --space-page: 2.5rem;
     }
   }
+  /* SectionRow: two flat sections stacked like any others, and in ONE row (3 : 2, tops
+     aligned) once the page content is >= 103rem (about a 1920px screen next to a sidebar).
+     minmax(0, ...) lets a chart shrink with its column instead of widening the page. */
+  .ui-section-row {
+    @apply flex min-w-0 flex-col;
+    gap: var(--space-section);
+  }
+  @container page (width >= 103rem) {
+    .ui-section-row {
+      display: grid;
+      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+      column-gap: 3rem;
+      align-items: start;
+    }
+  }
   /* The request hero keeps its numbers within the first screen on a phone: three tight
      columns of 20px values instead of two columns of 28px ones. */
   @container page (width < 40rem) {

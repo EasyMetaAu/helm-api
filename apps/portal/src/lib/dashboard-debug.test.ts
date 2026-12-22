@@ -43,8 +43,11 @@ it("shows all seven numbers in ONE strip (errors ride on the success rate) and s
   expect(page).toContain("formatTokens(row.output)");
 });
 
-it("replaces the donut with ranked bars and keeps the budget as one line, not a card", () => {
-  expect(page).toContain("<RankedBars");
+it("shows tokens by model as a donut beside ranked bars and keeps the budget as one line, not a card", () => {
+  expect(page).toContain("<ModelShare");
+  expect(page).toContain("<ModelDonut");
+  // The trend and the model share are one row on a wide page (3:2), stacked below it.
+  expect(page).toMatch(/<SectionRow[\s\S]*testid="trend-card"[\s\S]*testid="model-share-card"/);
   expect(page).not.toContain("ModelShareCard");
   expect(page).toContain('data-testid="budget-card"');
   expect(page).toContain("budgetLine(");

@@ -1,6 +1,11 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { ADMIN_PASSWORD, ADMIN_USER, basicHeader } from "./fixtures/admin.js";
-import { checkLayout, LAYOUT_WIDTHS } from "./fixtures/layout-budget.js";
+import {
+  checkLayout,
+  LAYOUT_WIDTHS,
+  measureChartsRow,
+  measureLastTick,
+} from "./fixtures/layout-budget.js";
 
 // Layout budget (v2 redesign). Two parts:
 //
@@ -255,6 +260,94 @@ const PAGES: Array<{
   { name: "policies", path: "/admin/policies", phase: "F", migrated: true },
   { name: "lanes", path: "/admin/lanes", phase: "F", migrated: true },
 ];
+
+// The trend and tokens by model are one SectionRow: stacked on a laptop, side by side (about
+// 3 : 2, tops aligned, nothing left empty) on a wide page. The chart keeps its height.
+async function expectChartsRow(page: Page, width: number) {
+  const { trend, share, chart } = await measureChartsRow(page);
+  const label = `${width}px`;
+  expect(chart.height, label).toBeGreaterThan(150);
+  if (width >= 1920) {
+    expect(Math.abs(trend.top - share.top), label).toBeLessThanOrEqual(2);
+    expect(share.left, label).toBeGreaterThanOrEqual(trend.right);
+    const ratio = trend.width / share.width;
+    expect(ratio, label).toBeGreaterThan(1.3);
+    expect(ratio, label).toBeLessThan(1.7);
+    // together they fill the content width: no large empty area on the right
+    expect(share.right, label).toBeGreaterThan(width * 0.9);
+  } else {
+    expect(share.top, label).toBeGreaterThanOrEqual(trend.top + trend.height - 2);
+    expect(Math.abs(share.left - trend.left), label).toBeLessThanOrEqual(1);
+  }
+}
+
+// The admin stats an Overview with real traffic reads: twelve hourly buckets and eight models,
+// so "Tokens by model" shows the donut, five named rows and "Other".
+function statsWithModels(models = 8) {
+  const now = Date.now();
+  return {
+    totals: {
+      requests: 480,
+      okCount: 470,
+      errorCount: 10,
+      totalCostUsd: 12.34,
+      promptTokens: 4_000_000,
+      completionTokens: 80_000,
+      cachedTokens: 3_000_000,
+      cacheCreationTokens: 0,
+      avgLatencyMs: 2300,
+      avgTps: 61.2,
+    },
+    series: Array.from({ length: 12 }, (_, i) => ({
+      bucketStartMs: now - (12 - i) * 3_600_000,
+      requests: 40,
+      promptTokens: 300_000 + i * 10_000,
+      completionTokens: 6_000,
+      cachedTokens: 200_000,
+      cacheCreationTokens: 0,
+      costUsd: 1,
+    })),
+    byModel: Array.from({ length: models }, (_, i) => ({
+      servedModel: `provider/model-name-${i + 1}`,
+      promptTokens: 900_000 - i * 100_000,
+      completionTokens: 10_000,
+      totalTokens: 910_000 - i * 100_000,
+      requests: 100 - i * 10,
+      costUsd: 1.5 - i * 0.1,
+    })),
+  };
+}
+
+test.describe("admin overview with a donut", () => {
+  test.use({
+    extraHTTPHeaders: { Authorization: basicHeader(ADMIN_USER, ADMIN_PASSWORD) },
+  });
+
+  test("tokens by model keeps the donut beside the list and stays within budget", async ({
+    page,
+  }) => {
+    await page.route("**/admin/api/stats*", (route) => route.fulfill({ json: statsWithModels() }));
+    for (const width of [...LAYOUT_WIDTHS, 1920, 2560]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/admin/");
+      const donut = page.getByTestId("model-donut");
+      await expect(donut).toBeVisible();
+      await expect(donut.locator("path")).toHaveCount(6);
+      await expect(page.getByTestId("model-share-row")).toHaveCount(6);
+      // No horizontal scroll inside the section, at any width.
+      const card = page.getByTestId("model-share-card");
+      const overflow = await card.evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(overflow, `${width}px`).toBeLessThanOrEqual(0);
+      expect(await checkLayout(page), `${width}px`).toEqual([]);
+      await expectChartsRow(page, width);
+      // the last x-axis label is drawn whole, inside the chart box
+      const tick = await measureLastTick(page);
+      expect(tick.labelRight, `${width}px last tick "${tick.text}"`).toBeLessThanOrEqual(
+        tick.boxRight + 0.5,
+      );
+    }
+  });
+});
 
 test.describe("layout budget pages", () => {
   test.use({

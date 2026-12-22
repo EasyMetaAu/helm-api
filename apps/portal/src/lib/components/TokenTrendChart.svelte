@@ -18,9 +18,11 @@
   }: { points: TrendPoint[]; bucket: TrendBucket; legend?: boolean } = $props();
 
   const ticks = $derived(trendAxisTicks(points));
-  // Both charts reserve the same left gutter so their plots line up on x.
-  const PAD_TOP = { left: 48, right: 8, top: 6, bottom: 4 };
-  const PAD_BAND = { left: 48, right: 8, top: 4, bottom: 22 };
+  // Both charts reserve the same left AND right gutter so their plots line up on x. The right
+  // gutter is wide enough for half of the last x-axis label (centred on the end of the plot,
+  // e.g. "6:46 AM"), so the label is drawn whole instead of cut off at the chart edge.
+  const PAD_TOP = { left: 48, right: 28, top: 6, bottom: 4 };
+  const PAD_BAND = { left: 48, right: 28, top: 4, bottom: 22 };
 
   // Axis numbers and times at the 12px floor (the chart default is 10px).
   const TICK_LABEL = { class: 'text-[12px]' };

@@ -21,6 +21,8 @@ export interface Rect {
   bottom: number;
   left: number;
   right: number;
+  /** Set for sections inside one `[data-ui=section-row]`: they may share a row on purpose. */
+  group?: string;
 }
 
 export interface Box {
@@ -46,6 +48,7 @@ export function sharedRowPairs(sections: readonly Rect[]): Array<[string, string
       const a = sections[i] as Rect;
       const b = sections[j] as Rect;
       if (contains(a, b) || contains(b, a)) continue; // nesting is not a shared row
+      if (a.group !== undefined && a.group === b.group) continue; // a deliberate SectionRow
       const overlap = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
       if (overlap > ROUNDING) pairs.push([a.id, b.id]);
     }
@@ -90,17 +93,20 @@ export async function collectLayout(page: Page): Promise<LayoutSnapshot> {
     const name = (el: Element, index: number): string =>
       el.getAttribute("data-testid") || el.id || `${el.tagName.toLowerCase()}#${index}`;
 
+    const rows = [...document.querySelectorAll("[data-ui=section-row]")];
     const sections = [...document.querySelectorAll("[data-ui=section]")]
       .filter(visible)
       .map((el, index) => {
         const box = el.getBoundingClientRect();
         const heading = el.querySelector("h2, h3");
+        const row = el.parentElement?.closest("[data-ui=section-row]");
         return {
           id: heading?.textContent?.trim() || name(el, index),
           top: box.top + scrollY,
           bottom: box.bottom + scrollY,
           left: box.left,
           right: box.right,
+          ...(row ? { group: `row-${rows.indexOf(row)}` } : {}),
         };
       });
 
@@ -222,6 +228,60 @@ export function evaluateLayout(snapshot: LayoutSnapshot, options: BudgetOptions 
 /** Measure the page and evaluate it against the budget. */
 export async function checkLayout(page: Page, options?: BudgetOptions): Promise<string[]> {
   return evaluateLayout(await collectLayout(page), options);
+}
+
+/** Where the trend and the model share sit on an Overview, for the SectionRow assertions. */
+export async function measureChartsRow(page: Page): Promise<{
+  trend: { left: number; right: number; top: number; width: number; height: number };
+  share: { left: number; right: number; top: number; width: number; height: number };
+  chart: { width: number; height: number };
+}> {
+  return page.evaluate(() => {
+    const rect = (testid: string) => {
+      const el = document.querySelector(`[data-testid=${testid}]`) as HTMLElement;
+      const r = el.getBoundingClientRect();
+      return {
+        left: r.left,
+        right: r.right,
+        top: r.top + scrollY,
+        width: r.width,
+        height: r.height,
+      };
+    };
+    const chart = document.querySelector("[data-testid=token-trend]") as HTMLElement;
+    return {
+      trend: rect("trend-card"),
+      share: rect("model-share-card"),
+      chart: { width: chart.clientWidth, height: chart.clientHeight },
+    };
+  });
+}
+
+/**
+ * The right-most x-axis label of the trend chart against the chart's own box. A label that
+ * ends past `boxRight` is cut off ("6:37 /"). Waits for the axis to be drawn first.
+ */
+export async function measureLastTick(
+  page: Page,
+): Promise<{ text: string; labelRight: number; boxRight: number }> {
+  await page.waitForFunction(
+    () => document.querySelectorAll("[data-testid=token-trend-output] svg text").length > 0,
+  );
+  return page.evaluate(() => {
+    const box = document.querySelector("[data-testid=token-trend-output]") as HTMLElement;
+    const labels = [...box.querySelectorAll("svg text")]
+      .filter((el) => el.textContent?.trim())
+      .map((el) => ({ text: el.textContent?.trim() ?? "", rect: el.getBoundingClientRect() }));
+    // the x axis is the bottom row: the labels that share the lowest line
+    const bottom = Math.max(...labels.map((l) => l.rect.bottom));
+    const axis = labels.filter((l) => Math.abs(l.rect.bottom - bottom) < 3);
+    const last = axis.reduce((a, b) => (b.rect.right > a.rect.right ? b : a));
+    return {
+      text: last.text,
+      labelRight: last.rect.right,
+      boxRight: box.getBoundingClientRect().right,
+    };
+  });
 }
 
 /** The widths every migrated page is checked at: phone, tablet, laptop, ultrawide. */

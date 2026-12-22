@@ -138,6 +138,30 @@ describe('rankModels', () => {
     expect(rankModels([m('x', 0)], { otherLabel: 'Other' }).top).toEqual([]);
     expect(rankModels([], { otherLabel: 'Other' }).top).toEqual([]);
   });
+
+  it('gives every row the colour of its donut slice: palette by rank, grey for Other and its models', () => {
+    const models = Array.from({ length: 8 }, (_, i) => m(`m${i}`, 100 - i * 10));
+    const ranking = rankModels(models, { otherLabel: 'Other' });
+    expect(ranking.top.map((r) => r.color)).toEqual([
+      'var(--chart-1)',
+      'var(--chart-2)',
+      'var(--chart-3)',
+      'var(--chart-4)',
+      'var(--chart-5)',
+    ]);
+    expect(ranking.other?.color).toBe('var(--chart-other)');
+    expect(ranking.rest.map((r) => r.color)).toEqual(Array(3).fill('var(--chart-other)'));
+  });
+
+  it('colours the rows exactly like modelShareRows, so the donut and the list always match', () => {
+    for (const count of [2, 6, 9]) {
+      const models = Array.from({ length: count }, (_, i) => m(`m${i}`, 100 - i * 7));
+      const ranking = rankModels(models, { otherLabel: 'Other' });
+      const donut = modelShareRows(models, { otherLabel: 'Other' });
+      const listed = [...ranking.top, ...(ranking.other ? [ranking.other] : [])];
+      expect(listed.map((r) => [r.name, r.color])).toEqual(donut.map((r) => [r.name, r.color]));
+    }
+  });
 });
 
 describe('trendLegend', () => {
