@@ -240,7 +240,13 @@ export async function measureChartsRow(page: Page): Promise<{
     const rect = (testid: string) => {
       const el = document.querySelector(`[data-testid=${testid}]`) as HTMLElement;
       const r = el.getBoundingClientRect();
-      return { left: r.left, right: r.right, top: r.top + scrollY, width: r.width, height: r.height };
+      return {
+        left: r.left,
+        right: r.right,
+        top: r.top + scrollY,
+        width: r.width,
+        height: r.height,
+      };
     };
     const chart = document.querySelector("[data-testid=token-trend]") as HTMLElement;
     return {
