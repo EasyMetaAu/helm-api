@@ -2384,12 +2384,18 @@ export class SqliteMemoryStore implements MemoryStore {
   // into the vec0 KNN table (lazily created at the right dim). Idempotent.
   async setFactEmbeddings(input: {
     accountId: string;
-    items: Array<{ factId: string; embedding: Float32Array; model: string; dim: number }>;
+    items: Array<{
+      factId: string;
+      revision?: number;
+      embedding: Float32Array;
+      model: string;
+      dim: number;
+    }>;
     job?: { id: string; leaseGeneration: number };
   }): Promise<boolean> {
     if (input.items.length === 0) return true;
     const selectRowid = this.db.$sqlite.prepare(
-      "SELECT rowid AS rowid FROM memory_facts WHERE id = ? AND owner_id = ?",
+      "SELECT rowid AS rowid FROM memory_facts WHERE id = ? AND owner_id = ? AND status='active' AND expired_at IS NULL AND disabled_by IS NULL AND revision=coalesce(?,revision)",
     );
     const updateEmbedding = this.db.$sqlite.prepare(
       "UPDATE memory_facts SET embedding = ?, embedding_model = ?, embedding_dim = ? WHERE rowid = ?",
@@ -2397,7 +2403,9 @@ export class SqliteMemoryStore implements MemoryStore {
     const run = this.db.$sqlite.transaction(() => {
       if (input.job !== undefined && !this.hasCurrentJobLease(input.job)) return false;
       for (const it of input.items) {
-        const row = selectRowid.get(it.factId, input.accountId) as { rowid: number } | undefined;
+        const row = selectRowid.get(it.factId, input.accountId, it.revision ?? null) as
+          | { rowid: number }
+          | undefined;
         if (row === undefined) continue;
         const buf = new Uint8Array(
           it.embedding.buffer,
@@ -2429,22 +2437,31 @@ export class SqliteMemoryStore implements MemoryStore {
   // has model/dim NULL, which IS NOT <model>/<dim> → included). Oldest-first, capped.
   async listFactsNeedingEmbedding(input: {
     accountId: string;
+    projects?: string[];
     model: string;
     dim: number;
     limit: number;
-  }): Promise<Array<{ id: string; factText: string }>> {
+  }): Promise<Array<{ id: string; factText: string; revision?: number }>> {
+    if (input.projects?.length === 0) return [];
     return this.db.$sqlite
       .prepare(
-        `SELECT id AS id, fact_text AS factText
+        `SELECT id AS id, revision, fact_text AS factText
            FROM memory_facts
           WHERE owner_id = ?
+            ${input.projects ? "AND project_id IN (" + input.projects.map(() => "?").join(",") + ")" : ""}
             AND status = 'active'
             AND expired_at IS NULL
             AND (embedding IS NULL OR embedding_model IS NOT ? OR embedding_dim IS NOT ?)
           ORDER BY created_at ASC
           LIMIT ?`,
       )
-      .all(input.accountId, input.model, input.dim, input.limit) as Array<{
+      .all(
+        input.accountId,
+        ...(input.projects ?? []),
+        input.model,
+        input.dim,
+        input.limit,
+      ) as Array<{
       id: string;
       factText: string;
     }>;

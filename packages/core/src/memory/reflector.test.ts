@@ -563,3 +563,16 @@ describe("runReflectorJob — materialization guard", () => {
     expect(jobUpdates).toEqual([{ jobId: "job-large", status: "done" }]);
   });
 });
+
+it("discards a project summary after the grant ends during generation", async () => {
+  const { store, upserts } = makeFakeStore(makeObservations(["private"]));
+  let active = true;
+  const merge = vi.fn(async () => {
+    active = false;
+    return { reflectionText: "stale", tokenEstimate: 5 };
+  });
+  const deps = { ...makeDeps(store, { merge }), authorized: async () => active };
+  await runReflectorJob(JOB, deps);
+  expect(merge).toHaveBeenCalledOnce();
+  expect(upserts).toEqual([]);
+});

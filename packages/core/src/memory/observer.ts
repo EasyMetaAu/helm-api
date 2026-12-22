@@ -60,9 +60,11 @@ async function maybeEagerExtractFacts(
     // returns 0 facts for a clear statement. Retry ONCE on an empty first result before
     // giving up (bounded at two calls; extractFactsFromMessages is fail-open and never
     // throws, so an empty list is the only failure signal).
+    if (deps.authorized && !(await deps.authorized(job))) return;
     let extracted = await extract({ messages: userMessages, now });
     if (extracted.length === 0) {
       deps.log("memory.observer.eager_facts_retry", { thread_id: job.threadId });
+      if (deps.authorized && !(await deps.authorized(job))) return;
       extracted = await extract({ messages: userMessages, now });
     }
     if (extracted.length === 0) return;
@@ -82,6 +84,7 @@ async function maybeEagerExtractFacts(
     // so a bare `insert(...)` would lose `this` and throw "reading 'db'" (fail-open ⇒
     // silent no-write). Mirror the `.call(deps.memoryStore, ...)` pattern used by the
     // idle-flush / decay-trigger optional-method call sites.
+    if (deps.authorized && !(await deps.authorized(job))) return;
     const reconciled = await insert.call(deps.memoryStore, {
       accountId: job.accountId,
       scope,
@@ -214,6 +217,7 @@ export interface ObserverJob {
 }
 
 export interface ObserverDeps {
+  authorized?: (scope: ObserverJob) => Promise<boolean>;
   memoryStore: MemoryStore;
   // Compress a slice of raw messages into observation text. Injected so tests
   // use a deterministic stub and production uses an LLM. `now` lets the summary
@@ -372,6 +376,7 @@ export async function runObserverJob(
   deps: ObserverDeps,
 ): Promise<ObserverResult> {
   try {
+    if (deps.authorized && !(await deps.authorized(job))) throw new Error("memory grant expired");
     const readMeta =
       deps.memoryStore.getThreadMeta === undefined
         ? null
@@ -587,6 +592,7 @@ export async function runObserverJob(
     }
     const sourceMessageRange: [string, string] = [first.id, last.id];
 
+    if (deps.authorized && !(await deps.authorized(job))) throw new Error("memory grant expired");
     const observationInput = {
       threadId: job.threadId,
       sourceMessageRange,

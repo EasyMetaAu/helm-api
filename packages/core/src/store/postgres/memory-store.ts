@@ -1617,7 +1617,13 @@ export class PgMemoryStore implements MemoryStore {
   // docs/14 — embedding write sink (pg). Account-guarded; idempotent UPDATE per fact.
   async setFactEmbeddings(input: {
     accountId: string;
-    items: Array<{ factId: string; embedding: Float32Array; model: string; dim: number }>;
+    items: Array<{
+      factId: string;
+      revision?: number;
+      embedding: Float32Array;
+      model: string;
+      dim: number;
+    }>;
     job?: { id: string; leaseGeneration: number };
   }): Promise<boolean> {
     if (input.items.length === 0) return true;
@@ -1629,6 +1635,8 @@ export class PgMemoryStore implements MemoryStore {
           UPDATE memory_facts
              SET embedding = ${vecLiteral}::vector, embedding_model = ${it.model}, embedding_dim = ${it.dim}
            WHERE id = ${it.factId} AND owner_id = ${input.accountId}
+             AND status='active' AND expired_at IS NULL AND disabled_by IS NULL
+             AND revision=coalesce(${it.revision ?? null}::integer,revision)
         `);
       }
       return true;
@@ -1639,13 +1647,16 @@ export class PgMemoryStore implements MemoryStore {
   // DIFFERENT model, or a DIFFERENT dim (IS DISTINCT FROM is NULL-safe). Oldest-first.
   async listFactsNeedingEmbedding(input: {
     accountId: string;
+    projects?: string[];
     model: string;
     dim: number;
     limit: number;
-  }): Promise<Array<{ id: string; factText: string }>> {
+  }): Promise<Array<{ id: string; factText: string; revision?: number }>> {
+    if (input.projects?.length === 0) return [];
     const rows = await this.execRows(sql`
-      SELECT id, fact_text AS "factText" FROM ${memoryFacts}
+      SELECT id,revision, fact_text AS "factText" FROM ${memoryFacts}
        WHERE owner_id = ${input.accountId}
+         ${input.projects ? sql`AND project_id IN ${input.projects}` : sql``}
          AND status = 'active'
          AND expired_at IS NULL
          AND (
@@ -1656,7 +1667,11 @@ export class PgMemoryStore implements MemoryStore {
        ORDER BY created_at ASC
        LIMIT ${input.limit}
     `);
-    return rows.map((r) => ({ id: r.id as string, factText: r.factText as string }));
+    return rows.map((r) => ({
+      id: r.id as string,
+      revision: Number(r.revision),
+      factText: r.factText as string,
+    }));
   }
 
   // Normalize a raw drizzle-pg execute() result to plain rows (pglite returns

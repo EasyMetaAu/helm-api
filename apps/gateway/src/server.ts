@@ -4490,7 +4490,30 @@ export async function buildServer(
   // Observer/Reflector deps (docs/08 Phase 2). The LLM path is opt-in via
   // config.memory.llm and runs ONLY in these background jobs; disabled or failed
   // model calls use the deterministic stubs in memory-llm.ts.
+  const writerProjects = async (accountId: string) => {
+    const writers = (await store.keys.memoryWriters?.(accountId)) ?? [];
+    return [
+      ...new Set(
+        writers
+          .filter((k) => !config.memory.mcp.read_only_key_ids?.includes(k.keyId))
+          .map((k) => k.projectId ?? k.keyId),
+      ),
+    ];
+  };
+  // Legacy summaries cannot prove the source of each sentence. Do not send
+  // these jobs for reprocessing after withdrawal or loss of the last writer.
+  const canProcess = async ({
+    accountId,
+    projectId,
+  }: {
+    accountId: string;
+    projectId?: string | null;
+  }) =>
+    !!projectId &&
+    (await writerProjects(accountId)).includes(projectId) &&
+    !(await store.memory.hasDisabledFacts?.({ accountId, projectId }));
   const observerDeps: ObserverDeps = {
+    authorized: canProcess,
     memoryStore: store.memory,
     summarize: memoryLlm.summarize,
     costSink: () => {},
@@ -4512,6 +4535,7 @@ export async function buildServer(
       : {}),
   };
   const reflectorDeps: ReflectorDeps = {
+    authorized: canProcess,
     memoryStore: store.memory,
     merge: memoryLlm.merge,
     costSink: () => {},
@@ -7089,6 +7113,7 @@ export async function buildServer(
         ? {
             runEmbedding: (job: EmbeddingJob) =>
               runEmbeddingJob(job, {
+                projects: writerProjects,
                 memoryStore: store.memory,
                 embedder: memoryEmbedder,
                 model: embeddingModel,

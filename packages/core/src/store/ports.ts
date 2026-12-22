@@ -245,6 +245,7 @@ export interface CreateKeyInput {
 }
 
 export interface KeyStore {
+  memoryWriters?(accountId: string): Promise<Array<{ keyId: string; projectId: string | null }>>;
   createKey(input: CreateKeyInput): Promise<ApiKeyRecord>;
   // Used by the Auth Resolver. A disabled key is still returned (with
   // disabled:true) so the caller — not the store — decides to reject it.
@@ -1483,7 +1484,13 @@ export interface MemoryStore {
   // Idempotent — re-embedding overwrites. OPTIONAL `?`: additive; the job null-checks.
   setFactEmbeddings?(input: {
     accountId: string;
-    items: Array<{ factId: string; embedding: Float32Array; model: string; dim: number }>;
+    items: Array<{
+      factId: string;
+      revision?: number;
+      embedding: Float32Array;
+      model: string;
+      dim: number;
+    }>;
     job?: { id: string; leaseGeneration: number };
   }): Promise<boolean> | Promise<void>;
 
@@ -1494,10 +1501,11 @@ export interface MemoryStore {
   // {id, factText} (the embed inputs).
   listFactsNeedingEmbedding?(input: {
     accountId: string;
+    projects?: string[];
     model: string;
     dim: number;
     limit: number;
-  }): Promise<Array<{ id: string; factText: string }>>;
+  }): Promise<Array<{ id: string; factText: string; revision?: number }>>;
 
   // Edit a fact in place (partial; docs/13). Editing factText RECOMPUTES
   // content_hash (the pure helper, identical to ingest) but NEVER subjectKey (the

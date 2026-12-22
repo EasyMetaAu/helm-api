@@ -208,8 +208,8 @@ it("withdrawal also excludes differently phrased questions and echoed identifier
     content: "云岭项目的运费已调整",
     tokenEstimate: 8,
   });
-  const [{ ref }] = (await findEvidence(store, scope, { query: "TULIP-746", source: "message" }))
-    .hits;
+  const { ref } = (await findEvidence(store, scope, { query: "TULIP-746", source: "message" }))
+    .hits[0]!;
   await store.setFactSuppressed({ ...scope, id: result.insertedIds[0]!, disabled: true, now });
   expect(await openEvidence(store, scope, { ref })).toBeNull();
   expect((await findEvidence(store, scope, { query: "发布口令", history: true })).hits).toEqual([]);

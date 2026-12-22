@@ -17,6 +17,7 @@ export interface EmbeddingJob {
 }
 
 export interface EmbeddingJobDeps {
+  projects?: (accountId: string) => Promise<string[]>;
   memoryStore: MemoryStore;
   embedder: Embedder;
   model: string; // memory.llm.embedding_model (stamped on the row + checked for re-embed)
@@ -39,11 +40,13 @@ export async function runEmbeddingJob(job: EmbeddingJob, deps: EmbeddingJobDeps)
       );
       return;
     }
+    const projects = await deps.projects?.(accountId);
     const facts = await list.call(deps.memoryStore, {
       accountId,
       model: deps.model,
       dim: deps.dim,
       limit: deps.batchSize,
+      projects,
     });
     if (facts.length === 0) {
       await updateClaimedJobStatus(deps.memoryStore, job, "done");
@@ -52,11 +55,28 @@ export async function runEmbeddingJob(job: EmbeddingJob, deps: EmbeddingJobDeps)
     const vectors = await deps.embedder.embed(facts.map((f) => f.factText));
     // Pair each fact with its vector, dropping any whose embedding is missing or the
     // wrong width (defensive: a misconfigured model must never poison the vec0 index).
+    if (projects && deps.projects) {
+      const current = new Set(await deps.projects(accountId));
+      if (projects.some((p) => !current.has(p))) throw new Error("memory grant expired");
+    }
     const items = facts
-      .map((f, i) => ({ factId: f.id, embedding: vectors[i], dim: deps.dim, model: deps.model }))
+      .map((f, i) => ({
+        factId: f.id,
+        revision: f.revision,
+        embedding: vectors[i],
+        dim: deps.dim,
+        model: deps.model,
+      }))
       .filter(
-        (it): it is { factId: string; embedding: Float32Array; dim: number; model: string } =>
-          it.embedding !== undefined && it.embedding.length === deps.dim,
+        (
+          it,
+        ): it is {
+          factId: string;
+          revision: number | undefined;
+          embedding: Float32Array;
+          dim: number;
+          model: string;
+        } => it.embedding !== undefined && it.embedding.length === deps.dim,
       );
     if (items.length > 0) {
       const accepted = await sink.call(deps.memoryStore, {

@@ -59,6 +59,7 @@ export interface ReflectorForgettingConfig {
 }
 
 export interface ReflectorDeps {
+  authorized?: (scope: ReflectionScope) => Promise<boolean>;
   memoryStore: MemoryStore;
   // Merge a scope's active observations (+ the existing reflection, so it can
   // EVOLVE rather than rewrite) into new reflection text. Injected so tests use a
@@ -143,6 +144,8 @@ export async function runReflectorJob(
     // only the promoting thread's observations would make the project reflection
     // last-writer-wins per thread.
     const target = reflectionTargetScope(job.scope);
+    if (deps.authorized && !(await deps.authorized(target)))
+      throw new Error("memory grant expired");
     const boundedRead = deps.memoryStore.listActiveObservationsBounded;
     const observationCount =
       deps.memoryStore.getObservationCount === undefined
@@ -272,6 +275,8 @@ export async function runReflectorJob(
 
     // Extract facts as DATA first. Production adapters publish this batch together
     // with the reflection + job completion in one fenced transaction below.
+    if (deps.authorized && !(await deps.authorized(target)))
+      throw new Error("memory grant expired");
     const facts = await extractFactBatch({ deps, target, observations, previousReflection, now });
     const unchanged =
       previousReflection !== null && previousReflection.reflectionText === reflectionText;
@@ -284,6 +289,8 @@ export async function runReflectorJob(
       ? previousReflection.version
       : Math.max(highWater, previousReflection?.version ?? 0) + 1;
 
+    if (deps.authorized && !(await deps.authorized(target)))
+      throw new Error("memory grant expired");
     if (deps.memoryStore.commitReflectionJob !== undefined) {
       const committed = await deps.memoryStore.commitReflectionJob(job.jobId, {
         leaseGeneration: job.leaseGeneration ?? 0,

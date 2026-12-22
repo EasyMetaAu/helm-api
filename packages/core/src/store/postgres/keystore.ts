@@ -4,7 +4,7 @@ import {
   ReasoningEffortSchema,
   readStoredClientPolicy,
 } from "@helm/shared";
-import { asc, eq, getTableColumns, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import type { CreateKeyInput, KeyPatch, KeyStore, RotateKeyInput } from "../ports.js";
 import type { PgDb } from "./migrate.js";
 import { apiKeys } from "./schema.js";
@@ -92,6 +92,21 @@ export class PgKeyStore implements KeyStore {
       .limit(1);
     const row = rows[0];
     return row ? this.toRecord(row) : null;
+  }
+
+  async memoryWriters(accountId: string) {
+    return await this.db
+      .select({ keyId: apiKeys.keyId, projectId: apiKeys.memoryProjectId })
+      .from(apiKeys)
+      .where(
+        and(
+          eq(apiKeys.accountId, accountId),
+          eq(apiKeys.disabled, false),
+          eq(apiKeys.suspended, false),
+          eq(apiKeys.role, "user"),
+          inArray(apiKeys.memoryMode, ["observe", "inject"]),
+        ),
+      );
   }
 
   async list(): Promise<ApiKeyRecord[]> {

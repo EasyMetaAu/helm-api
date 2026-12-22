@@ -4,7 +4,7 @@ import {
   ReasoningEffortSchema,
   readStoredClientPolicyJson,
 } from "@helm/shared";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import type { CreateKeyInput, KeyPatch, KeyStore, RotateKeyInput } from "../ports.js";
 import type { SqliteDb } from "./migrate.js";
 import { apiKeys } from "./schema.js";
@@ -78,6 +78,21 @@ export class SqliteKeyStore implements KeyStore {
   async getById(keyId: string): Promise<ApiKeyRecord | null> {
     const row = this.db.select().from(apiKeys).where(eq(apiKeys.keyId, keyId)).get();
     return row ? this.toRecord(row) : null;
+  }
+
+  async memoryWriters(accountId: string) {
+    return await this.db
+      .select({ keyId: apiKeys.keyId, projectId: apiKeys.memoryProjectId })
+      .from(apiKeys)
+      .where(
+        and(
+          eq(apiKeys.accountId, accountId),
+          eq(apiKeys.disabled, false),
+          eq(apiKeys.suspended, false),
+          eq(apiKeys.role, "user"),
+          inArray(apiKeys.memoryMode, ["observe", "inject"]),
+        ),
+      );
   }
 
   async list(): Promise<ApiKeyRecord[]> {

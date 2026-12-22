@@ -187,3 +187,38 @@ describe("runEmbeddingJob (docs/14)", () => {
     ).toHaveLength(1);
   });
 });
+
+it("sends only allowed projects and rejects a correction made while embedding", async () => {
+  const store = new SqliteMemoryStore(createSqliteDb(":memory:"));
+  for (const projectId of ["red", "blue"]) {
+    await store.insertFactsReconciled({
+      accountId: "a",
+      scope: { projectId },
+      now: NOW,
+      facts: [{ ...makeFact(projectId), projectId }],
+    });
+  }
+  const id = (await store.listActiveFacts({ accountId: "a", projectId: "red" }))[0]!.id;
+  const seen: string[] = [];
+  const embed = async (texts: string[]) => {
+    seen.push(...texts);
+    await store.updateFact({
+      accountId: "a",
+      id,
+      patch: { factText: "corrected" },
+      now: new Date(+NOW + 100),
+    });
+    return texts.map(() => new Float32Array([1, 0, 0, 0]));
+  };
+  const options = { ...deps(store, { embed }), projects: async () => ["red"] };
+  await runEmbeddingJob(await claimOne(store), options);
+  expect(seen).toEqual(["red"]);
+  expect(
+    await store.listFactsNeedingEmbedding({
+      accountId: "a",
+      model: "test-model",
+      dim: 4,
+      limit: 10,
+    }),
+  ).toHaveLength(2);
+});
