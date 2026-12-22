@@ -56,7 +56,7 @@ describe("request debug filters", () => {
     const read = (path: string) =>
       readFileSync(new URL(path, import.meta.url), "utf8");
     const page = read("../routes/requests/+page.svelte");
-    const table = read("./components/RequestsTable.svelte");
+    const table = read("../../../../packages/ui/src/request/RequestRows.svelte");
     for (const id of [
       "filter-lane",
       "filter-decided-by",
@@ -77,7 +77,6 @@ describe("request debug filters", () => {
     ]) {
       expect(table).toContain(`data-testid="${id}"`);
     }
-    expect(table).toContain('class="badge-fallback');
-    expect(table).toContain("sessionLabel");
+    expect(table).toContain("exec +{n}");
   });
 });

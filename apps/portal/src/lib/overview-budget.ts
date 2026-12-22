@@ -53,3 +53,32 @@ export function budgetLine(
 function pick(unit: { used: number; remaining: number; limit: number }) {
   return { used: unit.used, remaining: unit.remaining, limit: unit.limit };
 }
+
+export interface BudgetAttention {
+  /** Which limit is the fullest. */
+  kind: "spend" | "requests" | "tokens";
+  /** Percent of that limit used, whole number, capped at 100. */
+  pct: number;
+  /** True once the limit is fully used. */
+  full: boolean;
+}
+
+/** The "close to your limit" warning: the fullest limit once it passes 80%; else null. */
+export function budgetAttention(
+  line: BudgetLine,
+  threshold = 80,
+): BudgetAttention | null {
+  const candidates: Array<{ kind: BudgetAttention["kind"]; ratio: number }> = [];
+  if (line.spend && line.spend.cap > 0) {
+    candidates.push({ kind: "spend", ratio: line.spend.used / line.spend.cap });
+  }
+  for (const unit of line.units) {
+    if (unit.limit > 0) {
+      candidates.push({ kind: unit.kind, ratio: unit.used / unit.limit });
+    }
+  }
+  const fullest = candidates.sort((a, b) => b.ratio - a.ratio)[0];
+  if (!fullest || fullest.ratio * 100 < threshold) return null;
+  const pct = Math.min(100, Math.floor(fullest.ratio * 100));
+  return { kind: fullest.kind, pct, full: fullest.ratio >= 1 };
+}

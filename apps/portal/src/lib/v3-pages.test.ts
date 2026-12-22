@@ -23,8 +23,8 @@ describe("portal pages are v3 canvas pages", () => {
     expect(page).toMatch(/<Page[^>]*\bcanvas\b/);
     expect(page).toContain("<CardGrid");
     expect(page).toContain("<Card");
-    expect(page).not.toContain("<Section");
-    expect(page).not.toContain("<SectionRow");
+    expect(page).not.toMatch(/<Section[\s>]/);
+    expect(page).not.toMatch(/<SectionRow[\s>]/);
   });
 
   it("the request detail stays on the canvas", () => {
@@ -43,6 +43,14 @@ describe("portal pages are v3 canvas pages", () => {
 
 describe("overview", () => {
   const page = markup("../routes/+page.svelte");
+
+  it("has the admin page head: a description, the shared attention line, and no unlimited-budget strip", () => {
+    expect(page).toContain('description={$t("Your usage and recent requests of this key.")}');
+    expect(page).toContain("<AttentionLine");
+    expect(read("../routes/+page.svelte")).toContain("budgetAttention(");
+    expect(page).not.toContain("budget-unlimited");
+    expect(page).not.toContain("footer={hasLimits");
+  });
 
   it("shows the numbers as ONE cells card and the window as a segmented control", () => {
     expect(page).toMatch(/<Card[^>]*padding="none"[^>]*testid="usage-summary"/);
@@ -69,12 +77,15 @@ describe("overview", () => {
 
   it("lists the recent requests as rows inside a card that owns its edges", () => {
     expect(page).toMatch(/<Card[\s\S]{0,300}padding=\{recent\.length === 0 \? "md" : "none"\}[\s\S]{0,80}testid="recent-requests"/);
-    expect(page).toContain("<RequestsTable");
+    expect(page).toContain("<PortalRequestRows");
   });
 });
 
 describe("request rows", () => {
-  const rows = read("./components/RequestsTable.svelte");
+  const rows = readFileSync(
+    new URL("../../../../packages/ui/src/request/RequestRows.svelte", import.meta.url),
+    "utf8",
+  );
 
   it("use the v3 row recipe with client and provider icons", () => {
     expect(rows).toContain('class="recent-list"');
@@ -85,24 +96,21 @@ describe("request rows", () => {
     expect(rows).toContain("recent-chevron");
   });
 
-  it("take the client from the recorded client_kind and show nothing when it is unknown", () => {
-    expect(rows).toContain("clientKindIcon(row.client_kind)");
-    expect(rows).toContain("clientKindLabel(row.client_kind");
-    expect(rows).toMatch(/\{#if clientName\}/);
+  it("show the who cell only when the row carries a client", () => {
+    expect(rows).toMatch(/\{#if showKey && r\.who\}/);
   });
 
   it("open on a click anywhere and on Enter", () => {
-    expect(rows).toContain("onclick={(e) => onRowClick(e, row)}");
-    expect(rows).toContain('event.key === "Enter"');
+    expect(rows).toContain("onclick={(e) => onRowClick(e, r)}");
+    expect(rows).toContain("event.key === 'Enter'");
     expect(rows).toContain('tabindex="0"');
   });
 
-  it("keep every recorded value: decision layer, speed, cache hit, session and requested model", () => {
+  it("keep every recorded value: decision layer, speed, cache hit, cost and short id", () => {
     for (const id of [
       "decided-by",
       "cell-tps",
       "cell-cache",
-      "cell-serving",
       "cell-cost",
       "cell-performance",
       "lane-chip",
@@ -110,7 +118,6 @@ describe("request rows", () => {
     ]) {
       expect(rows, id).toContain(`data-testid="${id}"`);
     }
-    expect(rows).toContain("requestedModel(row)");
   });
 });
 
@@ -121,34 +128,44 @@ describe("requests", () => {
     expect(page.match(/<Toolbar\b/g)).toHaveLength(1);
     expect(page).toContain("<InfiniteSentinel");
     expect(page).toMatch(/<Card[^>]*padding="none"[^>]*testid="requests-card"/);
-    expect(page).toContain("<RequestsTable");
+    expect(page).toContain("<PortalRequestRows");
   });
 });
 
 describe("account", () => {
   const page = markup("../routes/account/+page.svelte");
 
-  it("is five compact cards", () => {
-    for (const id of ["key-card", "budget-card", "limits-card", "recording-card", "memory-card"]) {
-      expect(page).toMatch(new RegExp(`<Card[^>]*testid="${id}"`));
-    }
-    expect(page).toContain("<BudgetMeter");
-    expect(page).toContain("<FactGrid");
-  });
-
-  it("pairs tall with tall and short with short: budget 8 + limits 4, then key, recording, memory at 4 each", () => {
-    const order = ["budget-card", "limits-card", "key-card", "recording-card", "memory-card"].map(
-      (id) => page.indexOf(`testid="${id}"`),
-    );
+  it("is the admin key page as cards, in the admin order", () => {
+    const ids = [
+      "account-today",
+      "account-access",
+      "account-content",
+      "account-limits",
+      "account-usage",
+      "trend-card",
+      "model-share-card",
+      "account-memory",
+      "account-requests",
+    ];
+    const order = ids.map((id) => page.indexOf(`testid="${id}"`));
     for (const index of order) expect(index).toBeGreaterThan(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(page).toContain("<BudgetMeter");
+    expect(page).toContain("<FactGrid");
+    expect(page).toContain("<SectionNav");
+  });
+
+  it("puts the three groups of settings side by side like the admin (6 + 6, or 4 + 4 + 4)", () => {
     const span = (id: string) =>
       page.match(new RegExp(`span=\\{\\{([^}]*)\\}\\}[\\s\\S]{0,40}testid="${id}"`))?.[1] ?? "";
-    expect(span("budget-card")).toMatch(/lg: 8/);
-    expect(span("limits-card")).toMatch(/lg: 4/);
-    for (const id of ["key-card", "recording-card", "memory-card"]) {
-      expect(span(id), id).toMatch(/lg: 4/);
-      expect(span(id), id).toMatch(/xxl: 4/);
+    expect(span("account-access")).toMatch(/lg: 6, xl: 4/);
+    expect(span("account-content")).toMatch(/lg: 6, xl: 4/);
+    expect(span("account-limits")).toMatch(/xl: 4/);
+  });
+
+  it("is read only: no edit, disable or rotate controls", () => {
+    for (const word of ["btn-primary", "Rotate", "Disable", "Edit"]) {
+      expect(page, word).not.toContain(word);
     }
   });
 });
@@ -212,7 +229,10 @@ describe("sign-in", () => {
 });
 
 describe("shell", () => {
-  const layout = read("../routes/+layout.svelte");
+  const layout =
+    read("../../../../packages/ui/src/shell/AppShell.svelte") +
+    read("../../../../packages/ui/src/shell/AppTopBar.svelte") +
+    read("../../../../packages/ui/src/shell/BottomTabBar.svelte");
 
   it("keeps a light top bar over the grey canvas", () => {
     expect(layout).toContain("border-b border-border");

@@ -29,7 +29,7 @@
   } from "$lib/api/portal";
   import RangeBar from "$lib/components/RangeBar.svelte";
   import RefreshControl from "$lib/components/RefreshControl.svelte";
-  import RequestsTable from "$lib/components/RequestsTable.svelte";
+  import PortalRequestRows from "$lib/components/PortalRequestRows.svelte";
   import {
     DEFAULT_FILTERS,
     filtersToSearch,
@@ -612,7 +612,7 @@
       </div>
 
       {#if paged.items.length > 0}
-        <RequestsTable items={paged.items} {detailHref} />
+        <PortalRequestRows items={paged.items} {detailHref} detailed />
       {:else if !paged.loading && !paged.error}
         <div class="border-t border-border-hair px-[var(--space-card)] py-6">
           <EmptyState
