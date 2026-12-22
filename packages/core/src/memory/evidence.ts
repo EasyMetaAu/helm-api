@@ -72,7 +72,7 @@ const aliases = [
   ["超时", "timeout"],
   ["部署", "deploy"],
 ];
-export function queryTerms(query: string) {
+export function queryTerms(query: string, mode: "search" | "inject" = "search") {
   const negative: string[] = [];
   const clean = query
     .toLowerCase()
@@ -81,8 +81,11 @@ export function queryTerms(query: string) {
       negative.push(term);
       return " ";
     });
+  // Automatic recall needs a topic beyond generic fields and answer formatting.
+  // Preserve explicit exclusions and allow literal searches for these fields.
+  const topic = mode === "inject" ? clean.replace(/项目|代号|编号|记录|的/gu, " ") : clean;
   const positive = new Set<string>();
-  for (const word of clean.match(/[\p{Script=Han}]+|[a-z0-9]+(?:[-._/][a-z0-9]+)*/gu) ?? []) {
+  for (const word of topic.match(/[\p{Script=Han}]+|[a-z0-9]+(?:[-._/][a-z0-9]+)*/gu) ?? []) {
     if (ignored.has(word)) continue;
     if (/[\p{Script=Han}]/u.test(word)) {
       if (word.length > 1 && word.length <= 24) positive.add(word);
@@ -121,8 +124,13 @@ function displayable(text: string) {
     !/(?:bearer\s+\S+|(?:sk-|helm_live_)[\w-]{8,}|(?:password|api[_-]?key|密码)\s*[:=])/i.test(text)
   );
 }
-export function rankFacts(facts: Fact[], query: string, now: Date, history = false) {
-  const terms = queryTerms(query);
+export function rankFacts(
+  facts: Fact[],
+  query: string | ReturnType<typeof queryTerms>,
+  now: Date,
+  history = false,
+) {
+  const terms = typeof query === "string" ? queryTerms(query) : query;
   return facts
     .flatMap((f) => {
       if (

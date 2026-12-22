@@ -140,6 +140,51 @@ it("finds the oldest relevant fact beyond 16, switches topic and abstains when n
   expect(await openEvidence(store, scope, { ref })).toBeNull();
   expect((await assemble("退款")).memoryBlock).toBeNull();
 });
+it("does not inject a pinned decision solely for a generic answer-format word", async () => {
+  const store = new SqliteMemoryStore(createSqliteDb(":memory:"));
+  const text = "云岭验收项目的归档代号为 BIRCH-914";
+  await store.insertFactsReconciled({
+    accountId,
+    scope: { projectId },
+    now,
+    facts: [
+      {
+        ownerId: accountId,
+        projectId,
+        subjectKey: "云岭验收归档代号",
+        factText: text,
+        validFrom: now,
+        contentHash: factContentHash(text),
+        pinned: true,
+      },
+    ],
+  });
+  const assemble = (query: string) =>
+    assembleInjectedContext(
+      { scope, query, tokenBudget: 500, injectKnownFacts: true },
+      {
+        memoryStore: store,
+        now: () => now,
+        estimateTokens: (t) => t.length,
+        log: () => {},
+        enqueueObserverJob: async () => "unused",
+        costSink: () => {},
+      },
+    );
+  expect((await assemble("云岭验收项目的归档代号是什么？只输出代号。")).memoryBlock).toContain(
+    "BIRCH-914",
+  );
+  expect(
+    (await assemble("竹叶清点的临时批次是什么？根据已知记录，只输出批次代号，无记录只回答未知。"))
+      .memoryBlock,
+  ).toBeNull();
+  expect((await assemble("雪松项目的代号是什么？")).memoryBlock).toBeNull();
+  expect((await assemble("云岭验收，排除归档项目")).memoryBlock).toContain("BIRCH-914");
+  expect((await findEvidence(store, scope, { query: "代号", source: "fact" })).hits).toHaveLength(
+    1,
+  );
+});
+
 it("short-term gaps end with completion, expiry or the live window", async () => {
   const store = new SqliteMemoryStore(createSqliteDb(":memory:"), undefined, () => now);
   await store.ensureThread({ id: threadId, ownerId: accountId, projectId });
