@@ -215,7 +215,7 @@ import {
 } from "./bailian-realtime.js";
 import { readBuildInfo } from "./build-info.js";
 import { createCodexResponsesWebSocketConnector } from "./codex-responses-websocket.js";
-import { INTERNAL_API_KEY_ID } from "./internal-key.js";
+import { INTERNAL_API_KEY_ID, mintPrimary, standbyLookup, standbyMode } from "./internal-key.js";
 import { createJsonLogger, type Logger } from "./logging.js";
 import { accountClient, ManagedAccountClients } from "./managed-provider-client.js";
 import { ManagedProviders } from "./managed-providers.js";
@@ -2623,6 +2623,7 @@ export async function buildServer(
   // connection string is referenced by env-var NAME (runtime.store.url_env) and
   // resolved HERE — never read from yaml, never logged (principle 7).
   const dataDir = process.env.HELM_DATA_DIR ?? "./data";
+  const standby = standbyMode(process.env.HELM_DRAIN_STANDBY);
   const storeCfg = config.runtime.store;
   const connectionString =
     storeCfg.driver === "supabase" && storeCfg.url_env ? process.env[storeCfg.url_env] : undefined;
@@ -2651,11 +2652,19 @@ export async function buildServer(
     maxEntries: 5_000,
     now: () => Date.now(),
   });
+  const standbyKey = standby ? generateKey() : null;
+  const standbyAuth = standbyKey && standbyLookup(store.keys, standbyKey);
+  if (standbyKey && !(await standbyAuth?.(standbyKey.hash))) {
+    await store.close();
+    throw new Error("standby requires an active internal identity");
+  }
+  if (standby) Object.assign(store.oauthTokens, { refreshDisabled: true });
   const keyStore: typeof cachedKeyStore = {
     ...cachedKeyStore,
     async getByHash(hash) {
       const replayKeyId = portalReplayKey.getStore();
-      if (replayKeyId === undefined) return cachedKeyStore.getByHash(hash);
+      if (replayKeyId === undefined)
+        return standbyAuth ? standbyAuth(hash) : cachedKeyStore.getByHash(hash);
       const key = await store.keys.getByHash(hash);
       return key?.key_id === replayKeyId ? key : null;
     },
@@ -3059,20 +3068,18 @@ export async function buildServer(
   // memory/eval background calls do not consume user-facing RPM/TPM. Fail-open: a mint
   // failure leaves selfHttpClient null → direct provider calls (byte-identical to the
   // pre-self-http path), so a broken key store degrades internal LLM but never blocks boot.
-  let internalApiKey: string | null = null;
-  try {
-    if ((await keyStore.list()).some((k) => k.key_id === INTERNAL_API_KEY_ID)) {
-      await keyStore.disable(INTERNAL_API_KEY_ID);
-      await keyStore.deleteKey(INTERNAL_API_KEY_ID);
+  let internalApiKey: string | null = standbyKey?.plaintext ?? null;
+  if (!standbyKey) {
+    try {
+      const k = generateKey();
+      await mintPrimary(keyStore, buildInternalLlmKeyInput(k));
+      internalApiKey = k.plaintext;
+      logger.log("info", "internal_llm.key_minted", { key_id: INTERNAL_API_KEY_ID });
+    } catch (err) {
+      logger.log("warn", "internal_llm.key_mint_failed", {
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
-    const k = generateKey();
-    await keyStore.createKey(buildInternalLlmKeyInput(k));
-    internalApiKey = k.plaintext;
-    logger.log("info", "internal_llm.key_minted", { key_id: INTERNAL_API_KEY_ID });
-  } catch (err) {
-    logger.log("warn", "internal_llm.key_mint_failed", {
-      error: err instanceof Error ? err.message : String(err),
-    });
   }
 
   // Provider(s): the configured upstreams (providers-multi). The PRIMARY provider
@@ -7069,7 +7076,7 @@ export async function buildServer(
   // is logged, never thrown). DELIBERATELY started here, OUTSIDE every middleware
   // / route registration, so no request ever touches signal code (zero added
   // latency). Disabled when HELM_SIGNALS_DISABLED is set (e.g. unit/e2e runs).
-  if (process.env.HELM_SIGNALS_DISABLED !== "1") {
+  if (!standby && process.env.HELM_SIGNALS_DISABLED !== "1") {
     const intervalMs = Number(process.env.HELM_SIGNALS_INTERVAL_MS ?? 60_000);
     signalScheduler = startSignalScheduler({
       collector: signalCollector,
@@ -7087,7 +7094,7 @@ export async function buildServer(
   // outside every route, so no request touches it (zero added latency). Disabled
   // when HELM_MEMORY_WORKER_DISABLED=1 (tests default to OFF); interval is an
   // env tunable (fail-safe default + guard, mirroring the signals scheduler).
-  if (process.env.HELM_MEMORY_WORKER_DISABLED !== "1") {
+  if (!standby && process.env.HELM_MEMORY_WORKER_DISABLED !== "1") {
     const intervalRaw = Number(process.env.HELM_MEMORY_WORKER_INTERVAL_MS ?? 60_000);
     const intervalMs = Number.isFinite(intervalRaw) && intervalRaw > 0 ? intervalRaw : 60_000;
     const batchRaw = Number(process.env.HELM_MEMORY_WORKER_BATCH_SIZE ?? 50);
@@ -7186,7 +7193,7 @@ export async function buildServer(
   }
 
   // Expiring replay state is independent of optional traffic/payload retention.
-  if (store.config.pruneExpired && process.env.HELM_CLEANUP_DISABLED !== "1") {
+  if (!standby && store.config.pruneExpired && process.env.HELM_CLEANUP_DISABLED !== "1") {
     replayCleanupScheduler = startCleanupScheduler({
       intervalMs: 60_000,
       runTick: () => store.config.pruneExpired!(Date.now()),
@@ -7195,7 +7202,7 @@ export async function buildServer(
   }
 
   // A restart or an unrelated settings save must not postpone overdue work.
-  if (process.env.HELM_CLEANUP_DISABLED !== "1") {
+  if (!standby && process.env.HELM_CLEANUP_DISABLED !== "1") {
     cleanupScheduler = startRetentionScheduler({
       settings: () => settings,
       last: () => readLastCleanupReport(store.config),

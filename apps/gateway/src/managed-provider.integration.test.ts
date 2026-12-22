@@ -154,7 +154,18 @@ it("manages custom providers end to end without env keys, applies edits live and
     });
   try {
     handle = await buildServer({ configDir, logger: { log: () => {} } });
-    replica = await buildServer({ configDir, logger: { log: () => {} } });
+    const shared = createSqliteDb(join(dir, "helm.db"));
+    try {
+      const keys = new SqliteKeyStore(shared);
+      const primary = await keys.getById("k_internal");
+      expect(primary?.disabled).toBe(false);
+      vi.stubEnv("HELM_DRAIN_STANDBY", "1");
+      replica = await buildServer({ configDir, logger: { log: () => {} } });
+      vi.stubEnv("HELM_DRAIN_STANDBY", "0");
+      expect((await keys.getById("k_internal"))?.hash === primary?.hash).toBe(true);
+    } finally {
+      shared.$sqlite.close();
+    }
     expect(
       (
         await request("/admin/api/providers", {
