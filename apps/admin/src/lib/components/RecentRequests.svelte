@@ -164,6 +164,7 @@
 {#snippet who(r: RequestListItem)}
   <span
     class="recent-who-inner"
+    title={keyLabel(r)}
     data-testid="request-who"
     data-client-kind={r.client_kind ?? undefined}
   >
@@ -199,18 +200,23 @@
 
       <div class="recent-result" role="cell" data-testid="cell-result">
         {#if isPartial(r)}
-          <span data-testid="result-dot" class="status-dot status-dot-warning">{$t('partial')}</span
+          <span data-testid="result-dot" class="status-dot status-dot-warning" title={$t('partial')}
+            >{$t('partial')}</span
           >
           <span class="recent-sub text-warning-fg">{outcomeLabel(r)}</span>
         {:else if r.status === 'error'}
-          <span data-testid="result-dot" class="status-dot status-dot-danger">{$t('error')}</span>
+          <span data-testid="result-dot" class="status-dot status-dot-danger" title={$t('error')}
+            >{$t('error')}</span
+          >
           {#if r.error_class}
             <span class="recent-sub text-danger-fg" title={r.error_class}
               >{$t(attemptCodeLabel(r.error_class))}</span
             >
           {/if}
         {:else}
-          <span data-testid="result-dot" class="status-dot status-dot-success">{$t('ok')}</span>
+          <span data-testid="result-dot" class="status-dot status-dot-success" title={$t('ok')}
+            >{$t('ok')}</span
+          >
           {#if r.fallback_count > 0}
             <span class="recent-sub text-warning-fg" title={$t('Execution fallback count')}
               >{$t('exec +{n}', { n: r.fallback_count })}</span
@@ -309,7 +315,7 @@
         data-testid="cell-routing"
         use:tooltip={{ text: routeTip(r), placement: 'top' }}
       >
-        <span data-testid="lane-chip" class="badge-neutral req-lane" title={laneLabel(r)}
+        <span data-testid="lane-chip" class="badge-neutral recent-chip" title={laneLabel(r)}
           >{laneLabel(r)}</span
         >
         {#if detailed}

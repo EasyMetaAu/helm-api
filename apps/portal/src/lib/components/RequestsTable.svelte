@@ -21,7 +21,7 @@
   // admin's recent requests, `.recent-*` in the shared helm.css):
   //   when · result · [client] → [provider] model · lane · tokens · cost · duration · ›
   // The row follows its CARD's width: three short lines on a phone, one line (with a muted
-  // second line for the details) from 52rem. The whole row opens the request; the time keeps a
+  // second line for the details) from 55rem. The whole row opens the request; the time keeps a
   // real <a> for keyboard, middle-click and open-in-new-tab. The client shows only when the
   // gateway recognised it (`client_kind`); an unknown client shows nothing rather than a guess.
   // Everything shown is a recorded field; nothing is recomputed.
@@ -130,13 +130,17 @@
 
       <div class="recent-result" role="cell" data-testid="cell-result">
         {#if row.partial}
-          <span data-testid="result-dot" class="status-dot status-dot-warning"
-            >{$t("partial")}</span
+          <span
+            data-testid="result-dot"
+            class="status-dot status-dot-warning"
+            title={$t("partial")}>{$t("partial")}</span
           >
           <span class="recent-sub text-warning-fg">{outcomeLabel(row.stream_outcome)}</span>
         {:else if row.status === "error"}
-          <span data-testid="result-dot" class="status-dot status-dot-danger"
-            >{$t("error")}</span
+          <span
+            data-testid="result-dot"
+            class="status-dot status-dot-danger"
+            title={$t("error")}>{$t("error")}</span
           >
           {#if row.error_reason}
             <span class="recent-sub text-danger-fg" title={row.error_reason}
@@ -144,8 +148,10 @@
             >
           {/if}
         {:else}
-          <span data-testid="result-dot" class="status-dot status-dot-success"
-            >{$t("ok")}</span
+          <span
+            data-testid="result-dot"
+            class="status-dot status-dot-success"
+            title={$t("ok")}>{$t("ok")}</span
           >
         {/if}
       </div>
@@ -158,7 +164,7 @@
       >
         <div class="recent-route">
           {#if clientName}
-            <span class="recent-who" data-testid="cell-client">
+            <span class="recent-who" data-testid="cell-client" title={clientName}>
               <BrandIcon kind="client" name={clientKindIcon(row.client_kind)} size="sm" />
               <span class="recent-who-name">{clientName}</span>
             </span>
@@ -211,7 +217,7 @@
         >
           <span
             data-testid="lane-chip"
-            class="badge-neutral req-lane"
+            class="badge-neutral recent-chip"
             title={$t(enumLabel("lane", row.lane))}>{$t(enumLabel("lane", row.lane))}</span
           >
           {#if row.decided_by}

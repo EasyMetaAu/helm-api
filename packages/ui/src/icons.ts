@@ -38,6 +38,13 @@ export interface BrandIconData {
   monogram: string;
   /** The id or name as given (for a tooltip). */
   label: string;
+  /** `client`: no logo and no name to take a letter from; draw the neutral client glyph. */
+  glyph?: 'client';
+}
+
+/** A client we cannot name (`other`, `unknown`, nothing recorded): a neutral glyph, not a `?`. */
+function genericClient(label: string): BrandIconData {
+  return { src: null, monogram: '', label, glyph: 'client' };
 }
 
 const norm = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -75,7 +82,7 @@ const PROVIDERS: Record<string, string> = {
 // Clients: the ids of the key client policy, the `client_kind` values the backend records per
 // request (`claude_code`, `gemini_cli`, `anthropic_sdk`, ...), and the names people give them.
 // `curl`, `browser`, `continue` and `crush` have no brand mark here: they draw a monogram;
-// `other` / `unknown` a question mark.
+// `other` / `unknown` (and no name at all) the neutral client glyph.
 const CLIENTS: Record<string, string> = {
   geminicli: geminiCli,
   roocode: rooCode,
@@ -123,18 +130,24 @@ export function providerIcon(id: string | null | undefined): BrandIconData {
  */
 export function clientIcon(name: string | null | undefined): BrandIconData {
   const label = name?.trim() ?? '';
-  if (!label) return fallback(null);
+  // No letter or digit to draw (`—` stands in for a key with no prefix): the neutral glyph.
+  if (!/[a-z0-9]/i.test(label)) return genericClient(label);
   const whole = norm(label);
-  // The recorded kinds that mean "we could not tell": a question mark, never a letter.
-  if (whole === 'other' || whole === 'unknown') return { src: null, monogram: '?', label };
+  // The recorded kinds that mean "we could not tell": the neutral glyph, never a `?`.
+  if (whole === 'other' || whole === 'unknown') return genericClient(label);
   const exact = CLIENTS[whole];
   if (exact) return { src: exact, monogram: monogramOf(label), label };
   // A name that mentions a known client as whole words: "claude code laptop" → Claude Code.
   // Two-word names are tried first, so "claude code" wins over "claude".
-  const words = label.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const words = label
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
   const pairs = words.slice(1).map((word, i) => `${words[i]}${word}`);
   const hit = [...pairs, ...words].find((candidate) => CLIENTS[candidate] !== undefined);
-  return hit ? { src: CLIENTS[hit] as string, monogram: monogramOf(label), label } : fallback(label);
+  return hit
+    ? { src: CLIENTS[hit] as string, monogram: monogramOf(label), label }
+    : fallback(label);
 }
 
 /**
@@ -147,5 +160,5 @@ export function clientIconName(
   fallbackName: string | null | undefined,
 ): string | null | undefined {
   const kind = clientKind?.trim();
-  return kind && kind !== 'unknown' ? kind : fallbackName;
+  return kind && kind !== 'unknown' && kind !== 'other' ? kind : fallbackName;
 }

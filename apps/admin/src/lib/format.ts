@@ -146,6 +146,11 @@ export function formatTps(
 ): string {
   if (n === null || n === undefined || Number.isNaN(n)) return '—';
   const v = Math.max(0, n);
+  // Past four digits the number is compacted (30.3K) so it and its unit stay on one short line.
+  if (v >= 10_000) {
+    const k = v / 1000;
+    return render(`${k >= 100 ? Math.round(k) : k.toFixed(1).replace(/\.0$/, '')}K`);
+  }
   const s = v >= 100 ? String(Math.round(v)) : v.toFixed(1).replace(/\.0$/, '');
   return render(s);
 }

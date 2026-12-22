@@ -56,7 +56,6 @@ describe('clientIcon', () => {
 
   it('falls back to a monogram for an unknown client', () => {
     expect(clientIcon('my-script')).toMatchObject({ src: null, monogram: 'M' });
-    expect(clientIcon(null)).toMatchObject({ src: null, monogram: '?' });
   });
 });
 
@@ -95,12 +94,20 @@ describe('clientIcon with the recorded client_kind', () => {
     expect(clientIconName('unknown', 'Claude Code')).toBe('Claude Code');
     expect(clientIconName(null, 'Claude Code')).toBe('Claude Code');
     expect(clientIconName(undefined, undefined)).toBeUndefined();
-    // `other` is a real answer (a client we do not know), so it is kept.
-    expect(clientIconName('other', 'Claude Code')).toBe('other');
+    // `other` names no client we can draw, so the key's name stands in for it, like `unknown`.
+    expect(clientIconName('other', 'Lukin')).toBe('Lukin');
+    expect(clientIconName('other', undefined)).toBeUndefined();
   });
 
-  it('shows a question mark for other and unknown, not a letter', () => {
-    expect(clientIcon('other')).toMatchObject({ src: null, monogram: '?' });
-    expect(clientIcon('unknown')).toMatchObject({ src: null, monogram: '?' });
+  it('draws the neutral client glyph for other, unknown and no name, never a question mark', () => {
+    // A list shows `—` for a key with no prefix: a name with no letter or digit has no letter to draw.
+    for (const name of ['other', 'unknown', null, undefined, '', '  ', '—', '...']) {
+      const icon = clientIcon(name);
+      expect(icon, String(name)).toMatchObject({ src: null, glyph: 'client' });
+      expect(icon.monogram, String(name)).not.toBe('?');
+    }
+    // A named client without a logo still gets its letter, not the glyph.
+    expect(clientIcon('my-script')).toMatchObject({ src: null, monogram: 'M' });
+    expect(clientIcon('my-script').glyph).toBeUndefined();
   });
 });
