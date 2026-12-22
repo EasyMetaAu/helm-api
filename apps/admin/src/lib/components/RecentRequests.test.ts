@@ -86,6 +86,26 @@ describe('RecentRequests: who sent it', () => {
   });
 });
 
+describe('RecentRequests: narrow rows keep the client readable without its name', () => {
+  it('puts the key name in the client tooltip and keeps it in the text for screen readers', () => {
+    render(RecentRequests, {
+      items: [item({ key_name: 'ci-bot', client_kind: 'codex' })],
+      detailHref,
+    });
+    const who = screen.getByTestId('request-who');
+    expect(who).toHaveAttribute('title', 'ci-bot');
+    expect(who).toHaveTextContent('ci-bot');
+  });
+
+  it('labels the status dot with its word, for the width where the word is not drawn', () => {
+    render(RecentRequests, {
+      items: [item({ status: 'error', error_class: 'upstream_error' })],
+      detailHref,
+    });
+    expect(screen.getByTestId('result-dot')).toHaveAttribute('title', 'error');
+  });
+});
+
 describe('RecentRequests: key cell', () => {
   it('masks the upstream account in the model tooltip', async () => {
     setAccountPrivacy(true);

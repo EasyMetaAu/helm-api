@@ -90,6 +90,25 @@ describe('cards table', () => {
     expect(rule('.recent-duration')).toMatch(/whitespace-nowrap/);
   });
 
+  it('gives the served model the room in the narrow one-line band: icon-only client, status folded into the time', () => {
+    const band = '@container card (width >= 55rem) and (width < 70rem) {';
+    const start = css.indexOf(band);
+    expect(start, 'the narrow-band container query exists').toBeGreaterThan(-1);
+    // The band ends at the next top-level `@container`/closing of the query: read up to the
+    // wide query that follows (or the end of the recipe).
+    const rest = css.slice(start + band.length);
+    const block = rest.slice(0, rest.search(/\n {2}\/\* —/));
+    // The client keeps its icon and drops the visible name (still read aloud, tooltip on hover).
+    expect(block).toMatch(/\.recent-who-name\s*\{[^}]*sr-only/);
+    // The status cell stops being a column: its dot and reason join the time column.
+    expect(block).toMatch(/\.recent-result,?[^{]*\{[^}]*display:\s*contents/);
+    expect(block).toMatch(
+      /grid-template-areas:\s*'dot when route lane tokens cost duration chevron'/,
+    );
+    // The status column is gone from the wide grid inside the band (no `result` area).
+    expect(block).not.toMatch(/'when result route/);
+  });
+
   it('keeps per-cell table styling on the same container switch', () => {
     const offenders = svelteFiles(srcDir).flatMap((file) => {
       const source = readFileSync(file, 'utf8');

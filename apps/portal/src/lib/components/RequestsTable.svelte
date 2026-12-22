@@ -130,13 +130,17 @@
 
       <div class="recent-result" role="cell" data-testid="cell-result">
         {#if row.partial}
-          <span data-testid="result-dot" class="status-dot status-dot-warning"
-            >{$t("partial")}</span
+          <span
+            data-testid="result-dot"
+            class="status-dot status-dot-warning"
+            title={$t("partial")}>{$t("partial")}</span
           >
           <span class="recent-sub text-warning-fg">{outcomeLabel(row.stream_outcome)}</span>
         {:else if row.status === "error"}
-          <span data-testid="result-dot" class="status-dot status-dot-danger"
-            >{$t("error")}</span
+          <span
+            data-testid="result-dot"
+            class="status-dot status-dot-danger"
+            title={$t("error")}>{$t("error")}</span
           >
           {#if row.error_reason}
             <span class="recent-sub text-danger-fg" title={row.error_reason}
@@ -144,8 +148,10 @@
             >
           {/if}
         {:else}
-          <span data-testid="result-dot" class="status-dot status-dot-success"
-            >{$t("ok")}</span
+          <span
+            data-testid="result-dot"
+            class="status-dot status-dot-success"
+            title={$t("ok")}>{$t("ok")}</span
           >
         {/if}
       </div>
@@ -158,7 +164,7 @@
       >
         <div class="recent-route">
           {#if clientName}
-            <span class="recent-who" data-testid="cell-client">
+            <span class="recent-who" data-testid="cell-client" title={clientName}>
               <BrandIcon kind="client" name={clientKindIcon(row.client_kind)} size="sm" />
               <span class="recent-who-name">{clientName}</span>
             </span>
