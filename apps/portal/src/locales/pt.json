@@ -1387,5 +1387,7 @@
   "Requests can reduce the memory mode or turn it off. Only an authorized project can be used.": "Cada solicitação pode limitar ou desativar a memória. Somente projetos autorizados podem ser usados.",
   "Choose date and time": "Escolher data e hora",
   "Hour": "Hora",
-  "Minute": "Minuto"
+  "Minute": "Minuto",
+  "1 fact": "1 fato",
+  "{count} facts": "{count} fatos"
 }

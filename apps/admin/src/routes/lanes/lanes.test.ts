@@ -272,7 +272,11 @@ describe('lanes page groups', () => {
     ]);
     expect(within(groups[0]).getAllByTestId('lane-card')).toHaveLength(2);
     expect(within(groups[2]).getAllByTestId('lane-card')).toHaveLength(1);
-    expect(within(groups[0]).getByTestId('section-count')).toHaveTextContent('2');
+    // The count says what it counts and sits right after the title (never a bare number).
+    expect(within(groups[0]).getByTestId('section-count')).toHaveTextContent(/^2 lanes$/);
+    expect(within(groups[2]).getByTestId('section-count')).toHaveTextContent(/^1 lane$/);
+    const title = within(groups[0]).getByRole('heading', { level: 2 });
+    expect(title.parentElement).toContainElement(within(groups[0]).getByTestId('section-count'));
     // Each group is a flat section with a heading, not a box and not a native disclosure.
     expect(within(groups[0]).getByRole('heading', { level: 2 })).toHaveTextContent('General tiers');
     expect(document.querySelector('details')).toBeNull();
@@ -303,7 +307,7 @@ describe('lanes page groups', () => {
       .getAllByTestId('lane-group')
       .find((g) => g.getAttribute('data-group') === 'vendor') as HTMLElement;
     // The heading, the count and the description stay; the rows wait behind the button.
-    expect(within(vendor).getByTestId('section-count')).toHaveTextContent('13');
+    expect(within(vendor).getByTestId('section-count')).toHaveTextContent(/^13 lanes$/);
     expect(within(vendor).queryAllByTestId('lane-card')).toHaveLength(0);
     const toggle = within(vendor).getByRole('button', { name: 'Show all 13 lanes' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');

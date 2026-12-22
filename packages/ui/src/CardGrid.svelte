@@ -8,14 +8,22 @@
   //
   // An optional section label sits above the cards: 12px uppercase, muted, tracked, with a
   // right-side note and actions ("ROUTING GROUPS  ·····  models agents pick as one   New").
+  // A count of what the group holds goes in `meta` WITH its unit ("7 lanes"): it is drawn right
+  // after the label in the same text run ("GENERAL TIERS · 7 lanes"), never as a bare number
+  // on the far side of the note.
   let {
     label,
+    meta,
+    metaTestid,
     note,
     actions,
     testid,
     children,
   }: {
     label?: string;
+    /** Muted text after the label and a middle dot; a count says what it counts ("7 lanes"). */
+    meta?: string;
+    metaTestid?: string;
     note?: string;
     actions?: Snippet;
     testid?: string;
@@ -26,7 +34,13 @@
 <div data-ui="card-grid" data-testid={testid} class="ui-card-grid-wrap">
   {#if label}
     <div class="ui-card-label">
-      <h2 class="ui-card-label-title">{label}</h2>
+      <div class="flex min-w-0 flex-wrap items-baseline gap-x-2">
+        <h2 class="ui-card-label-title">{label}</h2>
+        {#if meta}
+          <span class="ui-card-label-meta" aria-hidden="true">·</span>
+          <span class="ui-card-label-meta" data-testid={metaTestid}>{meta}</span>
+        {/if}
+      </div>
       {#if note || actions}
         <div class="ui-card-label-note">
           {#if note}<span>{note}</span>{/if}

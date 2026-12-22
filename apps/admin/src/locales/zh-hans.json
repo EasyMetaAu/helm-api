@@ -1770,5 +1770,14 @@
   "Pin": "固定",
   "Remove only this fact? The source remains and Helm may learn it again. Disable the topic to prevent this.": "只删除这一条事实？原文会保留，Helm 可能再次提取这条事实。停用主题可阻止再次提取。",
   "Source": "来源",
-  "Until": "截至"
+  "Until": "截至",
+  "1 lane": "1 个通道",
+  "{count} lanes": "{count} 个通道",
+  "1 rule": "1 条规则",
+  "{count} rules": "{count} 条规则",
+  "1 dimension": "1 个维度",
+  "{count} dimensions": "{count} 个维度",
+  "1 model": "1 个模型",
+  "{count} models": "{count} 个模型",
+  "1 fact": "1 条事项"
 }

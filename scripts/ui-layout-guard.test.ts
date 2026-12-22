@@ -15,7 +15,7 @@ import { describe, expect, it } from "vitest";
 
 const root = process.cwd();
 
-type RuleId = "G2" | "G3" | "G4" | "G5" | "G6" | "G7" | "G8" | "G9" | "G13";
+type RuleId = "G2" | "G3" | "G4" | "G5" | "G6" | "G7" | "G8" | "G9" | "G13" | "G14";
 
 interface Hit {
   index: number;
@@ -50,6 +50,14 @@ const railGridCount = (source: string): number => railGridHits(source).length;
 // FactGrid and StatStrip ARE the primitives behind rule G6: their own <dt>/<dd> markup is
 // the one place a definition list is allowed.
 const OWNS_DEFINITION_LISTS = /^packages\/ui\/src\/(?:FactGrid|StatStrip)\.svelte$/;
+
+// `--color-ink*` are TEXT colours. A border, ring or outline in an ink colour is how a
+// "selected / first / served" row used to look different from its neighbours; the one
+// treatment now is a soft surface (`bg-neutral-soft`, documented at the top of the routing
+// stage section in helm.css)
+// with a filled marker and a word. There is no allowlist: a text underline would use
+// `underline`/`decoration-*` on a non-ink colour.
+const INK_EDGE = /(?<![\w-])(?:border|ring|outline|divide|decoration)(?:-[trblxyse])?-ink(?:-[a-z]+)*(?![\w-])/g;
 
 const RULE_DEFS: RuleDef[] = [
   {
@@ -98,6 +106,11 @@ const RULE_DEFS: RuleDef[] = [
     name: "no viewport grid breakpoints in routes (use container queries)",
     find: (s) => matches(s, /(?<![-\w@])(?:sm|md|lg|xl|2xl):grid-cols/g),
     applies: (file) => /^apps\/(?:admin|portal)\/src\/routes\//.test(file),
+  },
+  {
+    id: "G14",
+    name: "no ink colour as a border, ring or outline (ink is text; mark selected with bg-neutral-soft)",
+    find: (s) => matches(s, INK_EDGE),
   },
 ];
 
@@ -196,6 +209,16 @@ describe("ui layout guard: pattern counters", () => {
     expect(g9.count('class="text-ink-muted border-border bg-canvas"', "x")).toBe(0);
   });
 
+  it("counts an ink border, ring or outline (with variants) but not ink text or other borders", () => {
+    const g14 = RULES.find((r) => r.id === "G14")!;
+    expect(
+      g14.count('class="border-ink first:border-ink-strong aria-pressed:ring-ink focus-visible:outline-ink"', "x"),
+    ).toBe(4);
+    expect(g14.count('class="border-t-ink divide-ink ring-1 ring-ink-faint"', "x")).toBe(3);
+    expect(g14.count('class="text-ink bg-ink border-border-frame"', "x")).toBe(0);
+    expect(g14.count('class="text-ink-strong ring-slate-400 border-border-control my-border-ink"', "x")).toBe(0);
+  });
+
   it("counts viewport grid breakpoints, only inside routes", () => {
     const g13 = RULES.find((r) => r.id === "G13")!;
     expect(g13.count('class="md:grid-cols-2 xl:grid-cols-[1fr_2fr] @3xl:grid-cols-2"', "x")).toBe(2);
@@ -238,6 +261,17 @@ describe("ui layout guard: hard zero", () => {
       hits.map((h) => `${h.rule} ${h.file}:${h.line}  ${h.text}`),
       "Use the @helm/ui primitives and design tokens instead.",
     ).toEqual([]);
+  });
+
+  it("keeps ink colours out of every border, ring and outline in helm.css", () => {
+    const css = readFileSync(join(root, "packages/ui/src/styles/helm.css"), "utf8");
+    const hits = [
+      ...matches(css, INK_EDGE),
+      // `border-color: var(--color-ink)`, `border: 1px solid var(--color-ink-faint)`, outline, shadow rings.
+      ...matches(css, /(?:border|outline)[\w-]*\s*:[^;{}]*var\(--color-ink/g),
+      ...matches(css, /box-shadow\s*:[^;{}]*var\(--color-ink/g),
+    ].map(({ index, text }) => `helm.css:${css.slice(0, index).split("\n").length}  ${text}`);
+    expect(hits, "Mark a selected item with bg-neutral-soft (see helm.css), never an ink border.").toEqual([]);
   });
 
   it("scans admin, portal and the shared ui package, never a test file", () => {

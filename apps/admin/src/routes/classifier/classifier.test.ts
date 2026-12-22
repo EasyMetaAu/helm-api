@@ -205,9 +205,10 @@ describe('classifier page', () => {
     expect(screen.queryByText('dimension_13')).not.toBeInTheDocument();
     // The card header carries the total; the group header carries its own count.
     const heading = screen.getByRole('heading', { name: 'Rule dimensions' });
-    expect(
-      within(heading.closest('[data-ui="card"]') as HTMLElement).getAllByText('42'),
-    ).toHaveLength(2);
+    // Both counts carry their unit: never a bare "42" next to a title.
+    const card = heading.closest('[data-ui="card"]') as HTMLElement;
+    expect(within(card).getAllByText('42 dimensions')).toHaveLength(2);
+    expect(within(card).queryByText('42')).toBeNull();
 
     const toggle = screen.getByRole('button', { name: 'Show all 42 dimensions' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');

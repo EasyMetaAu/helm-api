@@ -1770,5 +1770,14 @@
   "Pin": "固定",
   "Remove only this fact? The source remains and Helm may learn it again. Disable the topic to prevent this.": "この事実だけを削除しますか？ 出典は残るため、Helm が再び学習する場合があります。防ぐにはトピックを無効にしてください。",
   "Source": "出典",
-  "Until": "終了"
+  "Until": "終了",
+  "1 lane": "1 件のレーン",
+  "{count} lanes": "{count} 件のレーン",
+  "1 rule": "1 件のルール",
+  "{count} rules": "{count} 件のルール",
+  "1 dimension": "1 件のディメンション",
+  "{count} dimensions": "{count} 件のディメンション",
+  "1 model": "1 件のモデル",
+  "{count} models": "{count} 件のモデル",
+  "1 fact": "1 件の事実"
 }

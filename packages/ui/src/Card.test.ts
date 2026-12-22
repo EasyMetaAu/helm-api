@@ -73,6 +73,23 @@ describe('Card', () => {
     expect(card.style.getPropertyValue('--span-md')).toBe('');
   });
 
+  it('a CardGrid label carries its own count in the same text run, not after the note', () => {
+    render(CardHarness, { grid: true, gridLabel: 'General tiers', gridMeta: '7 lanes' });
+    const title = screen.getByRole('heading', { name: 'General tiers' });
+    const meta = screen.getByTestId('grid-meta');
+    expect(meta).toHaveTextContent('7 lanes');
+    // Title and count share one left-hand group; the note sits on the other side of the row.
+    expect(meta.parentElement).toBe(title.parentElement);
+    expect(meta.parentElement?.textContent).toContain('·');
+    expect(meta.parentElement?.textContent).not.toContain('A short note');
+  });
+
+  it('a CardGrid label without a count renders no empty dot', () => {
+    render(CardHarness, { grid: true, gridLabel: 'General tiers' });
+    expect(screen.queryByTestId('grid-meta')).toBeNull();
+    expect(screen.getByRole('heading', { name: 'General tiers' }).parentElement?.textContent).not.toContain('·');
+  });
+
   it('spans the whole row by default', () => {
     render(CardHarness, { grid: true });
     expect(screen.getByTestId('card-under-test').style.getPropertyValue('--span')).toBe('12');

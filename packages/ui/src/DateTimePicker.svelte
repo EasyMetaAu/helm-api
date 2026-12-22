@@ -369,7 +369,7 @@
                 disabled={outOfBounds(key)}
                 class={[
                   'flex size-9 items-center justify-center rounded text-body tabular-nums transition-colors touch:size-11',
-                  'focus-visible:ring-2 focus-visible:ring-ink-faint focus-visible:outline-none',
+                  'focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:outline-none',
                   'disabled:cursor-not-allowed disabled:opacity-40',
                   key === draftDay
                     ? 'bg-action font-semibold text-white'

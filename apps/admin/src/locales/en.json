@@ -1770,5 +1770,14 @@
   "Pin": "Pin",
   "Remove only this fact? The source remains and Helm may learn it again. Disable the topic to prevent this.": "Remove only this fact? The source remains and Helm may learn it again. Disable the topic to prevent this.",
   "Source": "Source",
-  "Until": "Until"
+  "Until": "Until",
+  "1 lane": "1 lane",
+  "{count} lanes": "{count} lanes",
+  "1 rule": "1 rule",
+  "{count} rules": "{count} rules",
+  "1 dimension": "1 dimension",
+  "{count} dimensions": "{count} dimensions",
+  "1 model": "1 model",
+  "{count} models": "{count} models",
+  "1 fact": "1 fact"
 }

@@ -228,7 +228,7 @@
   bind:this={trigger}
   {id}
   type="button"
-  class={['select', active && 'border-ink-strong', className]}
+  class={['select', active && 'bg-neutral-soft', className]}
   aria-haspopup="dialog"
   aria-expanded={open}
   aria-controls={open ? panelId : undefined}
@@ -270,7 +270,7 @@
       {#each [{ key: 'start', label: labels.from, value: draft.start }, { key: 'end', label: labels.to, value: draft.end }] as field (field.key)}
         <button
           type="button"
-          class="flex min-h-11 flex-col items-start rounded border border-border-control px-2 py-1 text-left transition-colors hover:bg-canvas focus-visible:ring-2 focus-visible:ring-ink-faint focus-visible:outline-none aria-pressed:border-ink-strong aria-pressed:ring-1 aria-pressed:ring-ink-strong fine:min-h-0"
+          class="flex min-h-11 flex-col items-start rounded border border-border-control px-2 py-1 text-left transition-colors hover:bg-canvas focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:outline-none aria-pressed:bg-neutral-soft aria-pressed:font-semibold aria-pressed:hover:bg-neutral-soft fine:min-h-0"
           aria-pressed={draft.next === field.key}
           onclick={() => (draft = { ...draft, next: field.key as 'start' | 'end' })}
         >
@@ -364,7 +364,7 @@
                 disabled={outOfBounds(key)}
                 class={[
                   'flex size-9 items-center justify-center rounded text-body tabular-nums transition-colors touch:size-11',
-                  'focus-visible:ring-2 focus-visible:ring-ink-faint focus-visible:outline-none',
+                  'focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:outline-none',
                   'disabled:cursor-not-allowed disabled:opacity-40',
                   edge
                     ? 'bg-action font-semibold text-white'

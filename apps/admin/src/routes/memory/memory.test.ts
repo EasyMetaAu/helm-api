@@ -447,9 +447,14 @@ describe('memory page', () => {
       listFacts.mockResolvedValue({ rows: [fact('f1')], total: 10294 });
       renderPage([scope()]);
       const section = await screen.findByTestId('memory-facts');
+      // The count sits right after the title, with its unit ("Facts · 10,294 facts").
       await waitFor(() =>
-        expect(within(section).getByTestId('section-count')).toHaveTextContent('10,294'),
+        expect(
+          (within(section).getByRole('heading', { name: 'Facts' }).closest('header') as HTMLElement)
+            .textContent,
+        ).toContain('10,294 facts'),
       );
+      expect(within(section).queryByTestId('section-count')).toBeNull();
     });
 
     it('labels the fact and reflection status in words, never the raw lowercase key', async () => {

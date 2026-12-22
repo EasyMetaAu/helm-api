@@ -1387,5 +1387,7 @@
   "Requests can reduce the memory mode or turn it off. Only an authorized project can be used.": "Requests can reduce the memory mode or turn it off. Only an authorized project can be used.",
   "Choose date and time": "Choose date and time",
   "Hour": "Hour",
-  "Minute": "Minute"
+  "Minute": "Minute",
+  "1 fact": "1 fact",
+  "{count} facts": "{count} facts"
 }

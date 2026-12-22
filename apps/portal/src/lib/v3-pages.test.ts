@@ -184,6 +184,11 @@ describe("memory", () => {
     expect(page).not.toMatch(/(?:col|row)-span-/);
   });
 
+  it("counts the facts with their unit next to the title, never as a bare number", () => {
+    expect(page).toMatch(/title=\{\$t\("Facts"\)\}[\s\S]{0,200}meta=\{[^}]*\$t\("\{count\} facts"/);
+    expect(page).not.toMatch(/meta=\{formatCount\(/);
+  });
+
   it("gives the facts the full row, keeps the row menu in view and folds Updated under Status", () => {
     // Reflections above, facts below: no short card beside the tall table.
     expect(page).toMatch(/title=\{\$t\("Reflections"\)\}[\s\S]{0,200}span=\{\{ base: 12 \}\}/);

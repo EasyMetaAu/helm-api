@@ -719,14 +719,6 @@
   {/if}
 {/snippet}
 
-{#snippet factsCount()}
-  {#if factsState.total !== null}
-    <span class="text-body tabular-nums text-ink-muted" data-testid="section-count"
-      >{formatNumber(factsState.total, $locale)}</span
-    >
-  {/if}
-{/snippet}
-
 {#snippet recordMeta()}
   <span data-testid="memory-record-meta" class="flex flex-wrap items-center gap-x-3 gap-y-1">
     {#if recordCounts}
@@ -1029,7 +1021,16 @@
       </Card>
 
       <!-- The facts (the atomic detail): ONE toolbar row, then a table that loads as you scroll. -->
-      <Card title={$t('Facts')} actions={factsCount} padding="none" testid="memory-facts">
+      <Card
+        title={$t('Facts')}
+        meta={factsState.total === null
+          ? undefined
+          : factsState.total === 1
+            ? $t('1 fact')
+            : $t('{count} facts', { count: formatNumber(factsState.total, $locale) })}
+        padding="none"
+        testid="memory-facts"
+      >
         <div class="border-b border-border-hair px-[var(--space-card)] py-3">
           <Toolbar
             activeCount={(query.search ? 1 : 0) + (query.status !== 'active' ? 1 : 0)}

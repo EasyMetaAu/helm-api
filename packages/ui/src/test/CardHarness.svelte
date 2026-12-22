@@ -10,10 +10,14 @@
     withFooter = false,
     padding = 'md',
     grid = false,
+    gridLabel,
+    gridMeta,
     fit = false,
     region,
   }: {
     region?: string;
+    gridLabel?: string;
+    gridMeta?: string;
     title?: string;
     meta?: string;
     span?: { base?: number; md?: number; lg?: number; xl?: number; xxl?: number };
@@ -45,7 +49,15 @@
 {/snippet}
 
 {#if grid}
-  <CardGrid testid="grid-under-test">{@render card()}</CardGrid>
+  <CardGrid
+    testid="grid-under-test"
+    label={gridLabel}
+    meta={gridMeta}
+    metaTestid="grid-meta"
+    note="A short note about the group."
+  >
+    {@render card()}
+  </CardGrid>
 {:else}
   {@render card()}
 {/if}

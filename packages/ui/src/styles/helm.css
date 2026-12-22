@@ -267,14 +267,14 @@
 
   /* — Form controls — */
   .input {
-    @apply min-h-11 w-full rounded border border-slate-300 px-2 py-1.5 text-base text-slate-900 transition-colors placeholder:text-slate-400 focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200 fine:min-h-0 fine:text-sm;
+    @apply min-h-11 w-full rounded border border-slate-300 bg-surface px-2 py-1.5 text-base text-slate-900 transition-colors placeholder:text-slate-400 focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200 fine:min-h-0 fine:text-sm;
   }
   /* Compact variant of .input for inline/table use (per-key rate limits, the
      latency cap). Same border + focus ring as .input — ONLY the padding is
      tighter — so every text/number field shares one height + one focus state.
      Width is set by the caller (e.g. `input-sm w-24`). */
   .input-sm {
-    @apply min-h-11 rounded border border-slate-300 px-2 py-1 text-base text-slate-900 transition-colors placeholder:text-slate-400 focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200 fine:min-h-0 fine:text-sm;
+    @apply min-h-11 rounded border border-slate-300 bg-surface px-2 py-1 text-base text-slate-900 transition-colors placeholder:text-slate-400 focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200 fine:min-h-0 fine:text-sm;
   }
   /* The trigger button of @helm/ui <Select>. It hugs its content (with a floor);
      the component adds `w-full` for form fields (`fullWidth`). The listbox itself
@@ -517,6 +517,9 @@
   }
   .ui-card-label-title {
     @apply text-caption font-semibold uppercase tracking-widest text-ink-muted;
+  }
+  .ui-card-label-meta {
+    @apply text-caption tabular-nums text-ink-muted;
   }
   .ui-card-label-note {
     @apply flex flex-wrap items-center gap-x-3 text-caption text-ink-muted;
@@ -995,9 +998,19 @@
       padding-top: 0.25rem;
     }
   }
+  /* — SELECTED / PRIMARY / SERVED: ONE treatment everywhere. —
+     The item keeps its light frame border (`border-border-frame`, like every sibling) and gets
+     the soft neutral surface `bg-neutral-soft` (the same grey an active `.chip` and the
+     Segmented track use), a FILLED marker (number disc, dot) and, where there is room, a word
+     ("Primary", "Answered", "Selected"). `--color-ink*` are TEXT colours: never a border, ring
+     or outline (scripts/ui-layout-guard.test.ts, rule G14, fails on any border, ring or outline
+     built from an ink token). Keyboard focus rings are separate and stay. In Svelte write `selected ? 'bg-neutral-soft' : 'bg-surface'` next to a constant
+     `border-border-frame`; in CSS `@apply bg-neutral-soft`. */
+
   /* — Routing stage (@helm/ui RoutingStage): request → candidates → result, joined by wires.
-     States (the same language everywhere): ink 1px border = served / selected, dashed + dim =
-     skipped or inactive, a red tag on the top edge = failed, a hollow dot = not reached. — */
+     States (the same language everywhere): soft grey surface + filled dot + "Answered" =
+     served / selected, dashed + dim = skipped or inactive, a red tag on the top edge = failed,
+     a hollow dot = not reached. — */
   .stage-canvas {
     @apply relative;
     /* The wires are drawn from the last measured width: right after a resize that drawing is
@@ -1046,7 +1059,7 @@
     padding: 0.875rem 1rem;
   }
   .stage-node[data-outcome='ok'] {
-    border-color: var(--color-ink);
+    @apply bg-neutral-soft;
   }
   .stage-node[data-outcome='partial'] {
     border-color: var(--color-warning);
@@ -1069,7 +1082,7 @@
     @apply inline-flex h-7 items-center gap-1.5 rounded-full border border-border-frame bg-surface px-2.5 text-label text-ink-body;
   }
   .stage-step[data-state='decided'] {
-    @apply border-ink font-semibold text-ink;
+    @apply bg-neutral-soft font-semibold text-ink;
   }
   .stage-step[data-state='idle'] {
     @apply border-dashed opacity-50;
@@ -1083,13 +1096,15 @@
   .stage-chip {
     @apply inline-block rounded-md border border-border-hair bg-canvas px-1.5 py-px text-caption text-ink-body;
   }
+  /* A dot is a glyph: it takes its colour from `color` (ink = text colour) and draws the ring
+     with `currentColor`, so no ink token is ever a border colour. Hollow = not reached. */
   .stage-dot {
-    @apply inline-block size-2.5 shrink-0 rounded-full bg-surface;
-    border: 1.5px solid var(--color-ink-faint);
+    @apply inline-block size-2.5 shrink-0 rounded-full bg-surface text-ink-faint;
+    border: 1.5px solid currentColor;
   }
   .stage-dot[data-state='served'] {
-    background: var(--color-ink);
-    border-color: var(--color-ink);
+    @apply text-ink;
+    background: currentColor;
   }
   .stage-dot[data-state='failed'] {
     background: var(--color-danger);
@@ -1116,8 +1131,9 @@
   button.stage-row {
     @apply cursor-pointer transition-colors hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400;
   }
-  .stage-row[data-state='served'] {
-    border-color: var(--color-ink);
+  .stage-row[data-state='served'],
+  button.stage-row[data-state='served']:hover {
+    @apply bg-neutral-soft;
   }
   .stage-row[data-state='partial'] {
     border-color: var(--color-warning);
@@ -1151,7 +1167,7 @@
     padding: 0.375rem 0.75rem;
   }
   .stage-account[data-selected='true'] {
-    border-color: var(--color-ink);
+    @apply bg-neutral-soft;
   }
   .stage-account[data-muted='true'] {
     @apply border-dashed;
@@ -1484,10 +1500,9 @@
       @apply ml-auto self-center;
     }
   }
-  /* A row can be marked as the answer (tinted, with an accent edge) or as ruled out (muted text). */
+  /* A row can be marked as the answer (the shared selected surface) or as ruled out (muted text). */
   .ui-data-table tr[data-tone='selected'] {
-    @apply bg-brand-soft;
-    box-shadow: inset 2px 0 0 var(--color-brand);
+    @apply bg-neutral-soft;
   }
   .ui-data-table tr[data-tone='selected'] td {
     @apply font-medium text-ink;

@@ -5,7 +5,8 @@
 
   // One model of a lane, drawn like a candidate row of the routing stage on a request's page:
   // a rounded row with the position, the provider's logo, the provider and its model, and the
-  // row's tags on the right. The first (primary) row has the ink border of a chosen candidate.
+  // row's tags on the right. The first (primary) row is marked like every selected item: the soft
+  // grey surface, the filled position disc and the word "Primary" (no ink border).
   // An entry that names another lane (a chain may hand over to one) wears a "Lane" chip and
   // the monogram of that lane instead of a provider. Purely presentational: the lane editor
   // supplies the drag handle (`lead`) and the badges / remove button (`trail`).
@@ -48,9 +49,9 @@
 <li
   data-testid={testid}
   data-primary={primary ? 'true' : undefined}
-  class="list-none rounded-node border bg-surface text-body {primary
-    ? 'border-ink'
-    : 'border-border-frame'} {dragging ? 'opacity-60' : ''}"
+  class="list-none rounded-node border border-border-frame text-body {primary
+    ? 'bg-neutral-soft'
+    : 'bg-surface'} {dragging ? 'opacity-60' : ''}"
   {ondragover}
   {ondrop}
 >

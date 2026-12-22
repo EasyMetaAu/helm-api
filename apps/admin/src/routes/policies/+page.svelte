@@ -324,7 +324,9 @@
     <Card title={$t('Rules')} padding="none" span={{ base: 12, xl: 8 }} testid="policies-rules">
       {#snippet actions()}
         <span class="text-body tabular-nums text-ink-muted" data-testid="policies-count"
-          >{policyRows.length}</span
+          >{policyRows.length === 1
+            ? $t('1 rule')
+            : $t('{count} rules', { count: policyRows.length })}</span
         >
         <button type="button" class="btn-secondary" onclick={addRow}>{$t('Add policy')}</button>
       {/snippet}

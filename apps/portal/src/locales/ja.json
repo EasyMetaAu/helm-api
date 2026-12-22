@@ -1387,5 +1387,7 @@
   "Requests can reduce the memory mode or turn it off. Only an authorized project can be used.": "リクエストごとにメモリの利用を制限または無効にできます。許可されたプロジェクトのみ利用できます。",
   "Choose date and time": "日時を選択",
   "Hour": "時",
-  "Minute": "分"
+  "Minute": "分",
+  "1 fact": "ファクト 1 件",
+  "{count} facts": "ファクト {count} 件"
 }

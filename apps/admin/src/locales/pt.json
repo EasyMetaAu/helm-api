@@ -1770,5 +1770,14 @@
   "Pin": "Fixar",
   "Remove only this fact? The source remains and Helm may learn it again. Disable the topic to prevent this.": "Excluir apenas este fato? O Helm poderá aprendê-lo novamente a partir da fonte. Desative o tópico para evitar isso.",
   "Source": "Fonte",
-  "Until": "Até"
+  "Until": "Até",
+  "1 lane": "1 lane",
+  "{count} lanes": "{count} lanes",
+  "1 rule": "1 regra",
+  "{count} rules": "{count} regras",
+  "1 dimension": "1 dimensão",
+  "{count} dimensions": "{count} dimensões",
+  "1 model": "1 modelo",
+  "{count} models": "{count} modelos",
+  "1 fact": "1 fato"
 }
