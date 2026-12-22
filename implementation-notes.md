@@ -16,7 +16,7 @@
 - **没做**：Admin 的「置顶 / 停用主题 / 标记有用」需要新的后端接口，不在本次范围；Portal 里已有的这些操作保持不变。
 - **语言包**：Admin 新增 124 个键、Portal 89 个，七种语言补齐；没有运行 `i18n:sync`（它会清掉约 300 个仍在用的动态键），改用仓库外的脚本只合并新键。zh 里「AgentCrew」加入了与英文同形的白名单。
 - **Portal 格式**：Portal 的文件在 main 上本来就不是 prettier 干净的，这次只改动了必要部分，没有整体重排。
-- **窄屏**：「最近学到」的时间在统计条里用较小字号并可换行（`StatStrip` 新增 `text` 选项）；数字不换行，单位可换到下一行；很长的总结在宽卡片里分两栏，短的保持一栏。
+- **窄屏**：「最近学到」的时间在统计条里用较小字号并可换行（`StatStrip` 新增 `text` 选项）；在窄卡片（手机）里带单位的数字改用较小字号和小号单位，数字与单位始终在同一行（`.stat-cells` 的容器查询）；很长的总结在宽卡片里分两栏，短的保持一栏。
 
 ---
 
@@ -25,6 +25,13 @@
 外壳、请求行、对话框框架、提示行现在各只有一份，放在 `@helm/ui`：`AppShell`（侧栏、顶栏、手机底栏、更多面板、进度条、骨架、面包屑）、`RequestRows`（Admin 的 `.recent-*` 行，Portal 变体不带密钥列、不带上游账号、不带会话）、`Modal`、`AttentionLine`。两个应用只保留适配层：Admin 的 `RecentRequests`、`Modal` 和 Portal 的 `PortalRequestRows`、`Modal` 只负责映射数据和注入已翻译的文案。`apps/portal/src/lib/shared-components.test.ts` 会在任一应用里再出现旧组件副本时失败。
 
 决定与偏离：(1) 登录页：admin 的登录页是网关渲染的 HTML（`admin-login.ts`），不是 SvelteKit 路由，所以 Portal 登录页复刻它的布局和文案；admin 登录页没有语言控件，Portal 把语言选择放在卡片下方。(2) Portal 请求行不再显示会话；会话在详情页里，`portal-requests.spec.ts` 的断言已改。(3) 请求详情页的返回链接改为顶栏面包屑「请求 › 请求详情」，`from` 参数保留；详情页各段落仍是 Portal 自己的组件（`RequestDetailView`），本 PR 只统一了外壳、对话框和面包屑，段落级共享（能力参数）留待后续。(4) 我的密钥页改成 Admin 密钥页的只读版（`?section=` 四段），Portal 接口不返回密钥名，标题固定为「我的密钥」；限速和并发未设置时写「跟随系统默认（不限）」，因为 Portal 看不到系统默认值本身。(5) 总览：不设预算时去掉底部「不限」条，预算用到 80% 起在标题下出现共享提示行，链接到「我的密钥」。(6) Admin 里没有被引用的旧 `RequestsTable.svelte` 仍保留（`cards-table.test.ts` 在引用它）。
+## 2026-12-23 · 会话滚动保留与在线清理（07、10–12）
+
+同库临时接流实例只在进程内生成自己的内部密钥，沿用有效内部用户的权限，不启动后台调度，也不轮换订阅凭证。主实例启动时原子更新内部密钥，避免旧连接排空期间短暂失去身份。此模式限无迁移、凭证有效期充足的短暂切换，进程本地的并发计数不能合并。
+
+长会话达到 10,000 个版本或默认 1 GiB 后仍接收新记录。完整请求定期建立独立起点，旧段按批删除。跨段引用可能让最新链暂时超出目标，优先保证可还原。序号仅作游标，数量另计。整个会话仍按最后活动时间过期。只有 SQLite 卷触及磁盘预留时才暂停可选正文采集，空间恢复后自动继续。
+
+频繁重启可能让固定间隔清理一直等不到首轮。调度改为每分钟检查上次完成时间，按压力和总开关补跑。管理页分别显示逻辑占用、可复用页和磁盘余量。列表及汇总查询移出 SQLite 请求主线程，减轻冷读拖慢流式调用的风险。数据库文件能否缩小取决于实例自身的回收机制。
 
 ## 2026-12-22 · 可追溯记忆（08、12–14、Portal）
 
@@ -98,25 +105,13 @@ SQLite v62 和 Postgres v61 增加可空列，不回填历史记录。管理后�
 - 踩坑：页面很短时，滚动监听会在页面到底后把高亮移到最后一个章节（`SectionNav` 原有行为）；e2e 因此只断言目标章节在视口内，不断言高亮。
 - layout-budget 的两个详情页现在用 `prepare` 钩子：密钥页创建并清理一把测试密钥；账号页用 `page.route` 模拟 oauth 接口。
 
-## 2026-12-21 · UI 改版 B1：请求详情（Admin + Portal）
-
-两端共用 `packages/ui/src/request-detail/` 的 `RequestHero`、`RouteTrail`、`AccountSelection`。页面一列到底：顶部一条无边框的色带（结论句加 6–7 个数字），其后依次是「How it was routed」「Details」「Cost and usage」「Content」。「Content」用 `Tabs`，标签写入 `?tab=`，不再用 `<details>`。所有 `data-testid`、URL 状态、重放/重试对话框都保留。
-
-- 候选模型全部编号；超过 12 个时先显示 8 个，用按钮展开。每次供应商尝试一行；账号选择放在成功的那次尝试下面：一句话说明策略与原因（7 种语言，无原始代码），再接一张表（选中行高亮，被排除的行变灰并写明原因，空列隐藏，用量带迷你进度条）。上游原始响应才放进折叠的「Raw upstream response」，错误摘要是可见文字。
-- 重试不可用时，原因直接显示在按钮旁（`retry-reason`，Portal 为 `replay-reason`）。新增一种原因：请求由会话重建，无法精确重试。
-- 数字只在色带里出现一次：Details 不再重复状态、耗时、通道、强度；费用与用量里不再列输入/输出 token；吞吐表不再列首 token。`RoutingSummary` 的账号选择句子删除，由路由轨迹负责。
-- 手机（390px）上色带改为三列、20px 数字，保证第一个章节标题出现在前 600px 内（布局预算要求）。
-- 基础组件的增量：`FactGrid` 的 `valueTestid`、`DataTable` 的 `rowTone`、`Page` 的 `back.testid`；删除未使用的 `ConclusionBar`、`EntityLinks`、`PhoneTab`、`mediaQuery`。`DetailTabs` 保留，因为分类器、密钥页、供应商页仍在使用。
-- 旧的、现已不用的语言包键（如「Request summary」「Why this account?」）暂留，等下一次 `i18n:sync` 清理。
-- 追溯 id 只有超过 24 个字符时才缩写（完整 id 在 title 和复制按钮里）。
-
 ## 更早历史总览
 
-2026-12-21 · UI 改版 P4 通道、路由规则、请求分类、设置（Admin）：共用编辑外壳在 `packages/ui`（`SaveBar`、`ReorderList`、`SettingRow`），只在有未保存改动时显示粘性保存栏，离开前确认，保存内容与改版前一致；通道按名字分组（无新配置字段）；请求分类候选改为拖拽排序（键盘方向键、Home、End）；设置页用 `?section=`，维护区立即执行；踩坑：对 `$state` 代理调用 `structuredClone` 在浏览器会抛 DataCloneError，先 `$state.snapshot`；旧语言包键暂未清理。
+2026-12-21 · UI 改版 B1 请求详情（Admin + Portal）：两端共用 `packages/ui/src/request-detail/`（`RequestHero`、`RouteTrail`、`AccountSelection`）；页面一列到底，内容用 `Tabs` 并写入 `?tab=`；候选模型全部编号，超过 12 个先显示 8 个；重试不可用的原因直接显示；数字只在顶部色带出现一次；手机上色带三列、20px 数字以满足布局预算；旧语言包键暂留。
 
-2026-12-21 · UI 改版 P3b 密钥列表与密钥控制页（Admin）：整行点击打开密钥页，每行一个 ⋯ 菜单，访问限制只在受限时显示小标签；搜索/状态/排序写入 URL；`KeyDetailFilters` 去掉 `page`，请求改为无限滚动；密钥页顶部加 `?tab=` 标签（后改为单列的 `?section=`）。
+2026-12-21 · UI 改版 P4（Admin 通道、路由规则、请求分类、设置）：共用编辑外壳放在 `packages/ui`（SaveBar、ReorderList、SettingRow），只在有未保存改动时显示保存栏；通道按名称分组，请求分类候选改为拖拽排序（键盘可用）；设置页新增「隐私与内容记录」；踩坑：Svelte `$state` 代理须先 `$state.snapshot` 再 `structuredClone`；旧的「Move up」等语言包键未清理。
 
-2026-12-21 的 P2a 调整了 Admin 和 Portal 总览及请求列表。2026-12-21 · UI 改版 P2b 请求详情页（Admin + Portal）：顶部结论条 + 上一条/下一条（按 `?from=` 同筛选找邻居）+ `?tab=` 内容标签（replaceState，仅 search 变化时回读地址）；重试/重放不可用时带原因提示；当时详情接口缺 `key_id`（已在 #1166 补上）。
+2026-12-21 的 P3b 将密钥详情改成控制页，保留了明文密钥只在对话框中短暂显示的约束。同日的 P2a 调整了 Admin 和 Portal 总览及请求列表。2026-12-21 · UI 改版 P2b 请求详情页（Admin + Portal）：顶部结论条 + 上一条/下一条（按 `?from=` 同筛选找邻居）+ `?tab=` 内容标签（replaceState，仅 search 变化时回读地址）；重试/重放不可用时带原因提示；当时详情接口缺 `key_id`（已在 #1166 补上）。
 
 2026-12-20 · Codex 切换模型时保留工具历史和可选推理档位（docs/04、05、07）：`requestCompatibility.openaiResponses.history: vllm` 把历史工具声明移到顶层（同名同类型取当前声明），只在该次上游请求中去掉不可用的推理密文；候选均不兼容时在开启 SSE 前返回 400；Codex 只展示各候选共同支持且不超过密钥上限的推理档位。
 

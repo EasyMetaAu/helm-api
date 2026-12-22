@@ -592,6 +592,20 @@
   .stat-cell-value .stat-unit {
     @apply inline-block;
   }
+  /* A narrow card (a phone) has two cells per row: a number with a unit gets the smaller
+     section size and a small unit, and the two stay on ONE line ("10,356 facts"), never a
+     number with its unit alone below it. */
+  @container card (width < 28rem) {
+    .stat-cell-value:has(.stat-unit) {
+      font-size: var(--text-section);
+      line-height: var(--text-section--line-height);
+      white-space: nowrap;
+    }
+    .stat-cell-value:has(.stat-unit) .stat-unit {
+      font-size: var(--text-caption);
+      line-height: var(--text-caption--line-height);
+    }
+  }
   /* A time or a few words in a cell: section-sized, so it fits beside the big numbers and
      wraps instead of spilling into the next cell. */
   .stat-cell-value-text {

@@ -236,10 +236,24 @@ and never bloat the decision JSON.
 - `payload_retention_days` (default 30) bounds the storage footprint and the
   exposure window. The scheduled cleanup runner owns pruning independently of
   whether capture is currently enabled or new traffic is arriving.
-- Session aggregate bytes are not capped; `stored_bytes` remains an observability
-  counter, not an admission gate. A single in-flight request or response is still
-  subject to the runtime capture-body memory budget, and Session history remains
-  bounded by the Store's 10,000 revision limit.
+- Session history rolls forward. The targets are 10,000 retained revisions and
+  1 GiB of logical bodies per session. Set `runtime.store.session_capture_max_mib`
+  to an integer from 1 to 65536 to adjust the byte target. The Store records
+  the newest revision first, then retires older history in bounded batches.
+  Full requests create independent checkpoints every 128 revisions and at
+  the limit. A `previous_response_id` can refer across checkpoints. Keep its
+  ancestors even if that chain alone exceeds the target, until a later
+  independent request allows safe rotation. Sequence numbers can have gaps.
+  The per-body memory budget and the time-based retention policy still apply.
+- The scheduler checks the last persisted completion every minute, including
+  after a restart. A failed run backs off for 15 minutes. The master switch,
+  maintenance queue and resource pressure gate still apply. In SQLite, Admin
+  reports logical session bytes separately from reusable database pages,
+  the WAL and filesystem free space. Deletion makes pages reusable. Returning
+  them to the filesystem requires a separate compaction operation.
+- The SQLite disk monitor warns below the smaller of 10 GiB and 10% of the
+  volume. Below the smaller of 2 GiB and 5%, it suspends optional body capture
+  until free space reaches 1.5 times that reserve. Routing stays active.
 - Captured content is **not** redacted. Full-payload mode stores the verbatim client
   request body plus the assembled provider response, with the exact
   post-injection/translation upstream request as a separate part when available;

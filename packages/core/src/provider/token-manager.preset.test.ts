@@ -831,3 +831,21 @@ describe("Anthropic credential identity persistence", () => {
     expect(await store.get("anthropic", "default")).toEqual(before);
   });
 });
+
+it("a draining standby adopts fresh credentials but never races a rotating refresh", async () => {
+  const store = { ...memStore(rotatingSeed(120000)), refreshDisabled: true };
+  const provider = rotatingProvider();
+  const m = createTokenManager({
+    oauth: PRESET,
+    tokenStore: store,
+    encKey: KEY,
+    oauthProvider: provider,
+    now: () => 0,
+  });
+  expect(await m.getAuthHeader()).toBe("Bearer at-0");
+  m.invalidate();
+  await expect(m.getAuthHeader()).rejects.toMatchObject({ retryableAccountFailure: true });
+  expect(provider.calls).toBe(0);
+  await store.upsert(seedRecord({ expiresAt: 120000 }));
+  expect(await m.getAuthHeader()).toBe("Bearer at-stored");
+});

@@ -479,8 +479,7 @@ export interface SessionRecord {
   eventHead: SessionEventHead | null;
 }
 
-// Persistent per-Session revision quota. This bounds retained revision count;
-// Session bytes are intentionally unbounded and still tracked for observability.
+// Rolling history target. The newest dependent chain is always preserved.
 export const PERSISTED_SESSION_MAX_REVISIONS = 10_000;
 
 /** @deprecated Use PERSISTED_SESSION_MAX_REVISIONS. */
@@ -510,6 +509,9 @@ export interface SessionRevisionMetaRecord extends SessionContinuationRecord {
   // UTF-8 bytes the current recovery path must materialize through this revision.
   // null means legacy storage cannot be measured safely, so callers fail closed.
   recoveryWireBytes: number | null;
+  // Independent checkpoints can be read without replaying earlier segments.
+  recoveryAfterSequence?: number;
+  recoveryRevisionCount?: number;
   // Largest decoded revision through the target. Admin uses the same JSON
   // amplification bound as its paging endpoint before offering browser recovery.
   maxRevisionWireBytes: number | null;
@@ -690,6 +692,7 @@ export interface TelemetryKeyUsage {
 }
 
 export interface TelemetryStore {
+  readonly sessionCaptureLimitBytes?: number;
   aggregateByTrace(
     keyId: string,
     traceIds: readonly string[],
@@ -1760,6 +1763,8 @@ export interface OAuthResetPeriodStore {
 }
 
 export interface OAuthTokenStore {
+  // A temporary gateway draining traffic may adopt credentials but must never rotate them.
+  readonly refreshDisabled?: boolean;
   // Load the stored credential for a provider/account, or null if none.
   get(providerId: string, account: string): Promise<OAuthTokenRecord | null>;
   // Upsert (login + every rotation write-back). Overwrites the row for the
