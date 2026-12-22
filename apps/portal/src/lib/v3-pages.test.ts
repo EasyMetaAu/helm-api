@@ -59,6 +59,14 @@ describe("overview", () => {
     }
   });
 
+  it("shows each model of the breakdown as one compact row on a narrow card (not a stack of labelled lines)", () => {
+    expect(page).toContain('data-testid="breakdown-compact"');
+    // The full table is for cards wide enough to hold it; the compact list is its phone form.
+    expect(page).toMatch(/breakdown-compact[\s\S]{0,300}@min-\[40rem\]:hidden/);
+    expect(page).toMatch(/@max-\[40rem\]:hidden|hidden @min-\[40rem\]:block/);
+    expect(page).toContain("breakdown-share-bar");
+  });
+
   it("lists the recent requests as rows inside a card that owns its edges", () => {
     expect(page).toMatch(/<Card[\s\S]{0,300}padding=\{recent\.length === 0 \? "md" : "none"\}[\s\S]{0,80}testid="recent-requests"/);
     expect(page).toContain("<RequestsTable");
@@ -127,6 +135,22 @@ describe("account", () => {
     expect(page).toContain("<BudgetMeter");
     expect(page).toContain("<FactGrid");
   });
+
+  it("pairs tall with tall and short with short: budget 8 + limits 4, then key, recording, memory at 4 each", () => {
+    const order = ["budget-card", "limits-card", "key-card", "recording-card", "memory-card"].map(
+      (id) => page.indexOf(`testid="${id}"`),
+    );
+    for (const index of order) expect(index).toBeGreaterThan(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    const span = (id: string) =>
+      page.match(new RegExp(`span=\\{\\{([^}]*)\\}\\}[\\s\\S]{0,40}testid="${id}"`))?.[1] ?? "";
+    expect(span("budget-card")).toMatch(/lg: 8/);
+    expect(span("limits-card")).toMatch(/lg: 4/);
+    for (const id of ["key-card", "recording-card", "memory-card"]) {
+      expect(span(id), id).toMatch(/lg: 4/);
+      expect(span(id), id).toMatch(/xxl: 4/);
+    }
+  });
 });
 
 describe("connect", () => {
@@ -158,6 +182,17 @@ describe("memory", () => {
     expect(page).toContain('variant="cells"');
     expect(page).toContain("<DataTable");
     expect(page).not.toMatch(/(?:col|row)-span-/);
+  });
+
+  it("gives the facts the full row, keeps the row menu in view and folds Updated under Status", () => {
+    // Reflections above, facts below: no short card beside the tall table.
+    expect(page).toMatch(/title=\{\$t\("Reflections"\)\}[\s\S]{0,200}span=\{\{ base: 12 \}\}/);
+    expect(page).toMatch(/title=\{\$t\("Facts"\)\}[\s\S]{0,200}span=\{\{ base: 12 \}\}/);
+    expect(page).not.toContain('id: "updated"');
+    expect(page).toContain('data-testid="fact-updated"');
+    // A narrow frame shows two-line rows, never a stack of captioned fields.
+    expect(page).toContain("phoneLines");
+    expect(page).toContain('stackBelow="mid"');
   });
 });
 

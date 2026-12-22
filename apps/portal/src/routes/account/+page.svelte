@@ -164,24 +164,14 @@
   canvas
 >
   {#if me && facts}
-    <!-- Compact cards on the 12-column grid: the key (4) beside the budget (8), then the
-         limits, content recording and memory (4 + 4 + 4). On a very wide page the first row
-         is key, budget and limits, and recording and memory share the second. -->
+    <!-- Cards of a similar height share a row, so none is stretched into empty space: the
+         budget (8) beside the limits (4), then the key, content recording and memory (4 each). -->
     <CardGrid testid="account-grid">
-      <Card
-        title={$t("Key")}
-        actions={howToUse}
-        span={{ base: 12, lg: 4, xxl: 3 }}
-        testid="key-card"
-      >
-        <FactGrid items={keyFacts} layout="rows" />
-      </Card>
-
       <Card
         title={$t("Your budget")}
         actions={viewUsage}
         footer={!unlimited && (cycle || me.budget.window_seconds) ? resetFooter : undefined}
-        span={{ base: 12, lg: 8, xxl: 5 }}
+        span={{ base: 12, lg: 8, xxl: 7 }}
         testid="budget-card"
       >
         {#if unlimited}
@@ -230,7 +220,7 @@
 
       <Card
         title={$t("Permissions and limits")}
-        span={{ base: 12, lg: 4, xxl: 4 }}
+        span={{ base: 12, lg: 4, xxl: 5 }}
         testid="limits-card"
       >
         <div class="flex flex-col gap-3">
@@ -250,8 +240,17 @@
       </Card>
 
       <Card
+        title={$t("Key")}
+        actions={howToUse}
+        span={{ base: 12, lg: 4, xxl: 4 }}
+        testid="key-card"
+      >
+        <FactGrid items={keyFacts} layout="rows" />
+      </Card>
+
+      <Card
         title={$t("Content recording")}
-        span={{ base: 12, lg: 4, xxl: 6 }}
+        span={{ base: 12, lg: 4, xxl: 4 }}
         testid="recording-card"
       >
         <FactGrid items={recordingFacts} layout="rows" />
@@ -260,7 +259,7 @@
       <Card
         title={$t("Memory")}
         actions={memorySettings}
-        span={{ base: 12, lg: 4, xxl: 6 }}
+        span={{ base: 12, lg: 4, xxl: 4 }}
         testid="memory-card"
       >
         <FactGrid items={memoryFacts} layout="rows" />

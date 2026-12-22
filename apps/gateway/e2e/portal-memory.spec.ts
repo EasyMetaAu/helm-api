@@ -109,6 +109,25 @@ test("portal memory is a flat record page: filters live in the URL, rows load as
   await expect(rows).toHaveCount(60);
   expect((await checkLayout(page, { boxBudget: 4 })).filter((v) => !/heading/.test(v))).toEqual([]);
 
+  // The row menu (the "..." at the end of each row) is always fully inside the facts card,
+  // from a small laptop up; nothing in a row is cut off at the card's edge.
+  for (const width of [1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(300); // the table re-measures on its own container
+    const card = await page.getByTestId("memory-facts").boundingBox();
+    const menu = await page.getByTestId("fact-menu").first().boundingBox();
+    expect(card, `${width}px card`).not.toBeNull();
+    expect(menu, `${width}px menu`).not.toBeNull();
+    expect((menu?.x ?? 0) + (menu?.width ?? 0), `${width}px menu right edge`).toBeLessThanOrEqual(
+      (card?.x ?? 0) + (card?.width ?? 0) - 4,
+    );
+    const clipped = await page
+      .getByTestId("fact-list")
+      .evaluate((el) => el.scrollWidth > el.clientWidth + 1);
+    expect(clipped, `${width}px fact list scrolls sideways`).toBe(false);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+
   await page.getByLabel("Search facts").fill("needle");
   await expect(page).toHaveURL(/[?&]q=needle/);
   await expect(rows).toHaveCount(1);

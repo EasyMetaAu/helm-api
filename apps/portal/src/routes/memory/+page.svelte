@@ -311,7 +311,6 @@
     { id: "text", header: $t("Content") },
     { id: "importance", header: $t("Importance"), align: "end", width: "fit" },
     { id: "status", header: $t("Status"), width: "fit" },
-    { id: "updated", header: $t("Updated"), width: "fit" },
   ]);
 
   type StatItem = {
@@ -416,16 +415,19 @@
     >
   {:else if column.id === "importance"}
     <span class="tabular-nums text-ink-muted">{row.importance.toFixed(2)}</span>
-  {:else if column.id === "status"}
-    {@const status = factStatus(row)}
-    {#if status.live}
-      <span class="status-dot status-dot-success">{status.text}</span>
-    {:else}
-      <span class="badge-neutral">{status.text}</span>
-    {/if}
   {:else}
-    <span class="text-ink-muted">{formatTimestamp(row.updatedAt, $locale)}</span
-    >
+    {@const status = factStatus(row)}
+    <!-- The status, with when the fact last changed in a muted line under it. -->
+    <span class="flex flex-col gap-0.5">
+      {#if status.live}
+        <span class="status-dot status-dot-success">{status.text}</span>
+      {:else}
+        <span class="badge-neutral self-start">{status.text}</span>
+      {/if}
+      <span class="text-caption text-ink-muted" data-testid="fact-updated"
+        >{formatTimestamp(row.updatedAt, $locale)}</span
+      >
+    </span>
   {/if}
 {/snippet}
 
@@ -594,12 +596,14 @@
     <Card
       title={$t("Reflections")}
       actions={reflections.length === 1 ? onlyReflectionActions : undefined}
-      span={{ base: 12, lg: 5, xxl: 4 }}
+      span={{ base: 12 }}
       testid="memory-reflections"
     >
       {#if reflections.length === 0}
         <EmptyState title={$t("No reflections yet.")} />
       {:else}
+        <!-- Two columns of text once the card is wide, so a short summary is not one thin line
+             across the page. -->
         <div class="flex flex-col">
           {#each reflections as reflection (reflection.id)}
             <div
@@ -614,11 +618,15 @@
                   </div>
                 </div>
               {/if}
-              <p
-                class="whitespace-pre-wrap break-words text-body leading-6 text-ink-body"
-              >
-                {reflection.reflectionText}
-              </p>
+              <div class="@min-[64rem]:columns-2 @min-[64rem]:gap-12">
+                {#each reflection.reflectionText.split(/\n{2,}/) as paragraph, at (at)}
+                  <p
+                    class="mb-3 whitespace-pre-wrap break-inside-avoid break-words text-body leading-6 text-ink-body last:mb-0"
+                  >
+                    {paragraph}
+                  </p>
+                {/each}
+              </div>
             </div>
           {/each}
         </div>
@@ -630,7 +638,7 @@
       title={$t("Facts")}
       meta={formatCount(filteredFacts.length)}
       padding="none"
-      span={{ base: 12, lg: 7, xxl: 8 }}
+      span={{ base: 12 }}
       testid="memory-facts"
     >
       <div class="px-[var(--space-card)] pb-4">
@@ -696,7 +704,8 @@
           ? () => (shown += FACT_WINDOW)
           : undefined}
         empty={noFacts}
-        stackBelow="compact"
+        stackBelow="mid"
+        phoneLines
         testid="fact-list"
       />
     </Card>

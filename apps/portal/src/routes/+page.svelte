@@ -560,7 +560,7 @@
         <Card
           title={$t("Token usage over time")}
           actions={trendLegendActions}
-          span={{ base: 12, lg: 8, xxl: hasLimits ? 6 : 8 }}
+          span={{ base: 12, lg: 8 }}
           testid="trend-card"
         >
           {#if trend.length > 0}
@@ -574,7 +574,7 @@
 
         <Card
           title={$t("Tokens by model")}
-          span={{ base: 12, lg: 4, xxl: hasLimits ? 3 : 4 }}
+          span={{ base: 12, lg: 4 }}
           testid="model-share-card"
         >
           {#if ranking.top.length > 0}
@@ -609,7 +609,7 @@
           footer={budgetInfo.resetsAt || budgetInfo.resetsEveryHours !== null
             ? budgetFooter
             : undefined}
-          span={{ base: 12, lg: 4, xxl: 3 }}
+          span={{ base: 12, lg: 4 }}
           testid="budget-card"
         >
           <div class="flex flex-col gap-8 text-body">
@@ -645,11 +645,32 @@
             title={$t("Usage breakdown")}
             actions={breakdownTabs}
             padding="none"
-            span={{ base: 12, lg: hasLimits ? 8 : 12, xxl: 6 }}
+            span={{ base: 12, lg: hasLimits ? 8 : 12, xxl: hasLimits ? 8 : 6 }}
             testid="breakdown-card"
           >
             {#if tab === "daily" && dailyRows.length > 0}
-              <div class="cards-table-frame compact" data-testid="daily-table">
+              <!-- On a narrow card each day is one compact row: the date and its cost, then the
+                   tokens and requests in a muted line. The table is for cards wide enough. -->
+              <ul data-testid="breakdown-compact" class="@min-[40rem]:hidden">
+                {#each dailyRows as row (row.date.getTime())}
+                  <li class="border-t border-border-hair px-[var(--space-card)] py-3 first:border-t-0">
+                    <div class="flex items-baseline justify-between gap-3 text-body">
+                      <span class="font-medium text-ink">
+                        {formatTrendTick(row.date, "day", $locale)}
+                      </span>
+                      <span class="tabular-nums text-ink">{formatUsd(row.cost)}</span>
+                    </div>
+                    <p class="mt-0.5 text-caption tabular-nums text-ink-muted">
+                      {$t("Tokens")} {formatTokens(row.tokens)} · {$t("Requests")}
+                      {formatTokens(row.requests)}
+                    </p>
+                  </li>
+                {/each}
+              </ul>
+              <div
+                class="cards-table-frame compact hidden @min-[40rem]:block"
+                data-testid="daily-table"
+              >
                 <table class="cards-table">
                   <thead class="table-head">
                     <tr>
@@ -680,7 +701,36 @@
                 </table>
               </div>
             {:else}
-              <div class="cards-table-frame compact" data-testid="models-table">
+              <!-- On a narrow card each model is one compact row: its name and cost, the tokens
+                   and share in a muted line, and a thin bar for the share. The full table (with
+                   requests, input and output) is for cards wide enough. -->
+              <ul data-testid="breakdown-compact" class="@min-[40rem]:hidden">
+                {#each modelRows as row (row.model)}
+                  <li class="border-t border-border-hair px-[var(--space-card)] py-3 first:border-t-0">
+                    <div class="flex items-baseline justify-between gap-3 text-body">
+                      <span class="min-w-0 truncate font-mono font-medium text-ink" title={row.model}>
+                        {row.model}
+                      </span>
+                      <span class="shrink-0 tabular-nums text-ink">{formatUsd(row.cost)}</span>
+                    </div>
+                    <p class="mt-0.5 text-caption tabular-nums text-ink-muted">
+                      {$t("Tokens")} {formatTokens(row.tokens)} · {$t("Share")}
+                      {row.sharePct}%
+                    </p>
+                    <div class="progress-track mt-2" aria-hidden="true">
+                      <div
+                        class="progress-bar bg-action"
+                        data-testid="breakdown-share-bar"
+                        style:width={`${Math.min(100, row.sharePct)}%`}
+                      ></div>
+                    </div>
+                  </li>
+                {/each}
+              </ul>
+              <div
+                class="cards-table-frame compact hidden @min-[40rem]:block"
+                data-testid="models-table"
+              >
                 <table class="cards-table">
                   <thead class="table-head">
                     <tr>
@@ -737,7 +787,7 @@
           title={$t("Recent requests")}
           actions={viewAllAction}
           padding={recent.length === 0 ? "md" : "none"}
-          span={{ base: 12, xxl: 6 }}
+          span={{ base: 12, xxl: hasLimits ? 12 : 6 }}
           testid="recent-requests"
         >
           {#if recent.length === 0}

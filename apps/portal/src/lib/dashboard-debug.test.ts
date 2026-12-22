@@ -10,7 +10,8 @@ it("shows all seven numbers in ONE strip (errors ride on the success rate) and s
   // One flat StatStrip (seven stats at most): no boxed KPI cards, no grid of tiles.
   expect(page).toContain("<StatStrip");
   expect(page).not.toMatch(/class="[^"]*\bkpi\b/);
-  expect(page).not.toMatch(/class="[^"]*\bcard\b/);
+  // A hand-made `card` box class (not the `--space-card` padding token, nor `*-card` test ids).
+  expect(page).not.toMatch(/class="[^"]*(?<![-\w])card(?![-\w)])/);
   for (const key of [
     "requests",
     "success",
