@@ -40,10 +40,8 @@
      the row/column switch lives on its child and answers to THIS section's width. On a phone
      the donut sits centred above the list. -->
 <div class="@container" data-ui="model-share">
-  <div
-    class="flex flex-col items-center gap-6 @min-[36rem]:flex-row @min-[36rem]:gap-10"
-  >
-    <div class="size-52 shrink-0" data-testid="model-donut">
+  <div class="flex flex-col items-center gap-4 @min-[36rem]:flex-row @min-[36rem]:gap-10">
+    <div class="size-40 shrink-0 @min-[36rem]:size-52" data-testid="model-donut">
       {@render donut(sliceRows)}
     </div>
     <div class="w-full min-w-0 @min-[36rem]:flex-1">

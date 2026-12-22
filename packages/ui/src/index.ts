@@ -78,6 +78,7 @@ export { candidateStates, selectionColumns } from './request-detail/trail.js';
 export type { CandidateRow, CandidateState } from './request-detail/trail.js';
 // v2 layout primitives: pages compose these instead of hand-built cards and grids.
 export { default as Page } from './Page.svelte';
+export { canvasActive } from './canvas.js';
 export { default as Section } from './Section.svelte';
 export { default as SectionRow } from './SectionRow.svelte';
 export { default as Panel } from './Panel.svelte';
@@ -88,6 +89,7 @@ export { default as BrandIcon } from './BrandIcon.svelte';
 export { clientIcon, providerIcon } from './icons.js';
 export type { BrandIconData } from './icons.js';
 export { default as RoutingStage } from './request-detail/RoutingStage.svelte';
+export { routeNote, routeSentence } from './request-detail/route-sentence.js';
 export {
   classificationStrip,
   foldRows,

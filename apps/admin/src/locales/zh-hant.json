@@ -1739,5 +1739,9 @@
   "Step by step": "逐步查看",
   "Policy": "策略",
   "Responses": "Responses 介面",
-  "Messages": "Messages 介面"
+  "Messages": "Messages 介面",
+  "vs yesterday": "較昨天",
+  "vs the day before": "較前一天",
+  "In": "入",
+  "Out": "出"
 }

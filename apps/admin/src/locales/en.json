@@ -1739,5 +1739,9 @@
   "Step by step": "Step by step",
   "Policy": "Policy",
   "Responses": "Responses",
-  "Messages": "Messages"
+  "Messages": "Messages",
+  "vs yesterday": "vs yesterday",
+  "vs the day before": "vs the day before",
+  "In": "In",
+  "Out": "Out"
 }

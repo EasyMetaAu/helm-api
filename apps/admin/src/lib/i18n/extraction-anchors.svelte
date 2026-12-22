@@ -219,6 +219,14 @@
   )}{$t('Show fewer')}{$t('Show the other {count}')}{$t('Raw upstream response')}{$t(
     'Account choice: by strategy, {strategy}',
   )}{$t('Account choice: {reason} (strategy: {strategy})')}
+  <!-- How the lane was chosen (@helm/ui request-detail/route-sentence.ts; passed as `t`) -->
+  {$t('This conversation must continue with the provider holding its state.')}{$t(
+    'The client chose an exact model; Helm passed the request to it.',
+  )}{$t('Policy {policy} selected lane {lane}.')}{$t(
+    'Classification used the fallback lane: {lane}.',
+  )}{$t('Routing rules selected lane {lane}.')}{$t(
+    'The classifier model selected lane {lane}.',
+  )}{$t('Recorded lane: {lane}.')}
   <!-- Account selection labels (@helm/ui request-detail/selection.ts SELECTION_LABELS, rendered via t(label)) -->
   {$t('Balanced use')}{$t('Manual priority order')}{$t('Lowest risk first')}{$t(
     'Use quota that expires soonest',

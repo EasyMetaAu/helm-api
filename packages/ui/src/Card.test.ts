@@ -21,6 +21,14 @@ describe('Card', () => {
     expect(header?.querySelector('[aria-hidden="true"]')?.textContent).toBe('·');
   });
 
+  it('stretches to its row by default and sizes to its content with fit', () => {
+    const { unmount } = render(CardHarness);
+    expect(screen.getByTestId('card-under-test')).not.toHaveAttribute('data-fit');
+    unmount();
+    render(CardHarness, { fit: true });
+    expect(screen.getByTestId('card-under-test')).toHaveAttribute('data-fit', 'true');
+  });
+
   it('draws no meta dot without a meta', () => {
     render(CardHarness);
     expect(screen.getByTestId('card-under-test').querySelector('header')?.textContent).not.toContain(

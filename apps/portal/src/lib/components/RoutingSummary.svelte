@@ -6,6 +6,7 @@
   import type { RequestDetail } from '$lib/api/request-trail.js';
   import { attemptCodeLabel } from '$lib/format/attempt-codes.js';
   import { t } from '$lib/i18n';
+  import { routeSentence } from '@helm/ui';
 
   // `headline` is the one-line outcome. The request detail page shows that sentence in its
   // hero band instead, so it renders this block with `headline={false}`: only the
@@ -30,6 +31,7 @@
   );
 </script>
 
+{#if headline || (d.status === 'error' && restrictedAttempt)}
 <section
   class="space-y-2 break-words text-body"
   aria-labelledby={headline ? 'routing-summary-title' : undefined}
@@ -87,30 +89,14 @@
       >
     </p>
   {/if}
-  {#if delivered && earlierFailure}
-    <p class="text-ink-body">
-      {earlierFailure.model}:
-      <span>{$t(attemptCodeLabel(earlierFailure.error_class ?? earlierFailure.outcome))}</span>
-    </p>
-  {/if}
-  <p class="text-ink-body">
-    {#if d.policy_reason === 'stateful Responses continuation'}
-      {$t('This conversation must continue with the provider holding its state.')}
-    {:else if d.policy_reason === 'explicit model passthrough'}
-      {$t('The client chose an exact model; Helm passed the request to it.')}
-    {:else if d.matched_policy}
-      {$t('Policy {policy} selected lane {lane}.', {
-        policy: d.matched_policy,
-        lane: d.lane || '—',
-      })}
-    {:else if d.lane && d.classifier_output.decided_by === 'fallback'}
-      {$t('Classification used the fallback lane: {lane}.', { lane: d.lane })}
-    {:else if d.lane && d.classifier_output.decided_by === 'rules'}
-      {$t('Routing rules selected lane {lane}.', { lane: d.lane })}
-    {:else if d.lane && d.classifier_output.decided_by === 'eval'}
-      {$t('The classifier model selected lane {lane}.', { lane: d.lane })}
-    {:else if d.lane}
-      {$t('Recorded lane: {lane}.', { lane: d.lane })}
+  {#if headline}
+    {#if delivered && earlierFailure}
+      <p class="text-ink-body">
+        {earlierFailure.model}:
+        <span>{$t(attemptCodeLabel(earlierFailure.error_class ?? earlierFailure.outcome))}</span>
+      </p>
     {/if}
-  </p>
+    <p class="text-ink-body">{routeSentence(d, $t)}</p>
+  {/if}
 </section>
+{/if}

@@ -4,6 +4,7 @@
     Callout,
     Card,
     CardGrid,
+    routeNote,
     EmptyState,
     FactGrid,
     findNeighbors,
@@ -910,7 +911,7 @@
     <!-- Canvas + cards, the same as the admin page: the routing stage first, then the facts and
          the cost side by side on a wide page, then the content. -->
     <CardGrid>
-      <Card title={$t('How it was routed')} testid="route-panel">
+      <Card title={$t('How it was routed')} meta={routeNote(d, $t)} testid="route-panel">
         <div class="flex flex-col gap-4">
           <RoutingSummary detail={d} headline={false} />
           <DecisionChain detail={d} />

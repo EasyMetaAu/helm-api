@@ -90,6 +90,10 @@
   const comparisonLabel = $derived(
     data.range === 'yesterday' ? $t('vs the full day before') : $t("vs yesterday's full day"),
   );
+  // The card shows the short form; the exact baseline wording is the hover text.
+  const comparisonShort = $derived(
+    data.range === 'yesterday' ? $t('vs the day before') : $t('vs yesterday'),
+  );
 
   // ── Charts (presentation shaping lives in @helm/ui, shared with the portal) ──
   const trend = $derived(trendPoints(data.agg.series));
@@ -227,14 +231,35 @@
   ) {
     if (!d || d.pct === null) return undefined;
     return {
-      text: `${Math.abs(d.pct)}% ${comparisonLabel}`,
+      text: `${Math.abs(d.pct)}% ${comparisonShort}`,
       trend: d.pct >= 0 ? ('up' as const) : ('down' as const),
-      title:
+      title: `${
         data.range === 'yesterday'
           ? $t('Day before yesterday: {value}', { value: fmt(d.base) })
-          : $t('Yesterday: {value}', { value: fmt(d.base) }),
+          : $t('Yesterday: {value}', { value: fmt(d.base) })
+      } · ${comparisonLabel}`,
     };
   }
+
+  const tokensTitle = $derived(
+    [
+      `${$t('Input')} ${formatTokens(stats.inputTokens)}`,
+      `${$t('Output')} ${formatTokens(stats.outputTokens)}`,
+      `${$t('Cached')} ${formatTokens(stats.cachedTokens)}`,
+      ...(stats.cacheHitRate !== null
+        ? [$t('Hit rate: {rate}', { rate: `${stats.cacheHitRate}%` })]
+        : []),
+    ].join(' · '),
+  );
+
+  const tokensSplit = $derived(
+    `${$t('In')} ${formatTokens(stats.inputTokens)} · ${$t('Out')} ${formatTokens(stats.outputTokens)}`,
+  );
+  const tokensCached = $derived(
+    `${$t('Cached')} ${formatTokens(stats.cachedTokens)}${
+      stats.cacheHitRate !== null ? ` (${stats.cacheHitRate}%)` : ''
+    }`,
+  );
 
   const statItems = $derived([
     {
@@ -298,15 +323,10 @@
 {/snippet}
 
 {#snippet tokensHint()}
-  <span class="flex flex-wrap gap-x-2">
-    <span>{$t('Input')} {formatTokens(stats.inputTokens)}</span>
-    <span>{$t('Output')} {formatTokens(stats.outputTokens)}</span>
-    <span>{$t('Cached')} {formatTokens(stats.cachedTokens)}</span>
-  </span>
-  <!-- Hidden when the window had no input tokens (rate is null): never "—%". -->
-  {#if stats.cacheHitRate !== null}
-    <span class="block">{$t('Hit rate: {rate}', { rate: `${stats.cacheHitRate}%` })}</span>
-  {/if}
+  <!-- Two short lines that fit a narrow cell; the full wording and the hit rate are the hover
+       text. The rate is hidden when the window had no input tokens (null): never "—%". -->
+  <span class="stat-cell-line" title={tokensTitle}>{tokensSplit}</span>
+  <span class="stat-cell-line" title={tokensTitle}>{tokensCached}</span>
 {/snippet}
 
 {#snippet trendLegendActions()}

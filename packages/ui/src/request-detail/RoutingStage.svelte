@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import BrandIcon from '../BrandIcon.svelte';
   import Disclosure from '../Disclosure.svelte';
   import RouteTrail from './RouteTrail.svelte';
@@ -83,6 +83,10 @@
   let showAll = $state(false);
   const folded = $derived(foldRows(rows, showAll, { keepServed: true }));
   let poolOpen = $state(true);
+  // A failed or fallen-back request is the one somebody opens to find out why: its step list
+  // starts open. A clean first try starts folded. (Initial value only; the reader's own
+  // toggle wins from then on.)
+  let stepsOpen = $state(untrack(() => detail.status !== 'ok' || summary.fallbacks > 0));
 
   const stripLabel = { rules: 'Rules', eval: 'Eval', policy: 'Policy' } as const;
   const outcome = $derived<'ok' | 'partial' | 'error'>(
@@ -398,7 +402,9 @@
               >{t('confidence')} {cls.confidence.toFixed(2)}</span
             >
             <span class="stage-pill"
-              >{t(deps.enumLabel('taskType', cls.task_type))}{#if cls.complexity !== cls.task_type}{' · '}{t(
+              >{t(
+                deps.enumLabel('taskType', cls.task_type),
+              )}{#if cls.complexity !== cls.task_type}{' · '}{t(
                   deps.enumLabel('complexity', cls.complexity),
                 )}{/if}</span
             >
@@ -545,6 +551,7 @@
       kind="log"
       label={t('Step by step')}
       keepMounted
+      bind:open={stepsOpen}
       testid="stage-steps"
       triggerTestid="stage-steps-toggle"
     >

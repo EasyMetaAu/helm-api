@@ -306,7 +306,9 @@ test.describe("admin request debugging", () => {
     // candidate chain, provider attempts, cost breakdown, trace_id. The routing stage
     // draws them as a diagram; the full step-by-step list opens under it.
     await expect(page.getByTestId("routing-stage")).toBeVisible();
-    await page.getByTestId("stage-steps-toggle").click();
+    // A failed or fallen-back request opens the list itself; only open it when it is folded.
+    const steps = page.getByTestId("stage-steps-toggle");
+    if ((await steps.getAttribute("aria-expanded")) !== "true") await steps.click();
     await expect(page.getByTestId("chain-classifier")).toBeVisible();
     await expect(page.getByTestId("chain-lanes")).toBeVisible();
     await expect(page.getByTestId("chain-attempts")).toBeVisible();
@@ -321,7 +323,8 @@ test.describe("admin request debugging", () => {
     // A one-candidate chain is a DELIBERATE pin, not a truncated chain. The detail
     // must say WHY, or an operator reads the card as a bug (it was reported as one).
     await page.goto(`${BASE}/admin/requests/${SEED_PINNED_TRACE_ID}`);
-    await page.getByTestId("stage-steps-toggle").click();
+    const pinnedSteps = page.getByTestId("stage-steps-toggle");
+    if ((await pinnedSteps.getAttribute("aria-expanded")) !== "true") await pinnedSteps.click();
     const lanes = page.getByTestId("chain-lanes");
     await expect(lanes.getByTestId("lane-candidate")).toHaveCount(1);
     await expect(lanes.getByTestId("lane-pin-reason")).toContainText(/continuation/i);

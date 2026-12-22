@@ -131,7 +131,9 @@
        change must remount it or the labels stay in the old language. -->
   {#key $locale}
     <!-- The input chart takes the height the card has to give (a neighbour can be taller). -->
-    <div class="min-h-48 flex-1 @min-[48rem]:min-h-64">
+    <!-- A sensible height, not the whole card: it may grow with a taller neighbour, but only
+         up to 21rem, so the chart is never stretched into a tall empty plot. -->
+    <div class="min-h-48 flex-1 @min-[48rem]:min-h-72 @min-[48rem]:max-h-[21rem]">
       <AreaChart
         data={points}
         x={(d) => d.date}

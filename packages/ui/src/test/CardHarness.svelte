@@ -10,6 +10,7 @@
     withFooter = false,
     padding = 'md',
     grid = false,
+    fit = false,
   }: {
     title?: string;
     meta?: string;
@@ -18,6 +19,7 @@
     withFooter?: boolean;
     padding?: 'md' | 'none';
     grid?: boolean;
+    fit?: boolean;
   } = $props();
 </script>
 
@@ -30,6 +32,7 @@
     {meta}
     {span}
     {padding}
+    {fit}
     actions={withActions ? actions : undefined}
     footer={withFooter ? footer : undefined}
     testid="card-under-test"

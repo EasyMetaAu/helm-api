@@ -454,13 +454,10 @@
 
   /* — v3: canvas + cards (@helm/ui Card, CardGrid; Page `canvas`) —
      A canvas page sits on a light neutral grey; content lives in white cards with a soft
-     1px border, radius 14 and NO shadow. `main` takes the grey (the page itself can be
-     shorter than the window). Cards are laid on a 12-column grid whose spans each card
-     states per PAGE width (40 / 64 / 96 / 128rem), never per viewport. */
-  main:has(.ui-page[data-canvas='true']) {
-    /* `main` carries the `bg-surface` utility in the shell, which outranks a component rule. */
-    background-color: var(--color-surface-canvas) !important;
-  }
+     1px border, radius 14 and NO shadow. The shell's `main` takes the grey (a canvas `Page`
+     registers itself through `canvasActive`; the page itself can be shorter than the
+     window). Cards are laid on a 12-column grid whose spans each card states per PAGE width
+     (40 / 64 / 96 / 128rem), never per viewport. */
   .ui-page[data-canvas='true'] .ui-page-body {
     --space-section: 1.5rem;
     /* A sticky strip (section tabs) wears the canvas grey, not white. */
@@ -469,6 +466,9 @@
   .ui-card {
     container: card / inline-size;
     @apply flex min-w-0 scroll-mt-16 flex-col rounded-card border border-border-frame bg-surface;
+  }
+  .ui-card[data-fit='true'] {
+    align-self: start;
   }
   .ui-card-head {
     @apply flex flex-wrap items-center justify-between gap-x-4 gap-y-2;
@@ -479,6 +479,12 @@
   }
   .ui-card-meta {
     @apply text-body text-ink-muted;
+  }
+  /* A narrow card wraps its meta onto its own line: the separating dot would dangle. */
+  @container card (width < 36rem) {
+    .ui-card-dot {
+      display: none;
+    }
   }
   .ui-card-body {
     @apply min-w-0 flex-1;
@@ -550,7 +556,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .stat-cell {
-    @apply m-0 flex min-w-0 flex-col gap-1 border-solid border-border-frame;
+    @apply m-0 flex min-w-0 flex-col gap-1 border-solid border-border-hair;
     padding: 1.125rem var(--space-card);
     border-width: 1px 0 0 1px;
   }
@@ -568,8 +574,26 @@
   .stat-cell-value {
     @apply text-stat font-semibold tracking-tight whitespace-nowrap tabular-nums text-ink;
   }
+  /* A sub-line stays on ONE line (its full text is the hover text): no ragged cells. */
+  .stat-cell .stat-delta,
+  .stat-cell-line {
+    @apply block truncate;
+  }
+  .stat-cell-line {
+    @apply text-caption tabular-nums text-ink-muted;
+  }
   .stat-cell-label {
-    @apply text-caption font-semibold uppercase tracking-widest text-ink-muted;
+    @apply text-caption font-semibold uppercase tracking-wider text-ink-muted;
+  }
+  /* Six or seven cells in a row are narrow: a little less side padding keeps each label on one
+     line without shrinking the numbers. */
+  .stat-cells[data-count='6'] .stat-cell,
+  .stat-cells[data-count='7'] .stat-cell {
+    padding-inline: 1rem;
+  }
+  .stat-cells[data-count='6'] .stat-cell-label,
+  .stat-cells[data-count='7'] .stat-cell-label {
+    letter-spacing: 0.04em;
   }
   .stat-cell[data-tone='warn'] .stat-cell-value {
     @apply text-warning-fg;
@@ -658,7 +682,7 @@
       border-left-width: 0;
     }
   }
-  @container card (width >= 72rem) {
+  @container card (width >= 62rem) {
     .stat-cells[data-count='7'] {
       grid-template-columns: repeat(7, minmax(0, 1fr));
     }
@@ -695,20 +719,19 @@
   .trend-col {
     @apply flex h-full min-w-0 flex-1 items-end;
   }
+  /* The accent is the first chart colour. A bar is a light tint of it with a solid cap on
+     top; the running period is the solid accent all the way down. */
   .trend-bar {
     @apply relative w-full rounded-t-md;
-    background-color: var(--color-slate-200);
+    background-color: color-mix(in srgb, var(--chart-1) 14%, var(--color-surface));
   }
   .trend-bar::before {
     content: '';
     @apply absolute inset-x-0 top-0 h-[3px] rounded-t-md;
-    background-color: var(--color-slate-500);
+    background-color: var(--chart-1);
   }
   .trend-bar[data-current='true'] {
-    background-color: var(--color-emerald-100);
-  }
-  .trend-bar[data-current='true']::before {
-    background-color: var(--color-emerald-500);
+    background-color: var(--chart-1);
   }
   .trend-bar[data-partial='true']:not([data-current='true']) {
     opacity: 0.6;
@@ -802,8 +825,8 @@
     .recent-row {
       gap: 0 0.875rem;
       grid-template-columns:
-        minmax(8.5rem, 0.7fr) minmax(5.25rem, 0.4fr) minmax(23rem, 4fr) minmax(5.5rem, 0.8fr)
-        minmax(6.75rem, 0.7fr) minmax(4.25rem, 0.4fr) minmax(3.5rem, 0.35fr) 1rem;
+        minmax(8.5rem, 11rem) minmax(5.25rem, 8rem) minmax(23rem, 36rem) minmax(5.5rem, 1fr)
+        minmax(6.75rem, 1fr) minmax(4.25rem, 1fr) minmax(3.5rem, 1fr) 1rem;
       grid-template-areas: 'when result route lane tokens cost duration chevron';
     }
     .recent-tokens {

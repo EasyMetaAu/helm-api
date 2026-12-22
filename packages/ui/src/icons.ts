@@ -108,6 +108,11 @@ export function providerIcon(id: string | null | undefined): BrandIconData {
 /**
  * The logo of a client, from its id (`claude_cli`) or a name a person gave it ("Claude Code",
  * a key called "codex laptop"). A name that mentions a known client uses that client's logo.
+ *
+ * TODO(client-detection): callers pass the API KEY's name as a stand-in for the client, so a
+ * key called "ci-bot" shows a monogram even when Claude Code is behind it. Once the backend
+ * classifies the client from the user-agent and records it on the request, pass that id here
+ * and drop the key-name guess (RecentRequests `keyLabel`, RoutingStage `request.client`).
  */
 export function clientIcon(name: string | null | undefined): BrandIconData {
   const label = name?.trim() ?? '';

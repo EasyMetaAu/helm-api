@@ -111,8 +111,22 @@ function detail(overrides: Partial<RequestDetail> = {}): RequestDetail {
 // The step-by-step list is folded under the routing stage (it stays in the DOM, hidden);
 // the tests that read it by role open it first, as a person would.
 async function openSteps(): Promise<void> {
-  await fireEvent.click(screen.getByTestId('stage-steps-toggle'));
+  const toggle = screen.getByTestId('stage-steps-toggle');
+  // A failed or fallen-back request opens the list by itself; do not close it again.
+  if (toggle.getAttribute('aria-expanded') !== 'true') await fireEvent.click(toggle);
 }
+
+const FIRST_TRY = [
+  {
+    model: 'claude-x',
+    provider: 'anthropic',
+    provider_model: 'claude-x',
+    serving_account: { provider_id: 'anthropic', account: 'claude-team-a' },
+    outcome: 'success',
+    latency_ms: 900,
+    error_detail: null,
+  },
+] as RequestDetail['provider_attempts'];
 
 describe('DecisionChain', () => {
   it('labels a committed attempt as partial when its stream later fails', () => {
@@ -532,13 +546,26 @@ describe('DecisionChain routing stage', () => {
     expect(screen.getByTestId('stage-stat-fallbacks')).toHaveTextContent('1');
   });
 
-  it('folds the step-by-step trace, and the toggle opens it', async () => {
-    render(DecisionChain, { detail: detail() });
+  it('folds the step-by-step trace after a clean first try, and the toggle opens it', async () => {
+    render(DecisionChain, { detail: detail({ provider_attempts: FIRST_TRY }) });
     const toggle = screen.getByTestId('stage-steps-toggle');
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByTestId('chain-attempts')).toBeVisible();
+  });
+
+  it('opens the step-by-step trace by itself when an attempt fell back', () => {
+    render(DecisionChain, { detail: detail() });
+    expect(screen.getByTestId('stage-steps-toggle')).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('chain-attempts')).toBeVisible();
+  });
+
+  it('opens the step-by-step trace by itself when the request failed', () => {
+    render(DecisionChain, {
+      detail: detail({ status: 'error', stream_outcome: null, provider_attempts: FIRST_TRY }),
+    });
+    expect(screen.getByTestId('stage-steps-toggle')).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('says nothing answered when the request failed', () => {

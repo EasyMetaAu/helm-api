@@ -65,7 +65,7 @@
     </div>
   </div>
   {#if stats.length > 0}
-    <div class="border-t border-border-frame bg-surface">
+    <div class="border-t border-border-hair bg-surface">
       <StatStrip items={stats} variant="cells" />
     </div>
   {/if}

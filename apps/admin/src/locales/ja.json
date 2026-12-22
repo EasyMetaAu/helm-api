@@ -1739,5 +1739,9 @@
   "Step by step": "ステップごとに見る",
   "Policy": "ポリシー",
   "Responses": "Responses",
-  "Messages": "Messages"
+  "Messages": "Messages",
+  "vs yesterday": "昨日比",
+  "vs the day before": "前日比",
+  "In": "入力",
+  "Out": "出力"
 }

@@ -25,6 +25,7 @@
     footer,
     span,
     padding = 'md',
+    fit = false,
     level = 2,
     id,
     testid,
@@ -41,6 +42,8 @@
     span?: Span;
     /** `none` leaves the padding to the content (a list that owns its edges). */
     padding?: 'md' | 'none';
+    /** Size to the content instead of stretching to the row's tallest card. */
+    fit?: boolean;
     level?: 2 | 3;
     testid?: string;
     children: Snippet;
@@ -58,6 +61,7 @@
   data-ui="card"
   data-testid={testid}
   data-padding={padding === 'none' ? 'none' : undefined}
+  data-fit={fit ? 'true' : undefined}
   class="ui-card"
   style:--span={span?.base ?? 12}
   style:--span-md={span?.md}
@@ -71,7 +75,7 @@
         {#if title}
           <svelte:element this={`h${level}`} class="ui-card-title">{title}</svelte:element>
           {#if meta}
-            <span class="ui-card-meta" aria-hidden="true">·</span>
+            <span class="ui-card-meta ui-card-dot" aria-hidden="true">·</span>
             <span class="ui-card-meta">{meta}</span>
           {/if}
         {/if}

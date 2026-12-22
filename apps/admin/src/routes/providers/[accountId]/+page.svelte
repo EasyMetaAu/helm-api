@@ -571,6 +571,7 @@
       title={$t('Current period')}
       actions={periodActions}
       padding={noUsage ? 'md' : 'none'}
+      fit
       span={{ base: 12, lg: 6, xxl: 4 }}
       testid="account-current-period"
     >
@@ -578,6 +579,13 @@
         <EmptyState title={$t('No usage recorded for this account yet.')} />
       {:else}
         <StatStrip items={periodStats} variant="cells" testid="account-period-stats" />
+        {#if isScopedWindow}
+          <p class="border-t border-border-hair p-[var(--space-card)] text-body text-ink-muted">
+            {$t(
+              'This window caps one model, but the history below is account-wide (usage is not tracked per model). Use “Used %” for this window’s own consumption.',
+            )}
+          </p>
+        {/if}
         {#if currentPeriod}
           <!-- The period's own span and how much of its limit is gone: fills the card the
                quota neighbour makes tall, with something worth reading. -->
@@ -587,6 +595,8 @@
                 currentPeriod.periodEndMs,
                 $locale,
               )}
+              {#if currentPeriod.approximate}<span>≈</span>{/if}
+              {#if currentPeriod.partial}<span class="text-ink-faint">{$t('(partial)')}</span>{/if}
             </p>
             {#if currentPeriod.usedPercent != null}
               <div class="flex flex-col gap-1.5">
@@ -614,21 +624,6 @@
           </div>
         {/if}
       {/if}
-      {#snippet footer()}
-        {#if currentPeriod?.approximate || currentPeriod?.partial}
-          <p>
-            {#if currentPeriod.approximate}≈{/if}
-            {#if currentPeriod.partial}{$t('(partial)')}{/if}
-          </p>
-        {/if}
-        {#if isScopedWindow}
-          <p>
-            {$t(
-              'This window caps one model, but the history below is account-wide (usage is not tracked per model). Use “Used %” for this window’s own consumption.',
-            )}
-          </p>
-        {/if}
-      {/snippet}
     </Card>
 
     {#if windowKeys.length > 0 || history.length > 0}
@@ -715,7 +710,13 @@
     {/if}
 
     {#if manageable && provider && accountRow}
-      <Card id="models" title={$t('Models')} meta={String(models.length)} testid="account-models">
+      <Card
+        id="models"
+        title={$t('Models')}
+        meta={String(models.length)}
+        span={{ base: 12, lg: 6 }}
+        testid="account-models"
+      >
         {#snippet actions()}
           <button
             type="button"
@@ -744,7 +745,7 @@
         {/if}
       </Card>
 
-      <Card id="settings" title={$t('Account settings')}>
+      <Card id="settings" title={$t('Account settings')} span={{ base: 12, lg: 6 }}>
         {#snippet actions()}
           <button
             type="button"
@@ -789,7 +790,7 @@
             </div>
           </div>
         {:else}
-          <FactGrid items={settingFacts} testid="account-settings-summary" />
+          <FactGrid items={settingFacts} min="13rem" testid="account-settings-summary" />
         {/if}
       </Card>
     {/if}

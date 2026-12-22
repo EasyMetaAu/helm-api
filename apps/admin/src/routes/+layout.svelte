@@ -3,6 +3,7 @@
   import { onMount, untrack } from 'svelte';
   import { base } from '$app/paths';
   import { navigating, page } from '$app/stores';
+  import { canvasActive } from '@helm/ui';
   import { accountPrivacy } from '$lib/account-privacy';
   import AdminSidebar from '$lib/components/AdminSidebar.svelte';
   import BottomTabBar from '$lib/components/BottomTabBar.svelte';
@@ -153,7 +154,10 @@
     <!-- The page surface is white (v2): flat sections need it. Canvas grey stays only in
          table heads, the hero band and code blocks. -->
     <main
-      class="flex-1 bg-surface pb-[calc(3.5rem+env(safe-area-inset-bottom))] min-h-0 sm:overflow-y-auto sm:pb-0"
+      data-canvas={$canvasActive ? 'true' : undefined}
+      class="flex-1 pb-[calc(3.5rem+env(safe-area-inset-bottom))] min-h-0 sm:overflow-y-auto sm:pb-0 {$canvasActive
+        ? 'bg-surface-canvas'
+        : 'bg-surface'}"
     >
       {#if pendingRouteId !== null}
         <PageSkeleton variant={skeletonVariant(pendingRouteId)} />

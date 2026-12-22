@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { registerCanvasPage } from './canvas.js';
   import Callout from './Callout.svelte';
   import PageHeader from './PageHeader.svelte';
   import Tabs from './Tabs.svelte';
@@ -55,6 +56,11 @@
     testid?: string;
     children: Snippet;
   } = $props();
+
+  // A canvas page tells the shell to paint its `<main>` grey while it is mounted.
+  $effect(() => {
+    if (canvas) return registerCanvasPage();
+  });
 </script>
 
 <div

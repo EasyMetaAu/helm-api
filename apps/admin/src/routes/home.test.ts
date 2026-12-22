@@ -342,13 +342,13 @@ describe('overview dashboard layout', () => {
     }
     const tokens = screen.getByTestId('stat-tokens');
     expect(tokens).toHaveTextContent('1.5K');
-    expect(tokens).toHaveTextContent('Input');
-    expect(tokens).toHaveTextContent('1K');
-    expect(tokens).toHaveTextContent('Output');
-    expect(tokens).toHaveTextContent('500');
-    expect(tokens).toHaveTextContent('Cached');
-    expect(tokens).toHaveTextContent('400');
-    expect(tokens).toHaveTextContent('Hit rate: 40%');
+    // Two short lines that fit a narrow cell; the full wording is the hover text.
+    expect(tokens).toHaveTextContent('In 1K · Out 500');
+    expect(tokens).toHaveTextContent('Cached 400 (40%)');
+    expect(within(tokens).getByText(/Cached 400/)).toHaveAttribute(
+      'title',
+      expect.stringContaining('Hit rate: 40%'),
+    );
     // The speed keeps its unit beside the number, and the success rate its error count.
     expect(screen.getByTestId('stat-avg-tps')).toHaveTextContent('41.5');
     expect(screen.getByTestId('stat-avg-tps')).toHaveTextContent('tok/s');
@@ -367,9 +367,10 @@ describe('overview dashboard layout', () => {
 
     const requests = screen.getByTestId('stat-requests');
     const up = within(requests).getByText(/32%/);
-    expect(up).toHaveTextContent("32% vs yesterday's full day");
+    // Short on the card; the baseline and the exact comparison are the hover text.
+    expect(up).toHaveTextContent(/^32% vs yesterday$/);
     expect(up).toHaveAttribute('data-trend', 'up');
-    expect(up).toHaveAttribute('title', 'Yesterday: 150');
+    expect(up).toHaveAttribute('title', "Yesterday: 150 · vs yesterday's full day");
     expect(within(screen.getByTestId('stat-spend')).getByText(/8%/)).toHaveAttribute(
       'data-trend',
       'down',
