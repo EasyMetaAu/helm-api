@@ -1,4 +1,9 @@
 <script lang="ts">
+  import { Disclosure } from '@helm/ui';
+  let expanded = $state(false);
+  $effect(() => {
+    if (!expanded) reset();
+  });
   import { mcpTool } from '$lib/api/client';
   import { locale, t } from '$lib/i18n';
   import { formatTimestamp } from '$lib/format';
@@ -74,108 +79,118 @@
   }
 </script>
 
-<details
-  data-testid="evidence-search"
-  class="border-t border-border-hair px-[var(--space-card)] py-3"
-  ontoggle={(event) => {
-    if (!event.currentTarget.open) reset();
-  }}
->
-  <summary class="cursor-pointer font-medium text-ink"
-    >{$t('Find decisions, conversations and documents')}</summary
+<div class="px-[var(--space-card)]">
+  <Disclosure
+    kind="advanced"
+    testid="evidence-search"
+    triggerTestid="evidence-toggle"
+    bind:open={expanded}
+    label={$t('Find decisions, conversations and documents')}
   >
-  <form
-    class="flex flex-wrap items-center gap-3 pt-3"
-    onsubmit={(event) => {
-      event.preventDefault();
-      void find();
-    }}
-  >
-    <input
-      type="search"
-      class="input min-w-0 grow"
-      placeholder={$t('Search by phrase or ID')}
-      aria-label={$t('Search by phrase or ID')}
-      bind:value={query}
-      oninput={reset}
-      required
-      maxlength="500"
-    />
-    <select class="input" bind:value={source} onchange={reset} aria-label={$t('Source')}>
-      <option value="all">{$t('All sources')}</option>
-      <option value="fact">{$t('Decisions')}</option>
-      <option value="message">{$t('Conversations')}</option>
-      <option value="agentcrew">AgentCrew</option>
-    </select>
-    <label
-      ><input type="checkbox" bind:checked={history} onchange={reset} />
-      {$t('Include past decisions')}</label
+    <form
+      class="flex flex-wrap items-center gap-3 pt-3"
+      onsubmit={(event) => {
+        event.preventDefault();
+        void find();
+      }}
     >
-    <button type="submit" class="btn-primary" disabled={pending || !query.trim()}
-      >{$t('Search')}</button
-    >
-    <details class="w-full">
-      <summary class="cursor-pointer text-caption text-ink-muted">{$t('Time range')}</summary>
-      <div class="flex flex-wrap gap-2">
-        <label
-          >{$t('From')}
-          <input type="datetime-local" class="input" bind:value={since} onchange={reset} /></label
-        >
-        <label
-          >{$t('Until')}
-          <input type="datetime-local" class="input" bind:value={until} onchange={reset} /></label
-        >
+      <input
+        type="search"
+        class="input min-w-0 grow"
+        placeholder={$t('Search by phrase or ID')}
+        aria-label={$t('Search by phrase or ID')}
+        bind:value={query}
+        oninput={reset}
+        required
+        maxlength="500"
+      />
+      <select class="input" bind:value={source} onchange={reset} aria-label={$t('Source')}>
+        <option value="all">{$t('All sources')}</option>
+        <option value="fact">{$t('Decisions')}</option>
+        <option value="message">{$t('Conversations')}</option>
+        <option value="agentcrew">AgentCrew</option>
+      </select>
+      <label
+        ><input type="checkbox" bind:checked={history} onchange={reset} />
+        {$t('Include past decisions')}</label
+      >
+      <button type="submit" class="btn-primary" disabled={pending || !query.trim()}
+        >{$t('Search')}</button
+      >
+      <div class="w-full">
+        <Disclosure kind="advanced" density="inline" label={$t('Time range')}>
+          <div class="flex flex-wrap gap-2">
+            <label
+              >{$t('From')}
+              <input
+                type="datetime-local"
+                class="input"
+                bind:value={since}
+                onchange={reset}
+              /></label
+            >
+            <label
+              >{$t('Until')}
+              <input
+                type="datetime-local"
+                class="input"
+                bind:value={until}
+                onchange={reset}
+              /></label
+            >
+          </div>
+        </Disclosure>
       </div>
-    </details>
-  </form>
-  {#if pending}<p role="status">{$t('Loading…')}</p>{/if}
-  {#if error}<p class="text-danger" role="alert">{error}</p>{/if}
-  {#if results}
-    {#if results.degraded.length}<p role="status">
-        {$t('AgentCrew is unavailable. Only local sources can be shown.')}
-      </p>{/if}
-    {#each results.hits as hit}
-      <div class="border-t border-border-hair py-3">
-        <p class="text-caption text-ink-muted">
-          {hit.ref.kind === 'agentcrew'
-            ? 'AgentCrew'
-            : hit.ref.kind === 'fact'
-              ? $t('Decisions')
-              : $t('Conversations')} · {hit.author}{#if hit.at}
-            · {formatTimestamp(hit.at, $locale)}{/if}{#if hit.invalidAt}
-            → {formatTimestamp(hit.invalidAt, $locale)} · {$t('Superseded')}{/if}
-        </p>
-        <button
-          type="button"
-          class="block text-left break-words [overflow-wrap:anywhere] underline"
-          onclick={() => void open(hit.ref)}>{hit.excerpt}</button
-        >
-        {#if hit.original}<button
+    </form>
+    {#if pending}<p role="status">{$t('Loading…')}</p>{/if}
+    {#if error}<p class="text-danger" role="alert">{error}</p>{/if}
+    {#if results}
+      {#if results.degraded.length}<p role="status">
+          {$t('AgentCrew is unavailable. Only local sources can be shown.')}
+        </p>{/if}
+      {#each results.hits as hit}
+        <div class="border-t border-border-hair py-3">
+          <p class="text-caption text-ink-muted">
+            {hit.ref.kind === 'agentcrew'
+              ? 'AgentCrew'
+              : hit.ref.kind === 'fact'
+                ? $t('Decisions')
+                : $t('Conversations')} · {hit.author}{#if hit.at}
+              · {formatTimestamp(hit.at, $locale)}{/if}{#if hit.invalidAt}
+              → {formatTimestamp(hit.invalidAt, $locale)} · {$t('Superseded')}{/if}
+          </p>
+          <button
             type="button"
-            class="btn-secondary"
-            onclick={() => hit.original && void open(hit.original)}>{$t('Open original')}</button
-          >{/if}
-        {#if opened && (opened.ref.id === hit.ref.id || opened.ref.id === hit.original?.id)}
-          <blockquote
-            class="mt-2 border-l-2 border-border-hair pl-3 whitespace-pre-wrap [overflow-wrap:anywhere]"
+            class="block text-left break-words [overflow-wrap:anywhere] underline"
+            onclick={() => void open(hit.ref)}>{hit.excerpt}</button
           >
-            {opened.text}
-          </blockquote>
-          {#if opened.next !== null}<button
+          {#if hit.original}<button
               type="button"
               class="btn-secondary"
-              onclick={() => opened && opened.next !== null && void open(opened.ref, opened.next)}
-              >{$t('Continue reading')}</button
+              onclick={() => hit.original && void open(hit.original)}>{$t('Open original')}</button
             >{/if}
-        {/if}
-      </div>
-    {:else}<p role="status">{$t('No matching evidence in this scope.')}</p>{/each}
-    {#if results.next !== null}<button
-        type="button"
-        class="btn-secondary"
-        disabled={pending}
-        onclick={() => results && results.next !== null && void find(results.next)}
-        >{$t('Load more')}</button
-      >{/if}
-  {/if}
-</details>
+          {#if opened && (opened.ref.id === hit.ref.id || opened.ref.id === hit.original?.id)}
+            <blockquote
+              class="mt-2 border-l-2 border-border-hair pl-3 whitespace-pre-wrap [overflow-wrap:anywhere]"
+            >
+              {opened.text}
+            </blockquote>
+            {#if opened.next !== null}<button
+                type="button"
+                class="btn-secondary"
+                onclick={() => opened && opened.next !== null && void open(opened.ref, opened.next)}
+                >{$t('Continue reading')}</button
+              >{/if}
+          {/if}
+        </div>
+      {:else}<p role="status">{$t('No matching evidence in this scope.')}</p>{/each}
+      {#if results.next !== null}<button
+          type="button"
+          class="btn-secondary"
+          disabled={pending}
+          onclick={() => results && results.next !== null && void find(results.next)}
+          >{$t('Load more')}</button
+        >{/if}
+    {/if}
+  </Disclosure>
+</div>

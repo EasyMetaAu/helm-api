@@ -182,7 +182,7 @@ test("Portal follows versioned references, keeps history separate and clears una
   });
   await page.goto("/portal/memory");
   const panel = page.getByTestId("evidence-search");
-  await panel.locator(":scope > summary").click();
+  await panel.getByTestId("evidence-toggle").click();
   await panel.locator('input[type="search"]').fill("退款");
   await panel.locator('input[type="checkbox"]').check();
   await panel.locator('button[type="submit"]').click();
@@ -221,7 +221,7 @@ test("a second authorized Portal client reads a saved decision from the real sto
   );
   await page.goto("/portal/memory");
   const panel = page.getByTestId("evidence-search");
-  await panel.locator(":scope > summary").click();
+  await panel.getByTestId("evidence-toggle").click();
   await panel.getByRole("searchbox").fill("青杉验收日期");
   await panel.locator('button[type="submit"]').click();
   await panel.getByRole("button", { name: answer }).click();

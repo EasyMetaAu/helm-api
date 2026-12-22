@@ -1,4 +1,13 @@
 <script lang="ts">
+  import { Disclosure, FactGrid } from '@helm/ui';
+  let expanded = $state(false);
+  $effect(() => {
+    if (!expanded) {
+      current++;
+      excerpt = '';
+      unavailable = false;
+    }
+  });
   import type { MemoryDecision, EvidenceRef } from '@helm/shared';
   import { t } from '$lib/i18n';
   let {
@@ -22,27 +31,34 @@
   }
 </script>
 
-<details class="border-t border-border-hair pt-3" data-testid="memory-trace">
-  <summary class="cursor-pointer text-body font-medium"
-    >{$t('Memory')} · {memory.mode ?? '—'} · {memory.memory_hydrated
-      ? $t('Included in context')
-      : $t('No context added')}</summary
-  >
-  <dl class="grid grid-cols-2 gap-2 py-3 text-caption">
-    <dt>{$t('Thread signal')}</dt>
-    <dd>{memory.thread_source ?? '—'}</dd>
-    <dt>{$t('Candidates / included facts')}</dt>
-    <dd>{memory.candidates ?? '—'} / {memory.facts_injected ?? '—'}</dd>
-    <dt>{$t('Extra input tokens')}</dt>
-    <dd>{memory.memory_tokens_injected}</dd>
-    <dt>{$t('Input / background job')}</dt>
-    <dd>{memory.inbound_status ?? '—'} / {memory.memory_writeback_status}</dd>
-    <dt>{$t('Skip reason')}</dt>
-    <dd>
-      {memory.skip_reason ?? '—'}{#if memory.degraded}
-        · {$t('Degraded')}{/if}
-    </dd>
-  </dl>
+<Disclosure
+  testid="memory-trace"
+  kind="log"
+  bind:open={expanded}
+  label={$t('Memory')}
+  summary={(memory.mode ?? '—') +
+    ' · ' +
+    (memory.memory_hydrated ? $t('Included in context') : $t('No context added'))}
+>
+  <FactGrid
+    layout="rows"
+    items={[
+      { label: $t('Thread signal'), value: memory.thread_source ?? '—' },
+      {
+        label: $t('Candidates / included facts'),
+        value: (memory.candidates ?? '—') + ' / ' + (memory.facts_injected ?? '—'),
+      },
+      { label: $t('Extra input tokens'), value: memory.memory_tokens_injected },
+      {
+        label: $t('Input / background job'),
+        value: (memory.inbound_status ?? '—') + ' / ' + memory.memory_writeback_status,
+      },
+      {
+        label: $t('Skip reason'),
+        value: (memory.skip_reason ?? '—') + (memory.degraded ? ' · ' + $t('Degraded') : ''),
+      },
+    ]}
+  />
   <p class="text-caption text-ink-muted">
     {$t('Inclusion does not prove the model used this evidence.')}
   </p>
@@ -60,4 +76,4 @@
   {#if excerpt}<blockquote class="whitespace-pre-wrap [overflow-wrap:anywhere]">
       {excerpt}
     </blockquote>{/if}
-</details>
+</Disclosure>
