@@ -2,6 +2,8 @@
   import { errorText } from '$lib/errors';
   import {
     Callout,
+    Card,
+    CardGrid,
     createPagedLoader,
     DataTable,
     type DataColumn,
@@ -10,7 +12,6 @@
     FactGrid,
     Page,
     type PagedState,
-    Section,
     Select,
     Tabs,
     Toolbar,
@@ -518,7 +519,8 @@
   // pruned are the exceptions and get a neutral pill.
   function factStatus(f: Fact): { live: boolean; text: string } {
     if (f.status === 'active') {
-      if (f.expiredAt !== null) return { live: false, text: $t(enumLabel('memoryFactStatus', 'superseded')) };
+      if (f.expiredAt !== null)
+        return { live: false, text: $t(enumLabel('memoryFactStatus', 'superseded')) };
       return { live: true, text: $t(enumLabel('memoryFactStatus', 'active')) };
     }
     return { live: false, text: $t(enumLabel('memoryFactStatus', f.status)) };
@@ -650,7 +652,9 @@
 {#snippet reflectionMeta(reflection: Reflection)}
   <span class="inline-flex flex-wrap items-center gap-x-2 text-caption text-ink-muted">
     {#if reflection.status === 'active'}
-      <span class="status-dot status-dot-success">{$t(enumLabel('memoryFactStatus', 'active'))}</span>
+      <span class="status-dot status-dot-success"
+        >{$t(enumLabel('memoryFactStatus', 'active'))}</span
+      >
     {:else}
       <span class="badge-neutral">{$t(enumLabel('memoryFactStatus', reflection.status))}</span>
     {/if}
@@ -667,6 +671,22 @@
   <button type="button" class="btn-quiet-danger" onclick={() => askDeleteReflection(reflection)}
     >{$t('Delete')}</button
   >
+{/snippet}
+
+{#snippet reflectionHeader()}
+  {#if reflections.length === 1}
+    {@const only = reflections[0] as Reflection}
+    {@render reflectionMeta(only)}
+    {@render reflectionActions(only)}
+  {/if}
+{/snippet}
+
+{#snippet factsCount()}
+  {#if factsState.total !== null}
+    <span class="text-body tabular-nums text-ink-muted" data-testid="section-count"
+      >{formatNumber(factsState.total, $locale)}</span
+    >
+  {/if}
 {/snippet}
 
 {#snippet recordMeta()}
@@ -792,17 +812,19 @@
     )}
     primary={mcpButton}
     testid="memory-list"
+    canvas
   >
-    <div class="flex flex-col gap-4">
-      {@render notices()}
-
-      <!-- Status: ONE muted line (state · queue · wait · last activity). The job and storage
-           detail sits in a Disclosure under it; the choice is remembered. -->
-      <section data-testid="memory-stats" class="flex flex-col gap-2">
-        <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+    <!-- Canvas + two cards, one column: the gateway's memory status (one line, the job detail
+         folded under it), then the scopes or keys to open. -->
+    {@render notices()}
+    <CardGrid testid="memory-grid">
+      <Card title={$t('Status')} actions={refreshButton} testid="memory-stats">
+        <!-- ONE muted line (state · queue · wait · last activity). The job and storage detail
+             sits in a Disclosure under it; the choice is remembered. -->
+        <div class="flex flex-col gap-3">
           <div
             data-testid="memory-status-summary"
-            class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 text-body text-ink-muted"
+            class="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-1 text-body text-ink-muted"
           >
             <span
               class="status-dot"
@@ -829,84 +851,87 @@
               ></span
             >
           </div>
-          {@render refreshButton()}
-        </div>
-        {#if statsError}
-          <Callout tone="danger">{statsError}</Callout>
-        {/if}
-        <Disclosure
-          kind="advanced"
-          label={$t('Job details')}
-          bind:open={statusOpen}
-          testid="memory-status-details"
-          triggerTestid="memory-status-toggle"
-        >
-          <div class="flex flex-col gap-4">
-            <FactGrid items={queueFacts} min="22rem" />
-            <div class="flex flex-col gap-1">
-              <p class="text-label text-ink-muted">{$t('Jobs by type')}</p>
-              {#if jobFacts.length === 0}
-                <p class="text-body text-ink-muted">—</p>
-              {:else}
-                <FactGrid items={jobFacts} layout="rows" />
-              {/if}
-            </div>
-          </div>
-        </Disclosure>
-      </section>
-
-      <Tabs
-        items={tabItems}
-        active={query.tab}
-        label={$t('Memory')}
-        onselect={(id) => go({ tab: id as MemoryTab, scope: null, key: null })}
-      />
-
-      {#if query.tab === 'scope'}
-        <DataTable
-          columns={scopeColumns}
-          rows={scopes}
-          rowKey={scopeRowKey}
-          rowHref={(row) =>
-            recordHref({
-              scope: {
-                accountId: row.accountId,
-                projectId: row.projectId,
-                resourceId: row.resourceId,
-                threadId: row.threadId,
-              },
-            })}
-          cell={scopeCell}
-          rowTestid={() => 'scope-row'}
-          onMore={scopes.length < scopesTotal ? () => void loadMoreScopes() : undefined}
-          empty={noScopes}
-          stackBelow="compact"
-          testid="scope-list"
-        />
-      {:else}
-        <div class="flex flex-col gap-2" data-testid="key-list">
-          <p class="text-caption text-ink-muted">
-            {$t(
-              "Showing memory for this key's account + default project (memory is shared across keys on the same account/project).",
-            )}
-          </p>
-          {#if loadingKeys && keys.length === 0}
-            <p class="text-body text-ink-muted">{$t('Loading…')}</p>
-          {:else}
-            <DataTable
-              columns={keyColumns}
-              rows={keys}
-              rowKey={(row) => row.key_id}
-              rowHref={(row) => recordHref({ tab: 'key', key: row.key_id })}
-              cell={keyCell}
-              rowTestid={() => 'key-row'}
-              empty={noKeys}
-              stackBelow="compact"
-            />
+          {#if statsError}
+            <Callout tone="danger">{statsError}</Callout>
           {/if}
+          <Disclosure
+            kind="advanced"
+            label={$t('Job details')}
+            bind:open={statusOpen}
+            testid="memory-status-details"
+            triggerTestid="memory-status-toggle"
+          >
+            <div class="flex flex-col gap-4">
+              <FactGrid items={queueFacts} min="22rem" />
+              <div class="flex flex-col gap-1">
+                <p class="text-label text-ink-muted">{$t('Jobs by type')}</p>
+                {#if jobFacts.length === 0}
+                  <p class="text-body text-ink-muted">—</p>
+                {:else}
+                  <FactGrid items={jobFacts} layout="rows" />
+                {/if}
+              </div>
+            </div>
+          </Disclosure>
         </div>
-      {/if}
-    </div>
+      </Card>
+
+      <Card padding="none" testid="memory-browse">
+        <div class="px-[var(--space-card)] pt-3">
+          <Tabs
+            items={tabItems}
+            active={query.tab}
+            label={$t('Memory')}
+            onselect={(id) => go({ tab: id as MemoryTab, scope: null, key: null })}
+          />
+        </div>
+
+        {#if query.tab === 'scope'}
+          <DataTable
+            columns={scopeColumns}
+            rows={scopes}
+            rowKey={scopeRowKey}
+            rowHref={(row) =>
+              recordHref({
+                scope: {
+                  accountId: row.accountId,
+                  projectId: row.projectId,
+                  resourceId: row.resourceId,
+                  threadId: row.threadId,
+                },
+              })}
+            cell={scopeCell}
+            rowTestid={() => 'scope-row'}
+            onMore={scopes.length < scopesTotal ? () => void loadMoreScopes() : undefined}
+            empty={noScopes}
+            stackBelow="compact"
+            testid="scope-list"
+          />
+        {:else}
+          <div class="flex flex-col" data-testid="key-list">
+            <p class="px-[var(--space-card)] py-3 text-caption text-ink-muted">
+              {$t(
+                "Showing memory for this key's account + default project (memory is shared across keys on the same account/project).",
+              )}
+            </p>
+            {#if loadingKeys && keys.length === 0}
+              <p class="px-[var(--space-card)] pb-4 text-body text-ink-muted">{$t('Loading…')}</p>
+            {:else}
+              <DataTable
+                columns={keyColumns}
+                rows={keys}
+                rowKey={(row) => row.key_id}
+                rowHref={(row) => recordHref({ tab: 'key', key: row.key_id })}
+                cell={keyCell}
+                rowTestid={() => 'key-row'}
+                empty={noKeys}
+                stackBelow="compact"
+              />
+            {/if}
+          </div>
+        {/if}
+      </Card>
+    </CardGrid>
   </Page>
 {:else}
   <Page
@@ -917,145 +942,146 @@
     }}
     meta={recordMeta}
     testid="memory-record"
+    canvas
   >
     {@render notices()}
     {#if statsError}
       <Callout tone="danger">{statsError}</Callout>
     {/if}
-
-    <!-- The summary (the merged, slow-changing overview) comes FIRST, as flat prose in a
-         reading measure. One summary: its meta and actions sit on the heading row. -->
-    <Section title={$t('Reflections')} testid="memory-reflections">
-      {#snippet actions()}
-        {#if reflections.length === 1}
-          {@const only = reflections[0] as Reflection}
-          {@render reflectionMeta(only)}
-          {@render reflectionActions(only)}
-        {/if}
-      {/snippet}
-      {#if loadingReflections && reflections.length === 0}
-        <p class="text-body text-ink-muted">{$t('Loading…')}</p>
-      {:else if reflections.length === 0}
-        <EmptyState title={$t('No reflections for this scope.')} />
-      {:else}
-        <div class="flex flex-col">
-          {#each reflections as reflection (reflection.id)}
-            <div
-              data-testid="reflection-row"
-              class="flex flex-col gap-2 border-t border-border-hair py-4 first:border-t-0 first:pt-0"
-            >
-              {#if reflections.length > 1}
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  {@render reflectionMeta(reflection)}
-                  <div class="flex items-center gap-1">{@render reflectionActions(reflection)}</div>
-                </div>
-              {/if}
-              <p
-                class="max-w-[46rem] whitespace-pre-wrap break-words text-body leading-6 text-ink-body"
+    <CardGrid testid="memory-record-grid">
+      <!-- The summary (the merged, slow-changing overview) comes FIRST, as prose in a reading
+           measure. One summary: its meta and actions sit on the card header row. -->
+      <Card title={$t('Reflections')} actions={reflectionHeader} testid="memory-reflections">
+        {#if loadingReflections && reflections.length === 0}
+          <p class="text-body text-ink-muted">{$t('Loading…')}</p>
+        {:else if reflections.length === 0}
+          <EmptyState title={$t('No reflections for this scope.')} />
+        {:else}
+          <div class="flex flex-col">
+            {#each reflections as reflection (reflection.id)}
+              <div
+                data-testid="reflection-row"
+                class="flex flex-col gap-2 border-t border-border-hair py-4 first:border-t-0 first:pt-0"
               >
-                {reflection.reflectionText}
-              </p>
-            </div>
-          {/each}
+                {#if reflections.length > 1}
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    {@render reflectionMeta(reflection)}
+                    <div class="flex items-center gap-1">
+                      {@render reflectionActions(reflection)}
+                    </div>
+                  </div>
+                {/if}
+                <p
+                  class="max-w-[46rem] whitespace-pre-wrap break-words text-body leading-6 text-ink-body"
+                >
+                  {reflection.reflectionText}
+                </p>
+              </div>
+            {/each}
+          </div>
+          {#if reflectionsTotal > reflections.length}
+            <p class="text-caption text-ink-muted">
+              {$t('Showing {count} of {total} reflections.', {
+                count: reflections.length,
+                total: reflectionsTotal,
+              })}
+            </p>
+          {/if}
+        {/if}
+      </Card>
+
+      <!-- The facts (the atomic detail): ONE toolbar row, then a table that loads as you scroll. -->
+      <Card title={$t('Facts')} actions={factsCount} padding="none" testid="memory-facts">
+        <div class="border-b border-border-hair px-[var(--space-card)] py-3">
+          <Toolbar
+            activeCount={(query.search ? 1 : 0) + (query.status !== 'active' ? 1 : 0)}
+            filtersLabel={$t('Filters')}
+            closeLabel={$t('Close')}
+          >
+            {#snippet start()}
+              <form
+                class="w-full sm:w-72"
+                onsubmit={(e) => {
+                  e.preventDefault();
+                  commitSearch();
+                }}
+              >
+                <input
+                  type="search"
+                  class="input"
+                  aria-label={$t('Search facts')}
+                  placeholder={$t('Search fact text…')}
+                  bind:value={searchText}
+                  oninput={scheduleSearch}
+                />
+              </form>
+              <label class="flex items-center gap-2 text-body">
+                <span class="text-label text-ink-muted">{$t('Status')}</span>
+                <Select
+                  class="w-40"
+                  aria-label={$t('Fact status filter')}
+                  value={query.status}
+                  options={statusOptions}
+                  onchange={(value) => go({ status: value as FactStatusFilter }, true)}
+                />
+              </label>
+            {/snippet}
+            {#snippet end()}
+              <button
+                type="button"
+                data-testid="add-fact"
+                class="btn-primary-sm"
+                onclick={() => {
+                  notice = null;
+                  showAddFact = true;
+                }}>{$t('Add fact')}</button
+              >
+            {/snippet}
+          </Toolbar>
         </div>
-        {#if reflectionsTotal > reflections.length}
-          <p class="text-caption text-ink-muted">
-            {$t('Showing {count} of {total} reflections.', {
-              count: reflections.length,
-              total: reflectionsTotal,
-            })}
+
+        {#if factsState.total === null && !factsState.error}
+          <p class="px-[var(--space-card)] py-4 text-body text-ink-muted" role="status">
+            {$t('Loading…')}
           </p>
+        {:else}
+          <DataTable
+            columns={factColumns}
+            rows={factsState.items}
+            rowKey={(row) => row.id}
+            cell={factCell}
+            onRowClick={startEditFact}
+            rowMenu={factMenu}
+            rowMenuLabel={$t('More actions')}
+            rowMenuTestid={() => 'fact-menu'}
+            rowTestid={() => 'fact-row'}
+            onMore={factsState.done || factsState.error
+              ? undefined
+              : () => void factsLoader.loadMore()}
+            loading={factsState.loading}
+            empty={noFacts}
+            stackBelow="mid"
+            testid="fact-list"
+          />
+          {#if factsState.loading && factsState.items.length > 0}
+            <p class="px-[var(--space-card)] py-3 text-caption text-ink-muted" role="status">
+              {$t('Loading…')}
+            </p>
+          {/if}
         {/if}
-      {/if}
-    </Section>
-
-    <!-- The facts (the atomic detail): ONE toolbar row, then a table that loads as you scroll. -->
-    <Section
-      title={$t('Facts')}
-      count={factsState.total ?? undefined}
-      divider
-      testid="memory-facts"
-    >
-      <Toolbar
-        activeCount={(query.search ? 1 : 0) + (query.status !== 'active' ? 1 : 0)}
-        filtersLabel={$t('Filters')}
-        closeLabel={$t('Close')}
-      >
-        {#snippet start()}
-          <form
-            class="w-full sm:w-72"
-            onsubmit={(e) => {
-              e.preventDefault();
-              commitSearch();
-            }}
+        {#if factsState.error}
+          <div
+            class="flex items-center gap-3 px-[var(--space-card)] py-3"
+            data-testid="facts-error"
           >
-            <input
-              type="search"
-              class="input"
-              aria-label={$t('Search facts')}
-              placeholder={$t('Search fact text…')}
-              bind:value={searchText}
-              oninput={scheduleSearch}
-            />
-          </form>
-          <label class="flex items-center gap-2 text-body">
-            <span class="text-label text-ink-muted">{$t('Status')}</span>
-            <Select
-              class="w-40"
-              aria-label={$t('Fact status filter')}
-              value={query.status}
-              options={statusOptions}
-              onchange={(value) => go({ status: value as FactStatusFilter }, true)}
-            />
-          </label>
-        {/snippet}
-        {#snippet end()}
-          <button
-            type="button"
-            data-testid="add-fact"
-            class="btn-primary-sm"
-            onclick={() => {
-              notice = null;
-              showAddFact = true;
-            }}>{$t('Add fact')}</button
-          >
-        {/snippet}
-      </Toolbar>
-
-      {#if factsState.total === null && !factsState.error}
-        <p class="text-body text-ink-muted" role="status">{$t('Loading…')}</p>
-      {:else}
-        <DataTable
-          columns={factColumns}
-          rows={factsState.items}
-          rowKey={(row) => row.id}
-          cell={factCell}
-          onRowClick={startEditFact}
-          rowMenu={factMenu}
-          rowMenuLabel={$t('More actions')}
-          rowMenuTestid={() => 'fact-menu'}
-          rowTestid={() => 'fact-row'}
-          onMore={factsState.done || factsState.error
-            ? undefined
-            : () => void factsLoader.loadMore()}
-          loading={factsState.loading}
-          empty={noFacts}
-          stackBelow="mid"
-          testid="fact-list"
-        />
-        {#if factsState.loading && factsState.items.length > 0}
-          <p class="text-caption text-ink-muted" role="status">{$t('Loading…')}</p>
+            <Callout tone="danger">{$t('Failed to load facts')}</Callout>
+            <button type="button" class="btn-secondary" onclick={() => void factsLoader.retry()}
+              >{$t('Retry')}</button
+            >
+          </div>
         {/if}
-      {/if}
-      {#if factsState.error}
-        <div class="flex items-center gap-3" data-testid="facts-error">
-          <Callout tone="danger">{$t('Failed to load facts')}</Callout>
-          <button type="button" class="btn-secondary" onclick={() => void factsLoader.retry()}
-            >{$t('Retry')}</button
-          >
-        </div>
-      {/if}
-    </Section>
+      </Card>
+    </CardGrid>
   </Page>
 {/if}
 

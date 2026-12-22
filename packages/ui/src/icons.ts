@@ -17,6 +17,7 @@ import cursor from '@lobehub/icons-static-svg/icons/cursor.svg';
 import deepseek from '@lobehub/icons-static-svg/icons/deepseek-color.svg';
 import doubao from '@lobehub/icons-static-svg/icons/doubao-color.svg';
 import gemini from '@lobehub/icons-static-svg/icons/gemini-color.svg';
+import geminiCli from '@lobehub/icons-static-svg/icons/geminicli-color.svg';
 import grok from '@lobehub/icons-static-svg/icons/grok.svg';
 import kimi from '@lobehub/icons-static-svg/icons/kimi-color.svg';
 import minimax from '@lobehub/icons-static-svg/icons/minimax-color.svg';
@@ -26,6 +27,7 @@ import openai from '@lobehub/icons-static-svg/icons/openai.svg';
 import opencode from '@lobehub/icons-static-svg/icons/opencode.svg';
 import openrouter from '@lobehub/icons-static-svg/icons/openrouter.svg';
 import qwen from '@lobehub/icons-static-svg/icons/qwen-color.svg';
+import rooCode from '@lobehub/icons-static-svg/icons/roocode.svg';
 import zenmux from '@lobehub/icons-static-svg/icons/zenmux.svg';
 import zhipu from '@lobehub/icons-static-svg/icons/zhipu-color.svg';
 
@@ -70,8 +72,15 @@ const PROVIDERS: Record<string, string> = {
   ollama: ollama,
 };
 
-// Clients: the ids of the key client policy, and the names people give them.
+// Clients: the ids of the key client policy, the `client_kind` values the backend records per
+// request (`claude_code`, `gemini_cli`, `anthropic_sdk`, ...), and the names people give them.
+// `curl`, `browser`, `continue` and `crush` have no brand mark here: they draw a monogram;
+// `other` / `unknown` a question mark.
 const CLIENTS: Record<string, string> = {
+  geminicli: geminiCli,
+  roocode: rooCode,
+  anthropicsdk: anthropic,
+  openaisdk: openai,
   claudecli: claudeCode,
   claudecode: claudeCode,
   claudedesktop: anthropic,
@@ -109,15 +118,15 @@ export function providerIcon(id: string | null | undefined): BrandIconData {
  * The logo of a client, from its id (`claude_cli`) or a name a person gave it ("Claude Code",
  * a key called "codex laptop"). A name that mentions a known client uses that client's logo.
  *
- * TODO(client-detection): callers pass the API KEY's name as a stand-in for the client, so a
- * key called "ci-bot" shows a monogram even when Claude Code is behind it. Once the backend
- * classifies the client from the user-agent and records it on the request, pass that id here
- * and drop the key-name guess (RecentRequests `keyLabel`, RoutingStage `request.client`).
+ * Callers pass the recorded `client_kind` when it is set and not `unknown` (see
+ * `clientIconName`), and fall back to the API key's name as a stand-in for old rows.
  */
 export function clientIcon(name: string | null | undefined): BrandIconData {
   const label = name?.trim() ?? '';
   if (!label) return fallback(null);
   const whole = norm(label);
+  // The recorded kinds that mean "we could not tell": a question mark, never a letter.
+  if (whole === 'other' || whole === 'unknown') return { src: null, monogram: '?', label };
   const exact = CLIENTS[whole];
   if (exact) return { src: exact, monogram: monogramOf(label), label };
   // A name that mentions a known client as whole words: "claude code laptop" → Claude Code.
@@ -126,4 +135,17 @@ export function clientIcon(name: string | null | undefined): BrandIconData {
   const pairs = words.slice(1).map((word, i) => `${words[i]}${word}`);
   const hit = [...pairs, ...words].find((candidate) => CLIENTS[candidate] !== undefined);
   return hit ? { src: CLIENTS[hit] as string, monogram: monogramOf(label), label } : fallback(label);
+}
+
+/**
+ * What to hand `clientIcon` for one request: the recorded `client_kind` when it is set and not
+ * `unknown` (a row from before the backend recorded it reads `unknown`), else `fallbackName`,
+ * the API key's name that stood in for the client until then.
+ */
+export function clientIconName(
+  clientKind: string | null | undefined,
+  fallbackName: string | null | undefined,
+): string | null | undefined {
+  const kind = clientKind?.trim();
+  return kind && kind !== 'unknown' ? kind : fallbackName;
 }

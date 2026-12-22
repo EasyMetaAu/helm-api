@@ -1,5 +1,7 @@
 <script lang="ts">
   import {
+    Card,
+    CardGrid,
     type DataColumn,
     DataTable,
     EmptyState,
@@ -183,7 +185,13 @@
         >
       {/if}
     </span>
-    <code class="block font-mono text-caption font-normal text-ink-muted">{key.prefix}</code>
+    <span class="flex min-w-0 items-center gap-1.5 text-caption font-normal text-ink-muted">
+      <code class="font-mono">{key.prefix}</code>
+      {#if key.role !== 'root'}
+        <span aria-hidden="true">·</span>
+        <span data-testid="key-role">{$t(enumLabel('role', key.role))}</span>
+      {/if}
+    </span>
   </span>
 {/snippet}
 
@@ -229,6 +237,7 @@
     'An API key authenticates a client and can be restricted to a specific set of lanes. Keys authenticate by hash; recoverable rows can be revealed or rotated from this page.',
   )}
   testid="keys-page"
+  canvas
 >
   {#snippet secondary()}
     <button type="button" class="btn-secondary" onclick={() => (showConnect = true)}
@@ -257,89 +266,97 @@
     <ConnectClientDialog onclose={() => (showConnect = false)} />
   {/if}
 
-  {#if keys.length === 0}
-    <EmptyState
-      title={$t('No API keys yet. Create one to let a client authenticate against the gateway.')}
-    />
-  {:else}
-    <div class="flex flex-col gap-3">
-      <!-- ONE toolbar row: search, status, sort; the count on the right. A phone gets one
-           Filters button instead of the three controls. -->
-      <Toolbar
-        testid="keys-toolbar"
-        activeCount={activeFilterCount}
-        filtersLabel={$t('Filter')}
-        closeLabel={$t('Close')}
-      >
-        {#snippet start()}
-          <input
-            data-testid="keys-search"
-            class="input w-full sm:w-72"
-            type="search"
-            autocomplete="off"
-            aria-label={$t('Search keys')}
-            placeholder={$t('Search by name or prefix')}
-            bind:value={q}
-            oninput={onSearchInput}
-          />
-          <Segmented
-            data-testid="keys-status"
-            label={$t('Status')}
-            bind:value={status}
-            options={statusOptions}
-            onchange={syncUrl}
-          />
-          <Select
-            data-testid="keys-sort"
-            aria-label={$t('Sort by')}
-            bind:value={sort}
-            options={sortOptions}
-            onchange={syncUrl}
-          />
-        {/snippet}
-        {#snippet end()}
-          <span class="tabular-nums" data-testid="keys-count"
-            >{filtered
-              ? $t('{shown} of {total} keys', { shown: visible.length, total: keys.length })
-              : $t('{n} keys', { n: keys.length })}</span
-          >
-          {#if filtered}
-            <button type="button" class="link-inline" onclick={clearFilters}
-              >{$t('Clear filters')}</button
+  <!-- Canvas + two cards: the toolbar (search, status, sort; the count on the right, a phone gets
+       one Filters button instead), then the keys. The list card owns its edges. -->
+  <CardGrid testid="keys-grid">
+    {#if keys.length === 0}
+      <Card>
+        <EmptyState
+          title={$t(
+            'No API keys yet. Create one to let a client authenticate against the gateway.',
+          )}
+        />
+      </Card>
+    {:else}
+      <Card testid="keys-toolbar-card">
+        <Toolbar
+          testid="keys-toolbar"
+          activeCount={activeFilterCount}
+          filtersLabel={$t('Filter')}
+          closeLabel={$t('Close')}
+        >
+          {#snippet start()}
+            <input
+              data-testid="keys-search"
+              class="input w-full sm:w-72"
+              type="search"
+              autocomplete="off"
+              aria-label={$t('Search keys')}
+              placeholder={$t('Search by name or prefix')}
+              bind:value={q}
+              oninput={onSearchInput}
+            />
+            <Segmented
+              data-testid="keys-status"
+              label={$t('Status')}
+              bind:value={status}
+              options={statusOptions}
+              onchange={syncUrl}
+            />
+            <Select
+              data-testid="keys-sort"
+              aria-label={$t('Sort by')}
+              bind:value={sort}
+              options={sortOptions}
+              onchange={syncUrl}
+            />
+          {/snippet}
+          {#snippet end()}
+            <span class="tabular-nums" data-testid="keys-count"
+              >{filtered
+                ? $t('{shown} of {total} keys', { shown: visible.length, total: keys.length })
+                : $t('{n} keys', { n: keys.length })}</span
             >
-          {/if}
-        {/snippet}
-      </Toolbar>
+            {#if filtered}
+              <button type="button" class="link-inline" onclick={clearFilters}
+                >{$t('Clear filters')}</button
+              >
+            {/if}
+          {/snippet}
+        </Toolbar>
+      </Card>
 
-      <DataTable
-        {columns}
-        rows={visible}
-        rowKey={(key) => key.key_id}
-        rowHref={(key) => detailHref(key.key_id)}
-        {cell}
-        {rowMenu}
-        rowMenuLabel={$t('More actions')}
-        rowMenuTestid={() => 'key-menu'}
-        rowMenuPanelTestid={() => 'key-actions-panel'}
-        rowMenuClass="w-56"
-        rowHasMenu={(key) => keyActionsFor(key).reveal}
-        rowTestid={() => 'key-row'}
-        stackBelow="mid"
-        phoneLines
-        testid="keys-table"
-      >
-        {#snippet empty()}
-          <div data-testid="keys-no-match">
-            <EmptyState title={$t('No keys match these filters.')}>
-              {#snippet action()}
-                <button type="button" class="link-inline" onclick={clearFilters}
-                  >{$t('Clear filters')}</button
-                >
-              {/snippet}
-            </EmptyState>
-          </div>
-        {/snippet}
-      </DataTable>
-    </div>
-  {/if}
+      <Card title={$t('API Keys')} padding="none" testid="keys-list-card">
+        <DataTable
+          {columns}
+          rows={visible}
+          rowKey={(key) => key.key_id}
+          rowHref={(key) => detailHref(key.key_id)}
+          {cell}
+          {rowMenu}
+          rowMenuLabel={$t('More actions')}
+          rowMenuTestid={() => 'key-menu'}
+          rowMenuPanelTestid={() => 'key-actions-panel'}
+          rowMenuClass="w-56"
+          rowHasMenu={(key) => keyActionsFor(key).reveal}
+          rowTestid={() => 'key-row'}
+          stackBelow="mid"
+          phoneLines
+          testid="keys-table"
+        >
+          {#snippet empty()}
+            <div data-testid="keys-no-match" class="p-[var(--space-card)]">
+              <EmptyState title={$t('No keys match these filters.')}>
+                {#snippet action()}
+                  <button type="button" class="link-inline" onclick={clearFilters}
+                    >{$t('Clear filters')}</button
+                  >
+                {/snippet}
+              </EmptyState>
+            </div>
+          {/snippet}
+        </DataTable>
+      </Card>
+    {/if}
+  </CardGrid>
 </Page>

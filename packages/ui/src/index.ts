@@ -86,7 +86,7 @@ export { default as Panel } from './Panel.svelte';
 export { default as Card } from './Card.svelte';
 export { default as CardGrid } from './CardGrid.svelte';
 export { default as BrandIcon } from './BrandIcon.svelte';
-export { clientIcon, providerIcon } from './icons.js';
+export { clientIcon, clientIconName, providerIcon } from './icons.js';
 export type { BrandIconData } from './icons.js';
 export { default as RoutingStage } from './request-detail/RoutingStage.svelte';
 export { routeNote, routeSentence } from './request-detail/route-sentence.js';

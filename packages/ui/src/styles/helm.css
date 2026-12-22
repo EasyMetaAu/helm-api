@@ -496,6 +496,11 @@
   .ui-card[data-padding='none'] > .ui-card-body {
     padding: 0;
   }
+  /* A list that owns its edges (rows, a table header) is cut to the card's rounded corners.
+     `clip`, not `hidden`: no scroll container, and menus draw in the top layer anyway. */
+  .ui-card[data-padding='none'] {
+    overflow: clip;
+  }
   /* A list that owns its edges still needs air between the heading and its first row. */
   .ui-card[data-padding='none'] > .ui-card-head {
     padding-bottom: 0.875rem;
@@ -775,12 +780,28 @@
   }
   .recent-route {
     grid-area: route;
+    @apply flex min-w-0 flex-col gap-1;
+  }
+  /* `client → provider model`; a detailed row (the list, a key's page) adds a muted line under
+     it with the requested model and the session. */
+  .recent-path {
     @apply flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1;
   }
-  .recent-who {
-    @apply flex min-w-0 max-w-full items-center gap-2 text-ink-strong;
+  .recent-meta {
+    @apply flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-caption text-ink-muted;
   }
-  a.recent-who:hover .recent-who-name {
+  .recent-who {
+    @apply flex min-w-0 max-w-full items-center gap-2 text-left text-ink-strong;
+  }
+  /* The key filter is a plain button on the list: it must not look like one. */
+  button.recent-who {
+    @apply cursor-pointer border-0 bg-transparent p-0 text-body;
+  }
+  .recent-who-inner {
+    @apply inline-flex min-w-0 items-center gap-2;
+  }
+  a.recent-who:hover .recent-who-name,
+  button.recent-who:hover .recent-who-name {
     @apply underline;
   }
   .recent-who-name {
@@ -800,7 +821,7 @@
   }
   .recent-lane {
     grid-area: lane;
-    @apply min-w-0;
+    @apply flex min-w-0 flex-wrap items-center gap-1.5;
   }
   .recent-tokens {
     grid-area: tokens;
@@ -837,7 +858,7 @@
     }
     /* One line: when the route is tight the names shorten (full text in the tooltip) rather
        than the row growing a second line. */
-    .recent-route {
+    .recent-path {
       @apply flex-nowrap;
     }
     .recent-who {
@@ -1275,6 +1296,14 @@
   }
   .cards-table-frame.ui-data-table.mid {
     container-name: cards-table-mid ui-table;
+  }
+  /* A table inside a card that owns its edges (`padding="none"`) is not framed a second time:
+     the card is the frame. */
+  .ui-card[data-padding='none'] .cards-table-frame {
+    @apply rounded-none border-0;
+  }
+  .ui-card[data-padding='none'] .cards-table-frame .cards-table thead th {
+    @apply rounded-none;
   }
   /* A column marked `hideBelow` disappears while the FRAME is narrower than that. Same
      specificity as `.cards-table td`, declared later, so it wins. */

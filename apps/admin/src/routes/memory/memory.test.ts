@@ -264,6 +264,19 @@ describe('memory page', () => {
       expect(listFacts).not.toHaveBeenCalled();
     });
 
+    it('is a canvas page of two cards: the status, then the scopes with their tabs', () => {
+      renderPage([scope()]);
+      const grid = screen.getByTestId('memory-grid');
+      expect(grid.getAttribute('data-ui')).toBe('card-grid');
+      const stats = screen.getByTestId('memory-stats');
+      const browse = screen.getByTestId('memory-browse');
+      expect(stats.getAttribute('data-ui')).toBe('card');
+      expect(browse.getAttribute('data-ui')).toBe('card');
+      expect(within(browse).getByTestId('scope-list')).toBeInTheDocument();
+      expect(within(browse).getByRole('tab', { name: /^scope$/i })).toBeInTheDocument();
+      expect(within(stats).getByTestId('memory-status-summary')).toBeInTheDocument();
+    });
+
     it('uses underline tabs for Scope and Key instead of dark filled buttons', () => {
       renderPage([scope()]);
       const scopeTab = screen.getByRole('tab', { name: /^scope$/i });
@@ -418,6 +431,16 @@ describe('memory page', () => {
       expect(
         within(screen.getAllByTestId('fact-row')[0]).getByText('User prefers blue').className,
       ).toContain('line-clamp-2');
+    });
+
+    it('lays the record out as two cards: the summary, then the facts', async () => {
+      renderPage([scope()]);
+      await waitFor(() => expect(screen.getAllByTestId('fact-row')).toHaveLength(2));
+      expect(screen.getByTestId('memory-record-grid').getAttribute('data-ui')).toBe('card-grid');
+      expect(screen.getByTestId('memory-reflections').getAttribute('data-ui')).toBe('card');
+      const facts = screen.getByTestId('memory-facts');
+      expect(facts.getAttribute('data-ui')).toBe('card');
+      expect(within(facts).getByTestId('add-fact')).toBeInTheDocument();
     });
 
     it('titles the facts section with the number of facts', async () => {

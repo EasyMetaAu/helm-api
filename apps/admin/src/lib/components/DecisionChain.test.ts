@@ -512,6 +512,23 @@ describe('DecisionChain routing stage', () => {
     expect(stage.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
   });
 
+  it('names the recorded client with its logo and keeps the key beneath it', () => {
+    render(DecisionChain, {
+      detail: detail({ client_kind: 'claude_code', key_name: 'ci-bot' }),
+    });
+    const node = screen.getByTestId('stage-request');
+    expect(within(node).getByTestId('stage-request-name')).toHaveTextContent('Claude Code');
+    expect(node).toHaveTextContent('ci-bot');
+    expect(node.querySelector('[data-ui="brand-icon"]')).not.toHaveAttribute('data-fallback');
+  });
+
+  it('shows the key alone when the client is unknown, as before', () => {
+    render(DecisionChain, { detail: detail({ client_kind: 'unknown', key_name: 'ci-bot' }) });
+    const node = screen.getByTestId('stage-request');
+    expect(within(node).getByTestId('stage-request-name')).toHaveTextContent('ci-bot');
+    expect(node.querySelector('[data-ui="brand-icon"]')).toHaveAttribute('data-fallback', 'true');
+  });
+
   it('marks the stage that decided and keeps classification apart from the candidates', () => {
     render(DecisionChain, { detail: detail() });
     expect(screen.getByTestId('stage-strip-eval')).toHaveAttribute('data-state', 'decided');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clientIcon, providerIcon } from './icons.js';
+import { clientIcon, clientIconName, providerIcon } from './icons.js';
 
 describe('providerIcon', () => {
   it('finds a bundled logo for the providers Helm ships', () => {
@@ -57,5 +57,50 @@ describe('clientIcon', () => {
   it('falls back to a monogram for an unknown client', () => {
     expect(clientIcon('my-script')).toMatchObject({ src: null, monogram: 'M' });
     expect(clientIcon(null)).toMatchObject({ src: null, monogram: '?' });
+  });
+});
+
+// The backend records `client_kind` per request (telemetry): these are its enum values.
+describe('clientIcon with the recorded client_kind', () => {
+  it('maps each branded kind to its logo', () => {
+    expect(clientIcon('claude_code').src).toBe(clientIcon('Claude Code').src);
+    expect(clientIcon('codex').src).toBe(clientIcon('codex_cli').src);
+    expect(clientIcon('cursor').src).toBe(clientIcon('Cursor').src);
+    expect(clientIcon('cline').src).toBe(clientIcon('Cline').src);
+    expect(clientIcon('grok_cli').src).toBe(clientIcon('Grok CLI').src);
+    for (const kind of ['claude_code', 'codex', 'cursor', 'cline', 'opencode', 'grok_cli']) {
+      expect(clientIcon(kind).src, kind).toEqual(expect.any(String));
+    }
+  });
+
+  it('has a logo for the other coding clients and the two SDKs that have one', () => {
+    for (const kind of ['gemini_cli', 'roo_code', 'anthropic_sdk', 'openai_sdk']) {
+      expect(clientIcon(kind).src, kind).toEqual(expect.any(String));
+    }
+    expect(clientIcon('anthropic_sdk').src).toBe(providerIcon('anthropic').src);
+    expect(clientIcon('openai_sdk').src).toBe(providerIcon('openai').src);
+    expect(clientIcon('gemini_cli').src).not.toBe(providerIcon('google').src);
+  });
+
+  it('draws a neutral monogram for kinds with no brand mark', () => {
+    for (const kind of ['continue', 'crush', 'curl', 'browser']) {
+      expect(clientIcon(kind), kind).toMatchObject({ src: null });
+    }
+    expect(clientIcon('curl').monogram).toBe('C');
+    expect(clientIcon('browser').monogram).toBe('B');
+  });
+
+  it('prefers the recorded kind, and falls back to the key name for old rows', () => {
+    expect(clientIconName('codex', 'my-key')).toBe('codex');
+    expect(clientIconName('unknown', 'Claude Code')).toBe('Claude Code');
+    expect(clientIconName(null, 'Claude Code')).toBe('Claude Code');
+    expect(clientIconName(undefined, undefined)).toBeUndefined();
+    // `other` is a real answer (a client we do not know), so it is kept.
+    expect(clientIconName('other', 'Claude Code')).toBe('other');
+  });
+
+  it('shows a question mark for other and unknown, not a letter', () => {
+    expect(clientIcon('other')).toMatchObject({ src: null, monogram: '?' });
+    expect(clientIcon('unknown')).toMatchObject({ src: null, monogram: '?' });
   });
 });

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Card } from '@helm/ui';
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
   import QuotaDetails from '$lib/providers/QuotaDetails.svelte';
   import { onMount } from 'svelte';
@@ -230,32 +231,35 @@
   </div>
 {/snippet}
 
+{#snippet refreshAction()}
+  <button
+    type="button"
+    class="btn-secondary shrink-0"
+    disabled={busy}
+    aria-busy={busy}
+    onclick={refresh}>{$t('Refresh upstream usage')}</button
+  >
+{/snippet}
+
 {#if result?.configured || error}
-  <section class="flex flex-col gap-2" aria-labelledby="upstream-usage-title">
-    <header class="flex flex-wrap items-center gap-x-4 gap-y-2">
-      <h2 id="upstream-usage-title" class="section-header shrink-0">{$t('Upstream usage')}</h2>
+  <!-- One card on the Providers page's grid; it owns its edges, so the tables run to them. -->
+  <Card title={$t('Upstream usage')} actions={refreshAction} padding="none" testid="upstream-usage">
+    <div class="flex flex-col gap-2 px-[var(--space-card)] pb-[var(--space-card)]">
       {#if result?.configured}
-        <p class="field-help order-2 w-full min-w-0 tabular-nums md:order-none md:w-auto md:flex-1">
+        <p class="field-help tabular-nums">
           {#if !$accountPrivacy}<span class="break-words">{result.source}</span> ·{/if}
           {$t('Snapshot read at')}: {timestamp(result.snapshot.generatedAt)}
         </p>
       {/if}
-      <button
-        type="button"
-        class="btn-secondary ml-auto shrink-0"
-        disabled={busy}
-        aria-busy={busy}
-        onclick={refresh}>{$t('Refresh upstream usage')}</button
-      >
-    </header>
-    <p class="field-help">
-      {$t(
-        'Read-only. Subscription quotas cover the provider account; request and token totals cover traffic through the upstream Helm, not this instance.',
-      )}
-    </p>
-    {#if error}<p role="alert" class="alert-error">
-        {$t('Upstream usage is unavailable. Any values below are from the last successful read.')}
-      </p>{/if}
+      <p class="field-help">
+        {$t(
+          'Read-only. Subscription quotas cover the provider account; request and token totals cover traffic through the upstream Helm, not this instance.',
+        )}
+      </p>
+      {#if error}<p role="alert" class="alert-error">
+          {$t('Upstream usage is unavailable. Any values below are from the last successful read.')}
+        </p>{/if}
+    </div>
     {#if result?.configured}
       {@const snapshot = result.snapshot}
       {@const rows = snapshot.providers.flatMap((provider) =>
@@ -433,7 +437,9 @@
       {/if}
 
       {#if keyRows.length > 0}
-        <h3 class="mt-2 text-body font-semibold text-ink-strong">{$t('API key accounts')}</h3>
+        <h3 class="mt-2 px-[var(--space-card)] pb-2 text-body font-semibold text-ink-strong">
+          {$t('API key accounts')}
+        </h3>
         <div class="cards-table-frame">
           <table class="cards-table">
             <caption class="sr-only">{$t('API key accounts')}</caption>
@@ -494,8 +500,8 @@
       {/if}
 
       {#if rows.length === 0 && keyRows.length === 0}
-        <p class="empty-state">{$t('No upstream accounts')}</p>
+        <p class="empty-state m-[var(--space-card)]">{$t('No upstream accounts')}</p>
       {/if}
     {/if}
-  </section>
+  </Card>
 {/if}
