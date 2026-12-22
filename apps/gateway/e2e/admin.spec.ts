@@ -197,10 +197,15 @@ test.describe("admin config pages", () => {
     const rows = page.getByTestId("dimension-row");
     await expect(rows.first()).toBeVisible();
     const toggle = page.getByTestId("dimensions-toggle");
-    // The shipped classifier has more than 12 dimensions.
-    await expect(rows).toHaveCount(12);
+    // The shipped classifier has more than 12 dimensions that raise complexity: that group
+    // shows 12 of them (the lowering group is drawn beside it), and the button opens the rest.
+    await expect(page.getByTestId("dimension-group-up").getByTestId("dimension-row")).toHaveCount(
+      12,
+    );
+    await expect(page.getByTestId("dimension-group-down")).toBeVisible();
+    const folded = await rows.count();
     await toggle.click();
-    expect(await rows.count()).toBeGreaterThan(12);
+    expect(await rows.count()).toBeGreaterThan(folded);
     await page.waitForTimeout(300);
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
   });
@@ -251,7 +256,7 @@ test.describe("admin config pages", () => {
     await page.goto(`${BASE}/admin/policies`);
     const section = page
       .getByRole("heading", { name: "Rules", level: 2 })
-      .locator("xpath=ancestor::section[1]");
+      .locator("xpath=ancestor::*[@data-ui='card'][1]");
     await expect(section.getByRole("button", { name: /^add policy$/i })).toBeVisible();
     const first = page.getByTestId("policy-row").first();
     const toggle = first.getByTestId("policy-toggle");

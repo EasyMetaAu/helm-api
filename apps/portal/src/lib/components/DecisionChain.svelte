@@ -6,6 +6,7 @@
     servingAccountLabel,
   } from '$lib/format/serving-account.js';
   import { attemptCodeLabel } from '$lib/format/attempt-codes.js';
+  import { clientKindLabel } from '$lib/format/client-kind.js';
   import { enumLabel } from '$lib/format/enum-labels.js';
   import type { RequestDetail, ServingAccountView } from '$lib/api/request-trail.js';
   import { formatDurationMs, formatTokens, formatUsd } from '$lib/format.js';
@@ -48,8 +49,9 @@
 
   const protocol = $derived(protocolLabel(detail.protocol));
   const request = $derived({
-    // The record does not say which client app sent it; the key's name stands in.
-    client: null,
+    // The client the gateway recognised (`client_kind`); when it is not known the key's name
+    // stands in, as before.
+    client: clientKindLabel(detail.client_kind, $t),
     key: detail.key_name ?? detail.key_prefix,
     protocol: protocol ? $t(protocol) : null,
     model: detail.requested_model,

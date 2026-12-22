@@ -37,54 +37,47 @@ describe("portal request rows follow the admin row design", () => {
     "cell-cache",
   ];
 
-  it("exposes the same test ids and the same row recipe", () => {
+  it("exposes the same test ids, on the portal's v3 row recipe", () => {
     const a = admin("RequestsTable.svelte");
     const p = portal("RequestsTable.svelte");
     for (const id of TEST_IDS) {
       expect(a, `admin ${id}`).toContain(`data-testid="${id}"`);
       expect(p, `portal ${id}`).toContain(`data-testid="${id}"`);
     }
-    for (const cls of ["req-list", "req-head", "req-row", "req-l1", "req-l2", "req-cell"]) {
-      expect(a, `admin ${cls}`).toContain(cls);
+    // The portal row is the shared magpie recipe from helm.css: time, route, chips, numbers, chevron.
+    for (const cls of [
+      "recent-list",
+      "recent-row",
+      "recent-when",
+      "recent-route",
+      "recent-lane",
+      "recent-tokens",
+      "recent-cost",
+      "recent-duration",
+      "recent-chevron",
+    ]) {
       expect(p, `portal ${cls}`).toContain(cls);
     }
   });
 
-  it("uses the same columns in the same order", () => {
-    const columns = (source: string, name: string) =>
-      [...(source.match(new RegExp(`${name}[^\\n]*?\\[([^\\]]*)\\]`)) ?? [])][1]
-        ?.replace(/['"\s]/g, "")
-        .split(",");
-    const portalCols = columns(portal("RequestsTable.svelte"), "COLUMNS");
-    expect(portalCols).toEqual([
-      "time",
-      "result",
-      "model",
-      "route",
-      "tokens",
-      "cost",
-      "perf",
-      "cache",
-    ]);
-    // The admin's global list shows these columns plus the key it belongs to.
-    const adminSource = admin("RequestsTable.svelte");
-    for (const col of portalCols ?? []) {
-      expect(adminSource).toContain(`'${col}'`);
-    }
-  });
-
-  it("keeps two-line rows: the fallback badge, error line and session label are present", () => {
+  it("keeps the fallback badge, the error line and the session label in the row", () => {
     const p = portal("RequestsTable.svelte");
     expect(p).toContain('class="badge-fallback');
     expect(p).toContain("sessionLabel");
+    expect(p).toContain("row.error_reason");
   });
 
-  it("uses the same short id, cost format and phone rule as the admin row", () => {
+  it("shows who called (client icon and name) before where it went, with no client when unknown", () => {
+    const p = portal("RequestsTable.svelte");
+    expect(p).toContain('data-testid="cell-client"');
+    expect(p).toContain("clientKindIcon(");
+    expect(p).toContain("clientKindLabel(");
+  });
+
+  it("uses the same short id and cost format as the admin row", () => {
     for (const source of [admin("RequestsTable.svelte"), portal("RequestsTable.svelte")]) {
       expect(source).toContain("shortRequestId(");
       expect(source).toContain("formatUsdFixed(");
-      expect(source).toContain("req-hide-sm");
-      expect(source).toContain("--req-cols-wide");
     }
   });
 

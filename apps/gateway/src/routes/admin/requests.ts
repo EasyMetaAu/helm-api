@@ -140,6 +140,7 @@ export function registerRequestsRoutes(app: Hono<AppEnv>, deps: AdminApiDeps): v
     return c.json({
       items: rows.map((r, index) => ({
         ...labeled[index],
+        client_kind: r.record.client_kind ?? "unknown",
         ...(r.record.session
           ? {
               session: {
@@ -186,6 +187,7 @@ export function registerRequestsRoutes(app: Hono<AppEnv>, deps: AdminApiDeps): v
     );
     return c.json({
       ...labeled,
+      client_kind: labeled.client_kind ?? "unknown",
       ...(rec.session ? { session: { ...rec.session, label: sessionRow?.externalSessionId } } : {}),
       ...(createdAt ? { created_at: createdAt.getTime() } : {}),
       key_id: apiKeyId,

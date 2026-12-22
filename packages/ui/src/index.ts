@@ -78,7 +78,7 @@ export { candidateStates, selectionColumns } from './request-detail/trail.js';
 export type { CandidateRow, CandidateState } from './request-detail/trail.js';
 // v2 layout primitives: pages compose these instead of hand-built cards and grids.
 export { default as Page } from './Page.svelte';
-export { canvasActive } from './canvas.js';
+export { canvasActive, registerCanvasPage } from './canvas.js';
 export { default as Section } from './Section.svelte';
 export { default as SectionRow } from './SectionRow.svelte';
 export { default as Panel } from './Panel.svelte';

@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { openMaintenanceDb } from "../../../packages/core/src/store/sqlite/migrate.js";
 import { createApp } from "../src/app.js";
 import { basicAuth } from "../src/middleware/basic-auth.js";
+import { relayClientIdentityMiddleware } from "../src/middleware/relay-client-identity.js";
 import type { AdminApiDeps } from "../src/routes/admin/deps.js";
 import { registerRequestsRoutes } from "../src/routes/admin/requests.js";
 import { createMessagesPipeline, type RouteFn } from "../src/routes/messages-pipeline.js";
@@ -22,7 +23,7 @@ async function serve(stream: AsyncIterable<string>, timeout = false) {
   const db = openMaintenanceDb(":memory:");
   db.$sqlite.exec(`CREATE TABLE telemetry (
     id TEXT PRIMARY KEY, request_id TEXT UNIQUE, api_key_id TEXT, decision_json TEXT,
-    final_status TEXT, cost_usd REAL, latency_total_ms INTEGER, prompt_tokens INTEGER,
+    client_kind TEXT, final_status TEXT, cost_usd REAL, latency_total_ms INTEGER, prompt_tokens INTEGER,
     completion_tokens INTEGER, cached_tokens INTEGER, cache_creation_tokens INTEGER,
     served_model TEXT, generation_ms INTEGER, created_at INTEGER)`);
   const telemetry = new SqliteTelemetryStore(db);
@@ -35,6 +36,7 @@ async function serve(stream: AsyncIterable<string>, timeout = false) {
     logger: { log },
     limits: timeout ? { requestTimeoutMs: 1000 } : undefined,
   });
+  app.use("*", relayClientIdentityMiddleware());
   const route: RouteFn = async (request) => ({
     decision: buildDecisionRecord({
       request,
@@ -84,6 +86,7 @@ async function serve(stream: AsyncIterable<string>, timeout = false) {
       Authorization: "Bearer synthetic",
       "Content-Type": "application/json",
       "X-Trace-Id": "client",
+      Originator: "codex_cli_rs",
     },
     body: JSON.stringify({ model: "auto", stream: true, input: "test" }),
   });
@@ -106,6 +109,7 @@ async function serve(stream: AsyncIterable<string>, timeout = false) {
       const decision = DecisionRecordSchema.parse(await detail.json());
       expect(decision.request_id).toBe(id);
       expect(decision.trace_id).toBe("client");
+      expect(decision.client_kind).toBe("codex");
       const stored = db.$sqlite
         .prepare("SELECT decision_json FROM telemetry WHERE request_id = ?")
         .get(id);

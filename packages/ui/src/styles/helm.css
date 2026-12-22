@@ -529,6 +529,11 @@
   .ui-card-grid > [data-ui='card'] {
     grid-column: span var(--span, 12);
   }
+  /* While one card of a grid is being edited in place (it marks its body `data-open`), its
+     row-mates keep their own height instead of stretching to the open card's. */
+  .ui-card-grid:has([data-open='true']) > [data-ui='card']:not(:has([data-open='true'])) {
+    align-self: start;
+  }
   @container page (width >= 40rem) {
     .ui-card-grid > [data-ui='card'] {
       grid-column: span var(--span-md, var(--span, 12));
@@ -842,7 +847,35 @@
   .recent-row:hover .recent-chevron {
     @apply text-ink;
   }
+  /* Portal request rows (additive): the route cell can carry a muted second line (the model
+     asked for, the session), and a number cell a muted sub-line (cache hit, speed). Both only
+     show once the card has room for them (52rem); a phone keeps the three short lines. */
+  .recent-route-stack {
+    grid-area: route;
+    @apply flex min-w-0 flex-col gap-0.5;
+  }
+  .recent-route-sub {
+    @apply hidden min-w-0 flex-wrap gap-x-3 text-caption text-ink-muted;
+  }
+  .recent-route-sub > * {
+    @apply max-w-full truncate;
+  }
+  .recent-num-sub {
+    @apply hidden text-caption text-ink-muted;
+  }
+  .recent-decided {
+    @apply hidden;
+  }
   @container card (width >= 52rem) {
+    .recent-route-sub {
+      @apply flex;
+    }
+    .recent-num-sub {
+      @apply block;
+    }
+    .recent-decided {
+      @apply inline-flex;
+    }
     .recent-row {
       gap: 0 0.875rem;
       grid-template-columns:
@@ -1277,6 +1310,14 @@
   .cards-table-frame.compact {
     container-name: cards-table-compact;
   }
+  /* A table (or a list of rows) in a v3 card that owns its edges has no second outline: the
+     card is the frame, and the last row follows the card's rounded corners. */
+  .ui-card[data-padding='none'] .cards-table-frame {
+    @apply rounded-b-card rounded-t-none border-x-0 border-b-0;
+  }
+  .ui-card[data-padding='none'] .recent-list > .recent-row:last-child {
+    @apply rounded-b-card;
+  }
   /* Tables that fit a 1280px laptop with the sidebar open (≈990px frame). */
   .cards-table-frame.mid {
     container-name: cards-table-mid;
@@ -1630,6 +1671,20 @@
   @container page (width >= 103rem) {
     .setting-groups {
       column-count: 2;
+    }
+  }
+  /* v3: a setting row inside a `Card` (a size container named `card`). The title and help
+     text sit on the left and the control right beside them, on the card's right edge: a
+     control is never half a screen from its label, whatever the page width. Under 30rem the
+     control drops under the text. */
+  @container card (width >= 30rem) {
+    .ui-card .setting-row {
+      grid-template-columns: minmax(0, 1fr) auto;
+      column-gap: 1.5rem;
+      align-items: center;
+    }
+    .ui-card .setting-row > :last-child {
+      justify-content: flex-end;
     }
   }
   /* A save bar inside a v2 `Page` cancels the page padding by its token, not a fixed 16/32. */

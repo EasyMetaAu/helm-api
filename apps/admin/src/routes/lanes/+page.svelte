@@ -1,6 +1,6 @@
 <script lang="ts">
   import { errorText } from '$lib/errors';
-  import { countKeyedChanges, EmptyState, Page, Section } from '@helm/ui';
+  import { CardGrid, countKeyedChanges, EmptyState, Page } from '@helm/ui';
   import { tick, untrack } from 'svelte';
   import { base } from '$app/paths';
   import { page } from '$app/stores';
@@ -118,16 +118,20 @@
   description={$t(
     'A lane is a quality/cost tier (like economy, balanced, or premium). Each lane has one primary model and an ordered fallback chain that is tried when the primary is unavailable.',
   )}
+  canvas
   testid="lanes-page"
 >
-  <RoutingFlow current="lanes" />
+  <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+    <RoutingFlow current="lanes" />
 
-  <p class="text-body text-ink-muted" data-testid="default-lane-note">
-    {$t('Default fallback lane')}
-    <code class="font-mono font-semibold text-ink">{defaultLane}</code>
-    — {$t('Used when the classifier cannot decide or no rule matches.')}
-    <a class="link-inline" href={`${base}/settings?section=traffic`}>{$t('Change in Settings')}</a>
-  </p>
+    <p class="text-body text-ink-muted" data-testid="default-lane-note">
+      {$t('Default fallback lane')}
+      <code class="font-mono font-semibold text-ink">{defaultLane}</code>
+      — {$t('Used when the classifier cannot decide or no rule matches.')}
+      <a class="link-inline" href={`${base}/settings?section=traffic`}>{$t('Change in Settings')}</a
+      >
+    </p>
+  </div>
 
   {#if lanes.length === 0}
     <EmptyState title={$t('No lanes are configured yet.')} />
@@ -136,12 +140,9 @@
       {#each groups as group (group.id)}
         {@const open = groupOpen(group.id, group.lanes.length)}
         <div data-testid="lane-group" data-group={group.id}>
-          <Section
-            title={GROUP_TITLE[group.id]()}
-            count={group.lanes.length}
-            description={GROUP_HELP[group.id]()}
-          >
+          <CardGrid label={GROUP_TITLE[group.id]()} note={GROUP_HELP[group.id]()}>
             {#snippet actions()}
+              <span class="tabular-nums" data-testid="section-count">{group.lanes.length}</span>
               {#if group.lanes.length > LONG_GROUP}
                 <button
                   type="button"
@@ -157,21 +158,19 @@
               {/if}
             {/snippet}
             {#if open}
-              <div class="flex flex-col border-t border-border-hair">
-                {#each group.lanes as lane (lane.name)}
-                  <LaneEditor
-                    {lane}
-                    open={lane.name === focusLane}
-                    {models}
-                    {laneNames}
-                    canDelete={lane.name !== defaultLane}
-                    onchange={handleChange}
-                    ondelete={handleDelete}
-                  />
-                {/each}
-              </div>
+              {#each group.lanes as lane (lane.name)}
+                <LaneEditor
+                  {lane}
+                  open={lane.name === focusLane}
+                  {models}
+                  {laneNames}
+                  canDelete={lane.name !== defaultLane}
+                  onchange={handleChange}
+                  ondelete={handleDelete}
+                />
+              {/each}
             {/if}
-          </Section>
+          </CardGrid>
         </div>
       {/each}
     {/key}

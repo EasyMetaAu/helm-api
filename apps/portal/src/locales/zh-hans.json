@@ -1344,5 +1344,7 @@
   "Step by step": "逐步查看",
   "Policy": "策略",
   "Responses": "Responses 接口",
-  "Rules": "规则"
+  "Rules": "规则",
+  "Browser": "浏览器",
+  "Other client": "其他客户端"
 }

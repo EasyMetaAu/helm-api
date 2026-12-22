@@ -1,12 +1,12 @@
 <script lang="ts">
   import { errorText } from "$lib/errors";
   import {
+    Card,
+    CardGrid,
     EmptyState,
     ModelShare,
     Page,
     rankModels,
-    Section,
-    SectionRow,
     Segmented,
     StatStrip,
     TrendLegend,
@@ -28,6 +28,7 @@
     formatNumber,
   } from "$lib/format";
   import { formatTrendTick, pctDelta } from "$lib/dashboard-chart";
+  import BudgetMeter from "$lib/components/BudgetMeter.svelte";
   import ModelDonut from "$lib/components/ModelDonut.svelte";
   import RangeBar from "$lib/components/RangeBar.svelte";
   import RefreshControl from "$lib/components/RefreshControl.svelte";
@@ -279,10 +280,15 @@
       : []),
   ]);
 
-  // Budget: one line under the numbers (docs/12 §4.3).
+  // Budget: what this cycle has used, what is left, and when it resets (docs/12 §4.3).
   const budget = $derived(stats?.budget ?? null);
   const spent = $derived(stats?.totals.cost_usd ?? 0);
   const budgetInfo = $derived(budgetLine(budget, spent));
+  // A key with no cap has nothing to meter: it gets one line under the numbers instead of a
+  // card of its own, and the cards beside it take its room.
+  const hasLimits = $derived(
+    budgetInfo.spend !== null || budgetInfo.units.length > 0,
+  );
 
   const successRate = $derived(
     stats && stats.totals.requests > 0
@@ -336,7 +342,8 @@
     return `${base}/requests/${encodeURIComponent(requestId)}`;
   }
 
-  // ── The numbers, as ONE strip (seven at most: the error count rides on the success rate) ──
+  // ── The numbers, as ONE cells card (seven at most: the error count rides on the success rate) ──
+  // Each cell keeps a short sub-line; the baseline the change is measured against is its hover text.
   function deltaOf(delta: Delta | undefined, fmt: (n: number) => string) {
     if (!delta || delta.pct === null || !deltaLabel) return undefined;
     return {
@@ -358,6 +365,10 @@
           {
             key: "success",
             label: $t("Success rate"),
+            // The successful count is the hover text: one short sub-line keeps the cells level.
+            title: $t("Successful: {count}", {
+              count: formatTokens(stats.totals.ok_count),
+            }),
             value: successRate === null ? "—" : `${successRate}%`,
             delta: deltaOf(deltas?.successRate, (n) => `${Math.round(n)}%`),
             hint: outcomeHint,
@@ -414,28 +425,25 @@
 
 {#snippet outcomeHint()}
   {#if stats}
-    <span class="flex flex-wrap gap-x-2">
+    <span class="stat-cell-line">
       {#if stats.totals.error_count > 0}
         <a data-testid="stat-errors-link" class="link-inline" href={errorsHref}>
           {$t("Errors: {count}", { count: formatTokens(stats.totals.error_count) })}
         </a>
       {:else}
-        <span>{$t("Errors: {count}", { count: formatTokens(stats.totals.error_count) })}</span>
+        {$t("Errors: {count}", { count: formatTokens(stats.totals.error_count) })}
       {/if}
-      <span
-        >{$t("Successful: {count}", {
-          count: formatTokens(stats.totals.ok_count),
-        })}</span
-      >
     </span>
   {/if}
 {/snippet}
 
 {#snippet cacheHint()}
   {#if stats}
-    {$t("Cached tokens: {count}", {
-      count: formatTokens(stats.totals.cached_tokens),
-    })}
+    <span class="stat-cell-line"
+      >{$t("Cached tokens: {count}", {
+        count: formatTokens(stats.totals.cached_tokens),
+      })}</span
+    >
   {/if}
 {/snippet}
 
@@ -453,12 +461,52 @@
   />
 {/snippet}
 
-<!-- One column, top to bottom: the page head (title, window and refresh on the right), the
-     numbers strip with the budget line under it, the trend, tokens by model as ranked bars,
-     the per-model / per-day table, then the recent requests. Sections never share a row. -->
+{#snippet viewAllAction()}
+  <a class="link-inline text-body font-medium" href={viewAllHref}
+    >{$t("View all")} →</a
+  >
+{/snippet}
+
+{#snippet budgetFooter()}
+  <div class="flex flex-col gap-0.5">
+    {#if budgetInfo.resetsAt}
+      <p class="flex items-baseline justify-between gap-4">
+        <span>{$t("Next reset")}</span>
+        <span class="text-ink" data-testid="budget-reset"
+          >{formatTimestamp(budgetInfo.resetsAt, $locale)}</span
+        >
+      </p>
+    {/if}
+    {#if budgetInfo.spend !== null && budgetInfo.resetsEveryHours !== null}
+      <p class="text-caption">
+        {$t("Resets every {hours}h. Over budget: {behavior}.", {
+          hours: budgetInfo.resetsEveryHours,
+          behavior: $t(enumLabel("overBudget", budget?.behavior)),
+        })}
+      </p>
+    {/if}
+  </div>
+{/snippet}
+
+{#snippet noLimitNote()}
+  <p data-testid="budget-unlimited">
+    <span class="font-medium text-ink">{$t("Your budget")}</span>
+    · {$t("No spend limit.")}
+  </p>
+{/snippet}
+
+{#snippet usageLink()}
+  <a class="link-inline text-body" href={`${base}/account`}>{$t("My key")}</a>
+{/snippet}
+
+<!-- Canvas + cards on a 12-column grid: the numbers as ONE cells card, then the trend (8)
+     beside tokens by model (4), then the budget (4) beside the per-model / per-day table (8),
+     then the recent requests across the full width. On a very wide page the trend, model share
+     and budget share one row and the table and recent requests share the next. -->
 <Page
   title={$t("Overview")}
   testid="overview"
+  canvas
   state={error ? "error" : loading && !stats ? "loading" : "ready"}
   error={{ message: error, onretry: () => load() }}
   loadingLabel={$t("Loading…")}
@@ -471,6 +519,7 @@
       bind:end={customEnd}
       active={customActive}
       max={today}
+      variant="segmented"
       onselect={selectRange}
       onapply={applyCustom}
       onclear={clearCustom}
@@ -483,102 +532,35 @@
 
   {#if isEmpty}
     <!-- Zero requests → onboarding, not an empty dashboard (§3). -->
-    <EmptyState
-      title={$t("No requests yet")}
-      description={$t(
-        "Connect a client to start routing through Helm. Pick your tool to get set up.",
-      )}
-    >
-      {#snippet action()}
-        <a class="btn-primary" href={`${base}/connect`}>{$t("Set up a client")}</a>
-      {/snippet}
-    </EmptyState>
+    <CardGrid>
+      <Card>
+        <EmptyState
+          title={$t("No requests yet")}
+          description={$t(
+            "Connect a client to start routing through Helm. Pick your tool to get set up.",
+          )}
+        >
+          {#snippet action()}
+            <a class="btn-primary" href={`${base}/connect`}>{$t("Set up a client")}</a>
+          {/snippet}
+        </EmptyState>
+      </Card>
+    </CardGrid>
   {:else if stats}
-    <div
-      class="flex flex-col gap-[var(--space-section)]"
-      class:opacity-60={loading}
-    >
-      <Section title={$t("Usage")} testid="usage-summary">
-        <StatStrip items={statItems} testid="overview-stats" />
+    <div class:opacity-60={loading}>
+      <CardGrid testid="overview-grid">
+        <Card
+          padding="none"
+          footer={hasLimits ? undefined : noLimitNote}
+          testid="usage-summary"
+        >
+          <StatStrip items={statItems} variant="cells" testid="overview-stats" />
+        </Card>
 
-        <!-- Budget: what this cycle has used, what is left, and when it resets. One line. -->
-        <div class="flex flex-col gap-1" data-testid="budget-card">
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-body">
-            <span class="font-medium text-ink">{$t("Your budget")}</span>
-            {#if budgetInfo.spend === null}
-              <span class="text-ink-muted">{$t("No spend limit.")}</span>
-            {:else}
-              <span class="tabular-nums text-ink">
-                <span class="font-medium" data-testid="budget-used"
-                  >{formatUsd(budgetInfo.spend.used)}</span
-                >
-                {$t("of")}
-                {formatUsd(budgetInfo.spend.cap)}
-              </span>
-              <span
-                class="progress-track max-w-48 min-w-24 flex-1"
-                role="progressbar"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={Math.round(budgetInfo.spend.pct)}
-                aria-label={$t("Your budget")}
-              >
-                <span
-                  class="progress-bar block {budgetInfo.spend.pct >= 100
-                    ? 'bg-danger'
-                    : 'bg-action'}"
-                  style:width={`${budgetInfo.spend.pct}%`}
-                ></span>
-              </span>
-              <span class="tabular-nums text-ink-muted"
-                >{Math.round(budgetInfo.spend.pct)}%</span
-              >
-              <span class="text-ink-muted">
-                {$t("Remaining")}
-                <span
-                  class="tabular-nums text-ink"
-                  data-testid="budget-remaining"
-                  >{formatUsd(budgetInfo.spend.remaining)}</span
-                >
-              </span>
-            {/if}
-            {#if budgetInfo.resetsAt}
-              <span class="text-ink-muted">
-                {$t("Next reset")}
-                <span class="text-ink" data-testid="budget-reset"
-                  >{formatTimestamp(budgetInfo.resetsAt, $locale)}</span
-                >
-              </span>
-            {/if}
-          </div>
-          {#if budgetInfo.spend !== null && budgetInfo.resetsEveryHours !== null}
-            <p class="text-caption text-ink-muted">
-              {$t("Resets every {hours}h. Over budget: {behavior}.", {
-                hours: budgetInfo.resetsEveryHours,
-                behavior: $t(enumLabel("overBudget", budget?.behavior)),
-              })}
-            </p>
-          {/if}
-          {#each budgetInfo.units as item (item.kind)}
-            <p class="text-caption text-ink-muted">
-              {item.kind === "requests" ? $t("Requests") : $t("Tokens")}: {$t(
-                "{used} used, {remaining} remaining of {limit}",
-                {
-                  used: formatNumber(item.used, $locale),
-                  remaining: formatNumber(Math.max(0, item.remaining), $locale),
-                  limit: formatNumber(item.limit, $locale),
-                },
-              )}
-            </p>
-          {/each}
-        </div>
-      </Section>
-
-      <!-- Stacked below ~103rem of page; trend (3/5) and model share (2/5) side by side above it. -->
-      <SectionRow testid="charts-row">
-        <Section
+        <Card
           title={$t("Token usage over time")}
           actions={trendLegendActions}
+          span={{ base: 12, lg: 8 }}
           testid="trend-card"
         >
           {#if trend.length > 0}
@@ -588,9 +570,13 @@
               title={$t("No token usage recorded in this window yet.")}
             />
           {/if}
-        </Section>
+        </Card>
 
-        <Section title={$t("Tokens by model")} testid="model-share-card">
+        <Card
+          title={$t("Tokens by model")}
+          span={{ base: 12, lg: 4 }}
+          testid="model-share-card"
+        >
           {#if ranking.top.length > 0}
             <ModelShare
               top={ranking.top}
@@ -613,113 +599,204 @@
               title={$t("No token usage recorded in this window yet.")}
             />
           {/if}
-        </Section>
-      </SectionRow>
+        </Card>
 
-      <!-- The two breakdown tables: by model, and (wide windows) by day. -->
-      {#if modelRows.length > 0 || dailyRows.length > 0}
-        <Section
-          title={$t("Usage breakdown")}
-          actions={breakdownTabs}
-          testid="breakdown-card"
+        <!-- Budget: what this cycle has used, what is left, and when it resets. -->
+        {#if hasLimits}
+        <Card
+          title={$t("Your budget")}
+          actions={usageLink}
+          footer={budgetInfo.resetsAt || budgetInfo.resetsEveryHours !== null
+            ? budgetFooter
+            : undefined}
+          span={{ base: 12, lg: 4 }}
+          testid="budget-card"
         >
-          {#if tab === "daily" && dailyRows.length > 0}
-            <div class="cards-table-frame compact" data-testid="daily-table">
-              <table class="cards-table">
-                <thead class="table-head">
-                  <tr>
-                    <th class="px-3 py-2 text-left">{$t("Date")}</th>
-                    <th class="px-3 py-2 text-right">{$t("Requests")}</th>
-                    <th class="px-3 py-2 text-right">{$t("Tokens")}</th>
-                    <th class="px-3 py-2 text-right">{$t("Cost")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {#each dailyRows as row (row.date.getTime())}
-                    <tr>
-                      <td data-label={$t("Date")}>
-                        {formatTrendTick(row.date, "day", $locale)}
-                      </td>
-                      <td data-label={$t("Requests")} class="table-mode:text-right">
-                        {formatTokens(row.requests)}
-                      </td>
-                      <td data-label={$t("Tokens")} class="table-mode:text-right">
-                        {formatTokens(row.tokens)}
-                      </td>
-                      <td data-label={$t("Cost")} class="table-mode:text-right">
-                        {formatUsd(row.cost)}
-                      </td>
-                    </tr>
-                  {/each}
-                </tbody>
-              </table>
-            </div>
-          {:else}
-            <div class="cards-table-frame compact" data-testid="models-table">
-              <table class="cards-table">
-                <thead class="table-head">
-                  <tr>
-                    <th class="px-3 py-2 text-left">{$t("Model")}</th>
-                    <th class="px-3 py-2 text-right">{$t("Requests")}</th>
-                    <th class="px-3 py-2 text-right">{$t("Input tokens")}</th>
-                    <th class="px-3 py-2 text-right">{$t("Output tokens")}</th>
-                    <th class="px-3 py-2 text-right">{$t("Tokens")}</th>
-                    <th class="px-3 py-2 text-right">{$t("Cost")}</th>
-                    <th class="px-3 py-2 text-right">{$t("Share")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {#each modelRows as row (row.model)}
-                    <tr>
-                      <td data-label={$t("Model")}>
-                        {row.model}
-                      </td>
-                      <td data-label={$t("Requests")} class="table-mode:text-right">
-                        {formatTokens(row.requests)}
-                      </td>
-                      <td
-                        data-label={$t("Input tokens")}
-                        class="table-mode:text-right tabular-nums"
-                      >
-                        {formatTokens(row.input)}
-                      </td>
-                      <td
-                        data-label={$t("Output tokens")}
-                        class="table-mode:text-right tabular-nums"
-                      >
-                        {formatTokens(row.output)}
-                      </td>
-                      <td data-label={$t("Tokens")} class="table-mode:text-right">
-                        {formatTokens(row.tokens)}
-                      </td>
-                      <td data-label={$t("Cost")} class="table-mode:text-right">
-                        {formatUsd(row.cost)}
-                      </td>
-                      <td data-label={$t("Share")} class="table-mode:text-right">
-                        {row.sharePct}%
-                      </td>
-                    </tr>
-                  {/each}
-                </tbody>
-              </table>
-            </div>
-          {/if}
-        </Section>
-      {/if}
-
-      <!-- Recent requests: the same rows as the full list. -->
-      <Section title={$t("Recent requests")} testid="recent-requests">
-        {#snippet actions()}
-          <a class="link-inline text-body font-medium" href={viewAllHref}
-            >{$t("View all")} →</a
-          >
-        {/snippet}
-        {#if recent.length === 0}
-          <EmptyState title={$t("No requests yet.")} />
-        {:else}
-          <RequestsTable items={recent} {detailHref} />
+          <div class="flex flex-col gap-8 text-body">
+            {#if budgetInfo.spend === null}
+              <p class="text-ink-muted">{$t("No spend limit.")}</p>
+            {:else}
+              <BudgetMeter
+                label={$t("Spend limit")}
+                used={formatUsd(budgetInfo.spend.used)}
+                limit={formatUsd(budgetInfo.spend.cap)}
+                remaining={formatUsd(budgetInfo.spend.remaining)}
+                pct={budgetInfo.spend.pct}
+                usedTestid="budget-used"
+                remainingTestid="budget-remaining"
+              />
+            {/if}
+            {#each budgetInfo.units as item (item.kind)}
+              <BudgetMeter
+                label={item.kind === "requests" ? $t("Requests") : $t("Tokens")}
+                used={formatNumber(item.used, $locale)}
+                limit={formatNumber(item.limit, $locale)}
+                remaining={formatNumber(Math.max(0, item.remaining), $locale)}
+                pct={item.limit > 0 ? Math.min(100, (item.used / item.limit) * 100) : null}
+              />
+            {/each}
+          </div>
+        </Card>
         {/if}
-      </Section>
+
+        <!-- The two breakdown tables: by model, and (wide windows) by day. -->
+        {#if modelRows.length > 0 || dailyRows.length > 0}
+          <Card
+            title={$t("Usage breakdown")}
+            actions={breakdownTabs}
+            padding="none"
+            span={{ base: 12, lg: hasLimits ? 8 : 12, xxl: hasLimits ? 8 : 6 }}
+            testid="breakdown-card"
+          >
+            {#if tab === "daily" && dailyRows.length > 0}
+              <!-- On a narrow card each day is one compact row: the date and its cost, then the
+                   tokens and requests in a muted line. The table is for cards wide enough. -->
+              <ul data-testid="breakdown-compact" class="@min-[40rem]:hidden">
+                {#each dailyRows as row (row.date.getTime())}
+                  <li class="border-t border-border-hair px-[var(--space-card)] py-3 first:border-t-0">
+                    <div class="flex items-baseline justify-between gap-3 text-body">
+                      <span class="font-medium text-ink">
+                        {formatTrendTick(row.date, "day", $locale)}
+                      </span>
+                      <span class="tabular-nums text-ink">{formatUsd(row.cost)}</span>
+                    </div>
+                    <p class="mt-0.5 text-caption tabular-nums text-ink-muted">
+                      {$t("Tokens")} {formatTokens(row.tokens)} · {$t("Requests")}
+                      {formatTokens(row.requests)}
+                    </p>
+                  </li>
+                {/each}
+              </ul>
+              <div
+                class="cards-table-frame compact hidden @min-[40rem]:block"
+                data-testid="daily-table"
+              >
+                <table class="cards-table">
+                  <thead class="table-head">
+                    <tr>
+                      <th class="px-3 py-2 text-left">{$t("Date")}</th>
+                      <th class="px-3 py-2 text-right">{$t("Requests")}</th>
+                      <th class="px-3 py-2 text-right">{$t("Tokens")}</th>
+                      <th class="px-3 py-2 text-right">{$t("Cost")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {#each dailyRows as row (row.date.getTime())}
+                      <tr>
+                        <td data-label={$t("Date")}>
+                          {formatTrendTick(row.date, "day", $locale)}
+                        </td>
+                        <td data-label={$t("Requests")} class="table-mode:text-right">
+                          {formatTokens(row.requests)}
+                        </td>
+                        <td data-label={$t("Tokens")} class="table-mode:text-right">
+                          {formatTokens(row.tokens)}
+                        </td>
+                        <td data-label={$t("Cost")} class="table-mode:text-right">
+                          {formatUsd(row.cost)}
+                        </td>
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </div>
+            {:else}
+              <!-- On a narrow card each model is one compact row: its name and cost, the tokens
+                   and share in a muted line, and a thin bar for the share. The full table (with
+                   requests, input and output) is for cards wide enough. -->
+              <ul data-testid="breakdown-compact" class="@min-[40rem]:hidden">
+                {#each modelRows as row (row.model)}
+                  <li class="border-t border-border-hair px-[var(--space-card)] py-3 first:border-t-0">
+                    <div class="flex items-baseline justify-between gap-3 text-body">
+                      <span class="min-w-0 truncate font-mono font-medium text-ink" title={row.model}>
+                        {row.model}
+                      </span>
+                      <span class="shrink-0 tabular-nums text-ink">{formatUsd(row.cost)}</span>
+                    </div>
+                    <p class="mt-0.5 text-caption tabular-nums text-ink-muted">
+                      {$t("Tokens")} {formatTokens(row.tokens)} · {$t("Share")}
+                      {row.sharePct}%
+                    </p>
+                    <div class="progress-track mt-2" aria-hidden="true">
+                      <div
+                        class="progress-bar bg-action"
+                        data-testid="breakdown-share-bar"
+                        style:width={`${Math.min(100, row.sharePct)}%`}
+                      ></div>
+                    </div>
+                  </li>
+                {/each}
+              </ul>
+              <div
+                class="cards-table-frame compact hidden @min-[40rem]:block"
+                data-testid="models-table"
+              >
+                <table class="cards-table">
+                  <thead class="table-head">
+                    <tr>
+                      <th class="px-3 py-2 text-left">{$t("Model")}</th>
+                      <th class="px-3 py-2 text-right">{$t("Requests")}</th>
+                      <th class="px-3 py-2 text-right">{$t("Input tokens")}</th>
+                      <th class="px-3 py-2 text-right">{$t("Output tokens")}</th>
+                      <th class="px-3 py-2 text-right">{$t("Tokens")}</th>
+                      <th class="px-3 py-2 text-right">{$t("Cost")}</th>
+                      <th class="px-3 py-2 text-right">{$t("Share")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {#each modelRows as row (row.model)}
+                      <tr>
+                        <td data-label={$t("Model")}>
+                          {row.model}
+                        </td>
+                        <td data-label={$t("Requests")} class="table-mode:text-right">
+                          {formatTokens(row.requests)}
+                        </td>
+                        <td
+                          data-label={$t("Input tokens")}
+                          class="table-mode:text-right tabular-nums"
+                        >
+                          {formatTokens(row.input)}
+                        </td>
+                        <td
+                          data-label={$t("Output tokens")}
+                          class="table-mode:text-right tabular-nums"
+                        >
+                          {formatTokens(row.output)}
+                        </td>
+                        <td data-label={$t("Tokens")} class="table-mode:text-right">
+                          {formatTokens(row.tokens)}
+                        </td>
+                        <td data-label={$t("Cost")} class="table-mode:text-right">
+                          {formatUsd(row.cost)}
+                        </td>
+                        <td data-label={$t("Share")} class="table-mode:text-right">
+                          {row.sharePct}%
+                        </td>
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </div>
+            {/if}
+          </Card>
+        {/if}
+
+        <!-- Recent requests: the same rows as the full list. -->
+        <Card
+          title={$t("Recent requests")}
+          actions={viewAllAction}
+          padding={recent.length === 0 ? "md" : "none"}
+          span={{ base: 12, xxl: hasLimits ? 12 : 6 }}
+          testid="recent-requests"
+        >
+          {#if recent.length === 0}
+            <EmptyState title={$t("No requests yet.")} />
+          {:else}
+            <RequestsTable items={recent} {detailHref} />
+          {/if}
+        </Card>
+      </CardGrid>
     </div>
   {/if}
 </Page>

@@ -2,11 +2,12 @@
   import { errorText } from "$lib/errors";
   import {
     Callout,
+    Card,
+    CardGrid,
     DataTable,
     type DataColumn,
     EmptyState,
     Page,
-    Section,
     Select,
     StatStrip,
     Switch,
@@ -310,7 +311,6 @@
     { id: "text", header: $t("Content") },
     { id: "importance", header: $t("Importance"), align: "end", width: "fit" },
     { id: "status", header: $t("Status"), width: "fit" },
-    { id: "updated", header: $t("Updated"), width: "fit" },
   ]);
 
   type StatItem = {
@@ -394,6 +394,14 @@
   >
 {/snippet}
 
+{#snippet onlyReflectionActions()}
+  {#if reflections.length === 1}
+    {@const only = reflections[0] as Reflection}
+    {@render reflectionMeta(only)}
+    {@render reflectionActions(only)}
+  {/if}
+{/snippet}
+
 {#snippet factCell(row: Fact, column: DataColumn)}
   {#if column.id === "subject"}
     <span
@@ -407,16 +415,19 @@
     >
   {:else if column.id === "importance"}
     <span class="tabular-nums text-ink-muted">{row.importance.toFixed(2)}</span>
-  {:else if column.id === "status"}
-    {@const status = factStatus(row)}
-    {#if status.live}
-      <span class="status-dot status-dot-success">{status.text}</span>
-    {:else}
-      <span class="badge-neutral">{status.text}</span>
-    {/if}
   {:else}
-    <span class="text-ink-muted">{formatTimestamp(row.updatedAt, $locale)}</span
-    >
+    {@const status = factStatus(row)}
+    <!-- The status, with when the fact last changed in a muted line under it. -->
+    <span class="flex flex-col gap-0.5">
+      {#if status.live}
+        <span class="status-dot status-dot-success">{status.text}</span>
+      {:else}
+        <span class="badge-neutral self-start">{status.text}</span>
+      {/if}
+      <span class="text-caption text-ink-muted" data-testid="fact-updated"
+        >{formatTimestamp(row.updatedAt, $locale)}</span
+      >
+    </span>
   {/if}
 {/snippet}
 
@@ -452,6 +463,7 @@
   title={$t("Memory")}
   description={$t("Review and curate what Helm remembers across sessions.")}
   testid="memory-page"
+  canvas
 >
   {#snippet titleExtra()}
     <button
@@ -478,22 +490,48 @@
     <RefreshControl onRefresh={() => load()} />
   {/snippet}
 
-  <div class="flex flex-col gap-4">
-    {#if me && !disabled}
-      <!-- Whether memory is on and whose it is, with the switch: no need to open Settings
-         for the one thing most people come here to check. -->
-      <section
-        class="flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-border-hair py-3"
-        data-testid="memory-status-strip"
-      >
-        <Switch
+  {#if showInfo}
+    <Callout tone="info" title={$t("What Helm remembers")}>
+      <p>
+        {$t(
+          "Facts are small statements Helm can reuse later. Reflections are longer summaries distilled from past work. Memory can carry across sessions, and you can add, edit, or delete it here.",
+        )}
+      </p>
+      <p class="mt-2">
+        {$t(
+          "Privacy: this page only shows memory for your own key scope. Avoid storing secrets or credentials.",
+        )}
+      </p>
+    </Callout>
+  {/if}
+  {#if !loading && !disabled}
+    {#if error}
+      <Callout tone="danger">{error}</Callout>
+    {/if}
+    {#if notice}
+      <Callout tone="success">{notice}</Callout>
+    {/if}
+  {/if}
+
+  <!-- Canvas + cards: ONE card says whether memory is on and whose it is (the switch, so no
+       need to open Settings) with the numbers under it; then the reflections (4) beside the
+       facts (8) on a wide page, stacked below it. -->
+  <CardGrid testid="memory-grid">
+    {#if (me && !disabled) || stats || statsError}
+      <Card padding="none" testid="memory-status-card">
+        {#if me && !disabled}
+          <section
+            class="flex flex-wrap items-center gap-x-4 gap-y-2 px-[var(--space-card)] py-4"
+            data-testid="memory-status-strip"
+          >
+            <Switch
           data-testid="memory-switch"
           label={$t("Memory")}
           checked={me.memory.mode !== "off"}
           disabled={me.role === "root" || switching}
           onchange={(next) => void setMemoryEnabled(next)}
         />
-        <div class="min-w-0 flex-1">
+        <div class="min-w-[12rem] flex-1">
           <p
             class="text-body font-medium text-ink-strong"
             data-testid="memory-state"
@@ -530,56 +568,42 @@
             >
           </p>
         {/if}
-      </section>
-    {/if}
-
-    {#if stats}
-      <StatStrip items={statItems} min="11rem" testid="memory-stats" />
-    {:else if statsError}
-      <Callout tone="danger">{$t("Could not load memory statistics.")}</Callout>
-    {/if}
-
-    {#if showInfo}
-      <Callout tone="info" title={$t("What Helm remembers")}>
-        <p>
-          {$t(
-            "Facts are small statements Helm can reuse later. Reflections are longer summaries distilled from past work. Memory can carry across sessions, and you can add, edit, or delete it here.",
-          )}
-        </p>
-        <p class="mt-2">
-          {$t(
-            "Privacy: this page only shows memory for your own key scope. Avoid storing secrets or credentials.",
-          )}
-        </p>
-      </Callout>
-    {/if}
-  </div>
-
-  {#if loading}
-    <p class="text-body text-ink-muted">{$t("Loading…")}</p>
-  {:else if disabled}
-    <EmptyState title={$t("Memory is not enabled for this gateway.")} />
-  {:else}
-    {#if error}
-      <Callout tone="danger">{error}</Callout>
-    {/if}
-    {#if notice}
-      <Callout tone="success">{notice}</Callout>
-    {/if}
-
-    <!-- The summary first, as flat prose in a reading measure. One summary: its meta and
-         actions sit on the heading row. -->
-    <Section title={$t("Reflections")} testid="memory-reflections">
-      {#snippet actions()}
-        {#if reflections.length === 1}
-          {@const only = reflections[0] as Reflection}
-          {@render reflectionMeta(only)}
-          {@render reflectionActions(only)}
+          </section>
         {/if}
-      {/snippet}
+
+        {#if stats}
+          <div class={me && !disabled ? "border-t border-border-hair" : ""}>
+            <StatStrip items={statItems} variant="cells" testid="memory-stats" />
+          </div>
+        {:else if statsError}
+          <div class="px-[var(--space-card)] pb-4">
+            <Callout tone="danger">{$t("Could not load memory statistics.")}</Callout>
+          </div>
+        {/if}
+      </Card>
+    {/if}
+
+    {#if loading}
+      <Card>
+        <p class="text-body text-ink-muted" role="status">{$t("Loading…")}</p>
+      </Card>
+    {:else if disabled}
+      <Card>
+        <EmptyState title={$t("Memory is not enabled for this gateway.")} />
+      </Card>
+    {:else}
+    <!-- The summary: its meta and actions sit on the card's heading row when there is one. -->
+    <Card
+      title={$t("Reflections")}
+      actions={reflections.length === 1 ? onlyReflectionActions : undefined}
+      span={{ base: 12 }}
+      testid="memory-reflections"
+    >
       {#if reflections.length === 0}
         <EmptyState title={$t("No reflections yet.")} />
       {:else}
+        <!-- Two columns of text once the card is wide, so a short summary is not one thin line
+             across the page. -->
         <div class="flex flex-col">
           {#each reflections as reflection (reflection.id)}
             <div
@@ -594,23 +618,30 @@
                   </div>
                 </div>
               {/if}
-              <p
-                class="max-w-[46rem] whitespace-pre-wrap break-words text-body leading-6 text-ink-body"
-              >
-                {reflection.reflectionText}
-              </p>
+              <div class="@min-[64rem]:columns-2 @min-[64rem]:gap-12">
+                {#each reflection.reflectionText.split(/\n{2,}/) as paragraph, at (at)}
+                  <p
+                    class="mb-3 whitespace-pre-wrap break-inside-avoid break-words text-body leading-6 text-ink-body last:mb-0"
+                  >
+                    {paragraph}
+                  </p>
+                {/each}
+              </div>
             </div>
           {/each}
         </div>
       {/if}
-    </Section>
+    </Card>
 
     <!-- The facts: ONE toolbar row, then a table that loads as you scroll. -->
-    <Section
+    <Card
       title={$t("Facts")}
-      count={filteredFacts.length}
+      meta={formatCount(filteredFacts.length)}
+      padding="none"
+      span={{ base: 12 }}
       testid="memory-facts"
     >
+      <div class="px-[var(--space-card)] pb-4">
       <Toolbar
         activeCount={(filter.search ? 1 : 0) +
           (filter.status !== "active" ? 1 : 0)}
@@ -657,6 +688,7 @@
           </button>
         {/snippet}
       </Toolbar>
+      </div>
 
       <DataTable
         columns={factColumns}
@@ -673,10 +705,12 @@
           : undefined}
         empty={noFacts}
         stackBelow="mid"
+        phoneLines
         testid="fact-list"
       />
-    </Section>
-  {/if}
+    </Card>
+    {/if}
+  </CardGrid>
 </Page>
 
 {#if showSettings && me}

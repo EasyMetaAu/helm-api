@@ -68,6 +68,7 @@ export const telemetry = sqliteTable("telemetry", {
   requestId: text("request_id").notNull().unique(),
   apiKeyId: text("api_key_id").notNull(), // key_id only — never hash/plaintext
   decisionJson: text("decision_json").notNull(), // JSON.stringify(DecisionRecord), redacted
+  clientKind: text("client_kind"), // Denormalized decision.client_kind, NULL on legacy rows.
   finalStatus: text("final_status"), // denormalized final.status for querying
   costUsd: real("cost_usd"), // nullable; REAL mirrors pg doublePrecision (no truncation)
   // Dashboard accounting: denormalized latency (migration v32), token counts

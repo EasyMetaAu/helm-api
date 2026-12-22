@@ -13,7 +13,7 @@ import { SqliteTelemetryStore } from "./sqlite/telemetry.js";
 
 const ddl = `CREATE TABLE telemetry (
   id TEXT PRIMARY KEY, request_id TEXT UNIQUE NOT NULL, api_key_id TEXT NOT NULL,
-  decision_json JSONB NOT NULL, final_status TEXT, cost_usd DOUBLE PRECISION,
+  decision_json JSONB NOT NULL, client_kind TEXT, final_status TEXT, cost_usd DOUBLE PRECISION,
   latency_total_ms INTEGER, prompt_tokens INTEGER, completion_tokens INTEGER,
   cached_tokens INTEGER, cache_creation_tokens INTEGER, served_model TEXT,
   generation_ms INTEGER, created_at BIGINT NOT NULL
@@ -42,6 +42,7 @@ const input: ApplyAsyncMediaCostInput = {
 const decision = DecisionRecordSchema.parse({
   request_id: input.requestId,
   trace_id: "trace",
+  client_kind: "curl",
   requested_model: "video-standard",
   classifier: {
     task_type: "passthrough",
@@ -85,7 +86,8 @@ async function sqliteFixture() {
   });
   return {
     store: new SqliteTelemetryStore(db),
-    columns: async () => raw.prepare("SELECT cost_usd, completion_tokens FROM telemetry").all(),
+    columns: async () =>
+      raw.prepare("SELECT cost_usd, completion_tokens, client_kind FROM telemetry").all(),
     close: () => raw.close(),
   };
 }
@@ -97,7 +99,7 @@ async function pgFixture() {
   return {
     store: new PgTelemetryStore(db as unknown as PgDb),
     columns: async () =>
-      (await raw.query("SELECT cost_usd, completion_tokens FROM telemetry")).rows,
+      (await raw.query("SELECT cost_usd, completion_tokens, client_kind FROM telemetry")).rows,
     close: () => raw.close(),
   };
 }
@@ -125,11 +127,14 @@ describe.each([
       ]);
       expect(writes.filter(Boolean)).toHaveLength(1);
       const row = await store.getByRequestId(input.requestId);
+      expect(row?.client_kind).toBe("curl");
       expect(row?.media_cost).toEqual(input.cost);
       expect(row?.cost_breakdown.total_usd).toBe(input.cost.cost_usd);
       expect(row?.provider_attempts[0]?.cost_usd).toBe(input.cost.cost_usd);
       expect(row?.usage?.completion_tokens).toBe(input.completionTokens);
-      expect(await columns()).toEqual([{ cost_usd: 0.0375, completion_tokens: 100 }]);
+      expect(await columns()).toEqual([
+        { cost_usd: 0.0375, completion_tokens: 100, client_kind: "curl" },
+      ]);
     } finally {
       await close();
     }

@@ -1,5 +1,7 @@
 import {
   type BudgetCaps,
+  type ClientKind,
+  classifyClient,
   createBlockedModelMatcher,
   type RateLimitProbe,
   type RealtimeSidebandTarget,
@@ -31,6 +33,7 @@ export function bailianRealtimeTarget(
 
 const Event = z.object({ type: z.string().min(1) }).loose();
 export type RealtimeRecord = RealtimeTotals & {
+  clientKind: ClientKind;
   model: string;
   keyId: string;
   alias: string;
@@ -69,6 +72,7 @@ export function createBailianRealtime(deps: Dependencies) {
   ): Promise<BailianSession | { status: number; message: string }> => {
     const identity = await deps.authenticate(key, userAgent);
     if (!identity) return { status: 401, message: "missing or invalid API key" };
+    const clientKind = classifyClient(userAgent);
     const { keyId, caps } = identity;
     const blocked = createBlockedModelMatcher(caps?.blockedModels);
     const forbidden = { status: 403, message: "realtime model not allowed for this key" };
@@ -168,6 +172,7 @@ export function createBailianRealtime(deps: Dependencies) {
           void deps
             .record({
               ...(asr?.result() ?? meter.result()),
+              clientKind,
               model,
               keyId,
               alias: binding.alias,
