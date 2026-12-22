@@ -243,7 +243,13 @@
 
 {#if result?.configured || error}
   <!-- One card on the Providers page's grid; it owns its edges, so the tables run to them. -->
-  <Card title={$t('Upstream usage')} actions={refreshAction} padding="none" testid="upstream-usage">
+  <Card
+    region={$t('Upstream usage')}
+    title={$t('Upstream usage')}
+    actions={refreshAction}
+    padding="none"
+    testid="upstream-usage"
+  >
     <div class="flex flex-col gap-2 px-[var(--space-card)] pb-[var(--space-card)]">
       {#if result?.configured}
         <p class="field-help tabular-nums">

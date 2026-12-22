@@ -1457,8 +1457,8 @@
   <!-- Canvas + cards: the upstream snapshot (when one is configured), the filters, then the
        accounts, grouped by vendor in a card that owns its edges. -->
   <CardGrid testid="providers-grid">
-    <Card padding="none" testid="provider-list-card">
-      <section class="flex flex-col" aria-label={$t('Providers')}>
+    <Card region={$t('Providers')} padding="none" testid="provider-list-card">
+      <div class="flex flex-col">
         <!-- The toolbar row is the card header: ONE row with the kind, the status (with its
          counts) and the order, then the search, the attention link and the count (the card's
          heading) on the right. A phone gets one Filters button plus the search. -->
@@ -1637,7 +1637,7 @@
             </div>
           {/snippet}
         </DataTable>
-      </section>
+      </div>
     </Card>
 
     <!-- The read-only snapshot of the upstream Helm sits below the list it does not drive. -->

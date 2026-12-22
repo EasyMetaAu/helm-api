@@ -155,7 +155,8 @@ test("upstream usage renders quota and history without account mutations", async
   const local = page.getByRole("region", { name: "Providers", exact: true });
   await expect(section).toBeVisible();
   await expect(local).toBeVisible();
-  await expect(section.locator("~ section").and(local)).toHaveCount(1);
+  // The local Providers list comes first; the read-only upstream snapshot follows it.
+  await expect(local.locator("~ section").and(section)).toHaveCount(1);
   await expect(section.getByText("74%", { exact: true })).toBeVisible();
   await expect(section.getByText("https://upstream.example", { exact: true })).toBeVisible();
   // Refresh, plus the Details popover trigger of the quota snapshot.
