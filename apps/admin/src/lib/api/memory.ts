@@ -39,6 +39,7 @@ export type FactStatusFilter = MemoryStatus | 'all' | 'superseded';
 // boundary; project/resource/thread are in-account scopes (any may be null).
 // expiredAt non-null on an ACTIVE row = the fact was superseded by a newer one.
 export interface Fact {
+  revision?:number;
   id: string;
   ownerId: string;
   projectId: string | null;
@@ -81,6 +82,9 @@ export interface KeyScope {
 }
 
 export interface MemoryStats {
+ coverage?:{withSource:number;withoutSource:number;disabled:number;pending:number};
+ sample?:{hydratedRequestUsd:number|null;requests:number;opportunities:number;hydrated:number;queued:number;stored:number;failed:number;tokens:number;reasons:Record<string,number>};
+ sampleUnavailable?:boolean;
   generatedAt: string;
   scope: {
     accountId?: string;
@@ -173,6 +177,7 @@ export interface ReflectionQuery {
 // (it is the supersede identity). Editing factText recomputes content_hash, which
 // can 409 against a sibling row carrying identical text.
 export interface FactPatch {
+  expectedRevision?:number;
   factText?: string;
   importance?: number;
   status?: MemoryStatus;
@@ -314,7 +319,7 @@ export async function updateReflection(
 }
 
 // DELETE /admin/api/memory/reflections/:id -> soft delete (status='archived').
-export async function deleteReflection(id: string): Promise<void> {
-  const res = await fetch(`${BASE}/reflections/${encodeURIComponent(id)}`, { method: 'DELETE' });
+export async function deleteReflection(id: string,purge=false): Promise<void> {
+  const res = await fetch(`${BASE}/reflections/${encodeURIComponent(id)}${purge?'?purge=true':''}`, { method: 'DELETE' });
   await asJson<{ deleted: string }>(res);
 }

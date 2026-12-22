@@ -43,6 +43,7 @@ export interface AuthIdentity {
       /** Raw user-configured project name. null means the effective scope falls
        *  back to this key's id; kept separate from projectId for portal editing. */
       projectName?: string | null;
+      readOnly?: boolean;
       threadSource: "header" | "auto";
     };
     requestContentMode: ApiKeyRecord["request_content_mode"];

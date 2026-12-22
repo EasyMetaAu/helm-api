@@ -137,9 +137,12 @@ function captureRouteDeps(opts: {
   return { deps, seen };
 }
 
-function buildApp(d: ChatRouteDeps) {
+function buildApp(
+  d: ChatRouteDeps,
+  key = keyRecord({ memory_mode: "inject", memory_project_id: "project-1" }),
+) {
   const app = createApp({ logger: { log: () => {} } });
-  const getByHash = vi.fn().mockResolvedValue(keyRecord());
+  const getByHash = vi.fn().mockResolvedValue(key);
   app.use("/v1/*", authMiddleware({ keyStore: { getByHash }, log: () => {} }));
   registerChatRoutes(app, d);
   return app;
@@ -176,7 +179,7 @@ describe("gateway.chat.memory — request headers map onto metadata", () => {
 
   it("defaults to off + null thread/resource, project falls back to the key id (isolate by key) when no memory headers are present", async () => {
     const { deps, seen } = captureRouteDeps({});
-    const app = buildApp(deps);
+    const app = buildApp(deps, keyRecord());
 
     await app.request("/v1/chat/completions", {
       method: "POST",
@@ -273,7 +276,7 @@ describe("gateway.chat.memory — observe persists request/response", () => {
       body: { choices: [{ index: 0, message: { role: "assistant", content: "x" } }] },
       memory: { observe: observeDeps(store) },
     });
-    const app = buildApp(deps);
+    const app = buildApp(deps, keyRecord());
 
     await app.request("/v1/chat/completions", {
       method: "POST",
@@ -284,6 +287,23 @@ describe("gateway.chat.memory — observe persists request/response", () => {
     expect(store.ensureThread).not.toHaveBeenCalled();
     expect(store.appendMessage).not.toHaveBeenCalled();
     expect(seen[0]?.messages).toEqual([{ role: "user", content: "hi" }]);
+  });
+
+  it.each([
+    "off",
+    "observe",
+  ] as const)("a %s key cannot select a foreign project with request headers", async (mode) => {
+    const { store } = makeFakeStore();
+    const { deps, seen } = captureRouteDeps({ memory: { observe: observeDeps(store) } });
+    const app = buildApp(deps, keyRecord({ memory_mode: mode, memory_project_id: "private" }));
+    await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: { ...AUTH, ...MEM_HEADERS },
+      body: JSON.stringify(BODY),
+    });
+    expect(seen[0]?.metadata).toMatchObject({ project_id: "private", memory_mode: "off" });
+    expect(store.ensureThread).not.toHaveBeenCalled();
+    expect(store.appendMessage).not.toHaveBeenCalled();
   });
 
   it("fail-open: appendMessage rejecting does not 5xx; route still ran", async () => {
@@ -387,4 +407,58 @@ describe("gateway.chat.memory — observe persists request/response", () => {
     // Despite the split frames, the FULL assistant text was reconstructed.
     expect(messages.some((m) => m.role === "assistant" && m.content === "Hello world")).toBe(true);
   });
+});
+
+it.each([
+  "off",
+  "observe",
+] as const)("emits a body-free decision for %s, independent of injection", async (mode) => {
+  const { store } = makeFakeStore();
+  const { deps } = captureRouteDeps({ memory: { observe: observeDeps(store) } });
+  const app = buildApp(deps, keyRecord({ memory_mode: mode }));
+  await app.request("/v1/chat/completions", {
+    method: "POST",
+    headers: { ...AUTH, "x-thread-id": "secret-conv" },
+    body: JSON.stringify({ ...BODY, messages: [{ role: "user", content: "private-message" }] }),
+  });
+  const memory = vi.mocked(deps.telemetry.insert).mock.calls[0]?.[0].decision.memory;
+  expect(memory).toMatchObject({
+    mode,
+    thread_source: "header",
+    candidates: 0,
+    memory_hydrated: false,
+    skip_reason: mode === "off" ? "disabled" : "observe_only",
+    inbound_status: mode === "off" ? "skipped" : "stored",
+  });
+  expect(JSON.stringify(memory)).not.toMatch(/secret-conv|private-message/);
+});
+
+it("does not commit deferred observation after project access has been revoked", async () => {
+  const { store, messages } = makeFakeStore();
+  const { deps } = captureRouteDeps({ memory: { observe: observeDeps(store) } });
+  const tasks: Array<() => Promise<unknown>> = [];
+  const allowed = vi.fn(async () => true);
+  const memory = { ...deps.memory!, authorized: allowed };
+  const app = buildApp({
+    ...deps,
+    memory,
+    writes: {
+      enqueueTelemetry: vi.fn(),
+      enqueuePayload: vi.fn(),
+      enqueueTask: async (task: () => Promise<unknown>) => {
+        tasks.push(task);
+      },
+    } as unknown as ChatRouteDeps["writes"],
+  });
+  const r = await app.request("/v1/chat/completions", {
+    method: "POST",
+    headers: { ...AUTH, ...MEM_HEADERS },
+    body: JSON.stringify(BODY),
+  });
+  expect(r.status).toBe(200);
+  expect(tasks.length).toBeGreaterThan(0);
+  allowed.mockResolvedValue(false);
+  for (const task of tasks) await task();
+  expect(messages).toEqual([]);
+  expect(allowed).toHaveBeenCalled();
 });

@@ -139,7 +139,13 @@ export async function injectIntoIR(
 ): Promise<InjectBridgeResult> {
   void systemPrompt;
   try {
+    const turn = messages.findLast((m) => m.role === "user")?.content;
+    const query =
+      typeof turn === "string"
+        ? turn
+        : (turn ?? []).flatMap((part) => (part.type === "text" ? [part.text] : [])).join(" ");
     const result = await deps.assemble({
+      query,
       scope,
       tokenBudget: deps.tokenBudget,
       windowContentHashCounts: windowContentHashCounts(messages),

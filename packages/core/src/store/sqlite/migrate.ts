@@ -1524,6 +1524,25 @@ CREATE TABLE request_payload_response_chunks (
         db.exec("ALTER TABLE telemetry ADD COLUMN client_kind TEXT");
     },
   },
+  {
+    version: 63,
+    run(db) {
+      if (!sqliteTableHasColumns(db, "memory_facts", ["content_hash", "subject_key"])) return;
+      db.exec(`ALTER TABLE memory_facts ADD COLUMN event_key TEXT;
+ ALTER TABLE memory_facts ADD COLUMN evidence TEXT;
+ ALTER TABLE memory_facts ADD COLUMN revision INTEGER NOT NULL DEFAULT 1;
+ ALTER TABLE memory_facts ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
+ ALTER TABLE memory_facts ADD COLUMN cardinality TEXT NOT NULL DEFAULT 'one';
+ ALTER TABLE memory_facts ADD COLUMN disabled_by TEXT;
+ ALTER TABLE memory_facts ADD COLUMN pending_review INTEGER NOT NULL DEFAULT 0;
+ CREATE UNIQUE INDEX idx_memory_facts_event ON memory_facts(owner_id,event_key);
+ CREATE INDEX idx_memory_facts_content ON memory_facts(owner_id,content_hash);
+ DROP INDEX IF EXISTS idx_memory_facts_hash;
+ CREATE UNIQUE INDEX idx_memory_facts_hash ON memory_facts(owner_id,content_hash) WHERE event_key IS NULL;
+ CREATE TABLE memory_fact_blocks(owner_id TEXT NOT NULL, scope_key TEXT NOT NULL, blocked_by TEXT NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(owner_id,scope_key,blocked_by,digest));
+ CREATE INDEX idx_memory_fact_blocks_lookup ON memory_fact_blocks(owner_id,scope_key,digest);`);
+    },
+  },
 ];
 
 function sqliteTableHasColumns(

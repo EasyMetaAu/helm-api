@@ -503,7 +503,7 @@ describe('memory page', () => {
       listFacts.mockClear();
       await user.click(items[1] as HTMLElement);
       const dialog = screen.getByRole('dialog');
-      expect(within(dialog).getByText(/soft-deleted \(pruned\)/i)).toBeInTheDocument();
+      expect(within(dialog).getByText(/only this fact.*source remains.*learn it again.*disable the topic/i)).toBeInTheDocument();
       await user.click(within(dialog).getByRole('button', { name: /^delete$/i }));
       await waitFor(() => expect(deleteFact).toHaveBeenCalledWith('f1'));
       // After a delete the list reloads from the top.
@@ -627,10 +627,12 @@ describe('memory page', () => {
       const section = screen.getByTestId('memory-reflections');
       await fireEvent.click(within(section).getByRole('button', { name: /^delete$/i }));
       const dialog = screen.getByRole('dialog');
-      expect(within(dialog).getByText(/already archived/i)).toBeInTheDocument();
+      expect(within(dialog).getByText(/every archived summary in this scope/i)).toBeInTheDocument();
+      expect(deleteReflection).not.toHaveBeenCalled();
+      expect(within(dialog).getByText(/original messages, derived facts and backups are unaffected/i)).toBeInTheDocument();
       expect(within(dialog).getByText(/permanently/i)).toBeInTheDocument();
       await fireEvent.click(within(dialog).getByRole('button', { name: /^delete$/i }));
-      await waitFor(() => expect(deleteReflection).toHaveBeenCalledWith('r1'));
+      await waitFor(() => expect(deleteReflection).toHaveBeenCalledWith('r1', true));
     });
 
     it('Add fact opens the dialog and creates a fact in this scope, then reloads from the top', async () => {

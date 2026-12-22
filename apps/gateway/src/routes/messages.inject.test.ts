@@ -336,7 +336,7 @@ describe("gateway.inject — decision record metadata", () => {
 
 // Issue #97 — ZERO-CLIENT-CHANGE memory on the Anthropic surface: key defaults
 // turn memory on; the thread derives from body metadata.user_id (the
-// session-stable hash Claude Code / OpenClaw already send). No x-memory-* headers.
+// structured session_id sent by Claude Code). No x-memory-* headers.
 describe("gateway.inject — per-key defaults + metadata.user_id fallback (issue #97)", () => {
   const MEMORY_IDENTITY: MessagesIdentity = {
     keyId: "k1",
@@ -386,7 +386,7 @@ describe("gateway.inject — per-key defaults + metadata.user_id fallback (issue
       body: JSON.stringify({
         model: "m",
         messages: [{ role: "user", content: "hi" }],
-        metadata: { user_id: "cc-session-hash-1" },
+        metadata: { user_id: JSON.stringify({ session_id: "cc-session-hash-1" }) },
       }),
     });
 

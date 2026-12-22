@@ -886,3 +886,9 @@ describe('session-revisions client-side transcript rebuild', () => {
     expect(f.calls()).toEqual(['/admin/api/requests/tr_target/session-revisions']);
   });
 });
+
+it('carries scoped memory references and write status on both request detail pages',()=>{
+ const memory={mode:'inject',memory_hydrated:true,evidence_refs:[{kind:'fact',id:'one',version:'2'}],inbound_status:'queued',candidates:8};
+ expect(toDetail(rawRecord({memory})).memory).toEqual(memory);
+ expect(toDetail(rawRecord()).memory).toBeNull();
+});

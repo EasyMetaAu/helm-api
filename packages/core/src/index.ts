@@ -236,6 +236,16 @@ export {
 // Memory forgetting — the decay buffer-flush TRIGGER (docs/12 P5). Run on the worker
 // tick (never per request): enqueues account-scoped decay jobs for due accounts, gated.
 export { type DecayTriggerDeps, maybeEnqueueDecayJobs } from "./memory/decay-trigger.js";
+export {
+  type EvidenceHit,
+  EvidenceOpenSchema,
+  EvidenceQuerySchema,
+  type EvidenceSource,
+  findEvidence,
+  openEvidence,
+  queryTerms,
+  rankFacts,
+} from "./memory/evidence.js";
 // Memory forgetting — the OFF-hot-path decay SWEEP (docs/12 P5). Soft-archives sub-
 // threshold observations for one account; gated behind forgetting.enabled. Sibling of
 // runObserverJob/runReflectorJob — deps-injected, fail-open. Framework-agnostic.
@@ -999,6 +1009,7 @@ export type {
   ConfigStore,
   CreateKeyInput,
   EncodedRequestPayloadPartRecord,
+  EvidenceScope,
   InsertPayloadInput,
   InsertTelemetryInput,
   KeyStore,

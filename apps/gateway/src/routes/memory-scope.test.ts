@@ -92,14 +92,14 @@ describe("resolveMemoryScope — per-key defaults (issue #97)", () => {
     expect(scope.projectId).toBe("proj-key");
   });
 
-  it("explicit headers always override the key defaults", () => {
+  it("an unauthorized project header disables memory", () => {
     const scope = resolveMemoryScope(
       getterOf({ "x-memory-mode": "observe", "x-project-id": "proj-header" }),
       "acct-a",
       { defaults: DEFAULTS },
     );
-    expect(scope.mode).toBe("observe");
-    expect(scope.projectId).toBe("proj-header");
+    expect(scope.mode).toBe("off");
+    expect(scope.projectId).toBe("proj-key");
   });
 
   it("an explicit x-memory-mode: off wins over a key default of inject", () => {
@@ -140,7 +140,7 @@ describe("resolveMemoryScope — thread signal fallback chain (issue #97)", () =
     expect(scope.threadSource).toBe("header");
   });
 
-  it("derives the thread from signals in priority order: metadata > session-key > prompt_cache_key > metadata.user_id", () => {
+  it("derives the thread from signals in priority order: metadata > session-key, no fallback to identity or cache", () => {
     // 1) body metadata thread id wins over everything else
     let scope = resolveMemoryScope(getterOf({ "x-session-key": "sess-1" }), "acct-a", {
       defaults: AUTO,
@@ -162,16 +162,16 @@ describe("resolveMemoryScope — thread signal fallback chain (issue #97)", () =
       defaults: AUTO,
       signals: { promptCacheKey: "cache-key-1", metadataUserId: "anthropic-user-1" },
     });
-    expect(scope.threadId).toBe("cache-key-1");
-    expect(scope.threadSource).toBe("prompt_cache_key");
+    expect(scope.threadId).toBeNull();
+    expect(scope.threadSource).toBeNull();
 
     // 4) finally Anthropic metadata.user_id (Claude Code)
     scope = resolveMemoryScope(getterOf({}), "acct-a", {
       defaults: AUTO,
       signals: { metadataUserId: "anthropic-user-1" },
     });
-    expect(scope.threadId).toBe("anthropic-user-1");
-    expect(scope.threadSource).toBe("metadata_user_id");
+    expect(scope.threadId).toBeNull();
+    expect(scope.threadSource).toBeNull();
   });
 
   it("does NOT derive from signals when thread_source=header (default; zero regression)", () => {
@@ -222,4 +222,29 @@ describe("resolveMemoryScope — empty x-thread-id opts out of the fallback chai
     expect(scope.threadId).toBe("sess-1");
     expect(scope.threadSource).toBe("session_key");
   });
+});
+
+it("uses explicit conversation identifiers and respects the key ceiling", () => {
+  const defaults = { mode: "inject", threadSource: "auto", projectId: "private" } as const;
+  for (const name of ["thread-id", "session-id"]) {
+    expect(
+      resolveMemoryScope(getterOf({ [name]: "client" }), "account", { defaults }).threadId,
+    ).toBe("client");
+  }
+  expect(
+    resolveMemoryScope(getterOf({}), "account", {
+      defaults,
+      signals: { metadataUserId: JSON.stringify({ session_id: "structured" }) },
+    }).threadId,
+  ).toBe("structured");
+  expect(
+    resolveMemoryScope(getterOf({ "session-id": "helm-request:only" }), "account", { defaults })
+      .threadId,
+  ).toBeNull();
+  for (const mode of ["off", "observe"] as const)
+    expect(
+      resolveMemoryScope(getterOf({ "x-memory-mode": "inject" }), "account", {
+        defaults: { ...defaults, mode },
+      }).mode,
+    ).toBe(mode);
 });

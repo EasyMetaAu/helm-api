@@ -184,7 +184,10 @@ function captureRouteDeps(opts: { body?: unknown; memory?: ChatRouteDeps["memory
   return { deps, seen };
 }
 
-function buildApp(d: ChatRouteDeps, records: ApiKeyRecord[] = [keyRecord()]) {
+function buildApp(
+  d: ChatRouteDeps,
+  records: ApiKeyRecord[] = [keyRecord({ memory_mode: "inject", memory_project_id: "p1" })],
+) {
   const app = createApp({ logger: { log: () => {} } });
   const byHash = new Map(records.map((record) => [record.hash, record]));
   const getByHash = vi.fn(async (hash: string) => byHash.get(hash) ?? null);
@@ -367,8 +370,18 @@ describe("gateway.chat.inject — assembled reminder reaches route()", () => {
       memory: { observe: observeDeps(store), inject: injectWiring(store) },
     });
     const app = buildApp(deps, [
-      keyRecord({ hash: hashKey("helm_live_a"), account_id: "acct-a" }),
-      keyRecord({ hash: hashKey("helm_live_b"), account_id: "acct-b" }),
+      keyRecord({
+        memory_mode: "inject",
+        memory_project_id: "p1",
+        hash: hashKey("helm_live_a"),
+        account_id: "acct-a",
+      }),
+      keyRecord({
+        memory_mode: "inject",
+        memory_project_id: "p1",
+        hash: hashKey("helm_live_b"),
+        account_id: "acct-b",
+      }),
     ]);
 
     for (const [token, contents] of [
@@ -659,7 +672,7 @@ describe("gateway.chat.inject — assembled reminder reaches route()", () => {
 
 // Issue #97 — ZERO-CLIENT-CHANGE memory: the key's stored defaults turn memory on
 // and the fallback chain derives the thread from signals the client already sends
-// (here: OpenAI prompt_cache_key, what OpenClaw/Codex emit per conversation).
+// (here: a conversation-specific thread-id, independent of cache affinity).
 // No x-memory-* headers anywhere in these requests.
 describe("gateway.chat.inject — per-key defaults + signal fallback (issue #97)", () => {
   const MEMORY_KEY = keyRecord({
@@ -668,7 +681,7 @@ describe("gateway.chat.inject — per-key defaults + signal fallback (issue #97)
     memory_thread_source: "auto",
   });
 
-  it("hydrates with ZERO memory headers: key defaults + prompt_cache_key as thread", async () => {
+  it("hydrates with ZERO memory headers: key defaults + thread-id independent of the cache key", async () => {
     const { store } = makeFakeStore({
       reflection: { project: "PROJECT REFLECTION" },
       observations: ["OBS-1"],
@@ -682,8 +695,8 @@ describe("gateway.chat.inject — per-key defaults + signal fallback (issue #97)
 
     const res = await app.request("/v1/chat/completions", {
       method: "POST",
-      headers: AUTH, // ← no x-memory-* headers at all
-      body: JSON.stringify({ ...BODY, prompt_cache_key: "conv-abc" }),
+      headers: { ...AUTH, "thread-id": "conv-abc" }, // no x-memory-* headers
+      body: JSON.stringify({ ...BODY, prompt_cache_key: "shared-cache" }),
     });
 
     expect(res.status).toBe(200);
@@ -705,7 +718,7 @@ describe("gateway.chat.inject — per-key defaults + signal fallback (issue #97)
       decision: { memory?: { memory_hydrated: boolean; thread_source: string | null } };
     };
     expect(arg.decision.memory?.memory_hydrated).toBe(true);
-    expect(arg.decision.memory?.thread_source).toBe("prompt_cache_key");
+    expect(arg.decision.memory?.thread_source).toBe("thread-id");
     // The derived thread is account + effective-project scoped like any explicit one.
     expect(store.ensureThread).toHaveBeenCalledWith(
       expect.objectContaining({ id: projectScopedThreadId("acct", "proj-key", "conv-abc") }),
@@ -737,7 +750,7 @@ describe("gateway.chat.inject — per-key defaults + signal fallback (issue #97)
       body: { choices: [{ index: 0, message: { role: "assistant", content: "ok" } }] },
       memory: { observe: observeDeps(store), inject: injectWiring(store) },
     });
-    const app = buildApp(deps); // default keyRecord(): memory off
+    const app = buildApp(deps, [keyRecord()]); // default keyRecord(): memory off
 
     const res = await app.request("/v1/chat/completions", {
       method: "POST",
@@ -758,7 +771,7 @@ describe("gateway.chat.inject — per-key defaults + signal fallback (issue #97)
       body: { choices: [{ index: 0, message: { role: "assistant", content: "ok" } }] },
       memory: { observe: observeDeps(store), inject: injectWiring(store) },
     });
-    const app = buildApp(deps, [keyRecord({ memory_mode: "inject" as never })]);
+    const app = buildApp(deps, [keyRecord({ memory_mode: "inject", memory_project_id: "p1" })]);
 
     const res = await app.request("/v1/chat/completions", {
       method: "POST",

@@ -17,7 +17,7 @@ import { CAPTURE_PATH, type UpstreamCapture } from "./fixtures/mock-upstream.js"
 // The 250ms worker interval controls scheduling only. Wait for the commit in
 // the fixture database before sending the single follow-up request.
 
-const TEST_KEY = "helm_live_e2e_testkey";
+const TEST_KEY = "helm_live_e2e_mem_basic";
 const OPENAI_AUTH = { Authorization: `Bearer ${TEST_KEY}`, "Content-Type": "application/json" };
 const MOCK_BASE_URL = `http://127.0.0.1:${process.env.MOCK_PORT ?? "8181"}`;
 
@@ -37,8 +37,12 @@ function memHeaders(threadId: string) {
 }
 
 async function waitForObservation(threadId: string, marker: string) {
-  // Both compaction cases use the thread id as their private project id.
-  const storedId = projectScopedThreadId("acct_e2e", threadId, threadId);
+  // These isolated projects are pre-approved by the fixture.
+  const storedId = projectScopedThreadId(
+    "acct_e2e",
+    threadId.startsWith("t-prefix") ? "prefix" : "drain",
+    threadId,
+  );
   const db = new DatabaseSync(new URL("../.e2e-data/helm.db", import.meta.url), { readOnly: true });
   try {
     const observation = db.prepare(`
@@ -87,7 +91,11 @@ test.describe("memory inject + worker", () => {
   }) => {
     const threadId = `t-prefix-${Date.now()}`;
     // A previous repeat's project reflection can contain the very same marker.
-    const headers = { ...memHeaders(threadId), "x-project-id": threadId };
+    const headers = {
+      ...memHeaders(threadId),
+      Authorization: "Bearer helm_live_e2e_mem_prefix",
+      "x-project-id": "prefix",
+    };
 
     // Cross both the 2048-token trigger and the four-message keep floor.
     // The client owns the live window, so only distilled memory can bring a
@@ -133,7 +141,11 @@ test.describe("memory inject + worker", () => {
     const threadId = `t-drain-${Date.now()}`;
     // Project observations are shared across threads. Keep this worker assertion
     // separate from the compacted observations produced by the preceding test.
-    const headers = { ...memHeaders(threadId), "x-project-id": threadId };
+    const headers = {
+      ...memHeaders(threadId),
+      Authorization: "Bearer helm_live_e2e_mem_drain",
+      "x-project-id": "drain",
+    };
 
     // Each turn enqueues an observer job (deduped to one pending) and returns
     // immediately — compaction happens LATER on the worker, never on the request
@@ -155,7 +167,10 @@ test.describe("memory inject + worker", () => {
 
     const res = await request.post("/v1/chat/completions", {
       headers,
-      data: { model: "auto", messages: [{ role: "user", content: "final question" }] },
+      data: {
+        model: "auto",
+        messages: [{ role: "user", content: "final question about the quick brown fox" }],
+      },
     });
     expect(res.status()).toBe(200);
     const upstream = await lastUpstreamRequest(request);

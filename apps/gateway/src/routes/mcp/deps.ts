@@ -8,6 +8,12 @@ import type { BodyMemoryAdmission } from "../../runtime/memory-admission.js";
 export interface McpDeps {
   memoryAdmission?: BodyMemoryAdmission;
   memoryStore: MemoryStore;
+  sourceForKey?: (keyId: string) => import("@helm/core").EvidenceSource | undefined;
+  validateGrant?: (identity: import("../../middleware/auth.js").AuthIdentity) => Promise<boolean>;
+  processing?: Parameters<typeof import("../../memory-assistant.js").memoryAssistant>[0];
+  vectorModel?: string;
+  vectorDimensions?: number;
+  readOnlyKeyIds?: string[];
   now: () => Date;
   estimateTokens: (text: string) => number;
   runInBackground: (task: () => Promise<unknown>, onError?: (error: unknown) => void) => boolean;

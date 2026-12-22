@@ -66,11 +66,10 @@ function metadataUserSessionId(metadata: Record<string, unknown> | null): unknow
 }
 
 /** Resolves an explicitly supplied client conversation identifier for transcript capture. */
-export function resolveSessionCapture(
+export function conversationSignal(
   headerGet: (name: string) => string | undefined,
   native: unknown,
-  scope: SessionCaptureScope,
-): SessionCapture | null {
+): Pick<SessionCapture, "rawId" | "source"> | null {
   const metadata = metadataOf(native);
   const candidates: Array<[SessionCaptureSource, unknown]> = [
     ["x-thread-id", headerGet("x-thread-id")],
@@ -86,6 +85,17 @@ export function resolveSessionCapture(
 
   const [source, rawId] = candidate;
   if (source === "session-id" && rawId.startsWith(REQUEST_ID_SESSION_PREFIX)) return null;
+  return { rawId, source };
+}
+
+export function resolveSessionCapture(
+  headerGet: (name: string) => string | undefined,
+  native: unknown,
+  scope: SessionCaptureScope,
+): SessionCapture | null {
+  const signal = conversationSignal(headerGet, native);
+  if (!signal) return null;
+  const { rawId, source } = signal;
   return {
     rawId,
     source,

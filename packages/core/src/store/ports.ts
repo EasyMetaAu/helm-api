@@ -39,6 +39,7 @@ export interface MemoryAdminStatsScope {
 }
 
 export interface MemoryAdminStats {
+  coverage?: { withSource: number; withoutSource: number; disabled: number; pending: number };
   generatedAt: Date;
   scope: MemoryAdminStatsScope;
   storage: {
@@ -244,6 +245,7 @@ export interface CreateKeyInput {
 }
 
 export interface KeyStore {
+  memoryWriters?(accountId: string): Promise<Array<{ keyId: string; projectId: string | null }>>;
   createKey(input: CreateKeyInput): Promise<ApiKeyRecord>;
   // Used by the Auth Resolver. A disabled key is still returned (with
   // disabled:true) so the caller — not the store — decides to reject it.
@@ -877,6 +879,8 @@ export interface SignalStore {
 // OPTIONAL on the contract so pre-existing store fakes returning only
 // inserted/superseded stay valid; real adapters always populate it (possibly []).
 export interface MemoryFactReconcileResult {
+  suppressed?: number;
+  pendingIds?: string[];
   insertedIds: string[];
   supersededIds: string[];
   resurrectedIds?: string[];
@@ -956,7 +960,28 @@ export interface MemoryObserverPageCommitResult {
   observationId: string | null;
 }
 
+export interface EvidenceScope {
+  accountId: string;
+  projectId: string;
+  resourceId?: string;
+  threadId?: string;
+}
+export interface FactEvidenceFilter {
+  terms: string[];
+  since?: number;
+  until?: number;
+  currentAt?: number;
+}
+export interface EvidenceMessageQuery extends EvidenceScope {
+  id?: string;
+  since?: number;
+  until?: number;
+  limit: number;
+}
 export interface MemoryStore {
+  evidenceMessages?(input: EvidenceMessageQuery): Promise<RawMessage[]>;
+  hasDisabledFacts?(input: EvidenceScope): Promise<boolean>;
+
   // Idempotent upsert of a thread; safe to call on every observed request.
   ensureThread(input: MemoryThreadInput): Promise<void>;
   // Persist one raw message; returns the generated message id. Ingest is
@@ -1278,6 +1303,7 @@ export interface MemoryStore {
   // Injection only needs its bounded top-K facts. Keep the broad management read
   // above intact for callers that genuinely need the full scoped history.
   listInjectionFacts?(input: {
+    evidence?: FactEvidenceFilter;
     accountId: string;
     projectId?: string;
     resourceId?: string;
@@ -1419,6 +1445,7 @@ export interface MemoryStore {
   // fact_text; `subjectKey` an exact filter. Returns the page rows + the total
   // matching count (for the pager). Ordered updated_at DESC (admin recency).
   listFacts?(input: {
+    evidence?: FactEvidenceFilter;
     accountId: string;
     projectId?: string;
     resourceId?: string;
@@ -1452,6 +1479,7 @@ export interface MemoryStore {
     threadId?: string;
     queryText: string;
     queryEmbedding?: Float32Array;
+    embeddingModel?: string;
     limit: number;
     now: Date;
     scoreConfig: ScoreConfig;
@@ -1464,7 +1492,13 @@ export interface MemoryStore {
   // Idempotent — re-embedding overwrites. OPTIONAL `?`: additive; the job null-checks.
   setFactEmbeddings?(input: {
     accountId: string;
-    items: Array<{ factId: string; embedding: Float32Array; model: string; dim: number }>;
+    items: Array<{
+      factId: string;
+      revision?: number;
+      embedding: Float32Array;
+      model: string;
+      dim: number;
+    }>;
     job?: { id: string; leaseGeneration: number };
   }): Promise<boolean> | Promise<void>;
 
@@ -1475,10 +1509,11 @@ export interface MemoryStore {
   // {id, factText} (the embed inputs).
   listFactsNeedingEmbedding?(input: {
     accountId: string;
+    projects?: string[];
     model: string;
     dim: number;
     limit: number;
-  }): Promise<Array<{ id: string; factText: string }>>;
+  }): Promise<Array<{ id: string; factText: string; revision?: number }>>;
 
   // Edit a fact in place (partial; docs/13). Editing factText RECOMPUTES
   // content_hash (the pure helper, identical to ingest) but NEVER subjectKey (the
@@ -1487,9 +1522,17 @@ export interface MemoryStore {
   // 409) — never a leaked UNIQUE 500. invalidAt is tri-state (absent=leave,
   // null=clear, date=set). Stamps updated_at; never touches valid_from. Unknown /
   // cross-tenant id → null.
+  setFactSuppressed?(input: {
+    accountId: string;
+    projectId?: string;
+    id: string;
+    disabled: boolean;
+    now: Date;
+  }): Promise<boolean>;
   updateFact?(input: {
     accountId: string;
     id: string;
+    actor?: "user" | "operator";
     patch: MemoryFactPatch;
     now: Date;
   }): Promise<Fact | null>;
@@ -1537,7 +1580,7 @@ export interface MemoryStore {
   // scope. The hard delete is operator-initiated only — the automatic forgetting
   // pipeline still never hard-deletes reflections (docs/12). false only for an
   // unknown/cross-tenant id.
-  deleteReflection?(input: { accountId: string; id: string }): Promise<boolean>;
+  deleteReflection?(input: { accountId: string; id: string; purge?: boolean }): Promise<boolean>;
 }
 
 // docs/13 — thrown by updateFact when an edited fact_text's recomputed

@@ -48,6 +48,7 @@ import type { ServingAccount } from "../runtime/serving-account.js";
 import type { WriteQueue } from "../runtime/write-queue.js";
 import { downgradeClientFastModeIfDisallowed } from "./fast-mode.js";
 import { copyLiteLLMRequestParams, providerRawFromRequest } from "./internal-request-params.js";
+import { memoryDecision } from "./memory-scope.js";
 import type { MessagesIdentity, PipelineRunResult } from "./messages.js";
 import {
   appendMemoryToAnthropicBody,
@@ -779,7 +780,11 @@ export function createMessagesPipeline(
   // assistant turn after; both self-gate on the resolved MemoryScope and are
   // fail-open (a store failure never surfaces, principle 3). Serves BOTH the
   // /v1/messages and /v1/responses surfaces (they share this pipeline).
-  memory?: { observe: ObserveDeps; inject?: InjectWiring },
+  memory?: {
+    observe: ObserveDeps;
+    inject?: InjectWiring;
+    authorized?: (keyId: string, scope: MemoryScope) => Promise<boolean>;
+  },
   // Per-key usage budgets (docs/06). Absent = no budgets. Serves all three
   // pipeline faces at once (they share this pipeline).
   budget?: PipelineBudgetDeps,
@@ -844,16 +849,25 @@ export function createMessagesPipeline(
       // string-byte estimate is charged by WriteQueue with the runtime-derived JSON
       // amplification; inline mode remains unchanged.
       const runObserve = async (task: () => Promise<unknown>, wake = true): Promise<void> => {
+        if (
+          memoryScope.mode === "off" ||
+          !memoryScope.threadId ||
+          (!memoryScope.projectId && !memoryScope.resourceId)
+        )
+          return;
+
         if (writes !== undefined) {
           await writes.enqueueTask(
             async () => {
-              await task();
+              if (!memory?.authorized || (await memory.authorized(identity.keyId, memoryScope)))
+                await task();
             },
             { wakeOnSettle: wake, retainedBytes: observeRetainedBytes },
           );
           return;
         }
-        await task();
+        if (!memory?.authorized || (await memory.authorized(identity.keyId, memoryScope)))
+          await task();
       };
 
       // Memory scope rides ir.metadata, already stamped by the route from the
@@ -878,6 +892,8 @@ export function createMessagesPipeline(
       // Inject metadata for the DecisionRecord (docs/08 Step 10) — held here and
       // stamped AFTER route() returns (the routing core never learns about memory).
       let memoryMeta: Omit<MemoryDecision, "thread_source"> | null = null;
+      const currentGrant = () => memory?.authorized?.(identity.keyId, memoryScope) ?? true;
+      if (memoryScope.mode !== "off" && !(await currentGrant())) memoryScope.mode = "off";
       if (memory?.inject !== undefined && memoryScope.mode === "inject") {
         const wiring = memory.inject;
         const leadingSystem = (internal.messages as IRMessage[])[0];
@@ -922,46 +938,64 @@ export function createMessagesPipeline(
         );
         // TRANSLATE path: the IR carries memory merged into its system message; the
         // live turns ride through verbatim.
-        internal.messages = injected.messages as InternalRequest["messages"];
-        memoryMeta = injected.metadata;
+        if (injected.memoryBlock !== null && !(await currentGrant())) {
+          memoryScope.mode = "off";
+        } else {
+          internal.messages = injected.messages as InternalRequest["messages"];
+          memoryMeta = injected.metadata;
 
-        // NATIVE passthrough path: splice the SAME block into the verbatim native
-        // carrier as a trailing <system-reminder> turn (cache-preserve revision of
-        // decision #3) so the body the executor forwards is memory-augmented yet self-
-        // consistent (memory appended AFTER the conversation; system/instructions and
-        // every existing turn — including the client's cached prefix — verbatim).
-        // Reassign the spliced (NEW) body; absent block / absent native_request / a
-        // non-native protocol ⇒ leave native_request as-is.
-        if (injected.memoryBlock !== null && internal.native_request !== undefined) {
-          const nativeBody = nativePassthroughBody(internal.native_request);
-          if (protocol === "anthropic_messages") {
-            const body = appendMemoryToAnthropicBody(nativeBody, injected.memoryBlock);
-            internal.native_request = isNativePassthroughCarrier(internal.native_request)
-              ? cloneCarrierWithBody(internal.native_request, body)
-              : body;
-          } else if (protocol === "openai_responses") {
-            const body = appendMemoryToResponsesBody(nativeBody, injected.memoryBlock);
-            internal.native_request = isNativePassthroughCarrier(internal.native_request)
-              ? cloneCarrierWithBody(internal.native_request, body)
-              : body;
-          } else if (protocol === "gemini") {
-            const body = appendMemoryToGeminiBody(nativeBody, injected.memoryBlock);
-            internal.native_request = isNativePassthroughCarrier(internal.native_request)
-              ? cloneCarrierWithBody(internal.native_request, body)
-              : body;
-          }
-          if (isNativePassthroughCarrier(internal.native_request)) {
-            internal.native_request.mutations.memory_appended = true;
+          // NATIVE passthrough path: splice the SAME block into the verbatim native
+          // carrier as a trailing <system-reminder> turn (cache-preserve revision of
+          // decision #3) so the body the executor forwards is memory-augmented yet self-
+          // consistent (memory appended AFTER the conversation; system/instructions and
+          // every existing turn — including the client's cached prefix — verbatim).
+          // Reassign the spliced (NEW) body; absent block / absent native_request / a
+          // non-native protocol ⇒ leave native_request as-is.
+          if (injected.memoryBlock !== null && internal.native_request !== undefined) {
+            const nativeBody = nativePassthroughBody(internal.native_request);
+            if (protocol === "anthropic_messages") {
+              const body = appendMemoryToAnthropicBody(nativeBody, injected.memoryBlock);
+              internal.native_request = isNativePassthroughCarrier(internal.native_request)
+                ? cloneCarrierWithBody(internal.native_request, body)
+                : body;
+            } else if (protocol === "openai_responses") {
+              const body = appendMemoryToResponsesBody(nativeBody, injected.memoryBlock);
+              internal.native_request = isNativePassthroughCarrier(internal.native_request)
+                ? cloneCarrierWithBody(internal.native_request, body)
+                : body;
+            } else if (protocol === "gemini") {
+              const body = appendMemoryToGeminiBody(nativeBody, injected.memoryBlock);
+              internal.native_request = isNativePassthroughCarrier(internal.native_request)
+                ? cloneCarrierWithBody(internal.native_request, body)
+                : body;
+            }
+            if (isNativePassthroughCarrier(internal.native_request)) {
+              internal.native_request.mutations.memory_appended = true;
+            }
           }
         }
       }
 
       // Memory observe (inbound): persist the original raw messages after
       // inject. It is write-only and fail-open; delaying it prevents self-pollution.
-      if (memory !== undefined) {
+      let inbound: NonNullable<MemoryDecision["inbound_status"]> = "skipped";
+      if (
+        memory !== undefined &&
+        memoryScope.mode !== "off" &&
+        memoryScope.threadId &&
+        (memoryScope.projectId || memoryScope.resourceId)
+      ) {
+        inbound = "queued";
         const memoryObserve = memory.observe;
         await runObserve(
-          () => observeInbound(memoryObserve, memoryScope, originalMessagesForMemory),
+          async () => {
+            const receipt = await observeInbound(
+              memoryObserve,
+              memoryScope,
+              originalMessagesForMemory,
+            );
+            inbound = receipt.persisted ? "stored" : "failed";
+          },
           false, // inbound: do NOT wake — wait for the outbound observe to land the turn
         );
       }
@@ -1020,9 +1054,8 @@ export function createMessagesPipeline(
       // Stamp the inject metadata onto the DecisionRecord (docs/08 Step 10) so
       // telemetry / the debug UI can see what memory did. Counts + job id only —
       // never memory content (principle 7).
-      if (memoryMeta !== null) {
-        result.decision.memory = { ...memoryMeta, thread_source: memoryScope.threadSource };
-      }
+      if (memory !== undefined)
+        result.decision.memory = memoryDecision(memoryScope, memoryMeta, inbound);
 
       // Post-served usage-budget settle (docs/06), fail-OPEN. Charges the SETTLED
       // total_usd (never recomputed) + served tokens + 1 request. Shared helper for

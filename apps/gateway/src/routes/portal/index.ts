@@ -182,9 +182,15 @@ export function registerPortalApi(app: Hono<AppEnv>, deps: PortalApiDeps): void 
     if (!parsed.success) {
       return c.json({ error: "invalid memory settings", issues: parsed.error.issues }, 400);
     }
+    if (
+      parsed.data.memory_project_id !== null &&
+      parsed.data.memory_project_id !== identity.caps.memory.projectName
+    ) {
+      return c.json({ error: "Only an administrator can grant shared project access" }, 403);
+    }
     const patch: Parameters<PortalApiDeps["keyStore"]["updateKey"]>[1] = {
       memoryMode: parsed.data.memory_mode,
-      memoryProjectId: parsed.data.memory_project_id,
+      ...(parsed.data.memory_project_id === null ? { memoryProjectId: null } : {}),
     };
     if (parsed.data.memory_thread_source !== undefined) {
       patch.memoryThreadSource = parsed.data.memory_thread_source;

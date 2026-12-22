@@ -129,9 +129,12 @@ function stubRouteDeps(
   return { deps, seen, classifyOverrides };
 }
 
-function buildApp(d: ChatRouteDeps) {
+function buildApp(
+  d: ChatRouteDeps,
+  key = keyRecord({ memory_mode: "inject", memory_project_id: "project-1" }),
+) {
   const app = createApp({ logger: { log: () => {} } });
-  const getByHash = vi.fn().mockResolvedValue(keyRecord());
+  const getByHash = vi.fn().mockResolvedValue(key);
   app.use("/v1/*", authMiddleware({ keyStore: { getByHash }, log: () => {} }));
   registerChatRoutes(app, d);
   return app;

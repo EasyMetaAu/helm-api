@@ -129,7 +129,7 @@ describe("PgMemoryStore.insertFactsReconciled (dedup + supersede, docs/12 P6)", 
   // non-null scope columns only, matching the read path; a newer project-level fact
   // must expire an older same-subject fact that also carries a thread id under that
   // project, while a different project's fact stays alive.
-  it("a newer project-level fact supersedes an older same-subject fact with a NARROWER scope under that project", async () => {
+  it("a project decision preserves the independent thread decision", async () => {
     const now = new Date("2026-06-05T00:00:00.000Z");
     const { store } = await newStore(now);
     await store.insertFactsReconciled({
@@ -170,7 +170,7 @@ describe("PgMemoryStore.insertFactsReconciled (dedup + supersede, docs/12 P6)", 
     });
 
     const p1Active = await store.listActiveFacts({ accountId: "acct-a", projectId: "p1" });
-    expect(p1Active.map((f) => f.contentHash)).toEqual(["new-project"]);
+    expect(p1Active.map((f) => f.contentHash).sort()).toEqual(["new-project", "old-narrow"]);
     const p2Active = await store.listActiveFacts({ accountId: "acct-a", projectId: "p2" });
     expect(p2Active.map((f) => f.contentHash)).toEqual(["other-project"]);
   });
@@ -300,7 +300,7 @@ describe("PgMemoryStore.insertFactsReconciled (resurrect deleted fact on re-inge
     expect(active[0]?.validFrom).toEqual(v2);
   });
 
-  it("RE-SCOPES the resurrected row to the re-ingest scope (account-global hash, new project wins)", async () => {
+  it("same content in a different project never moves the original", async () => {
     const now = new Date("2026-06-05T00:00:00.000Z");
     const { store } = await newStore(now);
     const v1 = new Date("2026-05-01T00:00:00.000Z");
@@ -323,9 +323,6 @@ describe("PgMemoryStore.insertFactsReconciled (resurrect deleted fact on re-inge
     const id = first.insertedIds[0] as string;
     await store.deleteFact({ accountId: "acct-a", id, now });
 
-    // Re-stated under a DIFFERENT project p2 — same content_hash dedup-hits the old
-    // (account-global) row; without re-scoping it would revive under p1 and a p2 inject
-    // would never see it.
     const again = await store.insertFactsReconciled({
       accountId: "acct-a",
       scope: { projectId: "p2" },
@@ -340,7 +337,9 @@ describe("PgMemoryStore.insertFactsReconciled (resurrect deleted fact on re-inge
         }),
       ],
     });
-    expect(again.resurrectedIds).toEqual([id]);
+    expect(again.resurrectedIds).toEqual([]);
+    expect(again.insertedIds).toHaveLength(1);
+    expect((await store.getFactById({ accountId: "acct-a", id }))?.projectId).toBe("p1");
 
     expect(await store.listActiveFacts({ accountId: "acct-a", projectId: "p2" })).toHaveLength(1);
     expect(await store.listActiveFacts({ accountId: "acct-a", projectId: "p1" })).toHaveLength(0);

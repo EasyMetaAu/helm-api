@@ -179,7 +179,7 @@ describe("SqliteMemoryStore.insertFactsReconciled (dedup + supersede, docs/12 P6
   // the fix it demanded null-safe equality on ALL columns, so a newer project-level
   // fact could not expire an older same-subject fact that ALSO carried a thread id —
   // yet a project-scoped read returned both (stale fact stayed visible).
-  it("a newer project-level fact supersedes an older same-subject fact with a NARROWER scope under that project", async () => {
+  it("a project decision preserves the independent thread decision", async () => {
     const now = new Date("2026-06-05T00:00:00.000Z");
     const { store, db } = newStore(now);
     const oldValidFrom = new Date("2026-05-01T00:00:00.000Z");
@@ -226,11 +226,11 @@ describe("SqliteMemoryStore.insertFactsReconciled (dedup + supersede, docs/12 P6
     });
 
     const rows = rawFacts(db);
-    expect(rows.find((r) => r.content_hash === "old-narrow")?.expired_at).toBe(now.getTime());
+    expect(rows.find((r) => r.content_hash === "old-narrow")?.expired_at).toBeNull();
     expect(rows.find((r) => r.content_hash === "other-project")?.expired_at).toBeNull();
-    // The project-scoped read now returns ONLY the newer fact — no stale sibling.
+    // Account management can still inspect both scopes.
     const active = await store.listActiveFacts({ accountId: "acct-a", projectId: "p1" });
-    expect(active.map((f) => f.contentHash)).toEqual(["new-project"]);
+    expect(active.map((f) => f.contentHash).sort()).toEqual(["new-project", "old-narrow"]);
   });
 
   it("does NOT supersede across different subject_keys or different accounts", async () => {
@@ -313,8 +313,8 @@ describe("SqliteMemoryStore.insertFactsReconciled (dedup + supersede, docs/12 P6
     });
 
     const active = await store.listActiveFacts({ accountId: "acct-a" });
-    // Both remain active — only an OLDER existing row gets superseded by a newer arrival.
-    expect(active.map((f) => f.contentHash).sort()).toEqual(["newer", "older"]);
+    // A late event belongs in history.
+    expect(active.map((f) => f.contentHash).sort()).toEqual(["newer"]);
   });
 
   it("listActiveFacts filters by owner_id and the in-account scope columns", async () => {
@@ -400,13 +400,12 @@ describe("SqliteMemoryStore.insertFactsReconciled (resurrect deleted fact on re-
     expect(raw?.valid_from).toBe(v2.getTime());
   });
 
-  it("RE-SCOPES the resurrected row to the re-ingest scope (account-global hash, new project wins)", async () => {
+  it("same content in a different project never moves the original", async () => {
     const now = new Date("2026-06-05T00:00:00.000Z");
     const { store } = newStore(now);
     const v1 = new Date("2026-05-01T00:00:00.000Z");
     const v2 = new Date("2026-06-04T00:00:00.000Z");
 
-    // Stated + stored under project p1.
     const first = await store.insertFactsReconciled({
       accountId: "acct-a",
       scope: { projectId: "p1" },
@@ -424,9 +423,6 @@ describe("SqliteMemoryStore.insertFactsReconciled (resurrect deleted fact on re-
     const id = first.insertedIds[0] as string;
     await store.deleteFact({ accountId: "acct-a", id, now });
 
-    // Re-stated under a DIFFERENT project p2 — same content_hash dedup-hits the old
-    // (account-global) row, so it resurrects. Without re-scoping it would revive under
-    // p1 and a p2 inject would never see it.
     const again = await store.insertFactsReconciled({
       accountId: "acct-a",
       scope: { projectId: "p2" },
@@ -441,9 +437,10 @@ describe("SqliteMemoryStore.insertFactsReconciled (resurrect deleted fact on re-
         }),
       ],
     });
-    expect(again.resurrectedIds).toEqual([id]);
+    expect(again.resurrectedIds).toEqual([]);
+    expect(again.insertedIds).toHaveLength(1);
+    expect((await store.getFactById({ accountId: "acct-a", id }))?.projectId).toBe("p1");
 
-    // The resurrected row now lives under p2 (visible to a p2 read), NOT p1.
     expect(await store.listActiveFacts({ accountId: "acct-a", projectId: "p2" })).toHaveLength(1);
     expect(await store.listActiveFacts({ accountId: "acct-a", projectId: "p1" })).toHaveLength(0);
   });

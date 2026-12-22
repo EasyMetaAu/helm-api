@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { ExtractedFact, ObserverDeps, ProviderClient, ReflectorDeps } from "@helm/core";
 import type {
   Capabilities,
@@ -57,6 +58,9 @@ const FactsOutputSchema = z.preprocess(
 // Salient-fact fast path (Change A): facts extracted from RAW turns have no
 // supporting observation to cite, so the output is just {subject_text, fact_text}.
 const RawFactOutputSchema = z.object({
+  message_id: z.string().min(1).optional(),
+  condition: z.string().max(512).optional(),
+  exception: z.string().max(512).optional(),
   subject_text: z.string().trim().min(1),
   fact_text: z.string().trim().min(1),
 });
@@ -194,8 +198,7 @@ function parseJsonObject(text: string): unknown {
 }
 
 function safeError(err: unknown): string {
-  if (err instanceof Error) return `${err.name}: ${err.message}`;
-  return String(err);
+  return err instanceof Error ? err.name : "unknown_error";
 }
 
 function taskModel(config: MemoryLlmConfig, task: "observation" | "reflection" | "facts") {
@@ -228,6 +231,7 @@ async function callJsonModel<T>(args: {
     return fallback();
   }
 
+  const started = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), deps.config.timeout_ms);
   try {
@@ -244,13 +248,26 @@ async function callJsonModel<T>(args: {
     );
     const text = assistantTextFromCompletion(response);
     const parsed = schema.parse(parseJsonObject(text));
-    deps.log("memory.llm.completed", { task, model_alias: modelAlias });
+    const usage = z
+      .object({
+        prompt_tokens: z.number().nonnegative(),
+        completion_tokens: z.number().nonnegative(),
+      })
+      .safeParse(response.usage).data;
+    deps.log("memory.llm.completed", {
+      task,
+      model_alias: modelAlias,
+      elapsed_ms: Date.now() - started,
+      input_tokens: usage?.prompt_tokens ?? null,
+      output_tokens: usage?.completion_tokens ?? null,
+    });
     return parsed;
   } catch (err) {
     deps.log("memory.llm.fallback", {
       task,
       model_alias: modelAlias,
       error: safeError(err),
+      elapsed_ms: Date.now() - started,
     });
     return fallback();
   } finally {
@@ -370,13 +387,18 @@ function factsFromMessagesPrompt(input: { messages: RawMessage[]; now: Date }) {
     schema: {
       facts: [
         {
+          message_id: "exact user message id supporting this fact",
+          condition: "when this applies, if stated",
+          exception: "counterexample or exclusion, if stated",
           subject_text: "stable topic for supersede, e.g. 'favorite number'",
-          fact_text: 'the atomic assertion, e.g. "The user\'s favorite number is 42."',
+          fact_text:
+            "exact atomic quote from the user, preserve the original language and all conditions",
         },
       ],
     },
   };
   const untrustedMessages = input.messages.map((m) => ({
+    id: m.id,
     role: m.role,
     content: m.content,
     created_at: m.createdAt.toISOString(),
@@ -456,29 +478,15 @@ export function createMemoryLlmRuntime(deps: CreateMemoryLlmRuntimeDeps): Memory
         maxTokens: deps.config.max_tokens.facts,
         messages: factsPrompt({ observations: input.observations, now: input.now }),
         schema: FactsOutputSchema,
-        fallback: () => ({
-          facts: extractFactsDeterministic(input.observations).flatMap((fact) => {
-            const sourceObservationId = fact.sourceObservationRange?.[0];
-            if (sourceObservationId === undefined) return [];
-            return [
-              {
-                subject_text: fact.subjectText,
-                fact_text: fact.factText,
-                valid_from_observation_id: sourceObservationId,
-              },
-            ];
-          }),
-        }),
+        fallback: () => ({ facts: [] }),
       });
       const byObservationId = new Map(input.observations.map((o) => [o.id, o]));
       const invalidCitation = parsed.facts.find(
         (fact) => !byObservationId.has(fact.valid_from_observation_id),
       );
       if (invalidCitation !== undefined) {
-        deps.log("memory.llm.fact_citation_invalid", {
-          observation_id: invalidCitation.valid_from_observation_id,
-        });
-        return extractFactsDeterministic(input.observations);
+        deps.log("memory.llm.fact_citation_invalid", { task: "facts" });
+        return [];
       }
       return parsed.facts.map((fact): ExtractedFact => {
         const supporting = byObservationId.get(fact.valid_from_observation_id);
@@ -489,6 +497,12 @@ export function createMemoryLlmRuntime(deps: CreateMemoryLlmRuntimeDeps): Memory
         return {
           subjectText: fact.subject_text,
           factText: fact.fact_text,
+          source: {
+            kind: supporting.observationText.includes(fact.fact_text) ? "observation" : "inferred",
+            author: "material",
+            eventId: supporting.id,
+            at: supporting.observedAt.toISOString(),
+          },
           validFrom: supporting.observedAt,
           sourceObservationRange: [supporting.id, supporting.id],
         };
@@ -506,16 +520,49 @@ export function createMemoryLlmRuntime(deps: CreateMemoryLlmRuntimeDeps): Memory
         schema: RawFactsOutputSchema,
         fallback: () => ({ facts: [] }),
       });
-      // Raw facts have no supporting observation; validFrom is the processing time
-      // (monotonic across observer runs, so a later restatement supersedes — the
-      // store's `valid_from < new.valid_from` predicate). No sourceObservationRange.
-      return parsed.facts.map(
-        (fact): ExtractedFact => ({
+      const users = input.messages.filter((m) => m.role === "user");
+      const candidates: ExtractedFact[] = [];
+      for (const fact of parsed.facts) {
+        const support = fact.message_id
+          ? users.find((m) => m.id === fact.message_id)
+          : users.length === 1
+            ? users[0]
+            : undefined;
+        if (!support) {
+          deps.log("memory.llm.fact_citation_invalid", { task: "raw" });
+          continue;
+        }
+        const verified = [fact.fact_text, fact.condition, fact.exception].every(
+          (t) => !t || support.content.includes(t),
+        );
+        candidates.push({
           subjectText: fact.subject_text,
           factText: fact.fact_text,
-          validFrom: input.now,
-        }),
-      );
+          validFrom: support.createdAt,
+          source: {
+            author: "user",
+            kind: verified ? "message" : "inferred",
+            eventId: support.id,
+            at: support.createdAt.toISOString(),
+            messageId: support.id,
+            version: createHash("sha256").update(support.content).digest("hex"),
+            condition: fact.condition,
+            exception: fact.exception,
+          },
+        });
+      }
+      deps.log("memory.llm.extraction", {
+        outcome:
+          parsed.facts.length === 0
+            ? "empty"
+            : candidates.length === 0
+              ? "invalid_source"
+              : candidates.some((c) => c.source?.kind === "inferred")
+                ? "pending"
+                : "verified",
+        count: candidates.length,
+      });
+      return candidates;
     },
   };
 }
