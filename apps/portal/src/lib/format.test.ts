@@ -6,6 +6,7 @@ import {
   formatDurationMs,
   formatNumber,
   formatTimestamp,
+  formatTps,
   formatUsdFixed,
   shortRequestId,
   shortSessionLabel,
@@ -192,5 +193,15 @@ describe("shortSessionLabel — ids shorten, human labels stay", () => {
 
   it("keeps a label with spaces as it is", () => {
     expect(shortSessionLabel("Support case 42 for Acme")).toBe("Support case 42 for Acme");
+  });
+});
+
+describe("formatTps — a rate stays short enough for one line", () => {
+  it("keeps normal rates and compacts very large ones", () => {
+    expect(formatTps(57.5)).toBe("57.5 tok/s");
+    expect(formatTps(9999)).toBe("9999 tok/s");
+    expect(formatTps(30250)).toBe("30.3K tok/s");
+    expect(formatTps(125000)).toBe("125K tok/s");
+    expect(formatTps(null)).toBe("—");
   });
 });

@@ -80,6 +80,16 @@ describe('cards table', () => {
     expect(table).toContain('--req-cols-wide');
   });
 
+  it('never wraps a lane chip or the speed line of a request row', () => {
+    const rule = (selector: string): string => {
+      const start = css.indexOf(`${selector} {`);
+      return css.slice(start, css.indexOf('}', start));
+    };
+    expect(rule('.recent-chip')).toMatch(/whitespace-nowrap/);
+    expect(rule('.recent-chip')).toMatch(/truncate|text-ellipsis/);
+    expect(rule('.recent-duration')).toMatch(/whitespace-nowrap/);
+  });
+
   it('keeps per-cell table styling on the same container switch', () => {
     const offenders = svelteFiles(srcDir).flatMap((file) => {
       const source = readFileSync(file, 'utf8');

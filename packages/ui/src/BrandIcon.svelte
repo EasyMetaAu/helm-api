@@ -40,6 +40,21 @@
       loading="lazy"
       decoding="async"
     />
+  {:else if icon.glyph === 'client'}
+    <!-- A terminal window: the neutral mark for a client we cannot name. -->
+    <svg
+      class="{GLYPH[size]} text-ink-muted"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="1.4"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      data-testid="client-glyph"
+    >
+      <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" />
+      <path d="m5 6.5 2 1.5-2 1.5M8.75 10h2.25" />
+    </svg>
   {:else}
     <span class="{LETTER[size]} font-semibold leading-none text-ink-muted">{icon.monogram}</span>
   {/if}

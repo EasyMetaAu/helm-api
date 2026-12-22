@@ -321,14 +321,32 @@ describe('RecentRequests: rows', () => {
     expect(screen.getByTestId('cell-cost')).not.toHaveTextContent('≈$0');
   });
 
-  it('shows the whole lane name in the chip, never clipped, with the name as its title', () => {
+  it('keeps the lane chip on one line, with the whole name as its title', () => {
     const lane = 'openai-codex/gpt-6.3-astra-high';
     render(RecentRequests, { items: [item({ lane })], detailHref });
     const chip = screen.getByTestId('lane-chip');
     expect(chip).toHaveTextContent(lane);
     expect(chip).toHaveAttribute('title', lane);
-    expect(chip).toHaveClass('req-lane');
-    expect(chip.className).not.toMatch(/truncate|max-w-\[/);
+    // `.recent-chip` is nowrap + ellipsis (helm.css); the wrapping `.req-lane` is for the table.
+    expect(chip).toHaveClass('recent-chip');
+    expect(chip).not.toHaveClass('req-lane');
+  });
+
+  it('draws the key name monogram for a client of kind other, and the neutral glyph with no name', () => {
+    const { unmount } = render(RecentRequests, {
+      items: [item({ client_kind: 'other', key_name: 'Lukin' })],
+      detailHref,
+    });
+    const icon = screen.getByTestId('request-who').querySelector('[data-ui="brand-icon"]');
+    expect(icon).toHaveTextContent('L');
+    expect(icon?.textContent).not.toContain('?');
+    unmount();
+    render(RecentRequests, {
+      items: [item({ client_kind: 'unknown', key_name: null, key_prefix: '' })],
+      detailHref,
+    });
+    const bare = screen.getByTestId('request-who').querySelector('[data-ui="brand-icon"]');
+    expect(bare?.textContent).not.toContain('?');
   });
 });
 

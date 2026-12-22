@@ -747,7 +747,7 @@
     opacity: 0.6;
   }
   /* — Recent requests (admin RecentRequests): one scannable row per request inside a card.
-     The row follows its CARD's width: three short lines first, one line from 52rem. — */
+     The row follows its CARD's width: three short lines first, one line from 55rem. — */
   .recent-list {
     @apply flex flex-col;
   }
@@ -828,6 +828,13 @@
     grid-area: lane;
     @apply flex min-w-0 flex-wrap items-center gap-1.5;
   }
+  /* A lane chip is one line: it ellipsizes (the whole name is in its title) instead of wrapping. */
+  .recent-chip {
+    @apply inline-block max-w-full truncate whitespace-nowrap align-middle;
+    /* A very long lane name stops at 7.5rem (the full name stays in the title) so it cannot
+       squeeze the numbers beside it on a phone. */
+    max-width: min(100%, 7.5rem);
+  }
   .recent-tokens {
     grid-area: tokens;
     @apply text-caption text-ink-muted;
@@ -838,7 +845,7 @@
   }
   .recent-duration {
     grid-area: duration;
-    @apply text-right tabular-nums;
+    @apply text-right whitespace-nowrap tabular-nums;
   }
   .recent-chevron {
     @apply hidden text-ink-faint;
@@ -849,7 +856,7 @@
   }
   /* Portal request rows (additive): the route cell can carry a muted second line (the model
      asked for, the session), and a number cell a muted sub-line (cache hit, speed). Both only
-     show once the card has room for them (52rem); a phone keeps the three short lines. */
+     show once the card has room for them (55rem); a phone keeps the three short lines. */
   .recent-route-stack {
     grid-area: route;
     @apply flex min-w-0 flex-col gap-0.5;
@@ -866,7 +873,7 @@
   .recent-decided {
     @apply hidden;
   }
-  @container card (width >= 52rem) {
+  @container card (width >= 55rem) {
     .recent-route-sub {
       @apply flex;
     }
@@ -877,10 +884,13 @@
       @apply inline-flex;
     }
     .recent-row {
-      gap: 0 0.875rem;
+      gap: 0 0.75rem;
+      /* The minimums add up to 46rem (+ gaps and the card padding = 55rem): the row never spills
+         out of its card. The lane column holds a whole chip (`claude-sonnet`), the duration
+         column a whole speed line (`57.5 tok/s`); the route is the one that gives way. */
       grid-template-columns:
-        minmax(8.5rem, 11rem) minmax(5.25rem, 8rem) minmax(23rem, 36rem) minmax(5.5rem, 1fr)
-        minmax(6.75rem, 1fr) minmax(4.25rem, 1fr) minmax(3.5rem, 1fr) 1rem;
+        minmax(8.5rem, 9.5rem) minmax(4.5rem, 6.25rem) minmax(10.5rem, 36rem) minmax(7rem, 1.2fr)
+        minmax(6.25rem, 1fr) minmax(3.75rem, 1fr) minmax(4.5rem, 1fr) 1rem;
       grid-template-areas: 'when result route lane tokens cost duration chevron';
     }
     .recent-tokens {

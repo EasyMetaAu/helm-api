@@ -283,6 +283,12 @@ describe('formatTps — tokens per second', () => {
     expect(formatTps(215.6)).toBe('216 tok/s');
   });
 
+  it('compacts a very large value so the number and its unit stay short', () => {
+    expect(formatTps(9999)).toBe('9999 tok/s');
+    expect(formatTps(30250)).toBe('30.3K tok/s');
+    expect(formatTps(125_000)).toBe('125K tok/s');
+  });
+
   it('trims a trailing .0 and clamps a negative to 0', () => {
     expect(formatTps(50.0)).toBe('50 tok/s');
     expect(formatTps(-3)).toBe('0 tok/s');

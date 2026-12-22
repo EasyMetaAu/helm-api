@@ -309,7 +309,7 @@
         data-testid="cell-routing"
         use:tooltip={{ text: routeTip(r), placement: 'top' }}
       >
-        <span data-testid="lane-chip" class="badge-neutral req-lane" title={laneLabel(r)}
+        <span data-testid="lane-chip" class="badge-neutral recent-chip" title={laneLabel(r)}
           >{laneLabel(r)}</span
         >
         {#if detailed}
