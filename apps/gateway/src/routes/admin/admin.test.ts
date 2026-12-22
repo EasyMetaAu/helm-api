@@ -2063,6 +2063,50 @@ describe("admin.api request payload", () => {
     expect(Buffer.from(await res.arrayBuffer()).toString("utf8")).toBe("hi");
   });
 
+  it("starts semantic recovery at the independent checkpoint cursor", async () => {
+    const rec = {
+      ...decision("latest", "balanced"),
+      session: { ref: "s", label: "l", source: "x-thread-id" as const },
+    };
+    const list = vi.fn(async () => ({
+      revisions: [
+        {
+          sessionRef: "s",
+          requestId: "latest",
+          sequence: 129,
+          parentRequestId: null,
+          retainCount: 0,
+          requestDeltaJson: '["latest"]',
+          requestEnvelopeJson: '{"input":[]}',
+          responseId: null,
+          responseJson: null,
+          fidelity: "semantic",
+          createdAt: new Date(1234),
+        },
+      ],
+      nextSequence: null,
+      limited: false,
+    }));
+    const telemetry = {
+      ...makeTelemetry([rec]),
+      getPayload: async () => null,
+      getSessionRevisionMeta: async () => ({
+        requestId: "latest",
+        sessionRef: "s",
+        responseBodyStored: false,
+        recoveryWireBytes: 100,
+        recoveryAfterSequence: 128,
+        fidelity: "semantic",
+        createdAt: new Date(1234),
+      }),
+      listSessionRevisionsPage: list,
+    } as unknown as TelemetryStore;
+    const app = buildApp(buildDeps({ telemetry }));
+    const res = await app.request("/admin/api/requests/latest/payload");
+    expect(await res.json()).toMatchObject({ captured: true, request: { input: ["latest"] } });
+    expect(list).toHaveBeenCalledWith("s", expect.objectContaining({ afterSequence: 128 }));
+  });
+
   it("recovers a semantic request and response from the session when no full payload exists", async () => {
     let responseJson: string | null =
       '{"choices":[{"message":{"role":"assistant","content":"hello back"}}]}';

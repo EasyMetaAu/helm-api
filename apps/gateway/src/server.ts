@@ -138,6 +138,7 @@ import {
   resolveOpenAICodexClientVersion,
   resolveXaiGrokClientVersion,
   responsesTransformer,
+  retentionDueAt,
   routeRequest,
   runCleanupPass,
   runDecayJob,
@@ -152,6 +153,7 @@ import {
   settleBudget,
   startCleanupScheduler,
   startMemoryWorker,
+  startRetentionScheduler,
   startSignalScheduler,
   type TransportProfile,
   toRegistryProviders,
@@ -316,7 +318,6 @@ import { capsFromRecord, registerMessagesRoute } from "./routes/messages.js";
 import { createMessagesPipeline } from "./routes/messages-pipeline.js";
 import { CLAUDE_LANE_PREFIX, claudePickerLanes, registerModelsRoute } from "./routes/models.js";
 import { nativeMediaProfile } from "./routes/native-media-profile.js";
-import { clearSessionCaptureCache } from "./routes/payload-capture.js";
 import { registerPortalApi } from "./routes/portal/index.js";
 import { loadPortalPseudonymSecret } from "./routes/portal/privacy.js";
 import { portalReplayKey } from "./routes/portal/replay-context.js";
@@ -2630,7 +2631,13 @@ export async function buildServer(
       `store.driver=supabase but no connection string: set runtime.store.url_env to an env var holding the Postgres DSN`,
     );
   }
-  const store: StoreSet = await createStore({ store: storeCfg, dataDir, connectionString });
+  const store: StoreSet = await createStore({
+    store: storeCfg,
+    dataDir,
+    connectionString,
+    storageLog: (event, fields) =>
+      logger.log(fields.pressure === "ok" ? "info" : "warn", event, fields),
+  });
   // Auth-lookup cache (perf): getByHash runs synchronously on the event-loop thread
   // for EVERY request on all four AI faces (better-sqlite3 is sync). Wrap the shared
   // KeyStore once so repeat lookups of the same bearer key hit an in-process LRU
@@ -2809,7 +2816,7 @@ export async function buildServer(
     },
   };
   let replayCleanupScheduler: ReturnType<typeof startCleanupScheduler> | null = null;
-  let cleanupScheduler: ReturnType<typeof startCleanupScheduler> | null = null;
+  let cleanupScheduler: ReturnType<typeof startRetentionScheduler> | null = null;
   let vacuumScheduler: ReturnType<typeof startCleanupScheduler> | null = null;
   let signalScheduler: ReturnType<typeof startSignalScheduler> | null = null;
   let memoryWorker: ReturnType<typeof startMemoryWorker> | null = null;
@@ -2834,7 +2841,6 @@ export async function buildServer(
       rpm: next.rate_limit_default_rpm,
       tpm: next.rate_limit_default_tpm,
     };
-    cleanupScheduler?.reschedule(next.cleanup_interval_hours * 3_600_000);
   };
   // Data cleanup / archival composition (admin "Data cleanup" + the scheduled sweep
   // below). The archive sink writes verified gzip-JSONL under HELM_ARCHIVE_DIR
@@ -2845,24 +2851,29 @@ export async function buildServer(
   const archiveSink = new LocalVolumeSink(archiveDir);
   const archiveFs = createArchiveFsAccess(archiveDir);
   const maintenanceQueue = createSerializedMaintenanceQueue();
+  let cleanupRunning = false;
   const executeCleanupPass = async (trigger: "scheduled" | "manual") => {
     const log = (line: string, meta?: object) =>
       logger.log("info", line, meta as Record<string, unknown> | undefined);
     const input = { settings, trigger, runId: randomUUID() };
-    const report = store.runBackgroundCleanup
-      ? await store.runBackgroundCleanup({ ...input, archiveDir }, log)
-      : await runCleanupPass({
-          ...input,
-          telemetry,
-          memory: store.memory,
-          oauthUsage: store.oauthUsage,
-          config: store.config,
-          archiveSink,
-          now: Date.now,
-          log,
-        });
-    clearSessionCaptureCache(telemetry);
-    return report;
+    cleanupRunning = true;
+    try {
+      const report = store.runBackgroundCleanup
+        ? await store.runBackgroundCleanup({ ...input, archiveDir }, log)
+        : await runCleanupPass({
+            ...input,
+            telemetry,
+            memory: store.memory,
+            oauthUsage: store.oauthUsage,
+            config: store.config,
+            archiveSink,
+            now: Date.now,
+            log,
+          });
+      return report;
+    } finally {
+      cleanupRunning = false;
+    }
   };
   const runCleanupPassNow = (trigger: "scheduled" | "manual") =>
     maintenanceQueue.run(() => executeCleanupPass(trigger));
@@ -2892,7 +2903,6 @@ export async function buildServer(
     return withPausedActivities(
       activities,
       async () => {
-        clearSessionCaptureCache(telemetry);
         if (options.shouldProceed && !(await options.shouldProceed())) return false;
         await store.vacuum();
         return true;
@@ -5511,6 +5521,23 @@ export async function buildServer(
       cleanup: {
         runNow: () => runCleanupPassNow("manual"),
         lastReport: () => readLastCleanupReport(store.config),
+        status: async (last) => {
+          const now = Date.now();
+          const overdue = Boolean(
+            cleanupScheduler &&
+              settings.cleanup_enabled &&
+              !cleanupRunning &&
+              last &&
+              now > retentionDueAt(last, settings, now) + 60000,
+          );
+          const storage = await store
+            .storageStatus?.(now - settings.payload_retention_days * 86400000)
+            .catch(() => {
+              logger.log("warn", "storage.report_failed", {});
+              return undefined;
+            });
+          return { overdue, running: cleanupRunning, storage };
+        },
         vacuum: runVacuumNow,
         listArchives: archiveFs.listArchives,
         resolveArchive: archiveFs.resolveArchive,
@@ -7167,24 +7194,14 @@ export async function buildServer(
     });
   }
 
-  // Data-cleanup scheduler — the OFF-the-request-path retention/archival sweep
-  // (telemetry/payload/memory pruning + archive). DELIBERATELY separate from the 60s
-  // memory worker: cleanup is a heavier hour/day-cadence pass. The interval is seeded
-  // from settings at boot and rescheduled by applySettings on admin save; the live
-  // cleanup_enabled master switch is checked inside the tick, so toggling it off
-  // freezes deletion without a restart. fail-open + unref'd.
-  // Disabled wholesale by HELM_CLEANUP_DISABLED=1 (tests default to off).
+  // A restart or an unrelated settings save must not postpone overdue work.
   if (process.env.HELM_CLEANUP_DISABLED !== "1") {
-    const hours = settings.cleanup_interval_hours;
-    cleanupScheduler = startCleanupScheduler({
-      intervalMs: hours * 3_600_000,
-      runTick: async () => {
-        if (!settings.cleanup_enabled) return; // live master switch
-        await maintenanceQueue.run(async () => {
-          if (!(await resourcePressure.shouldRunHeavy())) return;
-          await executeCleanupPass("scheduled");
-        });
-      },
+    cleanupScheduler = startRetentionScheduler({
+      settings: () => settings,
+      last: () => readLastCleanupReport(store.config),
+      healthy: resourcePressure.shouldRunHeavy,
+      serialize: (work) => maintenanceQueue.run(work),
+      run: () => executeCleanupPass("scheduled"),
       log: (level, msg, fields) => logger.log(level, msg, fields),
     });
 

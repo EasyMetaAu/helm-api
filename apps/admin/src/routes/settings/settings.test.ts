@@ -413,3 +413,35 @@ describe('settings edit shell', () => {
     );
   });
 });
+
+it('shows distinct disk and transcript usage, a missed cleanup and paused capture', async () => {
+  const { getCleanupStatus } = await import('$lib/api/cleanup.js');
+  vi.mocked(getCleanupStatus).mockResolvedValueOnce({
+    lastRun: null,
+    archives: [],
+    overdue: true,
+    running: false,
+    storage: {
+      pressure: 'paused',
+      freeBytes: 2048,
+      databaseBytes: 4096,
+      walBytes: 1048576,
+      reusableBytes: 1024,
+      sessionCount: 3,
+      sessionBytes: 8192,
+      expiredSessionBytes: 0,
+      largestSessionBytes: 2048,
+      sessionLimitBytes: 8192,
+      incremental: true,
+      payloadRows: 1,
+      memoryMessages: 2,
+      memoryJobs: 3,
+    },
+  });
+  render(SettingsPage, { data: { settings: fullSettings() } });
+  const panel = await screen.findByTestId('cleanup-storage');
+  expect(panel).toHaveTextContent(/database file/i);
+  expect(panel).toHaveTextContent(/session transcripts/i);
+  expect(panel).toHaveTextContent(/paused/i);
+  expect(panel).toHaveTextContent(/overdue/i);
+});

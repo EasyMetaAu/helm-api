@@ -39,6 +39,9 @@ export interface CleanupArchiveEntry {
 }
 
 export interface CleanupStatus {
+  storage?: StorageStatus;
+  running?: boolean;
+  overdue?: boolean;
   lastRun: CleanupReport | null;
   archives: CleanupArchiveEntry[];
 }
@@ -79,4 +82,21 @@ export async function vacuumDatabase(): Promise<void> {
 // Download URL for one archive file (a browser navigation / <a download>).
 export function archiveDownloadUrl(entry: CleanupArchiveEntry): string {
   return `${BASE}/archives/${encodeURIComponent(entry.runId)}/${encodeURIComponent(entry.file)}`;
+}
+
+export interface StorageStatus {
+  databaseBytes: number;
+  walBytes: number;
+  reusableBytes: number;
+  freeBytes: number;
+  incremental: boolean;
+  sessionBytes: number;
+  sessionCount: number;
+  largestSessionBytes: number;
+  expiredSessionBytes: number;
+  sessionLimitBytes: number;
+  payloadRows: number;
+  memoryMessages: number;
+  memoryJobs: number;
+  pressure: 'ok' | 'warning' | 'paused';
 }

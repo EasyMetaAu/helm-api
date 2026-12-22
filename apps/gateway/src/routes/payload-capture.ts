@@ -384,32 +384,6 @@ function captureBodyLimitBytes(deps: PayloadCaptureDeps): number {
   return deps.captureBodyLimitBytes ?? defaultMemoryBudget.responseCaptureBytes;
 }
 
-const saturatedSessionRefs = new WeakMap<TelemetryStore, Set<string>>();
-
-function saturatedSessions(store: TelemetryStore): Set<string> {
-  const existing = saturatedSessionRefs.get(store);
-  if (existing) return existing;
-  const created = new Set<string>();
-  saturatedSessionRefs.set(store, created);
-  return created;
-}
-
-function markSaturatedSession(store: TelemetryStore, sessionRef: string, maxBytes: number): void {
-  const refs = saturatedSessions(store);
-  refs.delete(sessionRef);
-  refs.add(sessionRef);
-  const maxEntries = Math.max(1, Math.floor(maxBytes / 1024));
-  while (refs.size > maxEntries) {
-    const oldest = refs.values().next().value;
-    if (oldest === undefined) break;
-    refs.delete(oldest);
-  }
-}
-
-export function clearSessionCaptureCache(store: TelemetryStore): void {
-  saturatedSessionRefs.delete(store);
-}
-
 export async function persistSessionRequest(
   deps: PayloadCaptureDeps,
   args: {
@@ -429,7 +403,6 @@ export async function persistSessionRequest(
   const getByResponseId = deps.telemetry.findSessionRequestIdByResponseId;
   const upsert = deps.telemetry.upsertSessionRevision;
   if (!sessionCaptureEnabled(deps)) {
-    clearSessionCaptureCache(deps.telemetry);
     return;
   }
   if (!session?.label || !get || !upsert) return;
@@ -439,14 +412,21 @@ export async function persistSessionRequest(
       return;
     }
     const head = await get.call(deps.telemetry, session.ref);
-    if (head && head.revisionCount >= PERSISTED_SESSION_MAX_REVISIONS) {
-      markSaturatedSession(deps.telemetry, session.ref, defaultMemoryBudget.sessionCacheBytes);
-      log("session.capture_limited");
-      return;
-    }
+    // Self-contained checkpoints bound the history needed to restore a request.
+    // A previous_response_id is a real dependency and must keep its explicit parent.
+    const budget = deps.telemetry.sessionCaptureLimitBytes;
+    const checkpoint =
+      head !== null &&
+      (head.revisionCount % 128 === 0 ||
+        head.revisionCount >= PERSISTED_SESSION_MAX_REVISIONS ||
+        (budget !== undefined &&
+          head.storedBytes +
+            Buffer.byteLength(args.requestJson) +
+            Buffer.byteLength(args.responseJson ?? "") >
+            budget));
     const currentBase = splitSessionRequestJson(
       args.requestJson,
-      head?.eventHead && head.eventHead.requestId === head.headRequestId
+      !checkpoint && head?.eventHead && head.eventHead.requestId === head.headRequestId
         ? {
             eventKey: head.eventHead.eventKey,
             eventCount: head.eventHead.eventCount,
@@ -464,7 +444,7 @@ export async function persistSessionRequest(
       parentRequestId = parent?.requestId ?? null;
       if (parent?.responseBodyStored !== true) fidelity = "partial";
     } else {
-      parentRequestId = head?.headRequestId ?? null;
+      parentRequestId = checkpoint ? null : (head?.headRequestId ?? null);
     }
     const delta = currentBase;
     await upsert.call(deps.telemetry, {
@@ -488,9 +468,6 @@ export async function persistSessionRequest(
         eventHash: delta.eventHash,
       },
     });
-    if ((head?.revisionCount ?? 0) + 1 >= PERSISTED_SESSION_MAX_REVISIONS) {
-      markSaturatedSession(deps.telemetry, session.ref, defaultMemoryBudget.sessionCacheBytes);
-    }
   } catch {
     log("session.capture_failed");
   }
@@ -503,11 +480,6 @@ export async function queueOrPersistSessionRequest(
 ): Promise<void> {
   if (!sessionCaptureEnabled(deps)) return;
   if (Buffer.byteLength(args.requestJson, "utf8") > captureBodyLimitBytes(deps)) {
-    log("session.capture_limited");
-    return;
-  }
-  const sessionRef = args.decision.session?.ref;
-  if (sessionRef && saturatedSessions(deps.telemetry).has(sessionRef)) {
     log("session.capture_limited");
     return;
   }

@@ -2045,3 +2045,74 @@ it("accumulates Anthropic usage incrementally without keeping response frames", 
     prompt_tokens_details: { ephemeral_1h_input_tokens: 4 },
   });
 });
+
+describe("bounded session history", () => {
+  const request = {
+    requestId: "r129",
+    accountId: "a",
+    apiKeyId: "k",
+    decision: {
+      session: { ref: "s", label: "l", source: "x-session-key" },
+    } as unknown as DecisionRecord,
+    requestJson: '{"messages":["one","two"]}',
+    responseId: null,
+    responseJson: null,
+    now: 1,
+  };
+  function history(storedBytes: number) {
+    const { eventKey, eventCount, eventHash } = splitSessionRequestJson('{"messages":["one"]}');
+    const write = vi.fn();
+    const telemetry = {
+      getSessionByRef: async () => ({
+        revisionCount: 128,
+        storedBytes,
+        headRequestId: "r128",
+        eventHead: { requestId: "r128", eventKey, eventCount, eventHash },
+      }),
+      upsertSessionRevision: write,
+      sessionCaptureLimitBytes: 1024,
+      findSessionRequestIdByResponseId: async () => ({
+        requestId: "parent",
+        responseBodyStored: true,
+      }),
+    } as unknown as PayloadCaptureDeps["telemetry"];
+    return { deps: { telemetry, captureSessions: () => true }, write };
+  }
+  it("starts an independently recoverable segment without breaking Responses references", async () => {
+    const { deps, write } = history(200);
+    await persistSessionRequest(deps, request, vi.fn());
+    expect(write).toHaveBeenCalledWith(
+      expect.objectContaining({
+        parentRequestId: null,
+        retainCount: 0,
+        requestDeltaJson: '["one","two"]',
+      }),
+    );
+    await persistSessionRequest(
+      deps,
+      { ...request, requestJson: '{"previous_response_id":"resp","input":["new"]}' },
+      vi.fn(),
+    );
+    expect(write).toHaveBeenLastCalledWith(
+      expect.objectContaining({ parentRequestId: "parent", requestDeltaJson: '["new"]' }),
+    );
+  });
+  it("continues capturing from a new root when the old byte or revision quota is exhausted", async () => {
+    const { deps, write } = history(1018);
+    const log = vi.fn();
+    await persistSessionRequest(deps, request, log);
+    expect(write).toHaveBeenCalledWith(
+      expect.objectContaining({
+        parentRequestId: null,
+        retainCount: 0,
+        requestDeltaJson: '["one","two"]',
+      }),
+    );
+    expect(log).not.toHaveBeenCalledWith("session.capture_limited");
+    deps.telemetry.getSessionByRef = vi
+      .fn()
+      .mockResolvedValue({ revisionCount: 10000, storedBytes: 200, headRequestId: "old" });
+    await queueOrPersistSessionRequest(deps, request, log);
+    expect(write).toHaveBeenCalledTimes(2);
+  });
+});
