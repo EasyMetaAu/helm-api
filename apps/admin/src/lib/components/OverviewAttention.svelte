@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { AttentionLine } from '@helm/ui';
   import { base } from '$app/paths';
   import { formatCount } from '$lib/format.js';
   import { t } from '$lib/i18n';
@@ -30,11 +31,14 @@
       : $t('{count} keys over budget', { count });
   }
 
-  // A link, not a chip: coloured text with a dot, no border and no fill.
-  const TONE: Record<'warning' | 'danger', { link: string; dot: string }> = {
-    warning: { link: 'text-warning-fg', dot: 'bg-warning' },
-    danger: { link: 'text-danger-fg', dot: 'bg-danger' },
-  };
+  const lineItems = $derived(
+    (summary?.items ?? []).map((item) => ({
+      kind: item.kind,
+      tone: item.tone,
+      label: label(item),
+      href: attentionHref(base, item.href)
+    }))
+  );
 </script>
 
 {#if summary}
@@ -62,30 +66,6 @@
       {/if}
     </p>
   {:else if summary.items.length > 0}
-    <ul
-      data-testid="attention-strip"
-      class="flex flex-wrap gap-x-6 gap-y-1"
-      aria-label={$t('Needs attention')}
-    >
-      {#each summary.items as item (item.kind)}
-        <li>
-          <a
-            data-testid="attention-{item.kind}"
-            class="inline-flex min-h-11 items-center gap-2 rounded text-body font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 fine:min-h-8 {TONE[
-              item.tone
-            ].link}"
-            href={attentionHref(base, item.href)}
-          >
-            <span
-              data-ui="status-dot"
-              class="size-2 shrink-0 rounded-full {TONE[item.tone].dot}"
-              aria-hidden="true"
-            ></span>
-            {label(item)}
-            <span aria-hidden="true">→</span>
-          </a>
-        </li>
-      {/each}
-    </ul>
+    <AttentionLine items={lineItems} label={$t('Needs attention')} />
   {/if}
 {/if}

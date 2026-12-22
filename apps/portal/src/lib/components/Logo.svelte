@@ -7,7 +7,7 @@
 </script>
 
 <span
-  class="flex {box} items-center justify-center rounded-lg bg-indigo-600 text-white"
+  class="flex {box} items-center justify-center rounded-lg bg-brand text-white"
 >
   <svg viewBox="0 0 64 64" class={glyph} fill="none" aria-hidden="true">
     <g fill="currentColor">

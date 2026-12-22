@@ -1,15 +1,13 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { navigating } from '$app/stores';
-  import { t } from '$lib/i18n';
 
-  // Top-of-page navigation progress bar (NProgress-style). SvelteKit's
-  // `navigating` store is non-null from the instant a link click starts a
-  // navigation until the destination page is ready — and that window *includes*
-  // the page `load` function, which is where the admin's API requests happen.
-  // Surfacing it as a thin animated bar gives the operator immediate feedback
-  // that the click registered and a request is in flight, instead of a screen
-  // that looks frozen. Pure client UX — kept as code constants, not config.
+  // Top-of-page navigation progress bar (NProgress-style). `active` is true from the instant
+  // a link click starts a navigation until the destination page is ready — a window that
+  // includes the page `load` function, which is where the API requests happen. Surfacing it
+  // as a thin animated bar gives immediate feedback that the click registered, instead of a
+  // screen that looks frozen. Pure client UX — kept as code constants, not config.
+  let { active: navigating, label }: { active: boolean; label: string } = $props();
+
   const INITIAL = 8; // immediate jump on start, so the click feels acknowledged
   const CEILING = 92; // trickle approaches but never reaches this until resolved
   const TRICKLE_MS = 280; // cadence of the asymptotic forward nudge
@@ -48,11 +46,11 @@
     }, DONE_HOLD_MS);
   }
 
-  // Drive purely off `navigating` transitions. `untrack` keeps the effect's only
-  // reactive dependency the store itself — the bar's own `active`/`progress`
-  // writes must not re-trigger it (that would restart the trickle on every tick).
+  // Drive purely off the `navigating` flag. `untrack` keeps the effect's only reactive
+  // dependency the prop itself — the bar's own `active`/`progress` writes must not
+  // re-trigger it (that would restart the trickle on every tick).
   $effect(() => {
-    const nav = $navigating;
+    const nav = navigating;
     untrack(() => {
       if (nav) start();
       else if (active) finish();
@@ -68,7 +66,7 @@
     : 'opacity-0'}"
   role="progressbar"
   aria-hidden={!active}
-  aria-label={$t('Loading…')}
+  aria-label={label}
   aria-valuemin={0}
   aria-valuemax={100}
   aria-valuenow={Math.round(progress)}

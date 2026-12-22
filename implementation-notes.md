@@ -20,6 +20,12 @@
 
 ---
 
+## 2026-12-23 · Portal 与 Admin 界面一致（PR 1：外壳、请求行、详情面包屑、我的密钥、总览、登录；docs/Portal）
+
+外壳、请求行、对话框框架、提示行现在各只有一份，放在 `@helm/ui`：`AppShell`（侧栏、顶栏、手机底栏、更多面板、进度条、骨架、面包屑）、`RequestRows`（Admin 的 `.recent-*` 行，Portal 变体不带密钥列、不带上游账号、不带会话）、`Modal`、`AttentionLine`。两个应用只保留适配层：Admin 的 `RecentRequests`、`Modal` 和 Portal 的 `PortalRequestRows`、`Modal` 只负责映射数据和注入已翻译的文案。`apps/portal/src/lib/shared-components.test.ts` 会在任一应用里再出现旧组件副本时失败。
+
+决定与偏离：(1) 登录页：admin 的登录页是网关渲染的 HTML（`admin-login.ts`），不是 SvelteKit 路由，所以 Portal 登录页复刻它的布局和文案；admin 登录页没有语言控件，Portal 把语言选择放在卡片下方。(2) Portal 请求行不再显示会话；会话在详情页里，`portal-requests.spec.ts` 的断言已改。(3) 请求详情页的返回链接改为顶栏面包屑「请求 › 请求详情」，`from` 参数保留；详情页各段落仍是 Portal 自己的组件（`RequestDetailView`），本 PR 只统一了外壳、对话框和面包屑，段落级共享（能力参数）留待后续。(4) 我的密钥页改成 Admin 密钥页的只读版（`?section=` 四段），Portal 接口不返回密钥名，标题固定为「我的密钥」；限速和并发未设置时写「跟随系统默认（不限）」，因为 Portal 看不到系统默认值本身。(5) 总览：不设预算时去掉底部「不限」条，预算用到 80% 起在标题下出现共享提示行，链接到「我的密钥」。(6) Admin 里没有被引用的旧 `RequestsTable.svelte` 仍保留（`cards-table.test.ts` 在引用它）。
+
 ## 2026-12-22 · 可追溯记忆（08、12–14、Portal）
 
 短中文提问自动带入时，单个重合词可能把北站的寄存柜当作南站的资料。现在用运行环境的中文分词复核主题和所问字段，允许多项问题用不同记录回答。此规则偏保守，改写或生僻词可能少选。主动搜索保留相近候选，供用户查证。
@@ -104,24 +110,11 @@ SQLite v62 和 Postgres v61 增加可空列，不回填历史记录。管理后�
 - 旧的、现已不用的语言包键（如「Request summary」「Why this account?」）暂留，等下一次 `i18n:sync` 清理。
 - 追溯 id 只有超过 24 个字符时才缩写（完整 id 在 title 和复制按钮里）。
 
-## 2026-12-21 · UI 改版 P4：通道、路由规则、请求分类、设置（Admin）
-
-共用的编辑外壳放在 `packages/ui`（`SaveBar`、`ReorderList`、`SettingRow`、`changes.ts`、`reorder.ts`）。四个页面只在有未保存改动时显示粘性保存栏（「N 项改动」「放弃」「保存」），离开页面前有确认；保存请求的内容与改版前完全一致。
-
-- 改动计数用「已保存基线 + 当前值」对比：改回原值则计数归零、保存栏消失；「放弃」恢复基线。
-- 通道按用途分组（通用档位 / 专用能力 / 按厂商 / 其他），分组完全按通道名判断，没有新增配置字段；默认展开「通用」和「其他」，另两组默认折叠，用 `?lane=` 深链时会自动展开所在分组。
-- 出厂通道描述经 i18n 翻译（锚点在 `extraction-anchors.svelte`，精确匹配英文原文才翻译）；用户自己写的描述保持原样。
-- 路由规则仍是单列：现有拖拽排序只处理纵向，改成网格会破坏它。
-- 请求分类的候选顺序改为拖拽排序，键盘用方向键、Home、End，并有朗读提示；顺序结果与旧的上移/下移按钮完全相同（有单元测试）。
-- 设置页左侧索引用 `?section=`；「隐私与内容记录」是新卡片，包含 `capture_payloads` 与保留天数；「维护」独立成区，不经保存栏，立即执行。
-- 踩坑：对 Svelte `$state` 代理调用 `structuredClone` 在真实浏览器会抛 DataCloneError，而 jsdom 里不会；一律先 `$state.snapshot`。已加回归测试。
-- 旧的、现已不用的语言包键（如「Move up」）暂留在 7 个语言文件中，没有清理。
-
----
-
 ## 更早历史总览
 
-2026-12-21 · UI 改版 P3b 密钥列表与密钥控制页（Admin）：整行点击打开密钥页，每行一个 ⋯ 菜单（`key-menu`），访问限制只以小标签出现；搜索、状态、排序写入 URL（`q`、`status`、`sort`）；密钥页是带 `?tab=` 的控制页，`KeyDetailFilters` 去掉 `page`，请求无限滚动；「分享给同事」在客户端拼文本，明文只在对话框临时状态，管理密钥（root）不提供分享；列表是 `display: grid` 的真 `<table>`，手机为紧凑卡片；创建/编辑密钥对话框固定高度（`Modal` 的 `header`/`footer`），允许通道改为带搜索的多选；没有自己限速值的密钥显示「跟随系统默认」。遗留未用的旧文案键没有清理。
+2026-12-21 · UI 改版 P4 通道、路由规则、请求分类、设置（Admin）：共用编辑外壳在 `packages/ui`（`SaveBar`、`ReorderList`、`SettingRow`），只在有未保存改动时显示粘性保存栏，离开前确认，保存内容与改版前一致；通道按名字分组（无新配置字段）；请求分类候选改为拖拽排序（键盘方向键、Home、End）；设置页用 `?section=`，维护区立即执行；踩坑：对 `$state` 代理调用 `structuredClone` 在浏览器会抛 DataCloneError，先 `$state.snapshot`；旧语言包键暂未清理。
+
+2026-12-21 · UI 改版 P3b 密钥列表与密钥控制页（Admin）：整行点击打开密钥页，每行一个 ⋯ 菜单，访问限制只在受限时显示小标签；搜索/状态/排序写入 URL；`KeyDetailFilters` 去掉 `page`，请求改为无限滚动；密钥页顶部加 `?tab=` 标签（后改为单列的 `?section=`）。
 
 2026-12-21 的 P2a 调整了 Admin 和 Portal 总览及请求列表。2026-12-21 · UI 改版 P2b 请求详情页（Admin + Portal）：顶部结论条 + 上一条/下一条（按 `?from=` 同筛选找邻居）+ `?tab=` 内容标签（replaceState，仅 search 变化时回读地址）；重试/重放不可用时带原因提示；当时详情接口缺 `key_id`（已在 #1166 补上）。
 

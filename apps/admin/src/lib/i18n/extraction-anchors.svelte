@@ -3,7 +3,7 @@
 
   `easyi18n extract` only sees STATIC `$t('literal')` calls. A handful of strings
   are referenced ONLY via dynamic `$t(variable)`:
-    • lib/shell.ts (via AdminSidebar / BottomTabBar / MoreSheet) — nav group + item labels / descs,
+    • lib/shell.ts (via the shared AppShell: sidebar / tab bar / More sheet) — nav group + item labels / descs,
                                     breadcrumb labels, error page copy
     • routes/+page.svelte        — dashboard quick-link `c.label` / `c.desc`
     • lib/components/DimensionTable.svelte — `dim.direction` ("up" / "down")

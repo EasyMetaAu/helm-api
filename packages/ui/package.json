@@ -13,7 +13,8 @@
       "default": "./src/index.ts"
     },
     "./helm.css": "./src/styles/helm.css",
-    "./request-detail/selection": "./src/request-detail/selection.ts"
+    "./request-detail/selection": "./src/request-detail/selection.ts",
+    "./shell/nav": "./src/shell/nav.ts"
   },
   "scripts": {
     "typecheck": "svelte-check --tsconfig ./tsconfig.json",

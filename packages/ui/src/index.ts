@@ -17,6 +17,8 @@ export { default as PageHeader } from './PageHeader.svelte';
 export { default as Popover } from './Popover.svelte';
 export { default as RowMenu } from './RowMenu.svelte';
 export type { TriggerProps } from './Popover.svelte';
+export { default as AttentionLine } from './AttentionLine.svelte';
+export { default as Modal } from './Modal.svelte';
 export { default as Sheet } from './Sheet.svelte';
 export { tooltip } from './tooltip.js';
 export { shortenIdentifier } from './identifier.js';
@@ -154,3 +156,37 @@ export {
   stuckOrBusy,
 } from './memory.js';
 export type { ImportanceLevel } from './memory.js';
+// The app frame shared by the admin and the portal (sidebar, top bar, phone tabs, route progress).
+export { default as AppShell } from './shell/AppShell.svelte';
+export { default as AppSidebar } from './shell/AppSidebar.svelte';
+export { default as AppTopBar } from './shell/AppTopBar.svelte';
+export { default as BottomTabBar } from './shell/BottomTabBar.svelte';
+export { default as Breadcrumbs } from './shell/Breadcrumbs.svelte';
+export { default as MoreSheet } from './shell/MoreSheet.svelte';
+export { default as NavIcon } from './shell/NavIcon.svelte';
+export { default as NavProgress } from './shell/NavProgress.svelte';
+export { default as PageSkeleton } from './shell/PageSkeleton.svelte';
+export { default as AccountMenu } from './shell/AccountMenu.svelte';
+export { default as LanguageGrid } from './shell/LanguageGrid.svelte';
+export {
+  DEFAULT_SIDEBAR_STORAGE_KEY,
+  defaultSidebarCollapsed,
+  hrefForSeg,
+  isNavActive,
+  readSidebarPreference,
+  resolveSidebarCollapsed,
+  writeSidebarPreference,
+} from './shell/nav.js';
+export type { Crumb, NavGroup, NavItem } from './shell/nav.js';
+// The request rows both apps draw: the row component, its data shape and the pure rules.
+export { default as RequestRows } from './request/RequestRows.svelte';
+export { default as RowTokensCell } from './request/TokensCell.svelte';
+export {
+  cacheHitPercent,
+  costText,
+  isNotServed,
+  isPartial,
+  sessionTitle,
+  visibleRequestedModel,
+} from './request/rows.js';
+export type { DecidedBy, RequestRowData, RequestRowsContext, StreamOutcome } from './request/rows.js';

@@ -45,7 +45,7 @@ describe("cards table", () => {
     expect(css).toMatch(/\.recent-row\s*\{/);
     expect(css).toMatch(/@container card \(width >= 52rem\)/);
     const table = readFileSync(
-      join(srcDir, "lib/components/RequestsTable.svelte"),
+      join(srcDir, "../../../packages/ui/src/request/RequestRows.svelte"),
       "utf8",
     );
     expect(table).toContain('class="recent-list"');
@@ -55,7 +55,7 @@ describe("cards table", () => {
       "routes/requests/+page.svelte",
     ]) {
       const source = readFileSync(join(srcDir, page), "utf8");
-      expect(source, page).toContain("<RequestsTable");
+      expect(source, page).toContain("<PortalRequestRows");
     }
   });
 
@@ -114,7 +114,7 @@ describe("touch targets", () => {
   });
 
   it("sizes the shell with dvh", () => {
-    const layout = readFileSync(join(srcDir, "routes/+layout.svelte"), "utf8");
+    const layout = readFileSync(join(srcDir, "../../../packages/ui/src/shell/AppShell.svelte"), "utf8");
     expect(layout).toContain("min-h-dvh");
     expect(layout).not.toContain("min-h-screen");
   });
@@ -146,34 +146,24 @@ describe("ink tokens", () => {
 });
 
 describe("header", () => {
-  const layout = readFileSync(join(srcDir, "routes/+layout.svelte"), "utf8");
-  const switcher = readFileSync(
-    join(srcDir, "lib/components/LocaleSwitcher.svelte"),
-    "utf8",
-  );
+  const shell = (name: string) =>
+    readFileSync(join(srcDir, "../../../packages/ui/src/shell", name), "utf8");
 
-  it("gives each locale switcher its own id", () => {
-    expect(switcher).not.toContain('id="locale-switcher"');
-    expect(switcher).toMatch(/\bid\b[^;]*=/);
-    const ids = [...layout.matchAll(/<LocaleSwitcher[^>]*\bid="([^"]+)"/g)].map(
-      (m) => m[1],
-    );
-    expect(new Set(ids).size).toBe(ids.length);
-    expect(ids.length).toBe(layout.match(/<LocaleSwitcher/g)?.length);
+  it("has no hamburger: phones get the shared bottom tab bar, and no unicode glyph stands in for an icon", () => {
+    const appShell = shell("AppShell.svelte");
+    const layout = readFileSync(join(srcDir, "routes/+layout.svelte"), "utf8");
+    expect(layout).toContain("<AppShell");
+    for (const source of [appShell, layout, shell("AppTopBar.svelte")]) {
+      expect(source).not.toContain("☰");
+      expect(source).not.toContain('aria-label={$t("Menu")}');
+    }
+    expect(shell("BottomTabBar.svelte")).toContain('data-testid="bottom-tab-bar"');
   });
 
-  it("has no hamburger: phones get the bottom tab bar, and no unicode glyph stands in for an icon", () => {
-    expect(layout).not.toContain("☰");
-    expect(layout).not.toContain('aria-label={$t("Menu")}');
-    expect(layout).toContain('data-testid="bottom-tab-bar"');
-  });
-
-  it("does not repeat the header locale switcher inside the key menu from lg up", () => {
-    const keyMenu = readFileSync(
-      join(srcDir, "lib/components/KeyMenu.svelte"),
-      "utf8",
-    );
-    expect(keyMenu).toMatch(/<div class="lg:hidden">\s*<p/);
-    expect(layout).toMatch(/<div class="hidden lg:block">\s*<LocaleSwitcher/);
+  it("keeps the language in the key menu (one language grid), not as a header select", () => {
+    const layout = readFileSync(join(srcDir, "routes/+layout.svelte"), "utf8");
+    expect(layout).not.toContain("<LocaleSwitcher");
+    const panel = readFileSync(join(srcDir, "lib/components/KeyMenuPanel.svelte"), "utf8");
+    expect(panel).toContain("<LanguageGrid");
   });
 });
