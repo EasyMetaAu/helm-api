@@ -1457,171 +1457,190 @@
   <!-- Canvas + cards: the upstream snapshot (when one is configured), the filters, then the
        accounts, grouped by vendor in a card that owns its edges. -->
   <CardGrid testid="providers-grid">
-    <UpstreamProviderUsage />
-
-    <Card testid="provider-toolbar-card">
-      <section class="flex flex-col gap-3" aria-label={$t('Providers')}>
-        <!-- ONE toolbar row: the kind, the status (with its counts), the order; the search and
-         the count on the right. A phone gets one Filters button plus the search. -->
-        <Toolbar
-          testid="provider-toolbar"
-          activeCount={activeFilterCount}
-          filtersLabel={$t('Filters')}
-          closeLabel={$t('Close')}
+    <Card padding="none" testid="provider-list-card">
+      <section class="flex flex-col" aria-label={$t('Providers')}>
+        <!-- The toolbar row is the card header: ONE row with the kind, the status (with its
+         counts) and the order, then the search, the attention link and the count (the card's
+         heading) on the right. A phone gets one Filters button plus the search. -->
+        <div
+          class="border-b border-border-hair px-[var(--space-card)] py-3"
+          data-testid="provider-toolbar-card"
         >
-          {#snippet start()}
-            <Segmented
-              label={$t('Account type')}
-              value={filters.type}
-              options={typeTabs.map((tab) => ({
-                value: tab.id as ProviderListFilters['type'],
-                label: tab.label,
-                testid: tab.testid,
-              }))}
-              onchange={(value) => setFilters({ type: value })}
-            />
-            <Select
-              class="w-40"
-              aria-label={$t('Status')}
-              value={filters.status}
-              options={statusOptions}
-              onchange={(value) => setFilters({ status: value as ProviderListFilters['status'] })}
-            />
-            <div class="flex items-center gap-1">
-              <Select
-                class="w-40"
-                aria-label={$t('Sort by')}
-                value={filters.sort}
-                options={sortOptions}
-                onchange={setSort}
+          <Toolbar
+            testid="provider-toolbar"
+            activeCount={activeFilterCount}
+            filtersLabel={$t('Filters')}
+            closeLabel={$t('Close')}
+          >
+            {#snippet start()}
+              <Segmented
+                label={$t('Account type')}
+                value={filters.type}
+                options={typeTabs.map((tab) => ({
+                  value: tab.id as ProviderListFilters['type'],
+                  label: tab.label,
+                  testid: tab.testid,
+                }))}
+                onchange={(value) => setFilters({ type: value })}
               />
-              {#if filters.sort !== 'group'}
+              <Select
+                class="w-36"
+                aria-label={$t('Status')}
+                value={filters.status}
+                options={statusOptions}
+                onchange={(value) => setFilters({ status: value as ProviderListFilters['status'] })}
+              />
+              <div class="flex items-center gap-1">
+                <Select
+                  class="w-40"
+                  aria-label={$t('Sort by')}
+                  value={filters.sort}
+                  options={sortOptions}
+                  onchange={setSort}
+                />
+                {#if filters.sort !== 'group'}
+                  <button
+                    type="button"
+                    class="btn-icon"
+                    data-testid="provider-sort-dir"
+                    aria-label={filters.dir === 'asc'
+                      ? $t('Sort ascending')
+                      : $t('Sort descending')}
+                    title={sortLabelOf(filters.sort)}
+                    onclick={toggleDirection}
+                  >
+                    <span aria-hidden="true">{filters.dir === 'asc' ? '↑' : '↓'}</span>
+                  </button>
+                {/if}
+              </div>
+            {/snippet}
+            {#snippet end()}
+              <input
+                class="input w-40"
+                type="search"
+                aria-label={$t('Search providers')}
+                placeholder={$t('Search providers')}
+                value={$accountPrivacy ? privateQuery : filters.q}
+                oninput={(e) => {
+                  if ($accountPrivacy) privateQuery = e.currentTarget.value;
+                  else setFilters({ q: e.currentTarget.value });
+                }}
+              />
+              {#if counts.attention > 0 && filters.status !== 'attention'}
                 <button
                   type="button"
-                  class="btn-icon"
-                  data-testid="provider-sort-dir"
-                  aria-label={filters.dir === 'asc' ? $t('Sort ascending') : $t('Sort descending')}
-                  title={sortLabelOf(filters.sort)}
-                  onclick={toggleDirection}
+                  class="inline-flex items-center gap-1.5 text-caption text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                  data-testid="provider-attention-link"
+                  onclick={() => setFilters({ status: 'attention' })}
                 >
-                  <span aria-hidden="true">{filters.dir === 'asc' ? '↑' : '↓'}</span>
+                  <span class="h-1.5 w-1.5 rounded-full bg-warning" aria-hidden="true"></span>
+                  {$t('{n} need attention', { n: counts.attention })}
                 </button>
               {/if}
+              <h2
+                class="text-body font-semibold tabular-nums text-ink"
+                data-testid="provider-count"
+              >
+                {$t('{n} accounts', { n: visibleRows.length })}
+              </h2>
+            {/snippet}
+          </Toolbar>
+        </div>
+
+        <!-- The allocation strategy is a setting, not a filter: one muted row of its own. -->
+        {#if hasSubscriptions}
+          <div
+            class="border-b border-border-hair px-[var(--space-card)] py-2.5"
+            data-testid="provider-strategy-row"
+          >
+            <StrategyLine
+              value={overview.selectionStrategy}
+              options={strategyOptions.map((option) => ({
+                value: option.value,
+                label: $t(option.label),
+              }))}
+              summary={$t(selectedStrategy.summary)}
+              description={$t(selectedStrategy.description)}
+              saving={savingStrategy}
+              onchange={(value) => saveSelectionStrategy(value as OAuthSelectionStrategy)}
+            />
+          </div>
+        {/if}
+
+        {#if refreshStatusLabel(overview.refresh) || refreshProblem || error || resetNotice || !overview.configured}
+          <div class="flex flex-col gap-2 border-b border-border-hair px-[var(--space-card)] py-3">
+            {#if refreshStatusLabel(overview.refresh)}
+              <p
+                data-testid="provider-refresh-status"
+                class={overview.refresh.state === 'failed'
+                  ? 'text-body text-danger-fg'
+                  : 'text-caption text-ink-muted'}
+                role="status"
+                aria-live="polite"
+              >
+                {refreshStatusLabel(overview.refresh)}
+              </p>
+            {/if}
+            {#if refreshProblem}
+              <p data-testid="provider-refresh-problem" class="text-caption text-ink-muted">
+                {$accountPrivacy
+                  ? $t('Failed')
+                  : $t('Provider refresh failed: {error}', { error: $t(refreshProblem) })}
+              </p>
+            {/if}
+            {#if error}
+              <Callout tone="danger">{$accountPrivacy ? $t('Failed') : $t(error)}</Callout>
+            {/if}
+            {#if resetNotice}
+              <Callout tone="success">{resetNotice}</Callout>
+            {/if}
+            {#if !overview.configured}
+              <Callout tone="warn">
+                {$t(
+                  'OAuth login is disabled. Set HELM_OAUTH_ENC_KEY (32 bytes) and restart to enable it.',
+                )}
+              </Callout>
+            {/if}
+          </div>
+        {/if}
+
+        <DataTable
+          {columns}
+          rows={visibleRows}
+          rowKey={(row) => row.id}
+          rowHref={(row) => row.href ?? undefined}
+          onRowClick={openRow}
+          {cell}
+          {rowMenu}
+          rowMenuLabel={$t('More actions')}
+          rowMenuTestid={() => 'provider-actions'}
+          rowMenuClass="w-64"
+          rowHasMenu={hasMenu}
+          rowTestid={(row) =>
+            row.oauth
+              ? 'provider-account-row'
+              : row.key
+                ? 'key-provider-row'
+                : 'unpooled-provider-row'}
+          groupBy={filters.sort === 'group' ? (row) => row.family.label : undefined}
+          {groupHeader}
+          groupTestid="provider-family-row"
+          stackBelow="mid"
+          phoneLines
+          testid="provider-table"
+        >
+          {#snippet empty()}
+            <div class="p-[var(--space-card)]">
+              <EmptyState
+                title={$t('No matching providers. Add a provider or change the filters.')}
+              />
             </div>
           {/snippet}
-          {#snippet end()}
-            <input
-              class="input w-40 sm:w-52"
-              type="search"
-              aria-label={$t('Search providers')}
-              placeholder={$t('Search accounts or models')}
-              value={$accountPrivacy ? privateQuery : filters.q}
-              oninput={(e) => {
-                if ($accountPrivacy) privateQuery = e.currentTarget.value;
-                else setFilters({ q: e.currentTarget.value });
-              }}
-            />
-            {#if counts.attention > 0 && filters.status !== 'attention'}
-              <button
-                type="button"
-                class="inline-flex items-center gap-1.5 text-caption text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
-                data-testid="provider-attention-link"
-                onclick={() => setFilters({ status: 'attention' })}
-              >
-                <span class="h-1.5 w-1.5 rounded-full bg-warning" aria-hidden="true"></span>
-                {$t('{n} need attention', { n: counts.attention })}
-              </button>
-            {/if}
-            <span class="hidden tabular-nums sm:inline" data-testid="provider-count"
-              >{$t('{n} accounts', { n: visibleRows.length })}</span
-            >
-          {/snippet}
-        </Toolbar>
-
-        <!-- The allocation strategy: one muted line, not a card. -->
-        {#if hasSubscriptions}
-          <StrategyLine
-            value={overview.selectionStrategy}
-            options={strategyOptions.map((option) => ({
-              value: option.value,
-              label: $t(option.label),
-            }))}
-            summary={$t(selectedStrategy.summary)}
-            description={$t(selectedStrategy.description)}
-            saving={savingStrategy}
-            onchange={(value) => saveSelectionStrategy(value as OAuthSelectionStrategy)}
-          />
-        {/if}
-
-        {#if refreshStatusLabel(overview.refresh)}
-          <p
-            data-testid="provider-refresh-status"
-            class={overview.refresh.state === 'failed'
-              ? 'text-body text-danger-fg'
-              : 'text-caption text-ink-muted'}
-            role="status"
-            aria-live="polite"
-          >
-            {refreshStatusLabel(overview.refresh)}
-          </p>
-        {/if}
-        {#if refreshProblem}
-          <p data-testid="provider-refresh-problem" class="text-caption text-ink-muted">
-            {$accountPrivacy
-              ? $t('Failed')
-              : $t('Provider refresh failed: {error}', { error: $t(refreshProblem) })}
-          </p>
-        {/if}
-        {#if error}
-          <Callout tone="danger">{$accountPrivacy ? $t('Failed') : $t(error)}</Callout>
-        {/if}
-        {#if resetNotice}
-          <Callout tone="success">{resetNotice}</Callout>
-        {/if}
-        {#if !overview.configured}
-          <Callout tone="warn">
-            {$t(
-              'OAuth login is disabled. Set HELM_OAUTH_ENC_KEY (32 bytes) and restart to enable it.',
-            )}
-          </Callout>
-        {/if}
+        </DataTable>
       </section>
     </Card>
 
-    <Card title={$t('Providers')} padding="none" testid="provider-list-card">
-      <DataTable
-        {columns}
-        rows={visibleRows}
-        rowKey={(row) => row.id}
-        rowHref={(row) => row.href ?? undefined}
-        onRowClick={openRow}
-        {cell}
-        {rowMenu}
-        rowMenuLabel={$t('More actions')}
-        rowMenuTestid={() => 'provider-actions'}
-        rowMenuClass="w-64"
-        rowHasMenu={hasMenu}
-        rowTestid={(row) =>
-          row.oauth
-            ? 'provider-account-row'
-            : row.key
-              ? 'key-provider-row'
-              : 'unpooled-provider-row'}
-        groupBy={filters.sort === 'group' ? (row) => row.family.label : undefined}
-        {groupHeader}
-        groupTestid="provider-family-row"
-        stackBelow="mid"
-        phoneLines
-        testid="provider-table"
-      >
-        {#snippet empty()}
-          <div class="p-[var(--space-card)]">
-            <EmptyState
-              title={$t('No matching providers. Add a provider or change the filters.')}
-            />
-          </div>
-        {/snippet}
-      </DataTable>
-    </Card>
+    <!-- The read-only snapshot of the upstream Helm sits below the list it does not drive. -->
+    <UpstreamProviderUsage />
   </CardGrid>
 </Page>

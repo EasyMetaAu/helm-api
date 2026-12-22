@@ -455,11 +455,12 @@
 {/snippet}
 
 {#snippet total()}
-  {#if paged.total !== null}
-    <span data-testid="requests-total" class="tabular-nums">
-      {$t('{total} requests', { total: formatNumber(paged.total, $locale) })}
-    </span>
-  {/if}
+  <!-- The count is the card's heading: the toolbar row is the card header. -->
+  <h2 data-testid="requests-total" class="text-body font-semibold tabular-nums text-ink">
+    {paged.total !== null
+      ? $t('{total} requests', { total: formatNumber(paged.total, $locale) })
+      : $t('Requests')}
+  </h2>
   {#if anyActive}
     <button type="button" data-testid="filter-reset" class="link-inline" onclick={clearAll}
       >{$t('Clear filters')}</button
@@ -497,8 +498,13 @@
   {/snippet}
 
   <CardGrid testid="requests-grid">
-    <Card testid="requests-filters-card">
-      <div class="flex flex-col gap-3">
+    <Card padding="none" testid="requests-list-card">
+      <div
+        class="flex flex-col gap-3 px-[var(--space-card)] py-3 {paged.items.length > 0
+          ? 'border-b border-border-hair'
+          : ''}"
+        data-testid="requests-filters-card"
+      >
         <Toolbar
           start={filters}
           end={total}
@@ -544,13 +550,7 @@
           </div>
         {/if}
       </div>
-    </Card>
 
-    <Card
-      title={$t('Requests')}
-      padding={paged.items.length > 0 ? 'none' : 'md'}
-      testid="requests-list-card"
-    >
       {#if paged.items.length > 0}
         <RecentRequests
           items={paged.items}
@@ -560,11 +560,13 @@
           detailed
         />
       {:else if !paged.loading && !paged.error}
-        <EmptyState
-          testid="requests-empty"
-          title={$t('No requests match these filters.')}
-          description={$t('Try widening the date range or clearing filters.')}
-        />
+        <div class="px-[var(--space-card)] pb-4">
+          <EmptyState
+            testid="requests-empty"
+            title={$t('No requests match these filters.')}
+            description={$t('Try widening the date range or clearing filters.')}
+          />
+        </div>
       {/if}
 
       {#if paged.loading}

@@ -278,55 +278,57 @@
         />
       </Card>
     {:else}
-      <Card testid="keys-toolbar-card">
-        <Toolbar
-          testid="keys-toolbar"
-          activeCount={activeFilterCount}
-          filtersLabel={$t('Filter')}
-          closeLabel={$t('Close')}
+      <Card padding="none" testid="keys-list-card">
+        <div
+          class="border-b border-border-hair px-[var(--space-card)] py-3"
+          data-testid="keys-toolbar-card"
         >
-          {#snippet start()}
-            <input
-              data-testid="keys-search"
-              class="input w-full sm:w-72"
-              type="search"
-              autocomplete="off"
-              aria-label={$t('Search keys')}
-              placeholder={$t('Search by name or prefix')}
-              bind:value={q}
-              oninput={onSearchInput}
-            />
-            <Segmented
-              data-testid="keys-status"
-              label={$t('Status')}
-              bind:value={status}
-              options={statusOptions}
-              onchange={syncUrl}
-            />
-            <Select
-              data-testid="keys-sort"
-              aria-label={$t('Sort by')}
-              bind:value={sort}
-              options={sortOptions}
-              onchange={syncUrl}
-            />
-          {/snippet}
-          {#snippet end()}
-            <span class="tabular-nums" data-testid="keys-count"
-              >{filtered
-                ? $t('{shown} of {total} keys', { shown: visible.length, total: keys.length })
-                : $t('{n} keys', { n: keys.length })}</span
-            >
-            {#if filtered}
-              <button type="button" class="link-inline" onclick={clearFilters}
-                >{$t('Clear filters')}</button
-              >
-            {/if}
-          {/snippet}
-        </Toolbar>
-      </Card>
-
-      <Card title={$t('API Keys')} padding="none" testid="keys-list-card">
+          <Toolbar
+            testid="keys-toolbar"
+            activeCount={activeFilterCount}
+            filtersLabel={$t('Filter')}
+            closeLabel={$t('Close')}
+          >
+            {#snippet start()}
+              <input
+                data-testid="keys-search"
+                class="input w-full sm:w-72"
+                type="search"
+                autocomplete="off"
+                aria-label={$t('Search keys')}
+                placeholder={$t('Search by name or prefix')}
+                bind:value={q}
+                oninput={onSearchInput}
+              />
+              <Segmented
+                data-testid="keys-status"
+                label={$t('Status')}
+                bind:value={status}
+                options={statusOptions}
+                onchange={syncUrl}
+              />
+              <Select
+                data-testid="keys-sort"
+                aria-label={$t('Sort by')}
+                bind:value={sort}
+                options={sortOptions}
+                onchange={syncUrl}
+              />
+            {/snippet}
+            {#snippet end()}
+              <h2 class="text-body font-semibold tabular-nums text-ink" data-testid="keys-count">
+                {filtered
+                  ? $t('{shown} of {total} keys', { shown: visible.length, total: keys.length })
+                  : $t('{n} keys', { n: keys.length })}
+              </h2>
+              {#if filtered}
+                <button type="button" class="link-inline" onclick={clearFilters}
+                  >{$t('Clear filters')}</button
+                >
+              {/if}
+            {/snippet}
+          </Toolbar>
+        </div>
         <DataTable
           {columns}
           rows={visible}
