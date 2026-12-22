@@ -2,6 +2,7 @@
   import { tick, untrack } from 'svelte';
   import BrandIcon from '../BrandIcon.svelte';
   import Disclosure from '../Disclosure.svelte';
+  import { clientIconName } from '../icons.js';
   import RouteTrail from './RouteTrail.svelte';
   import { decidedByLabel, type TrailDeps, type TrailDetail } from './route-trail.js';
   import { describeSelection, selectionRows } from './selection.js';
@@ -47,6 +48,9 @@
     request: {
       /** The client application when known; the key name is shown when it is not. */
       client: string | null;
+      /** The recorded `client_kind` (picks the logo); the key name is the stand-in when it is
+       *  absent or `unknown`. */
+      clientKind?: string | null;
       key: string | null;
       /** `Chat`, `Responses`, `Messages` or `Gemini`, already in the viewer's language. */
       protocol: string | null;
@@ -346,7 +350,11 @@
         <div class="stage-node" data-stage-node="request" data-testid="stage-request">
           <p class="stage-node-label">{t('Request')}</p>
           <div class="flex min-w-0 items-center gap-2.5">
-            <BrandIcon kind="client" name={request.client ?? request.key} size="lg" />
+            <BrandIcon
+              kind="client"
+              name={clientIconName(request.clientKind, request.client ?? request.key)}
+              size="lg"
+            />
             <div class="min-w-0">
               <p class="truncate text-body font-semibold text-ink" data-testid="stage-request-name">
                 {request.client ?? request.key ?? '—'}

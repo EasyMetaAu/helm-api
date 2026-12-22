@@ -238,5 +238,5 @@
     'Already tried for this request',
   )}{$t('The conversation belongs to another account')}{$t('Busy with other requests')}{$t(
     'Lower priority than the chosen account',
-  )}{$t('Paid credits are a last resort')}
+  )}{$t('Paid credits are a last resort')}{$t('Browser')}{$t('Other client')}
 {/if}

@@ -11,6 +11,16 @@ describe('Card', () => {
     expect(screen.getByTestId('card-body')).toBeInTheDocument();
   });
 
+  it('is a named region only when asked for one', () => {
+    const { unmount } = render(CardHarness);
+    expect(screen.queryByRole('region')).toBeNull();
+    unmount();
+    render(CardHarness, { region: 'Upstream usage' });
+    expect(screen.getByRole('region', { name: 'Upstream usage' })).toBe(
+      screen.getByTestId('card-under-test'),
+    );
+  });
+
   it('puts the muted meta after the title, separated by a middle dot', () => {
     render(CardHarness, { meta: 'Weekly window' });
     const header = screen.getByTestId('card-under-test').querySelector('header');

@@ -1,5 +1,7 @@
 <script lang="ts">
   import {
+    Card,
+    CardGrid,
     createPagedLoader,
     EmptyState,
     InfiniteSentinel,
@@ -17,7 +19,7 @@
   import type { ApiKeyView } from '$lib/api/keys.js';
   import RangeBar from '$lib/components/RangeBar.svelte';
   import RefreshControl from '$lib/components/RefreshControl.svelte';
-  import RequestsTable from '$lib/components/RequestsTable.svelte';
+  import RecentRequests from '$lib/components/RecentRequests.svelte';
   import {
     DEFAULT_FILTERS,
     filtersToSearch,
@@ -453,11 +455,12 @@
 {/snippet}
 
 {#snippet total()}
-  {#if paged.total !== null}
-    <span data-testid="requests-total" class="tabular-nums">
-      {$t('{total} requests', { total: formatNumber(paged.total, $locale) })}
-    </span>
-  {/if}
+  <!-- The count is the card's heading: the toolbar row is the card header. -->
+  <h2 data-testid="requests-total" class="text-body font-semibold tabular-nums text-ink">
+    {paged.total !== null
+      ? $t('{total} requests', { total: formatNumber(paged.total, $locale) })
+      : $t('Requests')}
+  </h2>
   {#if anyActive}
     <button type="button" data-testid="filter-reset" class="link-inline" onclick={clearAll}
       >{$t('Clear filters')}</button
@@ -465,12 +468,16 @@
   {/if}
 {/snippet}
 
+<!-- Canvas + two cards: the filters (one toolbar row, then the chips of the filters it does not
+     show), and the list. The list card owns its edges; its rows load as the end marker nears
+     the screen. -->
 <Page
   title={$t('Requests')}
   description={$t(
     'Routing trail for each request — classification layer, lane, served model, fallbacks, cost and errors. Keys are shown by prefix only.',
   )}
   testid="requests"
+  canvas
 >
   {#snippet secondary()}
     <RangeBar
@@ -479,6 +486,7 @@
       bind:end={customEnd}
       active={customActive}
       max={today}
+      variant="segmented"
       onselect={selectRange}
       onapply={applyCustom}
       onclear={clearCustom}
@@ -489,94 +497,107 @@
     </RangeBar>
   {/snippet}
 
-  <Toolbar
-    start={filters}
-    end={total}
-    {activeCount}
-    filtersLabel={$t('Filters')}
-    closeLabel={$t('Close')}
-    testid="requests-toolbar"
-  />
-
-  {#if hasChips}
-    <div class="flex flex-wrap items-center gap-2" data-testid="active-filters">
-      {#if data.filters.decidedBy}
-        {@render chip('decided-by', $t(enumLabel('decidedBy', data.filters.decidedBy)), () =>
-          go({ decidedBy: undefined }),
-        )}
-      {/if}
-      {#if data.filters.lane}
-        <span data-testid="lane-filter-chip" class="filter-chip">
-          <span class="text-ink-muted">{$t('Lane')}:</span>
-          <span class="truncate font-medium">{data.filters.lane}</span>
-          <button
-            type="button"
-            data-testid="lane-filter-clear"
-            class="filter-chip-remove"
-            aria-label={$t('Clear')}
-            onclick={() => go({ lane: undefined })}>&times;</button
-          >
-        </span>
-      {/if}
-      {#if data.filters.sessionRef}
-        <span data-testid="session-filter-chip" class="filter-chip">
-          <span class="text-ink-muted">{$t('Session')}:</span>
-          <span class="truncate font-mono font-medium">{data.filters.sessionRef}</span>
-          <button
-            type="button"
-            data-testid="session-filter-clear"
-            class="filter-chip-remove"
-            aria-label={$t('Clear')}
-            onclick={() => go({ sessionRef: undefined })}>&times;</button
-          >
-        </span>
-      {/if}
-    </div>
-  {/if}
-
-  {#if paged.items.length > 0}
-    <RequestsTable
-      items={paged.items}
-      {detailHref}
-      onKeyFilter={(id) => go({ keyId: id })}
-      onSessionFilter={filterSession}
-      variant="full"
-    />
-  {:else if !paged.loading && !paged.error}
-    <EmptyState
-      testid="requests-empty"
-      title={$t('No requests match these filters.')}
-      description={$t('Try widening the date range or clearing filters.')}
-    />
-  {/if}
-
-  {#if paged.loading}
-    <div
-      data-testid="requests-loading"
-      class="flex items-center justify-center gap-2 py-4 text-body text-ink-muted"
-      role="status"
-    >
-      <svg class="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
-        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"
-        ></circle>
-        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v4a4 4 0 0 0-4 4H4Z"
-        ></path>
-      </svg>
-      {$t('Loading…')}
-    </div>
-  {:else if paged.error}
-    <div class="flex flex-col items-center gap-2 py-4 text-body text-ink-muted">
-      <p class="alert-error" data-testid="requests-error">{$t('Could not load requests.')}</p>
-      <button
-        type="button"
-        data-testid="requests-retry"
-        class="btn-secondary"
-        onclick={() => void loader.retry()}>{$t('Retry')}</button
+  <CardGrid testid="requests-grid">
+    <Card padding="none" testid="requests-list-card">
+      <div
+        class="flex flex-col gap-3 px-[var(--space-card)] py-3 {paged.items.length > 0
+          ? 'border-b border-border-hair'
+          : ''}"
+        data-testid="requests-filters-card"
       >
-    </div>
-  {/if}
+        <Toolbar
+          start={filters}
+          end={total}
+          {activeCount}
+          filtersLabel={$t('Filters')}
+          closeLabel={$t('Close')}
+          testid="requests-toolbar"
+        />
 
-  {#if !paged.done && !paged.error}
-    <InfiniteSentinel watch={paged.items.length} onvisible={() => void loader.loadMore()} />
-  {/if}
+        {#if hasChips}
+          <div class="flex flex-wrap items-center gap-2" data-testid="active-filters">
+            {#if data.filters.decidedBy}
+              {@render chip('decided-by', $t(enumLabel('decidedBy', data.filters.decidedBy)), () =>
+                go({ decidedBy: undefined }),
+              )}
+            {/if}
+            {#if data.filters.lane}
+              <span data-testid="lane-filter-chip" class="filter-chip">
+                <span class="text-ink-muted">{$t('Lane')}:</span>
+                <span class="truncate font-medium">{data.filters.lane}</span>
+                <button
+                  type="button"
+                  data-testid="lane-filter-clear"
+                  class="filter-chip-remove"
+                  aria-label={$t('Clear')}
+                  onclick={() => go({ lane: undefined })}>&times;</button
+                >
+              </span>
+            {/if}
+            {#if data.filters.sessionRef}
+              <span data-testid="session-filter-chip" class="filter-chip">
+                <span class="text-ink-muted">{$t('Session')}:</span>
+                <span class="truncate font-mono font-medium">{data.filters.sessionRef}</span>
+                <button
+                  type="button"
+                  data-testid="session-filter-clear"
+                  class="filter-chip-remove"
+                  aria-label={$t('Clear')}
+                  onclick={() => go({ sessionRef: undefined })}>&times;</button
+                >
+              </span>
+            {/if}
+          </div>
+        {/if}
+      </div>
+
+      {#if paged.items.length > 0}
+        <RecentRequests
+          items={paged.items}
+          {detailHref}
+          onKeyFilter={(id) => go({ keyId: id })}
+          onSessionFilter={filterSession}
+          detailed
+        />
+      {:else if !paged.loading && !paged.error}
+        <div class="px-[var(--space-card)] pb-4">
+          <EmptyState
+            testid="requests-empty"
+            title={$t('No requests match these filters.')}
+            description={$t('Try widening the date range or clearing filters.')}
+          />
+        </div>
+      {/if}
+
+      {#if paged.loading}
+        <div
+          data-testid="requests-loading"
+          class="flex items-center justify-center gap-2 py-4 text-body text-ink-muted"
+          role="status"
+        >
+          <svg class="h-4 w-4 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"
+            ></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v4a4 4 0 0 0-4 4H4Z"
+            ></path>
+          </svg>
+          {$t('Loading…')}
+        </div>
+      {:else if paged.error}
+        <div class="flex flex-col items-center gap-2 py-4 text-body text-ink-muted">
+          <p class="alert-error" data-testid="requests-error">{$t('Could not load requests.')}</p>
+          <button
+            type="button"
+            data-testid="requests-retry"
+            class="btn-secondary"
+            onclick={() => void loader.retry()}>{$t('Retry')}</button
+          >
+        </div>
+      {/if}
+
+      {#if !paged.done && !paged.error}
+        <InfiniteSentinel watch={paged.items.length} onvisible={() => void loader.loadMore()} />
+      {/if}
+    </Card>
+  </CardGrid>
 </Page>

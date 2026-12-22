@@ -1,5 +1,7 @@
 <script lang="ts">
   import {
+    Card,
+    CardGrid,
     createPagedLoader,
     FactGrid,
     InfiniteSentinel,
@@ -7,9 +9,10 @@
     Page,
     type PagedState,
     rankModels,
-    Section,
     SectionNav,
     StatStrip,
+    TrendLegend,
+    trendLegend,
     trendPoints,
   } from '@helm/ui';
   import { onMount, untrack } from 'svelte';
@@ -26,7 +29,7 @@
   import KeyStatus from '$lib/components/KeyStatus.svelte';
   import ModelDonut from '$lib/components/ModelDonut.svelte';
   import RangeBar from '$lib/components/RangeBar.svelte';
-  import RequestsTable from '$lib/components/RequestsTable.svelte';
+  import RecentRequests from '$lib/components/RecentRequests.svelte';
   import TokenTrendChart from '$lib/components/TokenTrendChart.svelte';
   import type { TrendBucket } from '$lib/dashboard-chart.js';
   import {
@@ -220,6 +223,13 @@
       })),
       { otherLabel: $t('Other') },
     ),
+  );
+  const legend = $derived(
+    trendLegend({
+      input: $t('Input tokens'),
+      cached: $t('Cached tokens'),
+      output: $t('Output tokens'),
+    }),
   );
   const usageStats = $derived([
     {
@@ -465,12 +475,42 @@
   </span>
 {/snippet}
 
+{#snippet usageActions()}
+  <RangeBar
+    range={data.filters.range}
+    bind:start={customStart}
+    bind:end={customEnd}
+    active={customActive}
+    max={today}
+    variant="segmented"
+    onselect={selectRange}
+    onapply={applyCustom}
+    onclear={clearCustom}
+  />
+{/snippet}
+
+{#snippet trendLegendActions()}
+  <TrendLegend items={legend} />
+{/snippet}
+
+{#snippet requestsActions()}
+  {#if paged.total !== null}
+    <span data-testid="key-requests-total" class="text-body text-ink-muted">
+      {$t('{count} in window', { count: formatNumber(paged.total, $locale) })}
+    </span>
+  {/if}
+  <a data-testid="view-all-requests" class="link-inline text-body" href={viewAllRequestsHref}
+    >{$t('View all requests for this key')} →</a
+  >
+{/snippet}
+
 <Page
   title={key.name || $t('Unnamed')}
   description={key.role === 'root'
     ? $t('Management plane only — do not feed production traffic.')
     : undefined}
   testid="key-page"
+  canvas
 >
   {#snippet titleExtra()}
     <code class="font-mono text-body text-ink-muted">{key.prefix}</code>
@@ -524,107 +564,118 @@
     testid="key-sections"
   />
 
-  <Section id="overview" title={$t('Today')} testid="key-today">
-    {#snippet actions()}
-      <a
-        class="link-inline text-body"
-        href={sectionSearch('usage')}
-        onclick={(event) => jumpTo(event, 'usage')}>{$t('See usage')} →</a
-      >
-    {/snippet}
-    {#if data.todayUsage}
-      <StatStrip items={todayStats} min="8rem" />
-    {:else}
-      <p class="text-body text-ink-muted" data-testid="today-empty">
-        {$t('No requests from this key today.')}
-      </p>
-    {/if}
-    {#if budgetBar}
-      <div class="flex flex-col gap-1.5" data-testid="today-budget">
-        <div class="flex flex-wrap items-baseline justify-between gap-x-4 text-body">
-          <span class="text-ink-muted">{$t('Budget')} · {budgetBar.label}</span>
-          <span class="tabular-nums text-ink">{budgetBar.used} {$t('of')} {budgetBar.limit}</span>
-        </div>
-        <div
-          class="progress-track"
-          role="progressbar"
-          aria-label={$t('Budget')}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(budgetBar.percent)}
+  <!-- Canvas + cards on the 12-column grid: today (12), the three groups of settings (4 + 4 + 4
+       on a wide page, 6 + 6 then 12 on a laptop), this period's numbers (12) with the trend (8)
+       beside the model share (4), what the gateway remembered (12), then the requests (12).
+       The cards that the section bar scrolls to carry its anchors. -->
+  <CardGrid testid="key-grid">
+    <Card id="overview" title={$t('Today')} padding="none" testid="key-today">
+      {#snippet actions()}
+        <a
+          class="link-inline text-body"
+          href={sectionSearch('usage')}
+          onclick={(event) => jumpTo(event, 'usage')}>{$t('See usage')} →</a
         >
-          <div
-            class="progress-bar {budgetBar.percent >= 90
-              ? 'bg-danger'
-              : budgetBar.percent >= 75
-                ? 'bg-warning'
-                : 'bg-ink-faint'}"
-            style:width="{budgetBar.percent}%"
-          ></div>
-        </div>
-      </div>
-    {/if}
-  </Section>
-
-  <Section title={$t('Configuration')} testid="key-settings">
-    <Section title={$t('Access')} level={3}>
-      <FactGrid items={accessFacts} />
-    </Section>
-    <Section title={$t('Limits')} level={3}>
-      <FactGrid
-        items={limits.rows.map((row) =>
-          row.id === 'budget'
-            ? { label: row.label, content: budgetValue }
-            : { label: row.label, value: row.value },
-        )}
-      />
-      {#if limits.sentence}
-        <p class="text-body text-ink-muted" data-testid="key-limits-default">{limits.sentence}</p>
+      {/snippet}
+      {#if data.todayUsage}
+        <StatStrip items={todayStats} variant="cells" testid="key-today-stats" />
+      {:else}
+        <p class="p-[var(--space-card)] text-body text-ink-muted" data-testid="today-empty">
+          {$t('No requests from this key today.')}
+        </p>
       {/if}
-    </Section>
-    <Section title={$t('Content and memory')} level={3}>
+      {#if budgetBar}
+        <div
+          class="flex flex-col gap-1.5 border-t border-border-hair p-[var(--space-card)]"
+          data-testid="today-budget"
+        >
+          <div class="flex flex-wrap items-baseline justify-between gap-x-4 text-body">
+            <span class="text-ink-muted">{$t('Budget')} · {budgetBar.label}</span>
+            <span class="tabular-nums text-ink">{budgetBar.used} {$t('of')} {budgetBar.limit}</span>
+          </div>
+          <div
+            class="progress-track"
+            role="progressbar"
+            aria-label={$t('Budget')}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(budgetBar.percent)}
+          >
+            <div
+              class="progress-bar {budgetBar.percent >= 90
+                ? 'bg-danger'
+                : budgetBar.percent >= 75
+                  ? 'bg-warning'
+                  : 'bg-ink-faint'}"
+              style:width="{budgetBar.percent}%"
+            ></div>
+          </div>
+        </div>
+      {/if}
+    </Card>
+
+    <Card title={$t('Access')} span={{ base: 12, lg: 6, xl: 4 }} testid="key-access">
+      <FactGrid items={accessFacts} layout="rows" />
+    </Card>
+    <Card title={$t('Content and memory')} span={{ base: 12, lg: 6, xl: 4 }} testid="key-content">
       <FactGrid
         items={[
           { label: $t('Request content storage'), value: contentText },
           { label: $t('Memory'), content: memoryValue },
         ]}
+        layout="rows"
       />
-    </Section>
-  </Section>
-
-  <Section id="usage" title={$t('Usage')} testid="key-usage">
-    <RangeBar
-      range={data.filters.range}
-      bind:start={customStart}
-      bind:end={customEnd}
-      active={customActive}
-      max={today}
-      onselect={selectRange}
-      onapply={applyCustom}
-      onclear={clearCustom}
-    />
-
-    {#if stats.total === 0}
-      <!-- One calm message, not nine tiles of "0" and "—". -->
-      <div data-testid="key-usage-empty">
-        <p class="text-body text-ink">{$t('This key has no requests in the selected period.')}</p>
-        <p class="text-body text-ink-muted">
-          {$t('Try a longer period to see its earlier usage.')}
-        </p>
+    </Card>
+    <Card title={$t('Limits')} span={{ base: 12, xl: 4 }} testid="key-limits-card">
+      <div class="flex flex-col gap-3">
+        <FactGrid
+          items={limits.rows.map((row) =>
+            row.id === 'budget'
+              ? { label: row.label, content: budgetValue }
+              : { label: row.label, value: row.value },
+          )}
+          min="13rem"
+        />
+        {#if limits.sentence}
+          <p class="text-body text-ink-muted" data-testid="key-limits-default">
+            {limits.sentence}
+          </p>
+        {/if}
       </div>
-    {:else}
-      <StatStrip items={usageStats} min="10rem" />
+    </Card>
 
-      <Section title={$t('Token usage over time')} level={3} testid="trend-card">
+    <Card id="usage" title={$t('Usage')} actions={usageActions} padding="none" testid="key-usage">
+      {#if stats.total === 0}
+        <!-- One calm message, not nine tiles of "0" and "—". -->
+        <div class="p-[var(--space-card)]" data-testid="key-usage-empty">
+          <p class="text-body text-ink">
+            {$t('This key has no requests in the selected period.')}
+          </p>
+          <p class="text-body text-ink-muted">
+            {$t('Try a longer period to see its earlier usage.')}
+          </p>
+        </div>
+      {:else}
+        <StatStrip items={usageStats} variant="cells" testid="key-usage-stats" />
+      {/if}
+    </Card>
+
+    {#if stats.total > 0}
+      <Card
+        title={$t('Token usage over time')}
+        actions={trendLegendActions}
+        span={{ base: 12, lg: 8 }}
+        testid="trend-card"
+      >
         {#if trend.length > 0}
-          <TokenTrendChart points={trend} bucket={data.bucket} />
+          <TokenTrendChart points={trend} bucket={data.bucket} legend={false} />
         {:else}
           <p class="text-body text-ink-muted">
             {$t('No token usage recorded in this window yet.')}
           </p>
         {/if}
-      </Section>
-      <Section title={$t('Tokens by model')} level={3} testid="model-share-card">
+      </Card>
+      <Card title={$t('Tokens by model')} span={{ base: 12, lg: 4 }} testid="model-share-card">
         {#if ranking.top.length > 0}
           <ModelShare
             top={ranking.top}
@@ -645,64 +696,54 @@
             {$t('No token usage recorded in this window yet.')}
           </p>
         {/if}
-      </Section>
+      </Card>
     {/if}
-  </Section>
 
-  <Section id="memory" title={$t('Memory')} testid="key-memory-section">
     <KeyMemoryTab {key} />
-  </Section>
 
-  <Section
-    id="requests"
-    title={$t('Requests')}
-    description={$t('The period chosen under Usage applies here too.')}
-    testid="key-requests"
-  >
-    {#snippet actions()}
-      <a data-testid="view-all-requests" class="link-inline text-body" href={viewAllRequestsHref}
-        >{$t('View all requests for this key')} →</a
-      >
-    {/snippet}
-    {#if !requestsNear}
-      <!-- Fires once the section is near the screen: that is when the first batch loads. -->
-      <InfiniteSentinel onvisible={() => (requestsNear = true)} />
-    {/if}
-    {#if paged.total !== null}
-      <p data-testid="key-requests-total" class="text-body text-ink-muted">
-        {$t('{count} in window', { count: formatNumber(paged.total, $locale) })}
-      </p>
-    {/if}
+    <Card
+      id="requests"
+      title={$t('Requests')}
+      meta={$t('The period chosen under Usage applies here too.')}
+      actions={requestsActions}
+      padding={paged.items.length > 0 ? 'none' : 'md'}
+      testid="key-requests"
+    >
+      {#if !requestsNear}
+        <!-- Fires once the section is near the screen: that is when the first batch loads. -->
+        <InfiniteSentinel onvisible={() => (requestsNear = true)} />
+      {/if}
 
-    {#if paged.items.length > 0}
-      <RequestsTable items={paged.items} {detailHref} {sessionHref} showKey={false} variant="key" />
-    {:else if requestsNear && !paged.loading && !paged.error}
-      <p class="text-body text-ink-muted" data-testid="key-requests-empty">
-        {$t('No requests for this key in the selected window.')}
-      </p>
-    {/if}
-
-    {#if paged.loading}
-      <div
-        data-testid="key-requests-loading"
-        class="flex items-center justify-center gap-2 py-4 text-body text-ink-muted"
-        role="status"
-      >
-        {$t('Loading…')}
-      </div>
-    {:else if paged.error}
-      <div class="flex flex-col items-center gap-2 py-4 text-body text-ink-muted">
-        <p class="alert-error" data-testid="key-requests-error">
-          {$t('Could not load requests.')}
+      {#if paged.items.length > 0}
+        <RecentRequests items={paged.items} {detailHref} {sessionHref} showKey={false} detailed />
+      {:else if requestsNear && !paged.loading && !paged.error}
+        <p class="text-body text-ink-muted" data-testid="key-requests-empty">
+          {$t('No requests for this key in the selected window.')}
         </p>
-        <button type="button" class="btn-secondary" onclick={() => void loader.retry()}
-          >{$t('Retry')}</button
-        >
-      </div>
-    {/if}
+      {/if}
 
-    {#if requestsNear && !paged.done && !paged.error}
-      <InfiniteSentinel watch={paged.items.length} onvisible={() => void loader.loadMore()} />
-    {/if}
-  </Section>
+      {#if paged.loading}
+        <div
+          data-testid="key-requests-loading"
+          class="flex items-center justify-center gap-2 py-4 text-body text-ink-muted"
+          role="status"
+        >
+          {$t('Loading…')}
+        </div>
+      {:else if paged.error}
+        <div class="flex flex-col items-center gap-2 py-4 text-body text-ink-muted">
+          <p class="alert-error" data-testid="key-requests-error">
+            {$t('Could not load requests.')}
+          </p>
+          <button type="button" class="btn-secondary" onclick={() => void loader.retry()}
+            >{$t('Retry')}</button
+          >
+        </div>
+      {/if}
+
+      {#if requestsNear && !paged.done && !paged.error}
+        <InfiniteSentinel watch={paged.items.length} onvisible={() => void loader.loadMore()} />
+      {/if}
+    </Card>
+  </CardGrid>
 </Page>

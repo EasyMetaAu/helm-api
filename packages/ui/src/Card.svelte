@@ -28,9 +28,12 @@
     fit = false,
     level = 2,
     id,
+    region,
     testid,
     children,
   }: {
+    /** Makes the card a named landmark (`<section aria-label>`): for a card that is a page's own area. */
+    region?: string;
     /** The anchor a `SectionNav` scrolls to. */
     id?: string;
     title?: string;
@@ -56,8 +59,10 @@
   // Without a span a card takes the whole row, so a card outside a CardGrid still fills it.
 </script>
 
-<div
+<svelte:element
+  this={region ? 'section' : 'div'}
   {id}
+  aria-label={region}
   data-ui="card"
   data-testid={testid}
   data-padding={padding === 'none' ? 'none' : undefined}
@@ -89,4 +94,4 @@
   {#if footer}
     <footer class="ui-card-foot">{@render footer()}</footer>
   {/if}
-</div>
+</svelte:element>

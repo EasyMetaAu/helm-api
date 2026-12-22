@@ -86,6 +86,10 @@ export interface RequestListItem {
   // not measured (non-streaming, or a legacy record) → the cell renders '—'.
   tps: number | null;
   error_class?: string;
+  // The client application the backend recognised (`claude_code`, `codex`, `curl`, ...).
+  // `unknown` on a row recorded before the backend kept it; absent when the backend predates
+  // the field. Telemetry only: it picks the client logo, never a rule.
+  client_kind?: string | null;
 }
 
 // Per-request token accounting for the UI (mirrors the gateway's DecisionRecord
@@ -238,6 +242,9 @@ export interface RequestDetail {
   // True generation throughput (tokens/sec) = output ÷ generation window; null = not
   // measured (non-streaming / legacy) → '—'.
   tps: number | null;
+  // The recognised client application (see RequestListItem.client_kind); drives the logo on
+  // the routing stage. null/absent on an older backend or record.
+  client_kind?: string | null;
   // Served-stream generation window (ms): first→last forwarded chunk. null for
   // non-streaming / legacy. Shown alongside TPS so the operator sees the denominator.
   generation_ms: number | null;
@@ -284,6 +291,8 @@ export interface RawDecisionRecord {
   // Which client protocol the request arrived on (openai_chat / anthropic_messages /
   // openai_responses / gemini); null/absent on older records.
   protocol?: string | null;
+  // Which client tool sent it (claude_code / codex / curl / … / unknown); absent on older records.
+  client_kind?: string | null;
   reasoning_effort?: string | null;
   request_body_bytes?: number | null;
   request_content_mode?: 'none' | 'payload' | 'session';
@@ -643,6 +652,7 @@ export function toListItem(raw: RawDecisionRecord): RequestListItem {
     // True throughput (output ÷ generation time); null → '—' for non-streaming/legacy.
     tps: computeTps(raw),
     error_class: errorClass ?? undefined,
+    client_kind: nonEmptyString(raw.client_kind),
   };
 }
 
@@ -834,6 +844,7 @@ export function toDetail(raw: RawDecisionRecord): RequestDetail {
     // True throughput + its denominator + the companion TTFB, for the detail card.
     // All null on a non-streaming / legacy record → each renders '—'.
     tps: computeTps(raw),
+    client_kind: nonEmptyString(raw.client_kind),
     generation_ms: typeof raw.generation_ms === 'number' ? raw.generation_ms : null,
     ttfb_ms: computeTtfbMs(raw),
   };

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { EmptyState, StatStrip } from '@helm/ui';
+  import { Card, EmptyState, StatStrip } from '@helm/ui';
   import { base } from '$app/paths';
   import { getMemoryStats, type MemoryStats, resolveKey } from '$lib/api/memory.js';
   import type { ApiKeyView } from '$lib/api/keys.js';
@@ -11,7 +11,13 @@
   // key (its account and default project scope) plus the way into the memory page, already
   // filtered to this key. Both reads are existing admin APIs; a failed read shows a short
   // note instead of breaking the page (the link still works).
-  let { key }: { key: ApiKeyView } = $props();
+  let {
+    key,
+    span,
+  }: {
+    key: ApiKeyView;
+    span?: { base?: number; md?: number; lg?: number; xl?: number; xxl?: number };
+  } = $props();
 
   let stats = $state<MemoryStats | null>(null);
   let loading = $state(true);
@@ -65,40 +71,55 @@
   );
 </script>
 
-<div class="flex flex-col gap-4" data-testid="key-memory">
-  <p class="text-body text-ink-muted">
-    {$t(
-      'What the gateway has remembered for this key. Memory is shared by everything that uses the same account and project.',
-    )}
-  </p>
+<!-- One card on the key page's grid (the page picks its width). It is the target of the section
+     bar's "Memory" link. -->
+{#snippet openMemory()}
+  <a class="btn-secondary" data-testid="open-memory" href={memoryHref}
+    >{$t('View memory for this key')} →</a
+  >
+{/snippet}
 
-  {#if loading}
-    <div class="text-body text-ink-muted" role="status">{$t('Loading…')}</div>
-  {:else if failed}
-    <p class="alert-error" data-testid="key-memory-error">
-      {$t('Could not load the memory summary.')}
-    </p>
-  {:else if stats}
-    <StatStrip {items} />
-    <p class="text-caption text-ink-muted">
-      {$t('Last learned')}: {lastLearned ? formatTimestamp(lastLearned, $locale) : '—'}
-    </p>
-    {#if empty}
-      <div data-testid="key-memory-empty">
-        <EmptyState
-          title={key.memory_mode === 'off'
-            ? $t('Memory is off for this key and nothing has been remembered yet.')
-            : $t(
-                'Nothing remembered yet. Facts appear here after this key has had a few conversations.',
-              )}
-        />
+<Card id="memory" title={$t('Memory')} {span} actions={openMemory} testid="key-memory-section">
+  <!-- A wide card puts the sentence and the numbers on one row; a narrow one stacks them. The
+       way in sits on the card header. -->
+  <div
+    class="flex flex-col gap-4 @3xl:flex-row @3xl:items-center @3xl:justify-between @3xl:gap-10"
+    data-testid="key-memory"
+  >
+    <div class="flex min-w-0 flex-col gap-1.5 @3xl:max-w-md">
+      <p class="text-body text-ink-muted">
+        {$t(
+          'What the gateway has remembered for this key. Memory is shared by everything that uses the same account and project.',
+        )}
+      </p>
+      {#if stats}
+        <p class="text-caption text-ink-muted">
+          {$t('Last learned')}: {lastLearned ? formatTimestamp(lastLearned, $locale) : '—'}
+        </p>
+      {/if}
+    </div>
+
+    {#if loading}
+      <div class="text-body text-ink-muted" role="status">{$t('Loading…')}</div>
+    {:else if failed}
+      <p class="alert-error" data-testid="key-memory-error">
+        {$t('Could not load the memory summary.')}
+      </p>
+    {:else if stats}
+      <div class="@3xl:w-[32rem] @3xl:shrink-0">
+        <StatStrip {items} min="8rem" />
       </div>
     {/if}
-  {/if}
-
-  <div>
-    <a class="btn-secondary" data-testid="open-memory" href={memoryHref}
-      >{$t('View memory for this key')} →</a
-    >
   </div>
-</div>
+  {#if empty}
+    <div class="mt-4" data-testid="key-memory-empty">
+      <EmptyState
+        title={key.memory_mode === 'off'
+          ? $t('Memory is off for this key and nothing has been remembered yet.')
+          : $t(
+              'Nothing remembered yet. Facts appear here after this key has had a few conversations.',
+            )}
+      />
+    </div>
+  {/if}
+</Card>

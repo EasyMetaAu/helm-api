@@ -507,15 +507,43 @@ describe('key page: one flat page', () => {
     expect(screen.queryAllByRole('tab')).toHaveLength(0);
     expect(
       screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent?.trim()),
-    ).toEqual(expect.arrayContaining(['Today', 'Configuration', 'Usage', 'Memory', 'Requests']));
+    ).toEqual(
+      expect.arrayContaining([
+        'Today',
+        'Access',
+        'Limits',
+        'Content and memory',
+        'Usage',
+        'Memory',
+        'Requests',
+      ]),
+    );
     for (const id of [
       'key-today',
-      'key-settings',
+      'key-access',
+      'key-limits-card',
+      'key-content',
       'key-usage',
       'key-memory-section',
       'key-requests',
     ]) {
       expect(screen.getByTestId(id)).toBeInTheDocument();
+    }
+  });
+
+  it('is a canvas page of cards, each one a single object, none inside another', () => {
+    render(KeyDetailPage, { data: pageData() });
+    expect(screen.getByTestId('key-page')).toHaveAttribute('data-canvas', 'true');
+    const grid = screen.getByTestId('key-grid');
+    const cards = Array.from(grid.querySelectorAll('[data-ui="card"]'));
+    expect(cards.length).toBeGreaterThanOrEqual(7);
+    for (const card of cards) expect(card.parentElement?.closest('[data-ui="card"]')).toBeNull();
+  });
+
+  it('keeps the section anchors on the cards the bar scrolls to', () => {
+    render(KeyDetailPage, { data: pageData() });
+    for (const id of ['overview', 'usage', 'memory', 'requests']) {
+      expect(document.getElementById(id)).toHaveAttribute('data-ui', 'card');
     }
   });
 
@@ -585,10 +613,11 @@ describe('key page: today and configuration', () => {
         }),
       }),
     });
-    const settings = within(screen.getByTestId('key-settings'));
-    expect(settings.getByRole('heading', { name: /configuration/i })).toBeInTheDocument();
+    const settings = within(screen.getByTestId('key-grid'));
     expect(
-      settings.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent?.trim()),
+      ['key-access', 'key-limits-card', 'key-content'].map((id) =>
+        within(screen.getByTestId(id)).getByRole('heading').textContent?.trim(),
+      ),
     ).toEqual(['Access', 'Limits', 'Content and memory']);
     expect(settings.getByText('balanced')).toBeInTheDocument();
     expect(settings.getByText('Only through lanes')).toBeInTheDocument();
@@ -602,7 +631,7 @@ describe('key page: today and configuration', () => {
 
   it('collapses limits left at their default into one sentence, not five "unlimited" rows', () => {
     render(KeyDetailPage, { data: pageData() });
-    const settings = within(screen.getByTestId('key-settings'));
+    const settings = within(screen.getByTestId('key-grid'));
     expect(screen.getByTestId('key-limits-default')).toHaveTextContent(
       'All limits follow the system default (unlimited).',
     );
@@ -622,14 +651,14 @@ describe('key page: today and configuration', () => {
     expect(screen.getByTestId('key-limits-default')).toHaveTextContent(
       'The other limits follow the system default (unlimited).',
     );
-    expect(within(screen.getByTestId('key-settings')).getByText('Concurrency')).toBeInTheDocument();
+    expect(within(screen.getByTestId('key-grid')).getByText('Concurrency')).toBeInTheDocument();
   });
 
   it('shows a limit that follows a REAL system default, with its value', () => {
     render(KeyDetailPage, {
       data: pageData({ rateDefaults: { enabled: true, rpm: 120, tpm: 0 } }),
     });
-    const settings = within(screen.getByTestId('key-settings'));
+    const settings = within(screen.getByTestId('key-grid'));
     expect(settings.getByText('Requests per minute')).toBeInTheDocument();
     expect(settings.getByText('Follows system default (120)')).toBeInTheDocument();
     expect(settings.queryByText('Tokens per minute')).toBeNull();
@@ -639,7 +668,7 @@ describe('key page: today and configuration', () => {
     render(KeyDetailPage, {
       data: pageData({ key: keyView({ allowed_lanes: null, allow_custom_model: true }) }),
     });
-    const settings = within(screen.getByTestId('key-settings'));
+    const settings = within(screen.getByTestId('key-grid'));
     expect(settings.getByText('All lanes')).toBeInTheDocument();
     expect(settings.getByText('Can use any model directly')).toBeInTheDocument();
   });

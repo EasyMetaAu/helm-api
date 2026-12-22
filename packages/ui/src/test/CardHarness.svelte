@@ -11,7 +11,9 @@
     padding = 'md',
     grid = false,
     fit = false,
+    region,
   }: {
+    region?: string;
     title?: string;
     meta?: string;
     span?: { base?: number; md?: number; lg?: number; xl?: number; xxl?: number };
@@ -33,6 +35,7 @@
     {span}
     {padding}
     {fit}
+    {region}
     actions={withActions ? actions : undefined}
     footer={withFooter ? footer : undefined}
     testid="card-under-test"
