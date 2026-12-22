@@ -378,7 +378,6 @@
         {/if}
         {#if showInCodex}<span class="badge-neutral">Codex</span>{/if}
         {#if showInClaude}<span class="badge-neutral">Claude Code</span>{/if}
-        {#if sharedPriority}<span class="badge-rules">{$t('In pool')}</span>{/if}
         {#if requireTools}<span class="badge-neutral">{$t('Require tools')}</span>{/if}
         {#if requireJson}<span class="badge-neutral">{$t('Require JSON')}</span>{/if}
       </div>

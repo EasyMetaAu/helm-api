@@ -197,10 +197,15 @@ test.describe("admin config pages", () => {
     const rows = page.getByTestId("dimension-row");
     await expect(rows.first()).toBeVisible();
     const toggle = page.getByTestId("dimensions-toggle");
-    // The shipped classifier has more than 12 dimensions.
-    await expect(rows).toHaveCount(12);
+    // The shipped classifier has more than 12 dimensions that raise complexity: that group
+    // shows 12 of them (the lowering group is drawn beside it), and the button opens the rest.
+    await expect(page.getByTestId("dimension-group-up").getByTestId("dimension-row")).toHaveCount(
+      12,
+    );
+    await expect(page.getByTestId("dimension-group-down")).toBeVisible();
+    const folded = await rows.count();
     await toggle.click();
-    expect(await rows.count()).toBeGreaterThan(12);
+    expect(await rows.count()).toBeGreaterThan(folded);
     await page.waitForTimeout(300);
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
   });

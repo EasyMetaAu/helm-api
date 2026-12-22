@@ -10,6 +10,26 @@
 @source '../node_modules/layerchart/dist';
 
 @layer components {
+  /* The one-line summary of a routing rule: the condition and the lane columns are sized to
+     the longest row by the policies page (`--policy-cond` / `--policy-lane`, in ch), so they
+     line up across rows without a fixed share of the width; the extras follow, and the free
+     space sits before the chevron. One column on a narrow row. */
+  .policy-summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+    column-gap: 1rem;
+    row-gap: 0.25rem;
+  }
+  @container (width >= 48rem) {
+    .policy-summary {
+      grid-template-columns:
+        minmax(0, var(--policy-cond, 18rem))
+        minmax(0, var(--policy-lane, 12rem))
+        minmax(0, 1fr);
+    }
+  }
+
   /* A permission a key has (not a restriction on it): muted text, an outline, no fill, so the
      filled `.badge-neutral` tags next to it are the ones that catch the eye. */
   .badge-quiet {

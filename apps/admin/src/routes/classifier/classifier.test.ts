@@ -154,6 +154,32 @@ describe('classifier page', () => {
     expect(table.querySelectorAll('input, select, textarea, button')).toHaveLength(0);
   });
 
+  it('splits the dimensions into two compact groups, "Raises" (up) and "Lowers" (down) complexity, with no Direction column', () => {
+    const cfg = config();
+    cfg.rules.dimensions = [
+      { name: 'code_density', weight: 0.3, direction: 'up' },
+      { name: 'math_symbols', weight: 0.8, direction: 'up' },
+      { name: 'verbosity', weight: -0.2, direction: 'down' },
+    ];
+    renderPage(cfg);
+    const up = screen.getByTestId('dimension-group-up');
+    const down = screen.getByTestId('dimension-group-down');
+    expect(within(up).getByRole('heading', { name: /Raises complexity/ })).toBeInTheDocument();
+    expect(within(down).getByRole('heading', { name: /Lowers complexity/ })).toBeInTheDocument();
+    expect(within_text(up, 'code_density')).toBe(true);
+    expect(within_text(up, 'math_symbols')).toBe(true);
+    expect(within_text(up, 'verbosity')).toBe(false);
+    expect(within_text(down, 'verbosity')).toBe(true);
+    expect(within(up).getAllByTestId('dimension-row')).toHaveLength(2);
+    expect(within(down).getAllByTestId('dimension-row')).toHaveLength(1);
+    // The weight sits beside the name; the old three-column table (Direction) is gone.
+    expect(screen.queryByText('Direction')).not.toBeInTheDocument();
+    // Two groups side by side once the card is wide enough (a laptop), stacked below that.
+    expect(screen.getByTestId('dimension-table').className).toContain('@4xl:grid-cols-2');
+    // A group with nothing in it is not drawn.
+    expect(screen.queryByTestId('dimension-group-neutral')).not.toBeInTheDocument();
+  });
+
   it('shows every dimension of a short list at once, with the title, the intro and no toggle', () => {
     renderPage(config());
     const heading = screen.getByRole('heading', { name: 'Rule dimensions' });
@@ -177,11 +203,11 @@ describe('classifier page', () => {
     expect(screen.getAllByTestId('dimension-row')).toHaveLength(12);
     expect(screen.getByText('dimension_12')).toBeInTheDocument();
     expect(screen.queryByText('dimension_13')).not.toBeInTheDocument();
-    // The card header carries the full count.
+    // The card header carries the total; the group header carries its own count.
     const heading = screen.getByRole('heading', { name: 'Rule dimensions' });
     expect(
-      within(heading.closest('[data-ui="card"]') as HTMLElement).getByText('42'),
-    ).toBeInTheDocument();
+      within(heading.closest('[data-ui="card"]') as HTMLElement).getAllByText('42'),
+    ).toHaveLength(2);
 
     const toggle = screen.getByRole('button', { name: 'Show all 42 dimensions' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');

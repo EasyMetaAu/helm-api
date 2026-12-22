@@ -8,6 +8,7 @@
   import PolicyRow from '$lib/components/PolicyRow.svelte';
   import RoutingFlow from '$lib/components/RoutingFlow.svelte';
   import { t } from '$lib/i18n';
+  import { policyColumnWidths } from '$lib/policy-summary.js';
 
   // Data comes from `+page.ts`'s load (mocked via the `data` prop in tests).
   // The page owns the ORDERED working list — order IS the match priority
@@ -58,6 +59,15 @@
 
   const AUTO_SCROLL_EDGE_PX = 72;
   const AUTO_SCROLL_MAX_STEP_PX = 18;
+
+  // The condition and lane columns are as wide as the longest row needs, the same for every
+  // row, so they line up without leaving wide gaps (the free space sits before the chevron).
+  const columns = $derived(
+    policyColumnWidths(
+      policyRows.map((row) => row.policy),
+      $t,
+    ),
+  );
 
   function updateRow(index: number, next: Policy): void {
     policyRows = policyRows.map((row, i) =>
@@ -332,7 +342,11 @@
       {/if}
 
       {#key resetNonce}
-        <div class="flex flex-col border-t border-border-hair">
+        <div
+          class="flex flex-col border-t border-border-hair"
+          style:--policy-cond={columns.cond}
+          style:--policy-lane={columns.lane}
+        >
           {#each policyRows as row, i (row.key)}
             <PolicyRow
               policy={row.policy}

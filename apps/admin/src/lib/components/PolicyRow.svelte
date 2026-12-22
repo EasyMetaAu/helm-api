@@ -14,6 +14,7 @@
   } from '$lib/api/policies.js';
   import { t } from '$lib/i18n';
   import { enumLabel } from '$lib/format/enum-labels.js';
+  import { policyConditionText } from '$lib/policy-summary.js';
 
   // Single ordered policy row: a pure "condition → action" editor. It owns NO
   // matching logic (first-match resolution lives in headless core, Principle 1/Principle 5);
@@ -102,14 +103,7 @@
 
   // One plain sentence for the header: "When Coding · Simple → economy", with the JSON
   // and reasoning-effort conditions as badges. Stored values never show.
-  const conditionText = $derived(
-    [
-      match.task_type ? $t(enumLabel('taskType', match.task_type)) : undefined,
-      match.complexity ? $t(enumLabel('complexity', match.complexity)) : undefined,
-    ]
-      .filter(Boolean)
-      .join(' · ') || $t('any request'),
-  );
+  const conditionText = $derived(policyConditionText(match, $t));
 
   // The row is one line; the editor opens on click. A rule that was just added, or the
   // one a request detail linked to, starts open.
@@ -192,7 +186,7 @@
     >
       <span
         data-testid="policy-summary"
-        class="grid min-w-0 flex-1 grid-cols-1 items-center gap-x-4 gap-y-1 text-body text-ink-body @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)_minmax(0,2fr)]"
+        class="policy-summary min-w-0 flex-1 text-body text-ink-body"
       >
         <span class="min-w-0 truncate">
           <span class="text-ink-muted">{$t('When')}</span>

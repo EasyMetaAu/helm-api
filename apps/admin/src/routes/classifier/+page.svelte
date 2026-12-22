@@ -235,7 +235,7 @@
         title={$t('Classifier settings')}
         meta={$t('Settings take effect after saving; no restart is needed.')}
         level={3}
-        span={{ base: 12 }}
+        span={{ base: 12, xxl: 4 }}
         fit
       >
         <div class="grid gap-x-10 gap-y-4 @3xl:grid-cols-2">
@@ -301,7 +301,7 @@
         title={$t('Rule dimensions')}
         meta={String(cfg.rules.dimensions.length)}
         level={3}
-        span={{ base: 12 }}
+        span={{ base: 12, xxl: 8 }}
       >
         <div class="flex flex-col gap-4">
           <p class="text-caption text-ink-muted">

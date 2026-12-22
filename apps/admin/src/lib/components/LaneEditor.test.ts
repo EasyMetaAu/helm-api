@@ -381,6 +381,8 @@ describe('LaneEditor', () => {
     expect(within(items[0]).getByText('In pool')).toBeInTheDocument();
     expect(within(items[1]).getByText('Lane · fallback')).toBeInTheDocument();
     expect(screen.getByTestId('primary-pool-badge')).toHaveTextContent('In pool');
+    // The per-model tags already say it: no lone "In pool" chip under the list.
+    expect(within(screen.getByTestId('lane-flags')).queryByText('In pool')).not.toBeInTheDocument();
 
     await fireEvent.click(toggle);
     expect('shared_account_priority' in onchange.mock.lastCall?.[0]).toBe(false);

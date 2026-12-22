@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { chooseValue, shownLabel } from '$lib/test/select';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -80,6 +82,29 @@ describe('policies page', () => {
     expect(note).not.toBe(rules);
     expect(note.parentElement).toBe(rules.parentElement);
     expect(rules.parentElement?.classList.contains('ui-card-grid')).toBe(true);
+  });
+
+  it('sizes the condition and lane columns to the longest row, shared by every row (aligned, no wide gaps)', async () => {
+    renderPage([
+      policy({ match: { task_type: 'coding', complexity: 'complex' }, use_lane: 'premium' }),
+      policy({ match: { task_type: 'chat' }, use_lane: 'balanced' }),
+    ]);
+    const list = screen.getAllByTestId('policy-row')[0].parentElement as HTMLElement;
+    const cond = Number.parseFloat(list.style.getPropertyValue('--policy-cond'));
+    const lane = Number.parseFloat(list.style.getPropertyValue('--policy-lane'));
+    // "When Coding · Complex" is 21 characters: the column fits it, but is not a fixed share.
+    expect(cond).toBeGreaterThanOrEqual(21);
+    expect(cond).toBeLessThanOrEqual(34);
+    expect(lane).toBeGreaterThanOrEqual('premium'.length);
+    expect(lane).toBeLessThanOrEqual(30);
+    expect(list.style.getPropertyValue('--policy-cond')).toMatch(/ch$/);
+    // Every row's summary is the shared grid that reads the same two variables.
+    for (const summary of screen.getAllByTestId('policy-summary')) {
+      expect(summary.classList.contains('policy-summary')).toBe(true);
+    }
+    const css = readFileSync(join(__dirname, '../../app.css'), 'utf8');
+    expect(css).toContain('var(--policy-cond');
+    expect(css).toContain('var(--policy-lane');
   });
 
   it('shows an empty list as one muted sentence with the way forward, not a dashed box', () => {
