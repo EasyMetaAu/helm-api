@@ -17,12 +17,25 @@
     legend = true,
   }: { points: TrendPoint[]; bucket: TrendBucket; legend?: boolean } = $props();
 
-  const ticks = $derived(trendAxisTicks(points));
+  // A narrow chart (phone) keeps fewer time labels so neighbours never touch.
+  let width = $state(0);
+  const ticks = $derived(trendAxisTicks(points, width > 0 && width < 480 ? 3 : 7));
   // Both charts reserve the same left AND right gutter so their plots line up on x. The right
   // gutter is wide enough for half of the last x-axis label (centred on the end of the plot,
   // e.g. "6:46 AM"), so the label is drawn whole instead of cut off at the chart edge.
   const PAD_TOP = { left: 48, right: 28, top: 6, bottom: 4 };
   const PAD_BAND = { left: 48, right: 28, top: 4, bottom: 22 };
+
+  // Each chart draws only once its own box is measured and larger than its padding: LayerChart
+  // plots in (box - padding), so an unmeasured (0) box would give a negative <rect> size.
+  let topBox = $state({ w: 0, h: 0 });
+  let bandBox = $state({ w: 0, h: 0 });
+  const fits = (
+    box: { w: number; h: number },
+    pad: { left: number; right: number; top: number; bottom: number },
+  ) => box.w > pad.left + pad.right && box.h > pad.top + pad.bottom;
+  const topReady = $derived(points.length > 0 && fits(topBox, PAD_TOP));
+  const bandReady = $derived(points.length > 0 && fits(bandBox, PAD_BAND));
 
   // Axis numbers and times at the 12px floor (the chart default is 10px).
   const TICK_LABEL = { class: 'text-[12px]' };
@@ -104,7 +117,11 @@
 
 <!-- The chart re-measures itself after a resize; until then its old, wider drawing must be
      clipped here, not push the page sideways. -->
-<div data-testid="token-trend" class="flex min-w-0 flex-col gap-2 overflow-x-clip">
+<div
+  data-testid="token-trend"
+  class="flex h-full min-w-0 flex-col gap-2 overflow-x-clip"
+  bind:clientWidth={width}
+>
   {#if legend}
     <ul class="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-ink-muted">
       <li class="flex items-center gap-1.5">
@@ -124,36 +141,57 @@
   <!-- LayerChart reads series labels and axis formatters once at mount, so a locale
        change must remount it or the labels stay in the old language. -->
   {#key $locale}
-    <div class="h-48 @min-[48rem]:h-64">
-      <AreaChart
-        data={points}
-        x={(d) => d.date}
-        series={topSeries}
-        axis="y"
-        padding={PAD_TOP}
-        props={{ yAxis: { ticks: 4, format: formatTokens, tickLabelProps: TICK_LABEL } }}
-      >
-        <svelte:fragment slot="tooltip" let:x>
-          <Tooltip.Root let:data>{@render tip(data, x(data))}</Tooltip.Root>
-        </svelte:fragment>
-      </AreaChart>
+    <!-- The input chart takes the height the card has to give (a neighbour can be taller). -->
+    <!-- A sensible height, not the whole card: it may grow with a taller neighbour, but only
+         up to 21rem, so the chart is never stretched into a tall empty plot. -->
+    <!-- The wrapper only has a min-height, so a `height: 100%` child would collapse to 0 inside
+         an auto-height parent (a plain section). The chart is absolutely filled into it instead,
+         which is definite in both a card and a section. -->
+    <div
+      class="relative min-h-48 flex-1 @min-[48rem]:min-h-72 @min-[48rem]:max-h-[21rem]"
+      bind:clientWidth={topBox.w}
+      bind:clientHeight={topBox.h}
+    >
+      {#if topReady}
+        <div class="absolute inset-0">
+          <AreaChart
+            data={points}
+            x={(d) => d.date}
+            series={topSeries}
+            axis="y"
+            padding={PAD_TOP}
+            props={{ yAxis: { ticks: 4, format: formatTokens, tickLabelProps: TICK_LABEL } }}
+          >
+            <svelte:fragment slot="tooltip" let:x>
+              <Tooltip.Root let:data>{@render tip(data, x(data))}</Tooltip.Root>
+            </svelte:fragment>
+          </AreaChart>
+        </div>
+      {/if}
     </div>
-    <div class="h-[72px]" data-testid="token-trend-output">
-      <AreaChart
-        data={points}
-        x={(d) => d.date}
-        series={bandSeries}
-        padding={PAD_BAND}
-        grid={false}
-        props={{
-          xAxis: { ticks, format: axisFormat, tickLabelProps: TICK_LABEL },
-          yAxis: { ticks: 2, format: formatTokens, tickLabelProps: TICK_LABEL },
-        }}
-      >
-        <svelte:fragment slot="tooltip" let:x>
-          <Tooltip.Root let:data>{@render tip(data, x(data))}</Tooltip.Root>
-        </svelte:fragment>
-      </AreaChart>
+    <div
+      class="h-[72px]"
+      data-testid="token-trend-output"
+      bind:clientWidth={bandBox.w}
+      bind:clientHeight={bandBox.h}
+    >
+      {#if bandReady}
+        <AreaChart
+          data={points}
+          x={(d) => d.date}
+          series={bandSeries}
+          padding={PAD_BAND}
+          grid={false}
+          props={{
+            xAxis: { ticks, format: axisFormat, tickLabelProps: TICK_LABEL },
+            yAxis: { ticks: 2, format: formatTokens, tickLabelProps: TICK_LABEL },
+          }}
+        >
+          <svelte:fragment slot="tooltip" let:x>
+            <Tooltip.Root let:data>{@render tip(data, x(data))}</Tooltip.Root>
+          </svelte:fragment>
+        </AreaChart>
+      {/if}
     </div>
   {/key}
 </div>

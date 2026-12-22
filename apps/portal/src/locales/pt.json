@@ -1328,5 +1328,21 @@
   "The other budgets are unlimited.": "Os demais orçamentos são ilimitados.",
   "Your key has no spend, token or request limit.": "Esta chave não tem limite de gasto, tokens nem solicitações.",
   "Show {count} more models": "Mostrar mais {count} modelos",
-  "Show fewer models": "Mostrar menos modelos"
+  "Show fewer models": "Mostrar menos modelos",
+  "No model answered this request": "Nenhum modelo respondeu a esta solicitação",
+  "{model} started answering, but the response was cut off": "{model} começou a responder, mas a resposta foi cortada",
+  "{model} answered in {time} on the first try": "{model} respondeu em {time} na primeira tentativa",
+  "{model} answered in {time} after 1 fallback": "{model} respondeu em {time} após 1 fallback",
+  "{model} answered in {time} after {count} fallbacks": "{model} respondeu em {time} após {count} fallbacks",
+  "Answered": "Respondeu",
+  "Cut off": "Cortada",
+  "Not reached": "Não chegou a ser tentado",
+  "Decided": "Decidiu",
+  "Ran, did not decide": "Executou, sem decidir",
+  "Candidates, in fallback order": "Candidatos, em ordem de fallback",
+  "Attempts": "Tentativas",
+  "Step by step": "Passo a passo",
+  "Policy": "Política",
+  "Responses": "Responses",
+  "Rules": "Regras"
 }

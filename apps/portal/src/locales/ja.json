@@ -1328,5 +1328,21 @@
   "The other budgets are unlimited.": "ほかの予算は無制限です。",
   "Your key has no spend, token or request limit.": "このキーには、支出・トークン・リクエスト数の上限がありません。",
   "Show {count} more models": "さらに {count} 件のモデルを表示",
-  "Show fewer models": "モデルを折りたたむ"
+  "Show fewer models": "モデルを折りたたむ",
+  "No model answered this request": "このリクエストに応答したモデルはありません",
+  "{model} started answering, but the response was cut off": "{model} が回答を始めましたが、応答が途中で切れました",
+  "{model} answered in {time} on the first try": "{model} が {time} で、最初の試行で応答しました",
+  "{model} answered in {time} after 1 fallback": "{model} が {time} で、1 回のフォールバック後に応答しました",
+  "{model} answered in {time} after {count} fallbacks": "{model} が {time} で、{count} 回のフォールバック後に応答しました",
+  "Answered": "応答済み",
+  "Cut off": "途中で切断",
+  "Not reached": "未到達",
+  "Decided": "決定した",
+  "Ran, did not decide": "実行したが決定せず",
+  "Candidates, in fallback order": "候補（フォールバック順）",
+  "Attempts": "試行回数",
+  "Step by step": "ステップごとに見る",
+  "Policy": "ポリシー",
+  "Responses": "Responses",
+  "Rules": "ルール"
 }

@@ -1328,5 +1328,21 @@
   "The other budgets are unlimited.": "The other budgets are unlimited.",
   "Your key has no spend, token or request limit.": "Your key has no spend, token or request limit.",
   "Show {count} more models": "Show {count} more models",
-  "Show fewer models": "Show fewer models"
+  "Show fewer models": "Show fewer models",
+  "No model answered this request": "No model answered this request",
+  "{model} started answering, but the response was cut off": "{model} started answering, but the response was cut off",
+  "{model} answered in {time} on the first try": "{model} answered in {time} on the first try",
+  "{model} answered in {time} after 1 fallback": "{model} answered in {time} after 1 fallback",
+  "{model} answered in {time} after {count} fallbacks": "{model} answered in {time} after {count} fallbacks",
+  "Answered": "Answered",
+  "Cut off": "Cut off",
+  "Not reached": "Not reached",
+  "Decided": "Decided",
+  "Ran, did not decide": "Ran, did not decide",
+  "Candidates, in fallback order": "Candidates, in fallback order",
+  "Attempts": "Attempts",
+  "Step by step": "Step by step",
+  "Policy": "Policy",
+  "Responses": "Responses",
+  "Rules": "Rules"
 }

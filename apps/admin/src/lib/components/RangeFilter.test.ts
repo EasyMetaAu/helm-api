@@ -28,4 +28,23 @@ describe('RangeFilter', () => {
     await fireEvent.click(screen.getByTestId('range-yesterday'));
     expect(onChange).toHaveBeenCalledExactlyOnceWith('yesterday');
   });
+
+  describe('segmented variant', () => {
+    it('renders one sliding-thumb radio group with the same testids', () => {
+      render(RangeFilter, { props: { value: '7d', onChange: vi.fn(), variant: 'segmented' } });
+      expect(screen.getByRole('radiogroup')).toBeInTheDocument();
+      for (const key of ['today', 'yesterday', '7d', '30d', 'all']) {
+        expect(screen.getByTestId(`range-${key}`)).toHaveAttribute('role', 'radio');
+      }
+      expect(screen.getByTestId('range-7d')).toHaveAttribute('aria-checked', 'true');
+      expect(screen.getByTestId('range-today')).toHaveAttribute('aria-checked', 'false');
+    });
+
+    it('reports a click through onChange', async () => {
+      const onChange = vi.fn();
+      render(RangeFilter, { props: { value: 'all', onChange, variant: 'segmented' } });
+      await fireEvent.click(screen.getByTestId('range-30d'));
+      expect(onChange).toHaveBeenCalledExactlyOnceWith('30d');
+    });
+  });
 });

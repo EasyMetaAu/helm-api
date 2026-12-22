@@ -1328,5 +1328,21 @@
   "The other budgets are unlimited.": "其余额度不限。",
   "Your key has no spend, token or request limit.": "这把密钥没有花费、Token 或请求数限制。",
   "Show {count} more models": "再显示 {count} 个模型",
-  "Show fewer models": "收起模型"
+  "Show fewer models": "收起模型",
+  "No model answered this request": "没有模型回答这个请求",
+  "{model} started answering, but the response was cut off": "{model} 开始回答，但响应被中断了",
+  "{model} answered in {time} on the first try": "{model} 用时 {time}，一次就回答成功",
+  "{model} answered in {time} after 1 fallback": "{model} 用时 {time}，经过 1 次备用后回答",
+  "{model} answered in {time} after {count} fallbacks": "{model} 用时 {time}，经过 {count} 次备用后回答",
+  "Answered": "已回答",
+  "Cut off": "被中断",
+  "Not reached": "未尝试",
+  "Decided": "已决定",
+  "Ran, did not decide": "已运行，未做决定",
+  "Candidates, in fallback order": "候选模型（按备用顺序）",
+  "Attempts": "尝试次数",
+  "Step by step": "逐步查看",
+  "Policy": "策略",
+  "Responses": "Responses 接口",
+  "Rules": "规则"
 }

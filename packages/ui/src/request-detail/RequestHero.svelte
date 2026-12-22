@@ -2,10 +2,10 @@
   import StatStrip from '../StatStrip.svelte';
   import type { ConclusionTone } from './conclusion.js';
 
-  // The one hero of a request's detail page: the outcome in one plain sentence on a tinted
-  // band (no border), with the numbers that matter as a flat stat strip beneath it. A
-  // failure turns the band red and the reason is the first thing read. Nothing else on the
-  // page repeats these numbers.
+  // The one hero of a request's detail page: the outcome in one plain sentence on a card (a
+  // failure turns the border red and the card softly red, so the reason is the first thing
+  // read), with the numbers that matter as one strip of divided cells beneath it. Nothing else
+  // on the page repeats these numbers.
   let {
     tone,
     text,
@@ -26,7 +26,11 @@
   } = $props();
 
   const surface = $derived(
-    tone === 'danger' ? 'bg-danger-soft' : tone === 'warning' ? 'bg-warning-soft' : 'bg-canvas',
+    tone === 'danger'
+      ? 'border-danger/30 bg-danger-soft'
+      : tone === 'warning'
+        ? 'border-warning/40 bg-warning-soft'
+        : 'border-border-frame bg-surface',
   );
   const dot = $derived(
     tone === 'danger'
@@ -43,9 +47,9 @@
   data-testid="conclusion-bar"
   data-ui="hero"
   data-tone={tone}
-  class="flex flex-col gap-4 rounded-container px-(--space-panel) py-4 {surface}"
+  class="ui-card overflow-hidden {surface}"
 >
-  <div class="flex items-start gap-2.5">
+  <div class="flex items-start gap-2.5" style="padding: var(--space-card)">
     <span class="mt-2 size-2 shrink-0 rounded-full {dot}" aria-hidden="true"></span>
     <div class="min-w-0">
       <p
@@ -60,5 +64,9 @@
       {/if}
     </div>
   </div>
-  <StatStrip items={stats} min="5.5rem" />
+  {#if stats.length > 0}
+    <div class="border-t border-border-hair bg-surface">
+      <StatStrip items={stats} variant="cells" />
+    </div>
+  {/if}
 </div>

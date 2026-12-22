@@ -1,12 +1,11 @@
 <script lang="ts">
   import {
-    CHART_COLORS,
+    Card,
+    CardGrid,
     EmptyState,
     ModelShare,
     Page,
     rankModels,
-    Section,
-    SectionRow,
     StatStrip,
     TrendLegend,
     trendLegend,
@@ -22,7 +21,7 @@
   import OverviewAttention from '$lib/components/OverviewAttention.svelte';
   import RangeBar from '$lib/components/RangeBar.svelte';
   import RefreshControl from '$lib/components/RefreshControl.svelte';
-  import RequestsTable from '$lib/components/RequestsTable.svelte';
+  import RecentRequests from '$lib/components/RecentRequests.svelte';
   import TokenTrendChart from '$lib/components/TokenTrendChart.svelte';
   import type { TrendBucket } from '$lib/dashboard-chart.js';
   import {
@@ -90,6 +89,10 @@
   // The label says exactly that so a morning "↓43%" is not misread as an outage.
   const comparisonLabel = $derived(
     data.range === 'yesterday' ? $t('vs the full day before') : $t("vs yesterday's full day"),
+  );
+  // The card shows the short form; the exact baseline wording is the hover text.
+  const comparisonShort = $derived(
+    data.range === 'yesterday' ? $t('vs the day before') : $t('vs yesterday'),
   );
 
   // ── Charts (presentation shaping lives in @helm/ui, shared with the portal) ──
@@ -228,14 +231,35 @@
   ) {
     if (!d || d.pct === null) return undefined;
     return {
-      text: `${Math.abs(d.pct)}% ${comparisonLabel}`,
+      text: `${Math.abs(d.pct)}% ${comparisonShort}`,
       trend: d.pct >= 0 ? ('up' as const) : ('down' as const),
-      title:
+      title: `${
         data.range === 'yesterday'
           ? $t('Day before yesterday: {value}', { value: fmt(d.base) })
-          : $t('Yesterday: {value}', { value: fmt(d.base) }),
+          : $t('Yesterday: {value}', { value: fmt(d.base) })
+      } · ${comparisonLabel}`,
     };
   }
+
+  const tokensTitle = $derived(
+    [
+      `${$t('Input')} ${formatTokens(stats.inputTokens)}`,
+      `${$t('Output')} ${formatTokens(stats.outputTokens)}`,
+      `${$t('Cached')} ${formatTokens(stats.cachedTokens)}`,
+      ...(stats.cacheHitRate !== null
+        ? [$t('Hit rate: {rate}', { rate: `${stats.cacheHitRate}%` })]
+        : []),
+    ].join(' · '),
+  );
+
+  const tokensSplit = $derived(
+    `${$t('In')} ${formatTokens(stats.inputTokens)} · ${$t('Out')} ${formatTokens(stats.outputTokens)}`,
+  );
+  const tokensCached = $derived(
+    `${$t('Cached')} ${formatTokens(stats.cachedTokens)}${
+      stats.cacheHitRate !== null ? ` (${stats.cacheHitRate}%)` : ''
+    }`,
+  );
 
   const statItems = $derived([
     {
@@ -299,31 +323,33 @@
 {/snippet}
 
 {#snippet tokensHint()}
-  <span class="flex flex-wrap gap-x-2">
-    <span>{$t('Input')} {formatTokens(stats.inputTokens)}</span>
-    <span>{$t('Output')} {formatTokens(stats.outputTokens)}</span>
-    <span>{$t('Cached')} {formatTokens(stats.cachedTokens)}</span>
-  </span>
-  <!-- Hidden when the window had no input tokens (rate is null): never "—%". -->
-  {#if stats.cacheHitRate !== null}
-    <span class="block">{$t('Hit rate: {rate}', { rate: `${stats.cacheHitRate}%` })}</span>
-  {/if}
+  <!-- Two short lines that fit a narrow cell; the full wording and the hit rate are the hover
+       text. The rate is hidden when the window had no input tokens (null): never "—%". -->
+  <span class="stat-cell-line" title={tokensTitle}>{tokensSplit}</span>
+  <span class="stat-cell-line" title={tokensTitle}>{tokensCached}</span>
 {/snippet}
 
 {#snippet trendLegendActions()}
   <TrendLegend items={legend} />
 {/snippet}
 
-<!-- One column, top to bottom: the page head (title, window and refresh on the right, the
-     alert line under the title), the checklist on a fresh instance, the numbers strip, the
-     trend, tokens by model as ranked bars, then the recent requests at the page's full width.
-     Sections never share a row. -->
+{#snippet viewAllAction()}
+  <a class="link-inline text-body font-medium" href={viewAllHref}>
+    {$t('View all')} →
+  </a>
+{/snippet}
+
+<!-- Canvas + cards on a 12-column grid: the checklist on a fresh instance, the numbers as ONE
+     strip card, then the trend (8) beside tokens by model (4) on a wide page, then the recent
+     requests across the full width. The page head carries the title, the window (a segmented
+     control) and refresh; the alert line sits under the title. -->
 <Page
   title={$t('Overview')}
   description={$t(
     'A live snapshot of how the gateway is routing requests right now, plus shortcuts to manage it.',
   )}
   testid="overview"
+  canvas
 >
   {#snippet meta()}
     {#await data.sources then sources}
@@ -337,6 +363,7 @@
       bind:end={customEnd}
       active={customActive}
       max={today}
+      variant="segmented"
       onselect={selectRange}
       onapply={applyCustom}
       onclear={clearCustom}
@@ -349,23 +376,29 @@
     </RangeBar>
   {/snippet}
 
-  {#await data.sources then sources}
-    <OnboardingChecklist state={onboardingFor(sources)} onlanes={markLanesVisited} />
-  {/await}
+  <CardGrid testid="overview-grid">
+    {#await data.sources then sources}
+      <OnboardingChecklist state={onboardingFor(sources)} onlanes={markLanesVisited} />
+    {/await}
 
-  <StatStrip items={statItems} testid="overview-stats" />
+    <Card padding="none" testid="overview-stats-card">
+      <StatStrip items={statItems} variant="cells" testid="overview-stats" />
+    </Card>
 
-  <!-- Stacked below ~103rem of page; trend (3/5) and model share (2/5) side by side above it. -->
-  <SectionRow testid="charts-row">
-    <Section title={$t('Token usage over time')} actions={trendLegendActions} testid="trend-card">
+    <Card
+      title={$t('Token usage over time')}
+      actions={trendLegendActions}
+      span={{ base: 12, lg: 8 }}
+      testid="trend-card"
+    >
       {#if trend.length > 0}
         <TokenTrendChart points={trend} bucket={data.bucket} legend={false} />
       {:else}
         <EmptyState title={$t('No token usage recorded in this window yet.')} />
       {/if}
-    </Section>
+    </Card>
 
-    <Section title={$t('Tokens by model')} testid="model-share-card">
+    <Card title={$t('Tokens by model')} span={{ base: 12, lg: 4 }} testid="model-share-card">
       {#if ranking.top.length > 0}
         <ModelShare
           top={ranking.top}
@@ -384,27 +417,24 @@
       {:else}
         <EmptyState title={$t('No token usage recorded in this window yet.')} />
       {/if}
-    </Section>
-  </SectionRow>
+    </Card>
 
-  <Section
-    title={$t('Recent requests')}
-    description={$t('The latest requests and how the gateway picked a lane for each one.')}
-    testid="recent-requests"
-  >
-    {#snippet actions()}
-      <a class="link-inline text-body font-medium" href={viewAllHref}>
-        {$t('View all')} →
-      </a>
-    {/snippet}
-    {#if recent.length === 0}
-      <EmptyState
-        title={$t(
-          'No requests recorded yet. Point a client at the gateway to see routing activity here.',
-        )}
-      />
-    {:else}
-      <RequestsTable items={recent} {detailHref} keyHref={keyFilterHref} variant="recent" />
-    {/if}
-  </Section>
+    <Card
+      title={$t('Recent requests')}
+      meta={$t('The latest requests and how the gateway picked a lane for each one.')}
+      actions={viewAllAction}
+      padding={recent.length === 0 ? 'md' : 'none'}
+      testid="recent-requests"
+    >
+      {#if recent.length === 0}
+        <EmptyState
+          title={$t(
+            'No requests recorded yet. Point a client at the gateway to see routing activity here.',
+          )}
+        />
+      {:else}
+        <RecentRequests items={recent} {detailHref} keyHref={keyFilterHref} />
+      {/if}
+    </Card>
+  </CardGrid>
 </Page>

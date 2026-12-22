@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { registerCanvasPage } from './canvas.js';
   import Callout from './Callout.svelte';
   import PageHeader from './PageHeader.svelte';
   import Tabs from './Tabs.svelte';
@@ -26,6 +27,7 @@
     error,
     loadingLabel = 'Loading',
     retryLabel = 'Retry',
+    canvas = false,
     testid,
     children,
   }: {
@@ -49,14 +51,22 @@
     error?: { message: string; onretry?: () => void };
     loadingLabel?: string;
     retryLabel?: string;
+    /** v3: the page sits on the light grey canvas and is built from `Card`s in a `CardGrid`. */
+    canvas?: boolean;
     testid?: string;
     children: Snippet;
   } = $props();
+
+  // A canvas page tells the shell to paint its `<main>` grey while it is mounted.
+  $effect(() => {
+    if (canvas) return registerCanvasPage();
+  });
 </script>
 
 <div
   class="ui-page"
   data-ui="page"
+  data-canvas={canvas ? 'true' : undefined}
   data-testid={testid}
   aria-busy={state === 'loading' ? 'true' : undefined}
 >
