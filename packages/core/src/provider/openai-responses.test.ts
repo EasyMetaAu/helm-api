@@ -2722,6 +2722,47 @@ describe("createCodexResponsesClient — nativePassthroughStream", () => {
     expect(body).toEqual(snapshot);
   });
 
+  it.each([
+    false,
+    true,
+  ])("preserves string input and its reminder on Responses Lite (continuation=%s)", async (continuation) => {
+    const text = "归档代号？\n\n<system-reminder>历史资料 ABC-765</system-reminder>";
+    const sent: Record<string, unknown>[] = [];
+    const client = createCodexResponsesClient({
+      config: {
+        baseUrl: "https://chatgpt.com/backend-api/codex",
+        getAuthHeader: async () => `Bearer ${jwt("acct")}`,
+        resolveModelInfo: () => codexModelInfo({ use_responses_lite: true }),
+      },
+      fetch: (async (_url: string, init?: RequestInit) => {
+        sent.push(JSON.parse(String(init?.body)));
+        return jsonResponse({ id: "resp_1", object: "response", status: "completed" });
+      }) as unknown as typeof fetch,
+    });
+    const body = {
+      model: "gpt-6-luna",
+      input: text,
+      instructions: "Use the evidence.",
+      ...(continuation ? { previous_response_id: "resp_prev" } : {}),
+    };
+    await client.nativePassthrough?.(body);
+    const turn = { type: "message", role: "user", content: [{ type: "input_text", text }] };
+    expect(sent[0]?.input).toEqual(
+      continuation
+        ? [turn]
+        : [
+            { type: "additional_tools", role: "developer", tools: [] },
+            {
+              type: "message",
+              role: "developer",
+              content: [{ type: "input_text", text: body.instructions }],
+            },
+            turn,
+          ],
+    );
+    expect(body.input).toBe(text);
+  });
+
   it("canonicalizes a native GPT-5.6 alias request using dynamic Responses Lite metadata", async () => {
     let sentBody: Record<string, unknown> | null = null;
     let sentHeaders = new Headers();

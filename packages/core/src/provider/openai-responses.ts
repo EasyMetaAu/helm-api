@@ -2073,6 +2073,13 @@ function canonicalizeCodexNativeInput(
   }
 
   if (useResponsesLite) {
+    // Lite rebuilds input as items, including on incremental turns. Preserve
+    // the full user string (which can already contain a gateway reminder).
+    if (typeof sourceInput === "string") {
+      originalInput = [
+        { type: "message", role: "user", content: [{ type: "input_text", text: sourceInput }] },
+      ];
+    }
     if (isRecord(next.reasoning)) next.reasoning = { ...next.reasoning, context: "all_turns" };
     else if (forceStore && next.reasoning === undefined) next.reasoning = { context: "all_turns" };
     // Lite rejects non-empty reasoning `content` (max length 0). OpenAI items
