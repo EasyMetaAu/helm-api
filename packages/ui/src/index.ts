@@ -125,6 +125,37 @@ export { default as ModelShare } from './ModelShare.svelte';
 export { rankModels, trendLegend } from './chart/shape.js';
 export type { ModelRankRow, ModelRanking } from './chart/shape.js';
 export { default as TrendLegend } from './TrendLegend.svelte';
+// Memory (admin + portal): one look for the facts, the summary, the numbers and the dialog.
+export { default as MemoryStats } from './MemoryStats.svelte';
+export type { MemoryStatsInput, MemoryStatsLabels } from './MemoryStats.svelte';
+export { default as MemorySummaryCard } from './MemorySummaryCard.svelte';
+export type { MemorySummary, MemorySummaryLabels } from './MemorySummaryCard.svelte';
+export { default as MemoryFactsTable } from './MemoryFactsTable.svelte';
+export type {
+  MemoryFactRow,
+  MemoryFactsLabels,
+  MemoryFactStatusFilter,
+} from './MemoryFactsTable.svelte';
+export { default as MemoryFactForm } from './MemoryFactForm.svelte';
+export type { MemoryFactFormLabels, MemoryFactValues } from './MemoryFactForm.svelte';
+export { default as MemoryTrace } from './MemoryTrace.svelte';
+export type {
+  MemoryEvidenceRef,
+  MemoryTraceInput,
+  MemoryTraceLabels,
+} from './MemoryTrace.svelte';
+export {
+  IMPORTANCE_VALUES,
+  SKIP_REASON_TEXT,
+  THREAD_SOURCE_TEXT,
+  INBOUND_TEXT,
+  WRITEBACK_TEXT,
+  hasUniformImportance,
+  importanceLevel,
+  memoryParagraphs,
+  stuckOrBusy,
+} from './memory.js';
+export type { ImportanceLevel } from './memory.js';
 // The app frame shared by the admin and the portal (sidebar, top bar, phone tabs, route progress).
 export { default as AppShell } from './shell/AppShell.svelte';
 export { default as AppSidebar } from './shell/AppSidebar.svelte';

@@ -169,10 +169,10 @@ export function accessRows(
 
 export function memoryModeText(mode: Me["memory"]["mode"], tr: Tr): string {
   return mode === "inject"
-    ? tr("Records and brings it into chats")
+    ? tr("Record and use")
     : mode === "observe"
-      ? tr("Records only")
-      : tr("Not turned on");
+      ? tr("Record only")
+      : tr("Memory off");
 }
 
 /** What is stored of each request, and for how long. */

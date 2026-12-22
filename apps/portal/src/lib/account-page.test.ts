@@ -164,11 +164,9 @@ describe("access rows", () => {
 
 describe("content and memory words", () => {
   it("names the memory mode in plain words", () => {
-    expect(memoryModeText("off", tr)).toBe("Not turned on");
-    expect(memoryModeText("observe", tr)).toBe("Records only");
-    expect(memoryModeText("inject", tr)).toBe(
-      "Records and brings it into chats",
-    );
+    expect(memoryModeText("off", tr)).toBe("Memory off");
+    expect(memoryModeText("observe", tr)).toBe("Record only");
+    expect(memoryModeText("inject", tr)).toBe("Record and use");
   });
 
   it("names what is stored of each request and for how long", () => {

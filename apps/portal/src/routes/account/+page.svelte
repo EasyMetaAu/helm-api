@@ -6,6 +6,7 @@
     EmptyState,
     FactGrid,
     InfiniteSentinel,
+    MemoryStats as MemoryStatsStrip,
     ModelShare,
     Page,
     rankModels,
@@ -50,6 +51,7 @@
   import { errorText } from "$lib/errors";
   import { enumLabel } from "$lib/format/enum-labels";
   import { locale, t } from "$lib/i18n";
+  import { memoryStatsLabels } from "$lib/memory-labels";
   import {
     formatDurationMs,
     formatNumber,
@@ -437,34 +439,6 @@
     ];
   });
 
-  const memoryItems = $derived(
-    memoryStats
-      ? [
-          {
-            key: "facts",
-            label: $t("Remembered facts"),
-            value: formatNumber(memoryStats.storage.activeFacts, $locale),
-            testid: "memory-facts",
-          },
-          {
-            key: "reflections",
-            label: $t("Summaries"),
-            value: formatNumber(memoryStats.storage.activeReflections, $locale),
-            testid: "memory-reflections",
-          },
-          {
-            key: "threads",
-            label: $t("Conversations"),
-            value: formatNumber(memoryStats.storage.threads, $locale),
-          },
-        ]
-      : [],
-  );
-  const memoryLastLearned = $derived(
-    memoryStats?.activity.lastFactUpdatedAt ??
-      memoryStats?.activity.lastReflectionUpdatedAt ??
-      null,
-  );
   const memoryEmpty = $derived(
     memoryStats !== null &&
       memoryStats.storage.activeFacts === 0 &&
@@ -762,41 +736,45 @@
         id="memory"
         title={$t("Memory")}
         actions={openMemory}
+        padding="none"
         testid="account-memory"
       >
         <div
-          class="flex flex-col gap-4 @3xl:flex-row @3xl:items-center @3xl:justify-between @3xl:gap-10"
+          class="flex flex-col gap-1.5 p-[var(--space-card)] pt-0"
         >
-          <div class="flex min-w-0 flex-col gap-1.5 @3xl:flex-1">
-            <p class="text-body text-ink-muted">
-              {$t(
-                "What Helm has remembered for this key. Memory is shared by everything that uses the same project.",
-              )}
-            </p>
-            <p class="text-caption text-ink-muted">
-              {$t("Project")}: {me.memory.project_name ??
-                $t("Private to this key")}
-            </p>
-            {#if memoryStats}
-              <p class="text-caption text-ink-muted">
-                {$t("Last learned")}: {memoryLastLearned
-                  ? formatTimestamp(memoryLastLearned, $locale)
-                  : "—"}
-              </p>
-            {/if}
-          </div>
-          {#if memoryFailed}
-            <p class="alert-error" data-testid="account-memory-error">
-              {$t("Could not load the memory summary.")}
-            </p>
-          {:else if memoryStats}
-            <div class="@3xl:w-[32rem] @3xl:shrink-0">
-              <StatStrip items={memoryItems} min="8rem" />
-            </div>
-          {/if}
+          <p class="text-body text-ink-muted">
+            {$t(
+              "What Helm has remembered for this key. Memory is shared by everything that uses the same project.",
+            )}
+          </p>
+          <p class="text-caption text-ink-muted">
+            {$t("Shared with project")}: {me.memory.project_name ??
+              $t("Only this key uses it")}
+          </p>
         </div>
+        {#if memoryFailed}
+          <p
+            class="alert-error mx-[var(--space-card)] mb-[var(--space-card)]"
+            data-testid="account-memory-error"
+          >
+            {$t("Could not load the memory summary.")}
+          </p>
+        {:else if memoryStats}
+          <div class="border-t border-border-hair">
+            <MemoryStatsStrip
+              stats={memoryStats}
+              labels={memoryStatsLabels($t)}
+              formatNumber={(value) => formatNumber(value, $locale)}
+              formatTime={(iso) => formatTimestamp(iso, $locale)}
+              testid="account-memory-stats"
+            />
+          </div>
+        {/if}
         {#if memoryEmpty}
-          <div class="mt-4" data-testid="account-memory-empty">
+          <div
+            class="p-[var(--space-card)] pt-0"
+            data-testid="account-memory-empty"
+          >
             <EmptyState
               title={me.memory.mode === "off"
                 ? $t(

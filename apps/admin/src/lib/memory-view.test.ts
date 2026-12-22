@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { MemoryStats } from '$lib/api/memory.js';
 import {
   memorySearch,
-  memoryStatusSummary,
   parseMemoryQuery,
   parseScopeId,
   pickerMode,
@@ -14,7 +12,7 @@ import {
 
 const scope = { accountId: 'acct', projectId: 'proj-a', resourceId: null, threadId: null };
 
-const NO_FILTER = { search: '', status: 'active' } as const;
+const NO_FILTER = { search: '', status: 'active', add: false, fact: null } as const;
 
 describe('parseMemoryQuery', () => {
   it('opens the list on the Scope tab when the URL carries no state', () => {
@@ -67,6 +65,22 @@ describe('parseMemoryQuery', () => {
     expect(query.status).toBe('archived');
   });
 
+  it('reads the open dialog of a record: ?add=1 (new fact) or ?fact=<id> (edit one)', () => {
+    const add = parseMemoryQuery(new URLSearchParams('scope=acct%7Cproj-a%7C%7C&add=1'));
+    expect(add.add).toBe(true);
+    expect(add.fact).toBeNull();
+    const edit = parseMemoryQuery(new URLSearchParams('key=k1&fact=f-1&add=1'));
+    expect(edit.fact).toBe('f-1');
+    // Edit wins over add.
+    expect(edit.add).toBe(false);
+  });
+
+  it('ignores a dialog param on the list (there is no record to open it on)', () => {
+    const list = parseMemoryQuery(new URLSearchParams('add=1&fact=f-1'));
+    expect(list.add).toBe(false);
+    expect(list.fact).toBeNull();
+  });
+
   it('falls back to Active for an unknown status and trims the search', () => {
     const query = parseMemoryQuery(
       new URLSearchParams('scope=acct%7Cp%7C%7C&q=%20x%20&status=nope'),
@@ -117,8 +131,20 @@ describe('memorySearch', () => {
     expect(memorySearch(list({ search: 'blue', status: 'all' }))).toBe('');
   });
 
+  it('writes an open dialog (?add=1 or ?fact=<id>) only for a record', () => {
+    expect(memorySearch(list({ scope, add: true }))).toBe('scope=acct%7Cproj-a%7C%7C&add=1');
+    expect(memorySearch(list({ scope, fact: 'f 1' }))).toBe('scope=acct%7Cproj-a%7C%7C&fact=f+1');
+    // Editing wins over adding: one dialog at a time.
+    expect(memorySearch(list({ scope, add: true, fact: 'f1' }))).toBe(
+      'scope=acct%7Cproj-a%7C%7C&fact=f1',
+    );
+    expect(memorySearch(list({ add: true, fact: 'f1' }))).toBe('');
+  });
+
   it('round-trips every level through parse -> search -> parse', () => {
     const queries: MemoryQuery[] = [
+      list({ scope, add: true }),
+      list({ scope, fact: 'f 1/x', status: 'all', search: 'blue' }),
       list(),
       list({ tab: 'key' }),
       list({ tab: 'key', key: 'k 1/x' }),
@@ -132,70 +158,6 @@ describe('memorySearch', () => {
       const back = parseMemoryQuery(new URLSearchParams(memorySearch(query)));
       expect(back).toEqual(query);
     }
-  });
-});
-
-function stats(overrides: Partial<MemoryStats['queue']> = {}): MemoryStats {
-  return {
-    generatedAt: '2026-07-04T03:40:00.000Z',
-    scope: {},
-    storage: {
-      threads: 1,
-      messages: 1,
-      observations: 1,
-      facts: 0,
-      activeFacts: 0,
-      reflections: 0,
-      activeReflections: 0,
-    },
-    queue: {
-      pending: 0,
-      running: 0,
-      done: 0,
-      failed: 0,
-      open: 0,
-      staleRunning: 0,
-      oldestPendingAt: null,
-      oldestRunningAt: null,
-      newestDoneAt: '2026-07-04T03:39:20.000Z',
-      newestFailedAt: null,
-      byType: [],
-      ...overrides,
-    },
-    activity: {
-      lastMessageAt: '2026-07-04T03:20:00.000Z',
-      lastObservationAt: '2026-07-04T03:38:00.000Z',
-      lastFactUpdatedAt: null,
-      lastReflectionUpdatedAt: null,
-    },
-  } as MemoryStats;
-}
-
-describe('memoryStatusSummary', () => {
-  it('is unknown before stats arrive', () => {
-    expect(memoryStatusSummary(null)).toEqual({
-      health: 'unknown',
-      queueOpen: null,
-      lagMs: null,
-      lastActivityAt: null,
-    });
-  });
-
-  it('reports the open queue, the wait of the oldest pending job and the newest activity', () => {
-    const summary = memoryStatusSummary(
-      stats({ open: 5, pending: 5, oldestPendingAt: '2026-07-04T03:34:25.000Z' }),
-    );
-    expect(summary.queueOpen).toBe(5);
-    expect(summary.lagMs).toBe(
-      Date.parse('2026-07-04T03:40:00.000Z') - Date.parse('2026-07-04T03:34:25.000Z'),
-    );
-    expect(summary.lastActivityAt).toBe('2026-07-04T03:39:20.000Z');
-  });
-
-  it('is healthy while idle or running, and warns on stale jobs (the same rule as the status badge)', () => {
-    expect(memoryStatusSummary(stats()).health).toBe('ok');
-    expect(memoryStatusSummary(stats({ running: 2, open: 2 })).health).toBe('ok');
-    expect(memoryStatusSummary(stats({ staleRunning: 1 })).health).toBe('warn');
   });
 });
 

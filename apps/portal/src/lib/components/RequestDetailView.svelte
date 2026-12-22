@@ -1,5 +1,4 @@
 <script lang="ts">
-  import MemoryTrace from '../../../../admin/src/lib/components/MemoryTrace.svelte';
   import { mcpTool } from '$lib/api/client';
   import {
     buildConclusion,
@@ -9,6 +8,7 @@
     routeNote,
     EmptyState,
     FactGrid,
+    MemoryTrace,
     findNeighbors,
     neighborHref,
     Page,
@@ -47,12 +47,14 @@
   import {
     formatBytes,
     formatDurationMs,
+    formatNumber,
     formatTimestamp,
     formatTokens,
     formatTps,
     formatUsd,
   } from '$lib/format.js';
   import { locale, t } from '$lib/i18n';
+  import { memoryTraceLabels } from '$lib/memory-labels.js';
   import Conversation from '$lib/components/Conversation.svelte';
   import CostBreakdown from '$lib/components/CostBreakdown.svelte';
   import DecisionChain from '$lib/components/DecisionChain.svelte';
@@ -915,6 +917,8 @@
           {#if d.memory}
             {#key d.request_id}<MemoryTrace
                 memory={d.memory}
+                labels={memoryTraceLabels($t)}
+                formatNumber={(value) => formatNumber(value, $locale)}
                 read={(ref) => mcpTool<{ text: string }>('memory_open', { ref })}
               />{/key}
           {/if}

@@ -104,7 +104,7 @@ test("portal memory is a flat record page: filters live in the URL, rows load as
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/portal/memory");
   await expect(page.getByTestId("memory-switch")).toBeVisible();
-  await expect(page.getByTestId("reflection-row")).toContainText("backend engineer");
+  await expect(page.getByTestId("memory-reflections")).toContainText("backend engineer");
   // 25 rows first; the rest arrive as the table scrolls.
   const rows = page.getByTestId("fact-row");
   await expect(rows).toHaveCount(25);
@@ -182,7 +182,6 @@ test("Portal follows versioned references, keeps history separate and clears una
   });
   await page.goto("/portal/memory");
   const panel = page.getByTestId("evidence-search");
-  await panel.getByTestId("evidence-toggle").click();
   await panel.locator('input[type="search"]').fill("退款");
   await panel.getByRole("checkbox").press("Space");
   await expect(panel.getByRole("checkbox")).toBeChecked();
@@ -222,7 +221,6 @@ test("a second authorized Portal client reads a saved decision from the real sto
   );
   await page.goto("/portal/memory");
   const panel = page.getByTestId("evidence-search");
-  await panel.getByTestId("evidence-toggle").click();
   await panel.getByRole("searchbox").fill("青杉验收日期");
   await panel.locator('button[type="submit"]').click();
   await panel.getByRole("button", { name: answer }).click();

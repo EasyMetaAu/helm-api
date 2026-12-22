@@ -90,9 +90,9 @@
     'None',
   )}{$t('Minimal')}{$t('Low')}{$t('Medium')}{$t('High')}{$t('Extra high')}{$t('Max')}{$t(
     'Pinned model',
-  )}{$t('Off')}{$t('Observe')}{$t('Inject')}{$t('Standard key')}{$t('Admin key')}{$t('degrade')}{$t(
-    'reject',
-  )}{$t('Metadata only')}{$t('Full payload for every request')}{$t(
+  )}{$t('Off')}{$t('Memory off')}{$t('Record only')}{$t('Record and use')}{$t('Standard key')}{$t(
+    'Admin key',
+  )}{$t('degrade')}{$t('reject')}{$t('Metadata only')}{$t('Full payload for every request')}{$t(
     'Incremental transcript per session',
   )}{$t('Capturing memory')}{$t('Writing summaries')}{$t('Forgetting old memory')}{$t(
     'Building search index',
@@ -239,4 +239,22 @@
   )}{$t('The conversation belongs to another account')}{$t('Busy with other requests')}{$t(
     'Lower priority than the chosen account',
   )}{$t('Paid credits are a last resort')}{$t('Browser')}{$t('Other client')}
+  <!-- Memory words built through a `tr` parameter (key-caps.ts, memory-ops.ts) -->
+  {$t('Conversations detected automatically')}{$t('Conversations from the x-thread-id header')}{$t(
+    'Memory: {mode}',
+  )}{$t('Project {project}')}{$t('{count} times')}{$t('{count} items')}{$t(
+    'Facts with a source',
+  )}{$t('Facts without a source')}{$t('Facts waiting for a check')}{$t(
+    'Facts on turned-off topics',
+  )}{$t('Last {count} requests')}{$t('Could use memory {could} times, did {did} times')}{$t(
+    'Conversation text recorded',
+  )}{$t('Conversation text waiting')}{$t('Conversation text failed')}{$t(
+    'Known cost of requests that used memory',
+  )}{$t('{count} tokens')}{$t('Jobs waiting')}{$t('Jobs running')}{$t('Jobs stuck')}{$t(
+    'Longest wait',
+  )}{$t('Messages recorded')}{$t('{count} messages')}{$t('Conversations recorded')}{$t(
+    '{count} conversations',
+  )}{$t('Observations')}{$t('{count} notes')}{$t('Last message')}{$t('Last observation')}{$t(
+    'Last finished job',
+  )}{$t('Last refreshed')}{$t('Recent requests')}{$t('Unavailable')}
 {/if}

@@ -27,10 +27,13 @@ describe('AddFactDialog', () => {
     createFact.mockResolvedValue(result());
   });
 
-  it('renders Subject + Fact text inputs and no Status field', () => {
+  it('renders Subject + Fact inputs, three importance words and no Status field', () => {
     render(AddFactDialog, { scope: SCOPE, onsaved: vi.fn(), onclose: vi.fn() });
     expect(screen.getByLabelText(/^subject$/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/^fact text$/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^fact$/i)).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Add fact' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Moderate' })).toHaveAttribute('aria-checked', 'true');
+    expect(document.querySelector('input[type="number"]')).toBeNull();
     // Editing status is an edit-only affordance; creating a fact never sets it.
     expect(screen.queryByLabelText(/^status$/i)).toBeNull();
   });
@@ -40,7 +43,7 @@ describe('AddFactDialog', () => {
     const onsaved = vi.fn();
     render(AddFactDialog, { scope: SCOPE, onsaved, onclose: vi.fn() });
     await fireEvent.input(screen.getByLabelText(/^subject$/i), { target: { value: '  pet  ' } });
-    await fireEvent.input(screen.getByLabelText(/^fact text$/i), {
+    await fireEvent.input(screen.getByLabelText(/^fact$/i), {
       target: { value: '  Has a cat.  ' },
     });
     await fireEvent.click(screen.getByRole('button', { name: /^add fact$/i }));
@@ -60,7 +63,7 @@ describe('AddFactDialog', () => {
     createFact.mockRejectedValue(new Error('that fact already exists'));
     render(AddFactDialog, { scope: SCOPE, onsaved: vi.fn(), onclose: vi.fn() });
     await fireEvent.input(screen.getByLabelText(/^subject$/i), { target: { value: 'pet' } });
-    await fireEvent.input(screen.getByLabelText(/^fact text$/i), { target: { value: 'x' } });
+    await fireEvent.input(screen.getByLabelText(/^fact$/i), { target: { value: 'x' } });
     await fireEvent.click(screen.getByRole('button', { name: /^add fact$/i }));
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
     expect(screen.getByRole('alert').textContent).toMatch(/already exists/i);

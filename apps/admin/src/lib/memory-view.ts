@@ -6,7 +6,7 @@
 //        &q=<text>&status=<s>    its facts filter (search text, status; Active is the default)
 //
 // Pure functions only.
-import type { FactStatusFilter, MemoryStats } from '$lib/api/memory.js';
+import type { FactStatusFilter } from '$lib/api/memory.js';
 
 export type MemoryTab = 'scope' | 'key';
 
@@ -29,6 +29,10 @@ export interface MemoryQuery {
   search: string;
   /** The facts status filter of a record page. */
   status: FactStatusFilter;
+  /** The "add a fact" dialog is open on a record page (`?add=1`). */
+  add: boolean;
+  /** The id of the fact whose edit dialog is open on a record page (`?fact=<id>`). */
+  fact: string | null;
 }
 
 const SEPARATOR = '|';
@@ -76,7 +80,11 @@ export function parseMemoryQuery(sp: URLSearchParams): MemoryQuery {
   const tab: MemoryTab = key || tabParam === 'key' ? 'key' : 'scope';
   const statusParam = sp.get('status');
   const status = FACT_STATUSES.find((value) => value === statusParam) ?? 'active';
-  return { tab, scope, key, search: sp.get('q')?.trim() ?? '', status };
+  // A dialog belongs to a record page; one dialog at a time, editing wins over adding.
+  const record = key !== null || scope !== null;
+  const fact = record ? sp.get('fact')?.trim() || null : null;
+  const add = record && fact === null && sp.get('add') === '1';
+  return { tab, scope, key, search: sp.get('q')?.trim() ?? '', status, add, fact };
 }
 
 export function memorySearch(query: MemoryQuery): string {
@@ -88,6 +96,8 @@ export function memorySearch(query: MemoryQuery): string {
     const search = query.search.trim();
     if (search) qs.set('q', search);
     if (query.status !== 'active') qs.set('status', query.status);
+    if (query.fact) qs.set('fact', query.fact);
+    else if (query.add) qs.set('add', '1');
   }
   return qs.toString();
 }
@@ -125,40 +135,4 @@ export function sameScope(a: SelectedScope, b: SelectedScope): boolean {
     a.resourceId === b.resourceId &&
     a.threadId === b.threadId
   );
-}
-
-export interface MemoryStatusSummary {
-  /** `warn` when a job has been running too long; `unknown` before stats arrive. */
-  health: 'ok' | 'warn' | 'unknown';
-  queueOpen: number | null;
-  /** How long the oldest waiting job has waited, measured at the stats snapshot. */
-  lagMs: number | null;
-  /** The newest of: last message, last observation, last finished job. */
-  lastActivityAt: string | null;
-}
-
-export function memoryStatusSummary(stats: MemoryStats | null): MemoryStatusSummary {
-  if (stats === null)
-    return { health: 'unknown', queueOpen: null, lagMs: null, lastActivityAt: null };
-  const snapshot = Date.parse(stats.generatedAt);
-  const oldest = stats.queue.oldestPendingAt ? Date.parse(stats.queue.oldestPendingAt) : NaN;
-  const lagMs =
-    Number.isFinite(snapshot) && Number.isFinite(oldest) ? Math.max(0, snapshot - oldest) : null;
-  const moments = [
-    stats.activity.lastMessageAt,
-    stats.activity.lastObservationAt,
-    stats.queue.newestDoneAt,
-  ].filter(
-    (value): value is string => typeof value === 'string' && Number.isFinite(Date.parse(value)),
-  );
-  const lastActivityAt = moments.reduce<string | null>(
-    (latest, value) => (latest === null || Date.parse(value) > Date.parse(latest) ? value : latest),
-    null,
-  );
-  return {
-    health: stats.queue.staleRunning > 0 ? 'warn' : 'ok',
-    queueOpen: stats.queue.open,
-    lagMs,
-    lastActivityAt,
-  };
 }

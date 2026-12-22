@@ -9,6 +9,7 @@
   import UserMenu from '$lib/components/UserMenu.svelte';
   import UserMenuPanel from '$lib/components/UserMenuPanel.svelte';
   import { initI18n, t } from '$lib/i18n';
+  import { memoryRecordName } from '$lib/memory-record';
   import { buildCrumbs, NAV_GROUPS, SIDEBAR_STORAGE_KEY, TAB_BAR_SEGS } from '$lib/shell';
 
   let { children } = $props();
@@ -53,6 +54,7 @@
       base,
       privacy: $accountPrivacy,
       t: $t,
+      memoryRecord: $memoryRecordName,
     }),
   );
 </script>

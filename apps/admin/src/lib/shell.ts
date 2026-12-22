@@ -134,6 +134,8 @@ export type CrumbInput = {
   privacy: boolean;
   /** Translates an English i18n key. */
   t: (key: string) => string;
+  /** Name of the memory space or key whose page is open on /memory (null on the list). */
+  memoryRecord?: string | null;
 };
 
 function record(value: unknown): Record<string, unknown> {
@@ -147,8 +149,24 @@ function moduleLabel(path: string, base: string, fallback: string): string {
   return NAV_ITEMS.find((item) => item.seg !== '' && item.seg === seg)?.label ?? fallback;
 }
 
-export function buildCrumbs({ routeId, data, base, privacy, t }: CrumbInput): Crumb[] {
+export function buildCrumbs({
+  routeId,
+  data,
+  base,
+  privacy,
+  t,
+  memoryRecord = null,
+}: CrumbInput): Crumb[] {
   switch (routeId) {
+    case '/memory':
+      // One page, two levels: the list has no crumb, a memory space or key page is
+      // "Memory › name" (the page tells the layout the name while it is open).
+      return memoryRecord
+        ? [
+            { label: t('Memory'), href: `${base}/memory`, testid: 'back-to-memory' },
+            { label: memoryRecord },
+          ]
+        : [];
     case '/requests/[traceId]': {
       // Same destination the old "← back" link had: the exact list/filter state the user
       // came from, carried in ?from= and validated by safeBackTo.

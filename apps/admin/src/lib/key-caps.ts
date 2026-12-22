@@ -140,9 +140,14 @@ export function overBudgetText(key: ApiKeyView, tr: Tr): string {
 /** Memory summary, or null while memory is off. */
 export function memoryText(key: ApiKeyView, tr: Tr): string | null {
   if (key.memory_mode === 'off') return null;
-  const parts = [tr(enumLabel('memoryMode', key.memory_mode))];
-  if (key.memory_thread_source === 'auto') parts.push(tr('auto thread'));
-  if (key.memory_project_id) parts.push(key.memory_project_id);
+  const parts = [
+    tr(enumLabel('memoryMode', key.memory_mode)),
+    key.memory_thread_source === 'auto'
+      ? tr('Conversations detected automatically')
+      : tr('Conversations from the x-thread-id header'),
+  ];
+  if (key.memory_project_id)
+    parts.push(tr('Project {project}', { project: key.memory_project_id }));
   return parts.join(' · ');
 }
 
@@ -192,8 +197,14 @@ export function restrictionTags(key: ApiKeyView, tr: Tr): KeyTag[] {
       label: tr('effort ≤ {e}', { e: tr(enumLabel('effort', key.max_reasoning_effort)) }),
     });
   }
-  const memory = memoryText(key, tr);
-  if (memory) tags.push({ id: 'memory', label: `${tr('Memory')}: ${memory}` });
+  // The list tag is short: the mode only. The key page spells out the rest.
+  if (key.memory_mode !== 'off') {
+    tags.push({
+      id: 'memory',
+      label: tr('Memory: {mode}', { mode: tr(enumLabel('memoryMode', key.memory_mode)) }),
+      title: memoryText(key, tr) ?? undefined,
+    });
+  }
   return tags;
 }
 

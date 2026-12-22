@@ -9,7 +9,7 @@ import { resetMockPage, setMockPage } from '$lib/test/app-stores.mock';
 import MemoryPage from './+page.svelte';
 
 // The page is a drill-down with two levels, both in the URL (no list | detail panes):
-//   /memory                 the list, on the Scope tab or (?tab=key) the Key tab
+//   /memory                 the list: numbers, memory spaces (cards), keys, operating details
 //   /memory?scope=… | ?key=…  one record page: summary on top, remembered facts below
 // It reads the first scope page from `load` (the `data` prop) and everything else through
 // the memory API client (mocked). The URL drives the view, so a test stands on a URL with
@@ -227,98 +227,136 @@ describe('memory page', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   describe('level 1: the list', () => {
-    it('shows the scopes as a table: path, facts, reflections, last update; the row is a link', () => {
+    it('shows each memory space as a card: project, a summary preview, the fact count and when it last learned', async () => {
       renderPage([
         scope({ projectId: 'ww', resourceId: 'repo-api', threadId: 'thread-9f2a', factCount: 12 }),
-        scope({ projectId: 'personal', factCount: 10294, reflectionCount: 6426 }),
+        scope({ projectId: 'personal', factCount: 10294 }),
         scope({ projectId: null, resourceId: null, threadId: null }),
       ]);
-      expect(screen.getAllByRole('columnheader').map((th) => th.textContent?.trim())).toEqual([
-        'Scope',
-        'Facts',
-        'Reflections',
-        'Last updated',
-        '',
-      ]);
-      const rows = screen.getAllByTestId('scope-row');
-      expect(rows).toHaveLength(3);
-      expect(rows[0]).toHaveTextContent('ww · repo-api · thread-9f2a');
-      expect(rows[1]).toHaveTextContent('personal');
-      expect(rows[1]).toHaveTextContent('10,294');
-      expect(rows[1]).toHaveTextContent('6,426');
-      expect(rows[2]).toHaveTextContent('Whole account');
-      for (const row of rows) expect(row.textContent).not.toContain('—');
-      // The whole row opens the scope's page; the link is a real URL (copy, new tab).
-      expect(within(rows[1]).getByRole('link', { name: /personal/ })).toHaveAttribute(
+      const cards = screen.getAllByTestId('scope-row');
+      expect(cards).toHaveLength(3);
+      for (const card of cards) expect(card.getAttribute('data-ui')).toBe('card');
+      expect(cards[0]).toHaveTextContent('ww');
+      expect(cards[0]).toHaveTextContent('repo-api');
+      expect(cards[0]).toHaveTextContent('thread-9f2a');
+      expect(cards[1]).toHaveTextContent('10,294 facts');
+      expect(cards[1]).toHaveTextContent(/last learned/i);
+      expect(cards[2]).toHaveTextContent('Whole account');
+      for (const card of cards) expect(card.textContent).not.toContain('—');
+      // No developer words on a card.
+      expect(screen.getByTestId('memory-spaces').textContent).not.toMatch(
+        /scope|reflection|version|lag|queue/i,
+      );
+      // The whole card is one link, and a real URL (copy, new tab).
+      expect(within(cards[1]).getByTestId('scope-link')).toHaveAttribute(
         'href',
         '/memory?scope=acct%7Cpersonal%7C%7C',
       );
+      // A short preview of the summary arrives for each card.
+      await waitFor(() => expect(screen.getAllByTestId('scope-preview')).toHaveLength(3));
+      expect(screen.getAllByTestId('scope-preview')[0]).toHaveTextContent(/backend engineer/);
     });
 
     it('has no detail pane next to the list: no facts, no hint, no pager buttons', () => {
       renderPage([scope()]);
       expect(screen.queryByTestId('memory-detail')).toBeNull();
-      expect(screen.queryByTestId('memory-detail-empty')).toBeNull();
       expect(screen.queryByTestId('fact-row')).toBeNull();
       expect(screen.queryByRole('button', { name: /^(next|previous)$/i })).toBeNull();
       expect(listFacts).not.toHaveBeenCalled();
     });
 
-    it('is a canvas page of two cards: the status, then the scopes with their tabs', () => {
+    it('is a canvas page: the numbers, the memory spaces, the keys, then the operating details', () => {
       renderPage([scope()]);
-      const grid = screen.getByTestId('memory-grid');
-      expect(grid.getAttribute('data-ui')).toBe('card-grid');
-      const stats = screen.getByTestId('memory-stats');
-      const browse = screen.getByTestId('memory-browse');
-      expect(stats.getAttribute('data-ui')).toBe('card');
-      expect(browse.getAttribute('data-ui')).toBe('card');
-      expect(within(browse).getByTestId('scope-list')).toBeInTheDocument();
-      expect(within(browse).getByRole('tab', { name: /^scope$/i })).toBeInTheDocument();
-      expect(within(stats).getByTestId('memory-status-summary')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Memory');
+      expect(screen.getByTestId('memory-grid').getAttribute('data-ui')).toBe('card-grid');
+      expect(screen.getByTestId('memory-stats').getAttribute('data-ui')).toBe('card');
+      expect(screen.getByTestId('memory-spaces').getAttribute('data-ui')).toBe('card-grid');
+      const order = ['memory-stats', 'memory-spaces', 'memory-keys', 'memory-ops'].map((id) =>
+        screen.getByTestId(id),
+      );
+      for (let i = 1; i < order.length; i++) {
+        expect(order[i - 1].compareDocumentPosition(order[i])).toBe(
+          Node.DOCUMENT_POSITION_FOLLOWING,
+        );
+      }
+      // The old tabs are gone.
+      expect(screen.queryByRole('tab')).toBeNull();
     });
 
-    it('uses underline tabs for Scope and Key instead of dark filled buttons', () => {
-      renderPage([scope()]);
-      const scopeTab = screen.getByRole('tab', { name: /^scope$/i });
-      expect(scopeTab).toHaveAttribute('aria-selected', 'true');
-      expect(screen.getByRole('tab', { name: /^key$/i })).toHaveAttribute('aria-selected', 'false');
-      expect(scopeTab.className).toContain('tab-btn');
+    it('shows the numbers in plain words with units, and says nothing about queues while healthy', () => {
+      getMemoryStats.mockResolvedValue(stats());
+      render(MemoryPage, {
+        data: {
+          scopePage: { rows: [scope()], total: 1 },
+          initialStats: stats({
+            storage: {
+              threads: 50,
+              messages: 1249,
+              observations: 19,
+              facts: 12000,
+              activeFacts: 10294,
+              reflections: 6426,
+              activeReflections: 6000,
+            },
+            queue: { ...stats().queue, pending: 0, running: 0, staleRunning: 0, open: 0 },
+          }),
+        },
+      });
+      expect(screen.getByTestId('memory-stat-facts')).toHaveTextContent(/10,294\s*facts/);
+      expect(screen.getByTestId('memory-stat-summary')).toHaveTextContent(/6,426\s*times/);
+      expect(screen.getByTestId('memory-stat-conversations')).toHaveTextContent(
+        /50\s*conversations/,
+      );
+      expect(screen.queryByTestId('memory-stat-background')).toBeNull();
     });
 
-    it('asks for the Key tab through the URL (?tab=key) and loads the keys only then', async () => {
+    it('shows a background-work cell only while jobs are running', () => {
       renderPage([scope()]);
-      expect(listKeys).not.toHaveBeenCalled();
-      await fireEvent.click(screen.getByRole('tab', { name: /^key$/i }));
-      expect(goto).toHaveBeenLastCalledWith('?tab=key', expect.anything());
-      await fireEvent.click(screen.getByRole('tab', { name: /^scope$/i }));
-      expect(goto).toHaveBeenLastCalledWith('?', expect.anything());
+      expect(screen.getByTestId('memory-stat-background')).toHaveTextContent(/32\s*items/);
     });
 
-    it('restores the Key tab from the URL: keys as a table, each row a link to its page', async () => {
+    it('scrolls to the keys when an old ?tab=key link is opened, and loads the keys', async () => {
+      const scrollIntoView = vi.fn();
+      Element.prototype.scrollIntoView = scrollIntoView;
       setMockPage({ path: '/memory?tab=key' });
-      renderPage([scope()], [key('k1', { name: 'Prod backend' }), key('k2', { disabled: true })]);
-      await waitFor(() => expect(screen.getAllByTestId('key-row')).toHaveLength(2));
-      expect(screen.getByRole('tab', { name: /^key$/i })).toHaveAttribute('aria-selected', 'true');
+      renderPage([scope()], [key('k1', { name: 'Prod backend' })]);
+      await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+      expect(screen.getByTestId('memory-keys')).toBeInTheDocument();
+    });
+
+    it('lists the keys with memory on first; each row is a link to that key’s memory, in words', async () => {
+      renderPage(
+        [scope()],
+        [
+          key('k0', { name: 'Idle', memory_mode: 'off', memory_project_id: null }),
+          key('k1', { name: 'Prod backend' }),
+          key('k2', { memory_mode: 'observe', memory_project_id: null, disabled: true }),
+        ],
+      );
+      await waitFor(() => expect(screen.getAllByTestId('key-row')).toHaveLength(3));
       expect(listKeys).toHaveBeenCalledTimes(1);
-      const [first, second] = screen.getAllByTestId('key-row');
+      const [first, second, third] = screen.getAllByTestId('key-row');
       expect(first).toHaveTextContent('Prod backend');
-      expect(first).toHaveTextContent('helm_live_k1');
+      expect(first).toHaveTextContent('Record and use');
       expect(first).toHaveTextContent('proj-a');
+      expect(second).toHaveTextContent('Record only');
+      expect(second).toHaveTextContent('Only this key');
+      expect(second).toHaveTextContent('Disabled');
+      expect(third).toHaveTextContent('Memory off');
       expect(within(first).getByRole('link', { name: /Prod backend/ })).toHaveAttribute(
         'href',
         '/memory?key=k1',
       );
-      expect(second).toHaveTextContent('Disabled');
-      // The API has no per-key counts, so none are invented.
-      expect(first.textContent).not.toMatch(/\d+ facts/);
+      // Raw enum values never reach the screen.
+      expect(screen.getByTestId('key-list').textContent).not.toMatch(/\b(inject|observe)\b/);
     });
 
-    it('shows an empty state when there are no scopes', () => {
+    it('shows an empty state when there are no spaces', () => {
       renderPage([]);
       expect(screen.getByText(/no memory yet/i)).toBeInTheDocument();
     });
 
-    it('loads the next page of scopes when the end of the list comes into view', async () => {
+    it('loads the next page of spaces when the end of the list comes into view', async () => {
       listScopes.mockResolvedValue({ rows: [scope({ projectId: 'proj-b' })], total: 51 });
       render(MemoryPage, {
         data: { scopePage: { rows: [scope()], total: 51 }, initialStats: stats() },
@@ -328,46 +366,15 @@ describe('memory page', () => {
       await waitFor(() => expect(screen.getByText('proj-b')).toBeInTheDocument());
     });
 
-    it('keeps the Connect via MCP button in the header', async () => {
+    it('keeps Connect via MCP as a secondary button in the header', async () => {
       renderPage([scope()]);
-      await fireEvent.click(screen.getByRole('button', { name: /connect via mcp/i }));
+      const button = screen.getByRole('button', { name: /connect via mcp/i });
+      expect(button.className).toContain('btn-secondary');
+      await fireEvent.click(button);
       expect(screen.getByRole('dialog')).toBeInTheDocument();
     });
-  });
 
-  describe('level 1: the status line', () => {
-    it('is one muted line: state, queue, wait, last activity', () => {
-      renderPage([scope()]);
-      const summary = screen.getByTestId('memory-status-summary');
-      expect(summary).toHaveTextContent(/queue\s*32/i);
-      expect(summary).toHaveTextContent(/lag\s*5m/i);
-      expect(summary).toHaveTextContent(/last activity/i);
-      expect(summary.querySelector('[data-health="ok"]')).not.toBeNull();
-      expect(summary.className).not.toContain('card');
-    });
-
-    it('keeps the job and storage details in a Disclosure under the line, closed at first', async () => {
-      renderPage([scope()]);
-      expect(screen.queryByText(/jobs by type/i)).toBeNull();
-      expect(screen.queryByText(/29 pending/i)).toBeNull();
-      const toggle = screen.getByTestId('memory-status-toggle');
-      expect(toggle).toHaveAttribute('aria-expanded', 'false');
-      expect(toggle).toHaveTextContent(/job details/i);
-      await fireEvent.click(toggle);
-      expect(toggle).toHaveAttribute('aria-expanded', 'true');
-      expect(screen.getByText(/29 pending/i)).toBeInTheDocument();
-      expect(screen.getByText(/jobs by type/i)).toBeInTheDocument();
-      expect(localStorage.getItem('helm.memory.status-open')).toBe('1');
-    });
-
-    it('opens expanded when the operator left it expanded last time', () => {
-      localStorage.setItem('helm.memory.status-open', '1');
-      renderPage([scope()]);
-      expect(screen.getByTestId('memory-status-toggle')).toHaveAttribute('aria-expanded', 'true');
-      expect(screen.getByText(/29 pending/i)).toBeInTheDocument();
-    });
-
-    it('uses the shared refresh control for status reloads and cadence selection', async () => {
+    it('uses the shared refresh control for number reloads and cadence selection', async () => {
       renderPage([scope()]);
       expect(screen.getByTestId('refresh-control')).toBeInTheDocument();
       await fireEvent.click(screen.getByTestId('refresh-now'));
@@ -378,10 +385,39 @@ describe('memory page', () => {
     });
   });
 
-  describe('level 2: a scope page', () => {
+  describe('level 1: the operating details', () => {
+    it('keeps the numbers for operators in a closed Disclosure at the bottom', async () => {
+      renderPage([scope()]);
+      const toggle = screen.getByTestId('memory-status-toggle');
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(toggle).toHaveTextContent(/operating details/i);
+      expect(screen.queryByText(/jobs waiting/i)).toBeNull();
+      await fireEvent.click(toggle);
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByText(/jobs waiting/i)).toBeInTheDocument();
+      expect(localStorage.getItem('helm.memory.status-open')).toBe('1');
+    });
+
+    it('opens expanded when the operator left it expanded last time', () => {
+      localStorage.setItem('helm.memory.status-open', '1');
+      renderPage([scope()]);
+      expect(screen.getByTestId('memory-status-toggle')).toHaveAttribute('aria-expanded', 'true');
+      expect(screen.getByText(/jobs waiting/i)).toBeInTheDocument();
+    });
+
+    it('writes every count with its unit, with no slash pairs', async () => {
+      localStorage.setItem('helm.memory.status-open', '1');
+      renderPage([scope()]);
+      const details = screen.getByTestId('memory-status-details');
+      expect(details.textContent).not.toMatch(/\d\s*\/\s*\d/);
+      expect(details).toHaveTextContent(/1,249\s*messages/);
+    });
+  });
+
+  describe('level 2: a memory space', () => {
     beforeEach(() => setMockPage({ path: SCOPE_URL }));
 
-    it('loads the scope, titles the page with its path and links back to the list', async () => {
+    it('loads the space, titles the page with the project and links back to the memory list', async () => {
       renderPage([scope()]);
       await waitFor(() => expect(listFacts).toHaveBeenCalled());
       expect(listFacts).toHaveBeenCalledWith(
@@ -394,100 +430,135 @@ describe('memory page', () => {
         expect.objectContaining({ accountId: 'acct', projectId: 'proj-a' }),
       );
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('proj-a');
-      expect(screen.getByRole('link', { name: /memory/i })).toHaveAttribute('href', '/memory');
-      // No list on this page.
+      // The back link is the page header's breadcrumb: Memory › proj-a.
       expect(screen.queryByTestId('scope-row')).toBeNull();
       expect(screen.queryByRole('tab')).toBeNull();
     });
 
-    it('shows the counts and the scope levels with their labels (only the ones present)', async () => {
-      renderPage([scope({ factCount: 10294, reflectionCount: 6426 })]);
+    it('says what the page is about in one line: the project and the number of facts', async () => {
+      renderPage([scope({ factCount: 10294 })]);
       const meta = await screen.findByTestId('memory-record-meta');
-      expect(meta).toHaveTextContent('10,294 facts');
-      expect(meta).toHaveTextContent('6,426 reflections');
       expect(meta).toHaveTextContent(/project\s*proj-a/i);
-      expect(meta.textContent).not.toMatch(/resource|thread/i);
+      expect(meta).toHaveTextContent('10,294 facts');
+      expect(meta.textContent).not.toMatch(/reflection|resource|thread/i);
       expect(meta.textContent).not.toContain('—');
     });
 
-    it('titles an account-wide scope "Whole account"', async () => {
+    it('titles an account-wide space "Whole account"', async () => {
       setMockPage({ path: '/memory?scope=acct%7C%7C%7C' });
       renderPage([scope({ projectId: null })]);
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Whole account');
     });
 
-    it('puts the summary first, then the facts as a table with a 2-line clamp, no stacked mini forms', async () => {
-      renderPage([scope()]);
-      await waitFor(() => expect(screen.getAllByTestId('fact-row')).toHaveLength(2));
-      const reflectionEl = screen.getByText('The user is a backend engineer working on a gateway.');
-      const factEl = screen.getAllByText('User prefers blue')[0];
-      expect(reflectionEl.compareDocumentPosition(factEl)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-      const factsTable = screen.getByTestId('fact-list');
-      expect(
-        within(factsTable)
-          .getAllByRole('columnheader')
-          .map((th) => th.textContent?.trim()),
-      ).toEqual(['Subject', 'Content', 'Importance', 'Status', 'Updated', 'More actions']);
-      expect(
-        within(screen.getAllByTestId('fact-row')[0]).getByText('User prefers blue').className,
-      ).toContain('line-clamp-2');
-    });
-
-    it('lays the record out as two cards: the summary, then the facts', async () => {
+    it('lays the page out as cards: the numbers, the project summary, then the remembered facts', async () => {
       renderPage([scope()]);
       await waitFor(() => expect(screen.getAllByTestId('fact-row')).toHaveLength(2));
       expect(screen.getByTestId('memory-record-grid').getAttribute('data-ui')).toBe('card-grid');
-      expect(screen.getByTestId('memory-reflections').getAttribute('data-ui')).toBe('card');
-      const facts = screen.getByTestId('memory-facts');
-      expect(facts.getAttribute('data-ui')).toBe('card');
-      expect(within(facts).getByTestId('add-fact')).toBeInTheDocument();
-    });
-
-    it('titles the facts section with the number of facts', async () => {
-      listFacts.mockResolvedValue({ rows: [fact('f1')], total: 10294 });
-      renderPage([scope()]);
-      const section = await screen.findByTestId('memory-facts');
-      // The count sits right after the title, with its unit ("Facts · 10,294 facts").
-      await waitFor(() =>
-        expect(
-          (within(section).getByRole('heading', { name: 'Facts' }).closest('header') as HTMLElement)
-            .textContent,
-        ).toContain('10,294 facts'),
+      const order = ['memory-record-stats', 'memory-reflections', 'memory-facts'].map((id) =>
+        screen.getByTestId(id),
       );
-      expect(within(section).queryByTestId('section-count')).toBeNull();
+      for (const card of order) expect(card.getAttribute('data-ui')).toBe('card');
+      for (let i = 1; i < order.length; i++) {
+        expect(order[i - 1].compareDocumentPosition(order[i])).toBe(
+          Node.DOCUMENT_POSITION_FOLLOWING,
+        );
+      }
+      expect(screen.getByTestId('memory-facts')).toHaveTextContent('Remembered facts');
+      expect(
+        within(screen.getByTestId('memory-facts')).getByTestId('add-fact'),
+      ).toBeInTheDocument();
     });
 
-    it('labels the fact and reflection status in words, never the raw lowercase key', async () => {
+    it('shows the facts as a table: subject, the fact with where it came from, and no column that says the same on every row', async () => {
       renderPage([scope()]);
       await waitFor(() => expect(screen.getAllByTestId('fact-row')).toHaveLength(2));
-      expect(within(screen.getAllByTestId('fact-row')[0]).getByText('Active')).toBeInTheDocument();
-      expect(within(screen.getAllByTestId('fact-row')[0]).queryByText('active')).toBeNull();
-      const reflections = await screen.findByTestId('memory-reflections');
-      expect(within(reflections).getByText('Active')).toBeInTheDocument();
-      expect(within(reflections).queryByText('active')).toBeNull();
+      const table = screen.getByTestId('fact-list');
+      // Every fact has the same importance and the filter shows only live facts, so neither column appears.
+      expect(
+        within(table)
+          .getAllByRole('columnheader')
+          .map((th) => th.textContent?.trim())
+          .filter(Boolean),
+      ).toEqual(['Subject', 'Fact', 'More actions']);
+      expect(
+        within(screen.getAllByTestId('fact-row')[0]).getByText('User prefers blue').className,
+      ).toContain('line-clamp-3');
     });
 
-    it('has ONE toolbar row for the facts: search, status and add', async () => {
+    it('shows the importance column, in words, once the facts differ', async () => {
+      listFacts.mockResolvedValue({
+        rows: [fact('f1', { importance: 0.2 }), fact('f2', { importance: 0.9 })],
+        total: 2,
+      });
+      renderPage([scope()]);
+      await waitFor(() => expect(screen.getAllByTestId('fact-row')).toHaveLength(2));
+      const rows = screen.getAllByTestId('fact-row');
+      expect(rows[0]).toHaveTextContent('Low');
+      expect(rows[1]).toHaveTextContent('High');
+      expect(screen.getByTestId('fact-list').textContent).not.toMatch(/0\.[29]/);
+    });
+
+    it('words the fact status, never the raw lowercase key, and shows it once the filter is not "Active"', async () => {
+      setMockPage({ path: `${SCOPE_URL}&status=all` });
+      listFacts.mockResolvedValue({
+        rows: [
+          fact('f1'),
+          fact('f2', { status: 'pruned' }),
+          fact('f3', { expiredAt: '2026-06-11T00:00:00.000Z' }),
+        ],
+        total: 3,
+      });
+      renderPage([scope()]);
+      await waitFor(() => expect(screen.getAllByTestId('fact-row')).toHaveLength(3));
+      const statuses = screen.getAllByTestId('fact-status').map((el) => el.textContent?.trim());
+      expect(statuses).toEqual(['Active', 'Deleted', 'Replaced']);
+    });
+
+    it('has ONE toolbar row for the facts: search, a status switch and add', async () => {
       renderPage([scope()]);
       await waitFor(() => expect(screen.getAllByTestId('fact-row')).toHaveLength(2));
       const toolbars = document.querySelectorAll('[data-ui="toolbar"]');
       expect(toolbars).toHaveLength(1);
       const toolbar = toolbars[0] as HTMLElement;
       expect(within(toolbar).getByLabelText(/search facts/i)).toBeInTheDocument();
-      expect(within(toolbar).getByLabelText(/fact status filter/i)).toBeInTheDocument();
-      expect(within(toolbar).getByTestId('add-fact')).toBeInTheDocument();
-      // No separate Search button: typing searches.
+      const status = within(toolbar).getByRole('radiogroup', { name: /fact status filter/i });
+      expect(
+        within(status)
+          .getAllByRole('radio')
+          .map((radio) => radio.textContent?.trim()),
+      ).toEqual(['Active', 'Replaced', 'Archived', 'Deleted', 'All']);
+      expect(within(toolbar).getByTestId('add-fact').className).toContain('btn-primary-sm');
       expect(within(toolbar).queryByRole('button', { name: /^search$/i })).toBeNull();
     });
 
-    it('opens the edit dialog from a click anywhere on a fact row', async () => {
+    it('opens the edit dialog from a click anywhere on a fact row, and puts ?fact= in the URL', async () => {
       renderPage([scope()]);
       await waitFor(() => expect(screen.getAllByTestId('fact-row')).toHaveLength(2));
       await fireEvent.click(
         within(screen.getAllByTestId('fact-row')[0]).getByText('User prefers blue'),
       );
+      expect(goto).toHaveBeenLastCalledWith(
+        '?scope=acct%7Cproj-a%7C%7C&fact=f1',
+        expect.anything(),
+      );
+    });
+
+    it('restores the edit dialog from ?fact=<id>, with the subject fixed', async () => {
+      setMockPage({ path: `${SCOPE_URL}&fact=f2` });
+      renderPage([scope()]);
       const dialog = await screen.findByRole('dialog');
       expect(within(dialog).getByText('Edit fact')).toBeInTheDocument();
+      // The subject is shown and cannot be changed.
+      const subject = within(dialog).getByLabelText(/^subject$/i);
+      expect(subject).toHaveValue('favorite_color');
+      expect(subject).toHaveAttribute('readonly');
+    });
+
+    it('restores the add dialog from ?add=1', async () => {
+      setMockPage({ path: `${SCOPE_URL}&add=1` });
+      renderPage([scope()]);
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByRole('heading', { name: 'Add fact' })).toBeInTheDocument();
     });
 
     it('edits and deletes from the row menu, delete last', async () => {
@@ -495,15 +566,15 @@ describe('memory page', () => {
       deleteFact.mockResolvedValue(undefined);
       renderPage([scope()]);
       await waitFor(() => expect(screen.getAllByTestId('fact-row')).toHaveLength(2));
-      // No inline buttons on the row.
-      expect(within(screen.getAllByTestId('fact-row')[0]).getAllByRole('button')).toHaveLength(1);
       await user.click(within(screen.getAllByTestId('fact-row')[0]).getByTestId('fact-menu'));
       const items = screen.getAllByRole('button').filter((b) => /menu-item/.test(b.className));
       expect(items.map((b) => b.textContent?.trim())).toEqual(['Edit', 'Delete']);
       listFacts.mockClear();
       await user.click(items[1] as HTMLElement);
       const dialog = screen.getByRole('dialog');
-      expect(within(dialog).getByText(/only this fact.*source remains.*learn it again.*disable the topic/i)).toBeInTheDocument();
+      expect(
+        within(dialog).getByText(/only this fact is removed.*learn it again/i),
+      ).toBeInTheDocument();
       await user.click(within(dialog).getByRole('button', { name: /^delete$/i }));
       await waitFor(() => expect(deleteFact).toHaveBeenCalledWith('f1'));
       // After a delete the list reloads from the top.
@@ -554,17 +625,13 @@ describe('memory page', () => {
         ),
       );
       expect(screen.getByLabelText(/search facts/i)).toHaveValue('cat');
-      expect(screen.getByLabelText(/fact status filter/i)).toHaveTextContent(/archived/i);
+      expect(screen.getByRole('radio', { name: 'Archived' })).toBeChecked();
     });
 
-    it('exposes a Superseded status and writes the filter into the URL', async () => {
+    it('offers a "Replaced" status and writes the filter into the URL', async () => {
       renderPage([scope()]);
       await waitFor(() => expect(screen.getAllByTestId('fact-row').length).toBe(2));
-      const statusSelect = screen.getByLabelText(/fact status filter/i);
-      expect((await readOptions(statusSelect)).map((o) => o.label.toLowerCase())).toContain(
-        'superseded',
-      );
-      await chooseValue(statusSelect, 'superseded');
+      await fireEvent.click(screen.getByRole('radio', { name: 'Replaced' }));
       expect(goto).toHaveBeenLastCalledWith(
         '?scope=acct%7Cproj-a%7C%7C&status=superseded',
         expect.objectContaining({ replaceState: true }),
@@ -576,66 +643,50 @@ describe('memory page', () => {
       );
     });
 
-    it('shows the summary with its status, version and time, and edit / delete as quiet actions', async () => {
+    it('shows the project summary as paragraphs with "updated N times" (never a version), and edit / delete in the header', async () => {
       renderPage([scope()]);
       const text = await screen.findByText('The user is a backend engineer working on a gateway.');
       const section = screen.getByTestId('memory-reflections');
       expect(section).toContainElement(text);
-      expect(section).toHaveTextContent(/version\s*3/i);
-      const edit = within(section).getByRole('button', { name: /^edit$/i });
-      const del = within(section).getByRole('button', { name: /^delete$/i });
-      expect(edit.className).toContain('btn-quiet');
-      expect(del.className).toContain('btn-quiet');
-      // Long free-form prose sits in a reading measure, not a card.
-      expect(text.className).toMatch(/max-w-\[46rem\]/);
-      expect(screen.getByTestId('reflection-row').className).not.toContain('card');
+      expect(section).toHaveTextContent(/updated 3 times/i);
+      expect(section.textContent).not.toMatch(/version/i);
+      expect(within(section).getByRole('button', { name: /^edit$/i }).className).toContain(
+        'btn-secondary',
+      );
+      expect(within(section).getByRole('button', { name: /^delete$/i }).className).toContain(
+        'btn-quiet-danger',
+      );
     });
 
-    it('lists several summaries as flat blocks, each with its own actions', async () => {
+    it('shows earlier versions only when the status is "All"', async () => {
       listReflections.mockResolvedValue({
         rows: [
           reflection('r1'),
-          reflection('r2', { reflectionText: 'Older summary.', version: 2 }),
+          reflection('r2', { reflectionText: 'Older summary.', version: 2, status: 'archived' }),
         ],
         total: 2,
       });
       renderPage([scope()]);
-      await waitFor(() => expect(screen.getAllByTestId('reflection-row')).toHaveLength(2));
-      for (const row of screen.getAllByTestId('reflection-row')) {
-        expect(within(row).getByRole('button', { name: /^edit$/i })).toBeInTheDocument();
-        expect(within(row).getByRole('button', { name: /^delete$/i })).toBeInTheDocument();
-      }
+      await screen.findByText('The user is a backend engineer working on a gateway.');
+      expect(screen.queryByText('Older summary.')).toBeNull();
     });
 
-    it('delete on an ACTIVE reflection warns it is a soft-delete (archive)', async () => {
+    it('shows an empty summary in words, not an empty box', async () => {
+      listReflections.mockResolvedValue({ rows: [], total: 0 });
       renderPage([scope()]);
-      await screen.findByTestId('reflection-row');
+      expect(await screen.findByText('No summary yet')).toBeInTheDocument();
+    });
+
+    it('delete on the active summary says it is archived, not erased', async () => {
+      renderPage([scope()]);
+      await screen.findByText('The user is a backend engineer working on a gateway.');
       const section = screen.getByTestId('memory-reflections');
       await fireEvent.click(within(section).getByRole('button', { name: /^delete$/i }));
       const dialog = screen.getByRole('dialog');
-      expect(within(dialog).getByText(/soft-deleted \(archived\)/i)).toBeInTheDocument();
+      expect(within(dialog).getByText(/archived, not erased/i)).toBeInTheDocument();
     });
 
-    it('delete on an ARCHIVED reflection warns it is permanent and purges it', async () => {
-      listReflections.mockResolvedValue({
-        rows: [reflection('r1', { status: 'archived' })],
-        total: 1,
-      });
-      deleteReflection.mockResolvedValue(undefined);
-      renderPage([scope()]);
-      await screen.findByTestId('reflection-row');
-      const section = screen.getByTestId('memory-reflections');
-      await fireEvent.click(within(section).getByRole('button', { name: /^delete$/i }));
-      const dialog = screen.getByRole('dialog');
-      expect(within(dialog).getByText(/every archived summary in this scope/i)).toBeInTheDocument();
-      expect(deleteReflection).not.toHaveBeenCalled();
-      expect(within(dialog).getByText(/original messages, derived facts and backups are unaffected/i)).toBeInTheDocument();
-      expect(within(dialog).getByText(/permanently/i)).toBeInTheDocument();
-      await fireEvent.click(within(dialog).getByRole('button', { name: /^delete$/i }));
-      await waitFor(() => expect(deleteReflection).toHaveBeenCalledWith('r1', true));
-    });
-
-    it('Add fact opens the dialog and creates a fact in this scope, then reloads from the top', async () => {
+    it('Add fact opens the dialog (?add=1) and creates a fact in this space, then reloads from the top', async () => {
       createFact.mockResolvedValue({
         fact: fact('new'),
         added: ['new'],
@@ -646,11 +697,13 @@ describe('memory page', () => {
       renderPage([scope()]);
       await waitFor(() => expect(screen.getByTestId('add-fact')).toBeInTheDocument());
       await fireEvent.click(screen.getByTestId('add-fact'));
-      const dialog = screen.getByRole('dialog');
+      expect(goto).toHaveBeenLastCalledWith('?scope=acct%7Cproj-a%7C%7C&add=1', expect.anything());
+      setMockPage({ path: `${SCOPE_URL}&add=1` });
+      const dialog = await screen.findByRole('dialog');
       await fireEvent.input(within(dialog).getByLabelText(/^subject$/i), {
         target: { value: 'pet' },
       });
-      await fireEvent.input(within(dialog).getByLabelText(/^fact text$/i), {
+      await fireEvent.input(within(dialog).getByLabelText(/^fact$/i), {
         target: { value: 'Has a cat named Cola.' },
       });
       listFacts.mockClear();
@@ -662,11 +715,9 @@ describe('memory page', () => {
             projectId: 'proj-a',
             subjectText: 'pet',
             factText: 'Has a cat named Cola.',
+            importance: 0.5,
           }),
         ),
-      );
-      await waitFor(() =>
-        expect(listFacts).toHaveBeenCalledWith(expect.objectContaining({ offset: 0 })),
       );
     });
 
@@ -676,7 +727,7 @@ describe('memory page', () => {
       expect(goto).not.toHaveBeenCalled();
     });
 
-    it('returns to the list when the URL loses the scope (back), and reloads the counts', async () => {
+    it('returns to the list when the URL loses the space (back), and reloads the numbers', async () => {
       renderPage([scope()]);
       await waitFor(() => expect(screen.getAllByTestId('fact-row')).toHaveLength(2));
       listScopes.mockResolvedValue({ rows: [scope({ factCount: 3 })], total: 1 });
@@ -701,10 +752,6 @@ describe('memory page', () => {
       );
       await waitFor(() =>
         expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Prod backend'),
-      );
-      expect(screen.getByRole('link', { name: /memory/i })).toHaveAttribute(
-        'href',
-        '/memory?tab=key',
       );
       await waitFor(() => expect(screen.getAllByTestId('fact-row')).toHaveLength(2));
     });

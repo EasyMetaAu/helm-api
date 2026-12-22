@@ -466,7 +466,7 @@
 
 {#snippet memoryValue()}
   <span>
-    {memory ?? $t('Off')}
+    {memory ?? $t('Memory off')}
     <!-- Jump to this key's memory (its account + default project scope) so an operator can
          browse/curate what it has learned. Shown even when memory is OFF: switching it off
          doesn't erase what the key already learned, and the memory page resolves the scope

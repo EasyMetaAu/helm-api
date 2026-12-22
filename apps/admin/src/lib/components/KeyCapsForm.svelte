@@ -152,6 +152,7 @@
   import LaneMultiSelect from '$lib/components/LaneMultiSelect.svelte';
   import { untrack } from 'svelte';
   import { t } from '$lib/i18n';
+  import { memoryModeWords } from '$lib/memory-labels.js';
 
   // Progressive disclosure: the fields that define what the key can reach or must
   // never reach (lanes + model denylist + passthrough) are always visible; the
@@ -244,13 +245,16 @@
           ? $t('Incremental transcript per session')
           : $t('Inherit system setting'),
   );
-  const memorySummary = $derived.by(() => {
-    if (form.memoryMode === 'off') return $t('Off');
-    const parts = [form.memoryMode === 'observe' ? $t('Observe') : $t('Inject')];
-    if (form.memoryThreadSource === 'auto') parts.push($t('auto thread'));
-    if (form.memoryProject.length > 0) parts.push(form.memoryProject);
-    return parts.join(' · ');
+  const memoryWords = $derived(memoryModeWords($t));
+  // One line under the mode select; the block keeps two lines, so the form does not jump
+  // when another mode is picked.
+  const memoryModeHelp = $derived({
+    off: $t('Helm records nothing and adds nothing to requests from this key.'),
+    observe: $t('Helm notes facts but never adds them to requests from this key.'),
+    inject: $t('Helm notes facts and adds the relevant ones to requests from this key.'),
   });
+  // Just the mode word: the closed row keeps its title, and the details are one click away.
+  const memorySummary = $derived(memoryWords[form.memoryMode]);
 </script>
 
 <!-- Basics: what the key can reach, and what it must never reach. Always visible. -->
@@ -583,54 +587,53 @@
   </div>
 </Disclosure>
 
-<Disclosure
-  kind="advanced"
-  label={$t('Memory defaults')}
-  summary={memorySummary}
-  bind:open={openMemory}
->
+<Disclosure kind="advanced" label={$t('Memory')} summary={memorySummary} bind:open={openMemory}>
   <div class="flex flex-col gap-3 pt-2">
-    <div class="grid grid-cols-2 gap-3">
-      <label class="flex flex-col gap-1 text-body">
-        <span class="field-label">{$t('Memory mode')}</span>
-        <Select
-          fullWidth
-          aria-label={$t('Memory mode')}
-          bind:value={form.memoryMode}
-          options={[
-            { value: 'off', label: $t('Off') },
-            { value: 'observe', label: $t('Observe (record only)') },
-            { value: 'inject', label: $t('Inject (record + hydrate)') },
-          ]}
-        />
-      </label>
-      <label class="flex flex-col gap-1 text-body">
-        <span class="field-label">{$t('Thread source')}</span>
-        <Select
-          fullWidth
-          aria-label={$t('Thread source')}
-          bind:value={form.memoryThreadSource}
-          options={[
-            { value: 'header', label: $t('Header only (x-thread-id)') },
-            { value: 'auto', label: $t('Auto (derive from client signals)') },
-          ]}
-        />
-      </label>
-    </div>
     <label class="flex flex-col gap-1 text-body">
-      <span class="field-label">{$t('Default project id')}</span>
+      <span class="field-label">{$t('Memory')}</span>
+      <Select
+        fullWidth
+        aria-label={$t('Memory')}
+        bind:value={form.memoryMode}
+        options={[
+          { value: 'off', label: memoryWords.off },
+          { value: 'observe', label: memoryWords.observe },
+          { value: 'inject', label: memoryWords.inject },
+        ]}
+      />
+      <span class="field-help min-h-[2.5rem]">{memoryModeHelp[form.memoryMode]}</span>
+    </label>
+    <label class="flex flex-col gap-1 text-body">
+      <span class="field-label">{$t('How conversations are recognized')}</span>
+      <Select
+        fullWidth
+        aria-label={$t('How conversations are recognized')}
+        bind:value={form.memoryThreadSource}
+        options={[
+          { value: 'auto', label: $t('Detect automatically') },
+          { value: 'header', label: $t('Only the x-thread-id request header') },
+        ]}
+      />
+      <span class="field-help"
+        >{$t(
+          'Detecting automatically uses what the client already sends (prompt_cache_key, metadata.user_id, x-session-key). Memory headers on a request always win.',
+        )}</span
+      >
+    </label>
+    <label class="flex flex-col gap-1 text-body">
+      <span class="field-label">{$t('Shared with project')}</span>
       <input
         type="text"
-        aria-label={$t('Default project id')}
-        placeholder={$t('None')}
+        aria-label={$t('Shared with project')}
+        placeholder={$t('Only this key uses it')}
         class="input"
         bind:value={form.memoryProject}
       />
+      <span class="field-help"
+        >{$t(
+          'Keys with the same project share one memory. Leave empty to keep it to this key.',
+        )}</span
+      >
     </label>
-    <span class="field-help"
-      >{$t(
-        'Server-side memory defaults for clients that cannot send dynamic headers (Claude Code, Codex). Explicit x-memory-* request headers always override. Auto thread source derives the conversation from signals the client already sends (prompt_cache_key, metadata.user_id, x-session-key).',
-      )}</span
-    >
   </div>
 </Disclosure>

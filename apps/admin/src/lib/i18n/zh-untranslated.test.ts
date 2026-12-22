@@ -7,7 +7,7 @@ import zhHans from '../../locales/zh-hans.json';
 import zhHant from '../../locales/zh-hant.json';
 
 // Product names, protocol names and unit abbreviations that are the same in Chinese.
-const ALLOWED_IDENTICAL = new Set(['Token', 'RPM', 'TPM', 'MCP', 'API', 'OpenAI SDK']);
+const ALLOWED_IDENTICAL = new Set(['Token', 'RPM', 'TPM', 'MCP', 'API', 'OpenAI SDK', 'AgentCrew']);
 
 function untranslated(zh: Record<string, string>): string[] {
   return Object.keys(en).filter(

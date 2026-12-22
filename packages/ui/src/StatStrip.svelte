@@ -20,6 +20,8 @@
     testid?: string;
     /** Hover explanation of the label (e.g. how a rate is measured). */
     title?: string;
+    /** `cells` only: the value is words or a time, not a number. It uses a smaller size and may wrap. */
+    text?: boolean;
   };
 
   const MAX_STATS = 7;
@@ -79,11 +81,13 @@
         <dt class="stat-cell-label order-2" title={item.title}>{item.label}</dt>
         <dd class="order-1 m-0">
           {#if item.href}
-            <a href={item.href} class="stat-cell-value hover:underline"
+            <a
+              href={item.href}
+              class={['stat-cell-value hover:underline', item.text && 'stat-cell-value-text']}
               >{item.value}{#if item.unit}<span class="stat-unit">{item.unit}</span>{/if}</a
             >
           {:else}
-            <span class="stat-cell-value"
+            <span class={['stat-cell-value', item.text && 'stat-cell-value-text']}
               >{item.value}{#if item.unit}<span class="stat-unit">{item.unit}</span>{/if}</span
             >
           {/if}

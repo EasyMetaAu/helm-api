@@ -5,6 +5,21 @@
 >
 > **体积控制规则（必须遵守）**：本文件只保留**最近 10 条**可追踪记录。完整原文可经 git history 回溯。
 
+## 2026-12-23 · 记忆页面重做（Admin + Portal，docs/08、Portal）
+
+按 `memory-ui-redesign` 方案把「记忆」相关界面统一成同一套说法和组件：事实（条）、项目总结（「已更新 N 次」，不再叫版本）、记忆空间、三种模式「未开启 / 只记录 / 记录并带入」、重要程度「低 / 普通 / 高」（写入 0.2 / 0.5 / 0.8）。共用部分放进 `@helm/ui`：`MemoryStats`、`MemorySummaryCard`、`MemoryFactsTable`、`MemoryFactForm`、`MemoryTrace`（请求详情里的「记忆」块，Admin 与 Portal 共用，原 Admin 的 `MemoryTrace.svelte` 已删除）。两个应用各自的 `memory-labels.ts` 把文案一次性造好，函数参数必须叫 `$t`，否则 i18n 抽取不到。没有改任何 API 或网关行为。
+
+- **对话框**：方案里的 `MemoryFactDialog` 实际是 ui 的 `MemoryFactForm`，由 Admin 和 Portal 各自的 `Modal` 包起来（两个应用的 `Modal` 不在 ui 包里）。打开对话框会向历史记录压入一条，关闭时若是本页压入的就 `history.back()`，否则只替换地址，避免返回键多走一步。
+- **记忆空间卡片**：`Card` 不能嵌套，所以每个空间是一张独立的卡，整卡用 `.card-link` 拉伸链接可点；摘要预览经已有的 `listReflections` 懒加载。
+- **「已替换」**：一个键同时用于事实状态和搜索结果，zh-hans 取「已替换」，不再另写「已被新事实替换」。重要程度的中间档键名是 `Moderate`。
+- **`?fact=` 恢复**：Admin 只在已加载的前 200 行里找，Portal 找前 8 个窗口；找不到的旧链接用 replace 去掉参数。
+- **没做**：Admin 的「置顶 / 停用主题 / 标记有用」需要新的后端接口，不在本次范围；Portal 里已有的这些操作保持不变。
+- **语言包**：Admin 新增 124 个键、Portal 89 个，七种语言补齐；没有运行 `i18n:sync`（它会清掉约 300 个仍在用的动态键），改用仓库外的脚本只合并新键。zh 里「AgentCrew」加入了与英文同形的白名单。
+- **Portal 格式**：Portal 的文件在 main 上本来就不是 prettier 干净的，这次只改动了必要部分，没有整体重排。
+- **窄屏**：「最近学到」的时间在统计条里用较小字号并可换行（`StatStrip` 新增 `text` 选项）；在窄卡片（手机）里带单位的数字改用较小字号和小号单位，数字与单位始终在同一行（`.stat-cells` 的容器查询）；很长的总结在宽卡片里分两栏，短的保持一栏。
+
+---
+
 ## 2026-12-23 · Portal 与 Admin 界面一致（PR 1：外壳、请求行、详情面包屑、我的密钥、总览、登录；docs/Portal）
 
 外壳、请求行、对话框框架、提示行现在各只有一份，放在 `@helm/ui`：`AppShell`（侧栏、顶栏、手机底栏、更多面板、进度条、骨架、面包屑）、`RequestRows`（Admin 的 `.recent-*` 行，Portal 变体不带密钥列、不带上游账号、不带会话）、`Modal`、`AttentionLine`。两个应用只保留适配层：Admin 的 `RecentRequests`、`Modal` 和 Portal 的 `PortalRequestRows`、`Modal` 只负责映射数据和注入已翻译的文案。`apps/portal/src/lib/shared-components.test.ts` 会在任一应用里再出现旧组件副本时失败。
@@ -92,19 +107,9 @@ SQLite v62 和 Postgres v61 增加可空列，不回填历史记录。管理后�
 - 踩坑：页面很短时，滚动监听会在页面到底后把高亮移到最后一个章节（`SectionNav` 原有行为）；e2e 因此只断言目标章节在视口内，不断言高亮。
 - layout-budget 的两个详情页现在用 `prepare` 钩子：密钥页创建并清理一把测试密钥；账号页用 `page.route` 模拟 oauth 接口。
 
-## 2026-12-21 · UI 改版 B1：请求详情（Admin + Portal）
-
-两端共用 `packages/ui/src/request-detail/` 的 `RequestHero`、`RouteTrail`、`AccountSelection`。页面一列到底：顶部一条无边框的色带（结论句加 6–7 个数字），其后依次是「How it was routed」「Details」「Cost and usage」「Content」。「Content」用 `Tabs`，标签写入 `?tab=`，不再用 `<details>`。所有 `data-testid`、URL 状态、重放/重试对话框都保留。
-
-- 候选模型全部编号；超过 12 个时先显示 8 个，用按钮展开。每次供应商尝试一行；账号选择放在成功的那次尝试下面：一句话说明策略与原因（7 种语言，无原始代码），再接一张表（选中行高亮，被排除的行变灰并写明原因，空列隐藏，用量带迷你进度条）。上游原始响应才放进折叠的「Raw upstream response」，错误摘要是可见文字。
-- 重试不可用时，原因直接显示在按钮旁（`retry-reason`，Portal 为 `replay-reason`）。新增一种原因：请求由会话重建，无法精确重试。
-- 数字只在色带里出现一次：Details 不再重复状态、耗时、通道、强度；费用与用量里不再列输入/输出 token；吞吐表不再列首 token。`RoutingSummary` 的账号选择句子删除，由路由轨迹负责。
-- 手机（390px）上色带改为三列、20px 数字，保证第一个章节标题出现在前 600px 内（布局预算要求）。
-- 基础组件的增量：`FactGrid` 的 `valueTestid`、`DataTable` 的 `rowTone`、`Page` 的 `back.testid`；删除未使用的 `ConclusionBar`、`EntityLinks`、`PhoneTab`、`mediaQuery`。`DetailTabs` 保留，因为分类器、密钥页、供应商页仍在使用。
-- 旧的、现已不用的语言包键（如「Request summary」「Why this account?」）暂留，等下一次 `i18n:sync` 清理。
-- 追溯 id 只有超过 24 个字符时才缩写（完整 id 在 title 和复制按钮里）。
-
 ## 更早历史总览
+
+2026-12-21 · UI 改版 B1 请求详情（Admin + Portal）：两端共用 `packages/ui/src/request-detail/`（`RequestHero`、`RouteTrail`、`AccountSelection`）；页面一列到底，内容用 `Tabs` 并写入 `?tab=`；候选模型全部编号，超过 12 个先显示 8 个；重试不可用的原因直接显示；数字只在顶部色带出现一次；手机上色带三列、20px 数字以满足布局预算；旧语言包键暂留。
 
 2026-12-21 · UI 改版 P4（Admin 通道、路由规则、请求分类、设置）：共用编辑外壳放在 `packages/ui`（SaveBar、ReorderList、SettingRow），只在有未保存改动时显示保存栏；通道按名称分组，请求分类候选改为拖拽排序（键盘可用）；设置页新增「隐私与内容记录」；踩坑：Svelte `$state` 代理须先 `$state.snapshot` 再 `structuredClone`；旧的「Move up」等语言包键未清理。
 

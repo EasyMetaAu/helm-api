@@ -769,25 +769,25 @@ test("admin disables and re-enables an API key without changing its secret", asy
   }
 });
 
-test("memory list keeps its status in one line and its tab in the URL", async ({ page }) => {
+test("memory list shows the numbers, the memory spaces and the keys, with the operating details closed", async ({
+  page,
+}) => {
   await page.goto("/admin/memory");
-  const summary = page.getByTestId("memory-status-summary");
-  await expect(summary).toBeVisible();
+  await expect(page.getByTestId("memory-stat-facts")).toBeVisible();
+  await expect(page.getByTestId("memory-spaces")).toBeVisible();
+  await expect(page.getByTestId("memory-keys")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Connect via MCP" })).toBeVisible();
+  // The operating details are for troubleshooting: closed at first, and the choice is
+  // remembered on this browser.
   const toggle = page.getByTestId("memory-status-toggle");
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  // The choice is remembered on this browser.
   await page.reload();
   await expect(page.getByTestId("memory-status-toggle")).toHaveAttribute("aria-expanded", "true");
-
-  await page.getByRole("tab", { name: "Key" }).click();
-  await expect(page).toHaveURL(/\/admin\/memory\?tab=key$/);
-  await page.reload();
-  await expect(page.getByRole("tab", { name: "Key" })).toHaveAttribute("aria-selected", "true");
-  await page.goBack();
-  await expect(page.getByRole("tab", { name: "Scope" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("button", { name: "Connect via MCP" })).toBeVisible();
+  // An old ?tab=key link still lands on the keys.
+  await page.goto("/admin/memory?tab=key");
+  await expect(page.getByTestId("memory-keys")).toBeInViewport();
 });
 
 test("memory drill-down: a scope row opens its page; search, edit and delete work and live in the URL", async ({
@@ -808,7 +808,7 @@ test("memory drill-down: a scope row opens its page; search, edit and delete wor
     expect(res.status()).toBe(201);
   }
   await page.goto(`${BASE}/admin/memory`);
-  // The list is a table: the whole row is the link to the scope's page.
+  // The list is a grid of cards: the whole card is the link to the memory space's page.
   const row = page.getByTestId("scope-row").filter({ hasText: project });
   await expect(row).toBeVisible();
   await row.click();

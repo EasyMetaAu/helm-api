@@ -15,6 +15,7 @@ const ALLOWED_IDENTICAL = new Set([
   "MCP",
   "API",
   "OpenAI SDK",
+  "AgentCrew",
   // Operating-system names.
   "Windows",
   "macOS / Linux",

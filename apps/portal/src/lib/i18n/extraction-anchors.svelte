@@ -52,9 +52,9 @@
     "default",
   )}{$t("fallback")}{$t("None")}{$t("Minimal")}{$t("Low")}{$t("Medium")}{$t(
     "High",
-  )}{$t("Extra high")}{$t("Max")}{$t("Pinned model")}{$t("Off")}{$t(
-    "Observe",
-  )}{$t("Inject")}{$t("Standard key")}{$t("Admin key")}{$t("degrade")}{$t(
+  )}{$t("Extra high")}{$t("Max")}{$t("Pinned model")}{$t("Off")}{$t("Memory off")}{$t(
+    "Record only",
+  )}{$t("Record and use")}{$t("Standard key")}{$t("Admin key")}{$t("degrade")}{$t(
     "reject",
   )}{$t("Simple")}{$t("Standard")}{$t("Complex")}{$t("Needs reasoning")}{$t(
     "Pass-through",

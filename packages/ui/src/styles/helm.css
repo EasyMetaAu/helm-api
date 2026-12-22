@@ -585,7 +585,31 @@
     grid-column: span 2;
   }
   .stat-cell-value {
-    @apply text-stat font-semibold tracking-tight whitespace-nowrap tabular-nums text-ink;
+    @apply text-stat font-semibold tracking-tight tabular-nums text-ink;
+  }
+  /* A number never breaks, but its unit may drop to the next line in a narrow cell (a phone,
+     "10,356 facts") instead of spilling out of it. */
+  .stat-cell-value .stat-unit {
+    @apply inline-block;
+  }
+  /* A narrow card (a phone) has two cells per row: a number with a unit gets the smaller
+     section size and a small unit, and the two stay on ONE line ("10,356 facts"), never a
+     number with its unit alone below it. */
+  @container card (width < 28rem) {
+    .stat-cell-value:has(.stat-unit) {
+      font-size: var(--text-section);
+      line-height: var(--text-section--line-height);
+      white-space: nowrap;
+    }
+    .stat-cell-value:has(.stat-unit) .stat-unit {
+      font-size: var(--text-caption);
+      line-height: var(--text-caption--line-height);
+    }
+  }
+  /* A time or a few words in a cell: section-sized, so it fits beside the big numbers and
+     wraps instead of spilling into the next cell. */
+  .stat-cell-value-text {
+    @apply text-section whitespace-normal;
   }
   /* A sub-line stays on ONE line (its full text is the hover text): no ragged cells. */
   .stat-cell .stat-delta,
@@ -1297,6 +1321,36 @@
   .fact-grid[data-layout='rows'] .fact-row {
     @apply border-t border-border-hair first:border-t-0;
     grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr);
+  }
+
+  /* — Memory (admin + portal): the small shared pieces of the memory screens. —
+     `.subject-chip` is a fact's subject: a quiet neutral chip that WRAPS (a long subject
+     is never cut off with "…"). `.evidence-chip` is one source a request used ("fact · 1a2b3c4d
+     · 3"); as a button it opens the source. `.card-link` is the one link of a whole card: its
+     ::after covers the card, so the entire card is clickable while the title stays a real <a>
+     (middle-click and copy-link work). The card must be positioned for that, which
+     `.ui-card:has(.card-link)` does. */
+  .subject-chip {
+    @apply inline-block max-w-full rounded bg-neutral-soft px-2 py-0.5 text-body font-medium whitespace-normal text-ink-strong [overflow-wrap:anywhere];
+  }
+  .evidence-chip {
+    @apply inline-flex max-w-full items-center rounded border border-border-frame bg-surface px-2 py-1 text-caption text-ink-body [overflow-wrap:anywhere];
+  }
+  button.evidence-chip {
+    @apply cursor-pointer transition-colors hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400;
+  }
+  .ui-card:has(.card-link) {
+    @apply relative transition-colors hover:bg-canvas;
+  }
+  .card-link {
+    @apply text-title font-semibold text-ink [overflow-wrap:anywhere] hover:underline focus-visible:outline-none;
+  }
+  .card-link::after {
+    content: '';
+    @apply absolute inset-0 rounded-card;
+  }
+  .ui-card:has(.card-link:focus-visible) {
+    @apply ring-2 ring-slate-400;
   }
 
   /* Equal tracks; --tile-max caps the column count so tiles do not stretch on an ultrawide. */

@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { ApiKeyView } from '$lib/api/keys.js';
-import { budgetParts, hasRestrictions, limitSummary, restrictionTags } from './key-caps.js';
+import {
+  budgetParts,
+  hasRestrictions,
+  limitSummary,
+  memoryText,
+  restrictionTags,
+} from './key-caps.js';
 
 // Identity translator: the tests read the English source strings.
 const tr = (key: string, vars?: Record<string, string | number | undefined>): string =>
@@ -85,7 +91,25 @@ describe('restrictionTags', () => {
       labels(
         key({ memory_mode: 'inject', memory_thread_source: 'auto', memory_project_id: 'proj-a' }),
       ),
-    ).toEqual(['Memory: Inject · auto thread · proj-a']);
+    ).toEqual(['Memory: Record and use']);
+    expect(labels(key({ memory_mode: 'observe' }))).toEqual(['Memory: Record only']);
+  });
+
+  it('says in words how a key uses memory: the mode, how conversations are told apart, the project', () => {
+    expect(
+      memoryText(
+        key({
+          memory_mode: 'inject',
+          memory_thread_source: 'auto',
+          memory_project_id: 'agentcrew',
+        }),
+        tr,
+      ),
+    ).toBe('Record and use · Conversations detected automatically · Project agentcrew');
+    expect(memoryText(key({ memory_mode: 'observe', memory_thread_source: 'header' }), tr)).toBe(
+      'Record only · Conversations from the x-thread-id header',
+    );
+    expect(memoryText(key({ memory_mode: 'off' }), tr)).toBeNull();
   });
 
   it('marks elevated access: any-model and fast mode, with a plain tooltip', () => {
