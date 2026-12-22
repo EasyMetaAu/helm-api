@@ -866,3 +866,79 @@ describe("/admin/api/memory routes (docs/13)", () => {
     expect(res.status).toBe(404);
   });
 });
+
+it("distinguishes global sampling from scoped evidence coverage, without retaining excerpts", async () => {
+  const { store } = seededStore();
+  await addFact(store, "topic", "private text", "p1");
+  const app = new Hono<AppEnv>();
+  registerMemoryRoutes(app, {
+    memoryStore: store,
+    accountId: "acct",
+    telemetry: {
+      queryRecent: async () => [
+        {
+          record: {
+            cost_breakdown: { total_usd: 0.002 },
+            memory: {
+              mode: "inject",
+              inbound_status: "queued",
+              memory_hydrated: true,
+              memory_tokens_injected: 64,
+              evidence_refs: [{ kind: "fact", id: "sensitive", version: "1" }],
+            },
+          },
+        },
+        {
+          record: {
+            memory: {
+              mode: "observe",
+              inbound_status: "failed",
+              memory_hydrated: false,
+              skip_reason: "observe_only",
+              memory_tokens_injected: 0,
+            },
+          },
+        },
+        { record: { memory: null } },
+      ],
+    },
+  } as unknown as AdminApiDeps);
+  const stats = await (await app.request("/admin/api/memory/stats")).json();
+  expect(stats).toMatchObject({
+    coverage: { withSource: 0, withoutSource: 1, disabled: 0 },
+    sample: {
+      hydratedRequestUsd: 0.002,
+      requests: 3,
+      opportunities: 1,
+      hydrated: 1,
+      queued: 1,
+      failed: 1,
+      tokens: 64,
+    },
+  });
+  expect(JSON.stringify(stats)).not.toMatch(/sensitive|private text/);
+  const scoped = await (await app.request("/admin/api/memory/stats?projectId=p2")).json();
+  expect(scoped).toMatchObject({ coverage: { withoutSource: 0 } });
+  expect(scoped).not.toHaveProperty("sample");
+});
+
+it("operator saves have provenance and stale revisions cannot overwrite a later edit", async () => {
+  const { store } = seededStore();
+  const app = buildApp(store);
+  const url = "/admin/api/memory/facts";
+  const body = { subjectText: "退款", factText: "退款十四天" };
+  const created = (await (
+    await app.request(url + "?projectId=alpha", { method: "POST", body: JSON.stringify(body) })
+  ).json()) as { fact: Fact };
+  expect(created.fact.source).toMatchObject({ kind: "saved", author: "operator" });
+  const patch = (factText: string) =>
+    app.request(url + "/" + created.fact.id, {
+      method: "PATCH",
+      body: JSON.stringify({ factText, expectedRevision: 1 }),
+    });
+  expect((await patch("退款七天")).status).toBe(200);
+  expect((await patch("退款二十天")).status).toBe(409);
+  expect((await store.getFactById({ accountId: "acct", id: created.fact.id }))?.factText).toBe(
+    "退款七天",
+  );
+});

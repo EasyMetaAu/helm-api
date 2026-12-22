@@ -4,6 +4,7 @@ import {
   encodeScopeId,
   type Fact,
   type FactListStatus,
+  FactSourceSchema,
   type MemoryFactInput,
   type MemoryFactPatch,
   type MemoryJobEnqueueInput,
@@ -25,7 +26,6 @@ import {
   desc,
   eq,
   gt,
-  ilike,
   inArray,
   isNotNull,
   isNull,
@@ -40,19 +40,34 @@ import { forgettingScore, type ScoreConfig } from "../../memory/forgetting/score
 import { sha256Hex } from "../../memory/message-hash.js";
 import { reciprocalRankFusion } from "../../memory/recall/rrf.js";
 import {
-  type MemoryAdminStats,
-  type MemoryAdminStatsScope,
-  MemoryFactContentHashConflictError,
-  type MemoryFactReconcileResult,
-  type MemoryJobStatus,
-  type MemoryMessageArchiveRow,
-  type MemoryObserverCursor,
-  type MemoryObserverPage,
-  type MemoryObserverPageCommitInput,
-  type MemoryObserverPageCommitResult,
-  type MemoryReflectionJobCommitInput,
-  type MemoryReflectionJobCommitResult,
-  type MemoryStore,
+  blockedFact,
+  editCollision,
+  evidenceClauses,
+  type LedgerRow,
+  lockFacts,
+  planEdit,
+  planFact,
+  type SuppressionInput,
+  siblings,
+  suppression,
+  visibleMessages,
+} from "../fact-ledger.js";
+import type {
+  EvidenceMessageQuery,
+  EvidenceScope,
+  FactEvidenceFilter,
+  MemoryAdminStats,
+  MemoryAdminStatsScope,
+  MemoryFactReconcileResult,
+  MemoryJobStatus,
+  MemoryMessageArchiveRow,
+  MemoryObserverCursor,
+  MemoryObserverPage,
+  MemoryObserverPageCommitInput,
+  MemoryObserverPageCommitResult,
+  MemoryReflectionJobCommitInput,
+  MemoryReflectionJobCommitResult,
+  MemoryStore,
 } from "../ports.js";
 import type { PgDb } from "./migrate.js";
 import {
@@ -170,6 +185,11 @@ function pgRowToFact(row: typeof memoryFacts.$inferSelect): Fact {
     resourceId: row.resourceId,
     threadId: row.threadId,
     subjectKey: row.subjectKey,
+    ...(row.evidence ? { source: FactSourceSchema.parse(JSON.parse(row.evidence)) } : {}),
+    revision: row.revision,
+    disabled: row.disabledBy !== null,
+    cardinality: row.cardinality === "many" ? "many" : "one",
+    pinned: row.pinned === 1,
     factText: row.factText,
     contentHash: row.contentHash,
     importance: row.importance,
@@ -220,6 +240,7 @@ function latestPerScope(rows: Reflection[]): Reflection[] {
 // case-insensitive search the sqlite adapter gets from LIKE). 'active' = the live
 // set (status='active' AND expired_at IS NULL); 'all' imposes no predicate.
 function factListClauses(input: {
+  evidence?: FactEvidenceFilter;
   accountId: string;
   projectId?: string;
   resourceId?: string;
@@ -229,6 +250,7 @@ function factListClauses(input: {
   search?: string;
 }): SQL[] {
   const clauses: SQL[] = [eq(memoryFacts.ownerId, input.accountId)];
+  if (input.evidence) clauses.push(...evidenceClauses(input.evidence));
   const status = input.status ?? "active";
   if (status === "active") {
     // Live: active AND not yet superseded.
@@ -244,7 +266,9 @@ function factListClauses(input: {
   if (input.threadId !== undefined) clauses.push(eq(memoryFacts.threadId, input.threadId));
   if (input.subjectKey !== undefined) clauses.push(eq(memoryFacts.subjectKey, input.subjectKey));
   if (input.search !== undefined && input.search.length > 0) {
-    clauses.push(ilike(memoryFacts.factText, `%${input.search}%`));
+    clauses.push(
+      sql`strpos(lower(${memoryFacts.subjectKey} || ' ' || ${memoryFacts.factText}), lower(${input.search}))>0`,
+    );
   }
   return clauses;
 }
@@ -490,6 +514,93 @@ export class PgMemoryStore implements MemoryStore {
       }
     });
     return ids;
+  }
+
+  async hasDisabledFacts(input: EvidenceScope): Promise<boolean> {
+    const row = await this.db
+      .select({ id: memoryFacts.id })
+      .from(memoryFacts)
+      .where(
+        and(
+          eq(memoryFacts.ownerId, input.accountId),
+          eq(memoryFacts.projectId, input.projectId),
+          isNotNull(memoryFacts.disabledBy),
+        ),
+      )
+      .limit(1);
+    return row.length > 0;
+  }
+  async evidenceMessages(input: EvidenceMessageQuery): Promise<RawMessage[]> {
+    return this.db.transaction(async (tx) => {
+      await tx.execute(sql`SET TRANSACTION ISOLATION LEVEL REPEATABLE READ`);
+      let thread = input.threadId;
+      if (input.id) {
+        const [anchor] = await tx
+          .select({ thread: memoryMessages.threadId })
+          .from(memoryMessages)
+          .where(eq(memoryMessages.id, input.id))
+          .limit(1);
+        if (!anchor || (thread && thread !== anchor.thread)) return [];
+        thread = anchor.thread;
+      }
+      const parents = await tx
+        .select({ id: memoryThreads.id })
+        .from(memoryThreads)
+        .where(
+          and(
+            eq(memoryThreads.ownerId, input.accountId),
+            eq(memoryThreads.projectId, input.projectId),
+            thread ? eq(memoryThreads.id, thread) : undefined,
+            input.resourceId ? eq(memoryThreads.resourceId, input.resourceId) : undefined,
+            isNotNull(memoryThreads.lastMessageAt),
+          ),
+        )
+        .orderBy(desc(memoryThreads.lastMessageAt), desc(memoryThreads.id))
+        .limit(thread ? 1 : 256);
+      if (!parents.length) return [];
+      const rows = await tx
+        .select()
+        .from(memoryMessages)
+        .where(
+          and(
+            inArray(
+              memoryMessages.threadId,
+              parents.map((p) => p.id),
+            ),
+            input.id ? eq(memoryMessages.id, input.id) : undefined,
+            inArray(memoryMessages.role, ["user", "assistant"]),
+            sql`octet_length(${memoryMessages.content})<=65536`,
+            input.since !== undefined
+              ? sql`${memoryMessages.createdAt}>=${input.since}`
+              : undefined,
+            input.until !== undefined ? sql`${memoryMessages.createdAt}<${input.until}` : undefined,
+          ),
+        )
+        .orderBy(desc(memoryMessages.createdAt), desc(memoryMessages.id))
+        .limit(Math.max(1, Math.min(256, input.limit)));
+      const disabled = await tx
+        .select()
+        .from(memoryFacts)
+        .where(
+          and(
+            eq(memoryFacts.ownerId, input.accountId),
+            eq(memoryFacts.projectId, input.projectId),
+            isNotNull(memoryFacts.disabledBy),
+          ),
+        )
+        .limit(257);
+      return visibleMessages(
+        rows.map((row) => ({
+          id: row.id,
+          threadId: row.threadId,
+          role: row.role as RawMessage["role"],
+          content: row.content,
+          createdAt: new Date(row.createdAt),
+          tokenEstimate: row.tokenEstimate,
+        })),
+        disabled.map(pgRowToFact),
+      );
+    });
   }
 
   async listMessages(scope: { threadId: string; accountId: string }): Promise<RawMessage[]> {
@@ -1407,6 +1518,7 @@ export class PgMemoryStore implements MemoryStore {
     threadId?: string;
     queryText: string;
     queryEmbedding?: Float32Array;
+    embeddingModel?: string;
     limit: number;
     now: Date;
     scoreConfig: ScoreConfig;
@@ -1457,6 +1569,7 @@ export class PgMemoryStore implements MemoryStore {
         const rows = await this.execRows(sql`
           SELECT id FROM ${memoryFacts}
            WHERE ${scopeWhere} AND embedding IS NOT NULL
+           ${input.embeddingModel ? sql`AND embedding_model=${input.embeddingModel} AND embedding_dim=${input.queryEmbedding.length} AND CASE WHEN vector_dims(embedding)=${input.queryEmbedding.length} THEN (embedding <=> ${vecLiteral}::vector)<=0.65 ELSE false END` : sql``}
            ORDER BY embedding <=> ${vecLiteral}::vector
            LIMIT ${candidateLimit}
         `);
@@ -1473,7 +1586,12 @@ export class PgMemoryStore implements MemoryStore {
     for (const row of await this.db
       .select()
       .from(memoryFacts)
-      .where(inArray(memoryFacts.id, candidateIds))) {
+      .where(
+        and(
+          inArray(memoryFacts.id, candidateIds),
+          ...factListClauses({ ...input, status: "active" }),
+        ),
+      )) {
       factById.set(row.id, pgRowToFact(row));
     }
 
@@ -1503,7 +1621,13 @@ export class PgMemoryStore implements MemoryStore {
   // docs/14 — embedding write sink (pg). Account-guarded; idempotent UPDATE per fact.
   async setFactEmbeddings(input: {
     accountId: string;
-    items: Array<{ factId: string; embedding: Float32Array; model: string; dim: number }>;
+    items: Array<{
+      factId: string;
+      revision?: number;
+      embedding: Float32Array;
+      model: string;
+      dim: number;
+    }>;
     job?: { id: string; leaseGeneration: number };
   }): Promise<boolean> {
     if (input.items.length === 0) return true;
@@ -1515,6 +1639,8 @@ export class PgMemoryStore implements MemoryStore {
           UPDATE memory_facts
              SET embedding = ${vecLiteral}::vector, embedding_model = ${it.model}, embedding_dim = ${it.dim}
            WHERE id = ${it.factId} AND owner_id = ${input.accountId}
+             AND status='active' AND expired_at IS NULL AND disabled_by IS NULL
+             AND revision=coalesce(${it.revision ?? null}::integer,revision)
         `);
       }
       return true;
@@ -1525,13 +1651,16 @@ export class PgMemoryStore implements MemoryStore {
   // DIFFERENT model, or a DIFFERENT dim (IS DISTINCT FROM is NULL-safe). Oldest-first.
   async listFactsNeedingEmbedding(input: {
     accountId: string;
+    projects?: string[];
     model: string;
     dim: number;
     limit: number;
-  }): Promise<Array<{ id: string; factText: string }>> {
+  }): Promise<Array<{ id: string; factText: string; revision?: number }>> {
+    if (input.projects?.length === 0) return [];
     const rows = await this.execRows(sql`
-      SELECT id, fact_text AS "factText" FROM ${memoryFacts}
+      SELECT id,revision, fact_text AS "factText" FROM ${memoryFacts}
        WHERE owner_id = ${input.accountId}
+         ${input.projects ? sql`AND project_id IN ${input.projects}` : sql``}
          AND status = 'active'
          AND expired_at IS NULL
          AND (
@@ -1542,7 +1671,11 @@ export class PgMemoryStore implements MemoryStore {
        ORDER BY created_at ASC
        LIMIT ${input.limit}
     `);
-    return rows.map((r) => ({ id: r.id as string, factText: r.factText as string }));
+    return rows.map((r) => ({
+      id: r.id as string,
+      revision: Number(r.revision),
+      factText: r.factText as string,
+    }));
   }
 
   // Normalize a raw drizzle-pg execute() result to plain rows (pglite returns
@@ -1767,18 +1900,6 @@ export class PgMemoryStore implements MemoryStore {
     return rows.map((row) => row.owner_id);
   }
 
-  // docs/12 P6 — fact ingest with deterministic dedup + same-subject supersede
-  // (pg mirror of the sqlite adapter; same contract). Per fact:
-  //   1. INSERT … ON CONFLICT (owner_id, content_hash) DO NOTHING → the
-  //      account-scoped unique index makes a repeat assertion a no-op (Mem0 dedup
-  //      borrow); two accounts with the same content_hash both insert.
-  //   2. On a REAL insert (RETURNING id non-empty), supersede the OLDER same-
-  //      subject row: a pure datetime UPDATE stamping expired_at=now +
-  //      invalid_at=new.valid_from over still-ACTIVE rows with the same
-  //      (owner_id, subject_key), the new fact's scope (NULL-safe via IS NOT
-  //      DISTINCT FROM), an OLDER valid_from and a DIFFERENT id. NEVER a DELETE
-  //      (Graphiti borrow). Statement-by-statement (no native multi-row reconcile)
-  //      — the dedupe/supersede logic is identical, the dialect differs.
   async insertFactsReconciled(input: {
     accountId: string;
     scope: { projectId?: string; resourceId?: string; threadId?: string };
@@ -1816,116 +1937,28 @@ export class PgMemoryStore implements MemoryStore {
     if (input.job !== undefined && !(await this.hasCurrentJobLease(tx, input.job))) {
       return { insertedIds: [], supersededIds: [], resurrectedIds: [], accepted: false };
     }
-    const nowMs = input.now.getTime();
-    const insertedIds: string[] = [];
-    const supersededIds: string[] = [];
-    const resurrectedIds: string[] = [];
+    await tx.execute(lockFacts(input.accountId));
+    const result: MemoryFactReconcileResult = {
+      insertedIds: [],
+      supersededIds: [],
+      resurrectedIds: [],
+    };
     for (const f of input.facts) {
-      // The top-level accountId is the authoritative tenant guard; persist it as
-      // owner_id so a mismatched input can never write under another tenant.
-      const ownerId = input.accountId;
-      const projectId = f.projectId ?? null;
-      const resourceId = f.resourceId ?? null;
-      const threadId = f.threadId ?? null;
-      const id = this.genId();
-      const validFromMs = f.validFrom.getTime();
-      const inserted = (await tx.execute(sql`
-        INSERT INTO memory_facts
-          (id, owner_id, project_id, resource_id, thread_id, subject_key, fact_text,
-           content_hash, importance, reference_count, referenced_at, valid_from,
-           invalid_at, expired_at, status, source_observation_range, created_at, updated_at)
-        VALUES (
-          ${id}, ${ownerId}, ${projectId}, ${resourceId}, ${threadId}, ${f.subjectKey},
-          ${f.factText}, ${f.contentHash}, ${f.importance ?? 0.5}, ${f.referenceCount ?? 0},
-          ${f.referencedAt != null ? f.referencedAt.getTime() : null}, ${validFromMs},
-          ${f.invalidAt != null ? f.invalidAt.getTime() : null},
-          ${f.expiredAt != null ? f.expiredAt.getTime() : null}, ${f.status ?? "active"},
-          ${f.sourceObservationRange !== undefined ? JSON.stringify(f.sourceObservationRange) : null},
-          ${nowMs}, ${nowMs}
-        )
-        ON CONFLICT (owner_id, content_hash) DO NOTHING
-        RETURNING id
-      `)) as { rows?: Array<{ id: string }> } | Array<{ id: string }>;
-      const insertedRows = Array.isArray(inserted) ? inserted : (inserted.rows ?? []);
-      if (insertedRows[0] === undefined) {
-        // Dedup hit: the (owner_id, content_hash) row already exists. Resurrect it
-        // when NOT live (pruned by a manual delete, or archived) so a re-observed
-        // fact returns rather than being permanently suppressed by the idempotency
-        // index. A live duplicate stays a no-op. Mirrors the sqlite adapter.
-        const existingRes = (await tx.execute(sql`
-          SELECT id, status FROM memory_facts
-           WHERE owner_id = ${ownerId} AND content_hash = ${f.contentHash}
-           LIMIT 1
-        `)) as
-          | { rows?: Array<{ id: string; status: string }> }
-          | Array<{ id: string; status: string }>;
-        const existingRows = Array.isArray(existingRes) ? existingRes : (existingRes.rows ?? []);
-        const existing = existingRows[0];
-        if (
-          existing !== undefined &&
-          (existing.status === "pruned" || existing.status === "archived")
-        ) {
-          // Re-scope on resurrect (Codex review fix; sqlite mirror): the
-          // (owner_id, content_hash) index is ACCOUNT-GLOBAL, so a fact re-stated under
-          // a different project/resource/thread dedup-hits the old row. Reactivating
-          // without re-scoping would revive it at the STALE scope and the scoped inject
-          // read would never surface it. The re-ingest's scope is authoritative, so
-          // overwrite the scope columns too (same-scope re-statement = no-op rewrite).
-          await tx.execute(sql`
-            UPDATE memory_facts
-               SET status = 'active', expired_at = NULL, invalid_at = NULL,
-                   valid_from = ${validFromMs}, updated_at = ${nowMs},
-                   project_id = ${projectId}, resource_id = ${resourceId}, thread_id = ${threadId}
-             WHERE id = ${existing.id}
-          `);
-          resurrectedIds.push(existing.id);
-          const reSuperseded = (await tx.execute(sql`
-            UPDATE memory_facts
-               SET expired_at = ${nowMs}, invalid_at = ${validFromMs}, updated_at = ${nowMs}
-             WHERE owner_id = ${ownerId}
-               AND subject_key = ${f.subjectKey}
-               AND status = 'active'
-               AND expired_at IS NULL
-               AND valid_from < ${validFromMs}
-               AND id <> ${existing.id}
-               AND (${projectId}::text IS NULL OR project_id = ${projectId})
-               AND (${resourceId}::text IS NULL OR resource_id = ${resourceId})
-               AND (${threadId}::text IS NULL OR thread_id = ${threadId})
-            RETURNING id
-          `)) as { rows?: Array<{ id: string }> } | Array<{ id: string }>;
-          const reSupersededRows = Array.isArray(reSuperseded)
-            ? reSuperseded
-            : (reSuperseded.rows ?? []);
-          for (const s of reSupersededRows) supersededIds.push(s.id);
-        }
-        continue; // deduped (or resurrected above) → skip the fresh-insert supersede
+      if (
+        (input.scope.projectId !== undefined && f.projectId !== input.scope.projectId) ||
+        (input.scope.resourceId !== undefined && f.resourceId !== input.scope.resourceId) ||
+        (input.scope.threadId !== undefined && f.threadId !== input.scope.threadId)
+      )
+        throw new Error("fact scope mismatch");
+      if (pgRows<unknown>(await tx.execute(blockedFact(input.accountId, f))).length) {
+        result.suppressed = (result.suppressed ?? 0) + 1;
+        continue;
       }
-      insertedIds.push(id);
-
-      // Supersede narrows by the NEW fact's NON-NULL scope columns ONLY — the SAME
-      // semantics as the listActiveFacts read path (Codex review fix; pg mirror of
-      // the sqlite adapter). A null scope column on the new fact imposes NO
-      // constraint: `(${"value"}::text IS NULL OR col = value)` short-circuits to
-      // a no-op clause when the bound value is null. RETURNING id surfaces the
-      // superseded rows (docs/13 — the MCP add tool echoes them).
-      const superseded = (await tx.execute(sql`
-        UPDATE memory_facts
-           SET expired_at = ${nowMs}, invalid_at = ${validFromMs}, updated_at = ${nowMs}
-         WHERE owner_id = ${ownerId}
-           AND subject_key = ${f.subjectKey}
-           AND status = 'active'
-           AND expired_at IS NULL
-           AND valid_from < ${validFromMs}
-           AND id <> ${id}
-           AND (${projectId}::text IS NULL OR project_id = ${projectId})
-           AND (${resourceId}::text IS NULL OR resource_id = ${resourceId})
-           AND (${threadId}::text IS NULL OR thread_id = ${threadId})
-        RETURNING id
-      `)) as { rows?: Array<{ id: string }> } | Array<{ id: string }>;
-      const supersededRows = Array.isArray(superseded) ? superseded : (superseded.rows ?? []);
-      for (const s of supersededRows) supersededIds.push(s.id);
+      const rows = pgRows<LedgerRow>(await tx.execute(siblings(input.accountId, f)));
+      for (const q of planFact(input.accountId, f, rows, input.now.getTime(), this.genId(), result))
+        await tx.execute(q);
     }
-    return { insertedIds, supersededIds, resurrectedIds };
+    return result;
   }
 
   // docs/12 P6 — fact READ half (pg mirror). The account's still-alive facts:
@@ -1955,6 +1988,7 @@ export class PgMemoryStore implements MemoryStore {
   }
 
   async listInjectionFacts(input: {
+    evidence?: FactEvidenceFilter;
     accountId: string;
     projectId?: string;
     resourceId?: string;
@@ -1976,6 +2010,7 @@ export class PgMemoryStore implements MemoryStore {
     if (input.projectId !== undefined) clauses.push(eq(memoryFacts.projectId, input.projectId));
     if (input.resourceId !== undefined) clauses.push(eq(memoryFacts.resourceId, input.resourceId));
     if (input.threadId !== undefined) clauses.push(eq(memoryFacts.threadId, input.threadId));
+    if (input.evidence) clauses.push(...evidenceClauses(input.evidence));
     const score = input.score;
     const scoreOrder =
       score === undefined
@@ -2110,6 +2145,9 @@ export class PgMemoryStore implements MemoryStore {
       ),
     )[0];
     const facts = pgRows<{
+      sourced: number | string;
+      disabled: number | string;
+      pending: number | string | null;
       n: number | string;
       active: number | string | null;
       lastAt: number | string | null;
@@ -2119,13 +2157,19 @@ export class PgMemoryStore implements MemoryStore {
           ? sql`
               SELECT COUNT(*)::bigint AS n,
                      SUM(CASE WHEN status = 'active' AND expired_at IS NULL THEN 1 ELSE 0 END)::bigint AS active,
-                     MAX(updated_at)::bigint AS "lastAt"
+                     COUNT(evidence) AS sourced,
+                COUNT(disabled_by) AS disabled,
+                SUM(pending_review) AS pending,
+                MAX(updated_at)::bigint AS "lastAt"
                 FROM memory_facts
             `
           : sql`
               SELECT COUNT(*)::bigint AS n,
                      SUM(CASE WHEN status = 'active' AND expired_at IS NULL THEN 1 ELSE 0 END)::bigint AS active,
-                     MAX(updated_at)::bigint AS "lastAt"
+                     COUNT(evidence) AS sourced,
+                COUNT(disabled_by) AS disabled,
+                SUM(pending_review) AS pending,
+                MAX(updated_at)::bigint AS "lastAt"
                 FROM memory_facts
                WHERE (${accountId}::text IS NULL OR owner_id = ${accountId})
                  AND (${projectId}::text IS NULL OR project_id = ${projectId})
@@ -2218,6 +2262,12 @@ export class PgMemoryStore implements MemoryStore {
         ...(input.resourceId !== undefined ? { resourceId: input.resourceId } : {}),
         ...(input.threadId !== undefined ? { threadId: input.threadId } : {}),
       },
+      coverage: {
+        withSource: Number(facts?.sourced ?? 0),
+        withoutSource: Number(facts?.n ?? 0) - Number(facts?.sourced ?? 0),
+        disabled: Number(facts?.disabled ?? 0),
+        pending: Number(facts?.pending ?? 0),
+      },
       storage: {
         threads: numberOf(threadActivity?.n),
         messages: numberOf(threadActivity?.messages),
@@ -2256,6 +2306,7 @@ export class PgMemoryStore implements MemoryStore {
   }
 
   async listFacts(input: {
+    evidence?: FactEvidenceFilter;
     accountId: string;
     projectId?: string;
     resourceId?: string;
@@ -2284,65 +2335,76 @@ export class PgMemoryStore implements MemoryStore {
   async updateFact(input: {
     accountId: string;
     id: string;
+    actor?: "user" | "operator";
     patch: MemoryFactPatch;
     now: Date;
   }): Promise<Fact | null> {
-    const existing = await this.getFactById({ accountId: input.accountId, id: input.id });
-    if (existing === null) return null;
-    const { patch } = input;
-    const set: Partial<typeof memoryFacts.$inferInsert> = { updatedAt: input.now.getTime() };
-    if (patch.factText !== undefined && patch.factText !== existing.factText) {
-      const newHash = factContentHash(patch.factText);
-      if (newHash !== existing.contentHash) {
-        const conflict = await this.db
-          .select({ id: memoryFacts.id })
+    return this.db.transaction(async (tx) => {
+      await tx.execute(lockFacts(input.accountId));
+      const row = (
+        await tx
+          .select()
           .from(memoryFacts)
-          .where(
-            and(
-              eq(memoryFacts.ownerId, input.accountId),
-              eq(memoryFacts.contentHash, newHash),
-              ne(memoryFacts.id, input.id),
+          .where(and(eq(memoryFacts.id, input.id), eq(memoryFacts.ownerId, input.accountId)))
+          .for("update")
+      )[0];
+      if (!row) return null;
+      const f = pgRowToFact(row);
+      const text = input.patch.factText;
+      const changed = text !== undefined && text !== f.factText;
+      if (
+        pgRows<unknown>(
+          await tx.execute(
+            blockedFact(
+              input.accountId,
+              changed ? { ...f, contentHash: factContentHash(text) } : f,
             ),
-          )
-          .limit(1);
-        if (conflict[0] !== undefined) {
-          throw new MemoryFactContentHashConflictError(conflict[0].id);
-        }
-      }
-      set.factText = patch.factText;
-      set.contentHash = newHash;
-    }
-    if (patch.importance !== undefined) set.importance = patch.importance;
-    if (patch.status !== undefined) {
-      set.status = patch.status;
-      // Keep expiry in SYNC with the lifecycle (pg mirror): reactivating CLEARS the
-      // supersede/prune tombstone (else status='active' AND expired_at IS NULL still
-      // hides it); pruning STAMPS it (consistent with deleteFact). 'archived' is
-      // invisible via status alone, so expiry is left untouched.
-      if (patch.status === "active") set.expiredAt = null;
-      else if (patch.status === "pruned") set.expiredAt = input.now.getTime();
-    }
-    if (patch.invalidAt !== undefined) {
-      set.invalidAt = patch.invalidAt === null ? null : patch.invalidAt.getTime();
-    }
-    await this.db
-      .update(memoryFacts)
-      .set(set)
-      .where(and(eq(memoryFacts.id, input.id), eq(memoryFacts.ownerId, input.accountId)));
-    // docs/14 — a TEXT edit invalidates the stored vector (pg mirror): clear the
-    // embedding columns so the fact re-embeds on the next embedding job and is NEVER
-    // ranked by a stale vector (Codex review). Columns live outside the Drizzle schema
-    // (raw migration v27). `set.factText` is set only when the text actually changed.
-    if (set.factText !== undefined) {
-      await this.db.execute(sql`
-        UPDATE memory_facts
-           SET embedding = NULL, embedding_model = NULL, embedding_dim = NULL
-         WHERE id = ${input.id} AND owner_id = ${input.accountId}
-      `);
-    }
-    return this.getFactById({ accountId: input.accountId, id: input.id });
-  }
+          ),
+        ).length
+      )
+        return null;
+      const collision = changed
+        ? pgRows<{ id: string }>(await tx.execute(editCollision(f, text)))[0]
+        : undefined;
+      const writes = planEdit(
+        { ...f, eventKey: row.eventKey },
+        input.patch,
+        input.now.getTime(),
+        this.genId(),
+        collision,
+        input.actor,
+      );
+      if (!writes.length) return null;
+      for (const q of writes) await tx.execute(q);
 
+      const updated = (
+        await tx
+          .select()
+          .from(memoryFacts)
+          .where(and(eq(memoryFacts.id, input.id), eq(memoryFacts.ownerId, input.accountId)))
+          .for("update")
+      )[0];
+      return updated ? pgRowToFact(updated) : null;
+    });
+  }
+  async setFactSuppressed(input: SuppressionInput): Promise<boolean> {
+    return this.db.transaction(async (tx) => {
+      await tx.execute(lockFacts(input.accountId));
+      const row = (
+        await tx
+          .select()
+          .from(memoryFacts)
+          .where(and(eq(memoryFacts.id, input.id), eq(memoryFacts.ownerId, input.accountId)))
+          .for("update")
+      )[0];
+      if (!row) return false;
+      const f = pgRowToFact(row);
+      const rows = pgRows<LedgerRow>(await tx.execute(siblings(input.accountId, f)));
+      const writes = suppression(f, rows, input);
+      for (const q of writes) await tx.execute(q);
+      return writes.length > 0;
+    });
+  }
   async deleteFact(input: { accountId: string; id: string; now: Date }): Promise<boolean> {
     const deleted = await this.db
       .update(memoryFacts)
@@ -2351,6 +2413,7 @@ export class PgMemoryStore implements MemoryStore {
         and(
           eq(memoryFacts.id, input.id),
           eq(memoryFacts.ownerId, input.accountId),
+          isNull(memoryFacts.disabledBy),
           ne(memoryFacts.status, "pruned"),
         ),
       )
@@ -2435,9 +2498,13 @@ export class PgMemoryStore implements MemoryStore {
   // second delete purges; this is what makes an archived row deletable from the
   // admin UI instead of 404'ing "reflection not found"). false only for an
   // unknown/cross-tenant id. See the sqlite comment for the full rationale.
-  async deleteReflection(input: { accountId: string; id: string }): Promise<boolean> {
+  async deleteReflection(input: {
+    accountId: string;
+    id: string;
+    purge?: boolean;
+  }): Promise<boolean> {
     const row = await this.getReflectionById({ accountId: input.accountId, id: input.id });
-    if (row === null) return false;
+    if (row === null || (input.purge === true) !== (row.status !== "active")) return false;
     const scope: ReflectionScope = {
       accountId: input.accountId,
       ...(row.projectId !== null ? { projectId: row.projectId } : {}),
@@ -2501,7 +2568,7 @@ export class PgMemoryStore implements MemoryStore {
         await this.db.execute(sql`
           WITH doomed AS (
             SELECT id FROM memory_facts
-             WHERE expired_at IS NOT NULL AND expired_at < ${input.expiredFactsBeforeMs}
+             WHERE disabled_by IS NULL AND expired_at IS NOT NULL AND expired_at < ${input.expiredFactsBeforeMs}
              ORDER BY expired_at, id LIMIT 1000
           ), deleted AS (
             DELETE FROM memory_facts f USING doomed d WHERE f.id = d.id RETURNING 1

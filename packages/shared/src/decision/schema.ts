@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { RequestContentModeSchema } from "../key/schema.js";
+import { EvidenceRefSchema } from "../memory/schema.js";
 import {
   NativePassthroughMutationLedgerSchema,
   ProtocolSchema,
@@ -235,6 +236,12 @@ export const TokenUsageSchema = z.object({
 // failed. Mirrors the inject assembler's metadata: counts + job id only — never
 // memory CONTENT (the decision record stays redacted, principle 7).
 export const MemoryDecisionSchema = z.object({
+  inbound_status: z.enum(["skipped", "queued", "stored", "failed"]).optional(),
+  facts_injected: z.number().int().nonnegative().optional(),
+  mode: z.enum(["off", "observe", "inject"]).optional(),
+  skip_reason: z.string().max(80).optional(),
+  candidates: z.number().int().nonnegative().optional(),
+  evidence_refs: z.array(EvidenceRefSchema).max(64).optional(),
   memory_hydrated: z.boolean(),
   reflection_version: z.number().int().nullable(),
   observation_count: z.number().int().nonnegative(),

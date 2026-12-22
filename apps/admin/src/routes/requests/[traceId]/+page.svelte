@@ -1,4 +1,5 @@
 <script lang="ts">
+  import MemoryTrace from '$lib/components/MemoryTrace.svelte';
   import {
     buildConclusion,
     Callout,
@@ -927,6 +928,9 @@
         <div class="flex flex-col gap-4">
           <RoutingSummary detail={d} headline={false} />
           <DecisionChain detail={d} links={chainLinks} />
+          {#if d.memory}
+            {#key d.request_id}<MemoryTrace memory={d.memory} />{/key}
+          {/if}
         </div>
       </Card>
 

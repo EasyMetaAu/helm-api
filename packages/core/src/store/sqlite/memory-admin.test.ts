@@ -554,10 +554,10 @@ describe("SqliteMemoryStore reflection management (docs/13)", () => {
     expect((await store.getReflectionById({ accountId: "a", id }))?.status).toBe("archived");
     // Stage 2 — already-archived row: a second delete HARD-purges it (the bug:
     // it used to 404 "reflection not found", leaving an undeletable archived row).
-    expect(await store.deleteReflection({ accountId: "a", id })).toBe(true);
+    expect(await store.deleteReflection({ purge: true, accountId: "a", id })).toBe(true);
     expect(await store.getReflectionById({ accountId: "a", id })).toBeNull();
     // Stage 3 — genuinely gone now → false (real not-found).
-    expect(await store.deleteReflection({ accountId: "a", id })).toBe(false);
+    expect(await store.deleteReflection({ purge: true, accountId: "a", id })).toBe(false);
   });
 
   it("hard-purge of an archived reflection clears EVERY version of the scope (no zombie resurfaces)", async () => {
@@ -581,7 +581,7 @@ describe("SqliteMemoryStore reflection management (docs/13)", () => {
     expect(await store.deleteReflection({ accountId: "a", id: v2 })).toBe(true);
     // Hard purge via the latest archived id must drop EVERY archived version,
     // else latestPerScope would resurface v1 in the admin list after "delete".
-    expect(await store.deleteReflection({ accountId: "a", id: v2 })).toBe(true);
+    expect(await store.deleteReflection({ purge: true, accountId: "a", id: v2 })).toBe(true);
     expect(await store.getReflectionById({ accountId: "a", id: v1 })).toBeNull();
     expect(await store.getReflectionById({ accountId: "a", id: v2 })).toBeNull();
     const list = await store.listReflections({

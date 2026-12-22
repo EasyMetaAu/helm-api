@@ -291,23 +291,23 @@ describe("portal API", () => {
   describe("PATCH /portal/api/memory-settings", () => {
     it("updates only the authenticated key's memory defaults", async () => {
       const updateKey = vi.fn(async () => {});
-      const res = await buildApp(record(), telemetry(), updateKey).request(
-        "/portal/api/memory-settings",
-        {
-          method: "PATCH",
-          headers: { ...AUTH, "content-type": "application/json" },
-          body: JSON.stringify({
-            memory_mode: "observe",
-            memory_project_id: "project-a",
-            memory_thread_source: "auto",
-          }),
-        },
-      );
+      const res = await buildApp(
+        record({ memory_project_id: "project-a" }),
+        telemetry(),
+        updateKey,
+      ).request("/portal/api/memory-settings", {
+        method: "PATCH",
+        headers: { ...AUTH, "content-type": "application/json" },
+        body: JSON.stringify({
+          memory_mode: "observe",
+          memory_project_id: "project-a",
+          memory_thread_source: "auto",
+        }),
+      });
 
       expect(res.status).toBe(200);
       expect(updateKey).toHaveBeenCalledWith("k1", {
         memoryMode: "observe",
-        memoryProjectId: "project-a",
         memoryThreadSource: "auto",
       });
       await expect(res.json()).resolves.toEqual({
@@ -1837,4 +1837,18 @@ it("holds no more than two blob response leases per key and releases on cancel",
   expect(next.status).toBe(200);
   await second.body?.cancel();
   await next.body?.cancel();
+});
+
+it("rejects self-enrolment in another project", async () => {
+  const update = vi.fn(async () => {});
+  const response = await buildApp(record(), telemetry(), update).request(
+    "/portal/api/memory-settings",
+    {
+      method: "PATCH",
+      headers: { ...AUTH, "content-type": "application/json" },
+      body: JSON.stringify({ memory_mode: "inject", memory_project_id: "other" }),
+    },
+  );
+  expect(response.status).toBe(403);
+  expect(update).not.toHaveBeenCalled();
 });

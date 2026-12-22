@@ -185,6 +185,7 @@ import {
   cloneCarrierWithBody,
   decisionsProvider,
   ErrorClassSchema,
+  effectiveMemoryProjectId,
   evaluateClientPolicy,
   inferTargetProviderProtocol,
   isInternalProvider,
@@ -199,6 +200,7 @@ import {
   ProviderConfigSchema,
 } from "@helm/shared";
 import { fetch as undiciFetch } from "undici";
+import { agentCrewReader } from "./agentcrew-memory.js";
 import { createApp } from "./app.js";
 import { ArkAssetGrants } from "./ark-asset-grants.js";
 import { ArkAssetLibrary } from "./ark-asset-library.js";
@@ -2975,6 +2977,27 @@ export async function buildServer(
   // section + the raw-message eager extractor turn on together via
   // config.memory.forgetting.consolidate.eager_facts (config-gated to require
   // llm.enabled). Off ⇒ both halves inert (byte-identical to today).
+  // An auth cache hit is insufficient after waiting for the write queue, a
+  // stream, or the retrieval adapter. A failed check skips only memory.
+  const authorized = async (keyId: string, scope: import("@helm/core").MemoryScope) => {
+    if (config.memory.mcp.read_only_key_ids?.includes(keyId)) return false;
+    try {
+      const key = await store.keys.getById(keyId);
+      return (
+        !!key &&
+        !key.disabled &&
+        !key.suspended &&
+        key.role === "user" &&
+        key.account_id === scope.accountId &&
+        effectiveMemoryProjectId(key) === scope.projectId &&
+        (key.memory_mode === "inject" ||
+          (key.memory_mode === "observe" && scope.mode === "observe"))
+      );
+    } catch {
+      memoryLog("memory.authorization.unavailable", {});
+      return false;
+    }
+  };
   const eagerFactsOn = config.memory.forgetting.consolidate.eager_facts === true;
   const maxFactsInjected = config.memory.forgetting.consolidate.max_facts_injected;
   const inject = {
@@ -4467,7 +4490,30 @@ export async function buildServer(
   // Observer/Reflector deps (docs/08 Phase 2). The LLM path is opt-in via
   // config.memory.llm and runs ONLY in these background jobs; disabled or failed
   // model calls use the deterministic stubs in memory-llm.ts.
+  const writerProjects = async (accountId: string) => {
+    const writers = (await store.keys.memoryWriters?.(accountId)) ?? [];
+    return [
+      ...new Set(
+        writers
+          .filter((k) => !config.memory.mcp.read_only_key_ids?.includes(k.keyId))
+          .map((k) => k.projectId ?? k.keyId),
+      ),
+    ];
+  };
+  // Legacy summaries cannot prove the source of each sentence. Do not send
+  // these jobs for reprocessing after withdrawal or loss of the last writer.
+  const canProcess = async ({
+    accountId,
+    projectId,
+  }: {
+    accountId: string;
+    projectId?: string | null;
+  }) =>
+    !!projectId &&
+    (await writerProjects(accountId)).includes(projectId) &&
+    !(await store.memory.hasDisabledFacts?.({ accountId, projectId }));
   const observerDeps: ObserverDeps = {
+    authorized: canProcess,
     memoryStore: store.memory,
     summarize: memoryLlm.summarize,
     costSink: () => {},
@@ -4489,6 +4535,7 @@ export async function buildServer(
       : {}),
   };
   const reflectorDeps: ReflectorDeps = {
+    authorized: canProcess,
     memoryStore: store.memory,
     merge: memoryLlm.merge,
     costSink: () => {},
@@ -4942,6 +4989,29 @@ export async function buildServer(
         );
       }
       registerMcpServer(app, {
+        sourceForKey: agentCrewReader(process.env),
+        vectorModel: embeddingModel,
+        vectorDimensions: embeddingDim,
+        processing: config.memory.llm.enabled
+          ? {
+              port: config.server.port,
+              grants: config.memory.mcp.processing_grants,
+              log: memoryLog,
+            }
+          : undefined,
+        validateGrant: async (identity) => {
+          const record = await store.keys.getById(identity.keyId);
+          return (
+            !!record &&
+            !record.disabled &&
+            !record.suspended &&
+            record.account_id === identity.accountId &&
+            record.role === identity.role &&
+            effectiveMemoryProjectId(record) === identity.caps.memory.projectId &&
+            record.memory_mode === identity.caps.memory.mode
+          );
+        },
+        readOnlyKeyIds: config.memory.mcp.read_only_key_ids,
         memoryAdmission: requestBodyMemoryAdmission,
         memoryStore: store.memory,
         now: () => new Date(),
@@ -5223,7 +5293,7 @@ export async function buildServer(
     evalHeaderOverride: process.env.HELM_E2E === "1",
     // Memory observe-phase wiring (docs/08): the process-wide ObserveDeps. The
     // route self-gates on the resolved x-memory-mode (off = pure no-op).
-    memory: { observe, inject },
+    memory: { observe, inject, authorized },
   });
 
   // Anthropic Messages route (/v1/messages). It reuses the SAME routing core via
@@ -5555,7 +5625,7 @@ export async function buildServer(
   const messagesPipeline = createMessagesPipeline(
     route,
     "anthropic_messages",
-    { observe, inject },
+    { observe, inject, authorized },
     pipelineBudget,
     recordOAuthUsage,
     writeQueue,
@@ -5730,7 +5800,7 @@ export async function buildServer(
   const responsesPipeline = createMessagesPipeline(
     route,
     "openai_responses",
-    { observe, inject },
+    { observe, inject, authorized },
     pipelineBudget,
     recordOAuthUsage,
     writeQueue,
@@ -5915,7 +5985,7 @@ export async function buildServer(
   const geminiPipeline = createMessagesPipeline(
     route,
     "gemini",
-    { observe, inject },
+    { observe, inject, authorized },
     pipelineBudget,
     recordOAuthUsage,
     writeQueue,
@@ -7043,6 +7113,7 @@ export async function buildServer(
         ? {
             runEmbedding: (job: EmbeddingJob) =>
               runEmbeddingJob(job, {
+                projects: writerProjects,
                 memoryStore: store.memory,
                 embedder: memoryEmbedder,
                 model: embeddingModel,

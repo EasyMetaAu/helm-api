@@ -916,3 +916,20 @@ describe("runObserverJob — re-enqueue on a turn that arrives during the run", 
     expect(store.enqueueJob).not.toHaveBeenCalled();
   });
 });
+
+it("checks the project before processing and after a slow observation", async () => {
+  const { store, observations } = makeFakeStore(makeMessages(8));
+  let active = false;
+  const summarize = vi.fn(async () => {
+    active = false;
+    return { observationText: "stale" };
+  });
+  const deps = { ...makeDeps(store, { summarize }), authorized: async () => active };
+  const job = { ...JOB, projectId: "p" };
+  await runObserverJob(job, deps);
+  expect(summarize).not.toHaveBeenCalled();
+  active = true;
+  await runObserverJob(job, deps);
+  expect(summarize).toHaveBeenCalledOnce();
+  expect(observations).toEqual([]);
+});

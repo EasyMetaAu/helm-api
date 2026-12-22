@@ -1387,6 +1387,7 @@ export function registerResponsesRoute(app: Hono<AppEnv>, deps: ResponsesRouteDe
     const memoryScope = resolveMemoryScope((name) => c.req.header(name), identity.accountId, {
       defaults: identity.caps?.memory,
       signals: {
+        metadataUserId: sig(nativeMetaBag?.user_id),
         metadataThreadId: sig(nativeMetaBag?.thread_id) ?? sig(nativeMetaBag?.conversation_id),
         // Responses body prompt_cache_key — the per-conversation cache-affinity
         // key Codex and OpenClaw already send (issue #97 fallback chain).

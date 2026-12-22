@@ -415,6 +415,7 @@ describe("createMemoryLlmRuntime", () => {
         factText: "Project Alpha invoices require PO #123.",
         validFrom: obs2At,
         sourceObservationRange: ["obs-2", "obs-2"],
+        source: expect.objectContaining({ kind: "observation", eventId: "obs-2" }),
       },
     ]);
   });
@@ -451,7 +452,7 @@ describe("createMemoryLlmRuntime", () => {
     expect(JSON.stringify(body.messages)).not.toContain("previous_reflection");
   });
 
-  it("falls back to deterministic facts when any LLM fact has a missing or invalid citation", async () => {
+  it("returns no facts when any LLM fact has a missing or invalid citation", async () => {
     const { runtime, logs } = runtimeArgs({
       response: {
         facts: [
@@ -472,18 +473,11 @@ describe("createMemoryLlmRuntime", () => {
       now: new Date("2026-06-09T00:00:00Z"),
     });
 
-    expect(facts).toEqual([
-      {
-        subjectText: "project-alpha",
-        factText: "Project Alpha invoices require PO #123.",
-        validFrom: obsAt,
-        sourceObservationRange: ["obs-1", "obs-1"],
-      },
-    ]);
+    expect(facts).toEqual([]);
     expect(logs.some((l) => l.line === "memory.llm.fact_citation_invalid")).toBe(true);
   });
 
-  it("falls back to deterministic facts when an LLM fact omits valid_from_observation_id", async () => {
+  it("returns no facts when an LLM fact omits valid_from_observation_id", async () => {
     const { runtime } = runtimeArgs({
       response: {
         facts: [{ subject_text: "Hallucinated", fact_text: "This fact has no citation." }],
@@ -499,7 +493,7 @@ describe("createMemoryLlmRuntime", () => {
       now: new Date("2026-06-09T00:00:00Z"),
     });
 
-    expect(facts[0]?.factText).toBe("Project Alpha invoices require PO #123.");
+    expect(facts).toEqual([]);
   });
 
   it("accepts a BARE ARRAY fact response (deepseek shape, no {facts:[]} envelope)", async () => {
@@ -528,6 +522,7 @@ describe("createMemoryLlmRuntime", () => {
         factText: "Project Alpha invoices require PO #123.",
         validFrom: obsAt,
         sourceObservationRange: ["obs-1", "obs-1"],
+        source: expect.objectContaining({ kind: "observation", eventId: "obs-1" }),
       },
     ]);
   });
@@ -555,7 +550,7 @@ describe("createMemoryLlmRuntime", () => {
       expect(resolveModel).not.toHaveBeenCalled();
     });
 
-    it("extracts {subjectText, factText} from raw turns via facts_model, stamped validFrom=now", async () => {
+    it("extracts {subjectText, factText} from raw turns via facts_model, anchored to the source time", async () => {
       const { runtime, client, resolveModel } = runtimeArgs({
         response: {
           facts: [
@@ -584,7 +579,8 @@ describe("createMemoryLlmRuntime", () => {
         {
           subjectText: "favorite number",
           factText: "The user's favorite number is 42.",
-          validFrom: NOW,
+          validFrom: new Date("2026-06-01T00:00:00Z"),
+          source: expect.objectContaining({ kind: "inferred", author: "user", messageId: "m1" }),
         },
       ]);
       // the raw user turn is sent to the model (not observations)
@@ -613,7 +609,8 @@ describe("createMemoryLlmRuntime", () => {
         {
           subjectText: "favorite color",
           factText: "The user's favorite color is green.",
-          validFrom: NOW,
+          validFrom: new Date("2026-06-01T00:00:00Z"),
+          source: expect.objectContaining({ kind: "inferred", author: "user", messageId: "m1" }),
         },
       ]);
     });
@@ -655,7 +652,7 @@ describe("createMemoryLlmRuntime", () => {
     });
   });
 
-  it("falls back to deterministic fact extraction when the configured model is unavailable", async () => {
+  it("does not promote a full observation when the model is unavailable", async () => {
     const logs: Array<{ line: string; meta?: object }> = [];
     const runtime = createMemoryLlmRuntime({
       config: MemoryLlmSchema.parse({ enabled: true, model: "missing/model" }),
@@ -672,11 +669,41 @@ describe("createMemoryLlmRuntime", () => {
       now: new Date("2026-06-09T00:00:00Z"),
     });
 
-    expect(facts[0]).toMatchObject({
-      subjectText: "project-alpha",
-      factText: "Project Alpha invoices require PO #123.",
-      sourceObservationRange: ["obs-1", "obs-1"],
-    });
+    expect(facts).toEqual([]);
     expect(logs.some((l) => l.line === "memory.llm.model_unavailable")).toBe(true);
+  });
+});
+
+it("requires a real user citation and preserves the exact excerpt and exceptions", async () => {
+  const { runtime } = runtimeArgs({
+    response: {
+      facts: [
+        {
+          subject_text: "退款",
+          fact_text: "7天",
+          message_id: "m1",
+          condition: "年费",
+          exception: "促销",
+        },
+        { subject_text: "退款", fact_text: "90天", message_id: "m2" },
+        { subject_text: "退款", fact_text: "30天", message_id: "made-up" },
+      ],
+    },
+    resolveAlias: "openai/facts",
+  });
+  const facts = await runtime.extractFactsFromMessages({
+    messages: [
+      rawMessage("m1", "user", "请记住年费退款7天，促销除外"),
+      rawMessage("m2", "assistant", "90天"),
+    ],
+    now: new Date(),
+  });
+  expect(facts).toHaveLength(1);
+  expect(facts[0]?.source).toMatchObject({
+    messageId: "m1",
+    author: "user",
+    kind: "message",
+    condition: "年费",
+    exception: "促销",
   });
 });

@@ -32,6 +32,20 @@ await keyStore.createKey({
   role: "root",
 });
 
+// Memory policy is granted by the gateway, never by a request header.
+for (const suffix of ["prefix", "drain", "basic", "second"]) {
+  await keyStore.createKey({
+    keyId: "k_mem_" + suffix,
+    hash: hashKey("helm_live_e2e_mem_" + suffix),
+    prefix: "helm_live_em",
+    accountId: "acct_e2e",
+    role: "user",
+    memoryMode: "inject",
+    memoryThreadSource: "auto",
+    memoryProjectId: suffix === "second" ? "basic" : suffix,
+  });
+}
+
 // Two per-key usage-budget keys (docs/06, e2e.budget). Each caps requests at 1 over
 // the window: the FIRST request is served at its full lane (cold bucket = full),
 // the SECOND is over budget. The `degrade` key then drops to the economy lane (keep

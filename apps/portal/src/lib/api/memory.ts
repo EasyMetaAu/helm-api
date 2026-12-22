@@ -12,6 +12,13 @@ export {
 } from "./fact-status";
 
 export interface Fact {
+  revision?:number;
+  source?:{kind:string;author:string;at:string}|null;
+  pinned?:boolean;
+  disabled?:boolean;
+  validFrom?:string;
+  invalidAt?:string|null;
+  scope?:{projectId:string|null;resourceId:string|null;threadId:string|null};
   id: string;
   subject: string | null;
   text: string;
@@ -74,32 +81,19 @@ function normalizeReflection(r: RawReflection): Reflection {
 }
 
 export async function listFacts(
-  options: { includeInactive?: boolean; limit?: number; offset?: number } = {},
+  options: { includeInactive?: boolean; limit?: number; offset?: number;search?:string;status?:import("./fact-status").FactStatusFilter } = {},
 ): Promise<{ total: number; facts: Fact[] }> {
   const page = await mcpTool<{ total: number; facts: RawFact[] }>(
     "memory_list",
     {
       type: "fact",
+      search:options.search,status:options.status,
       includeInactive: options.includeInactive ?? false,
       limit: options.limit ?? 100,
       offset: options.offset ?? 0,
     },
   );
   return { total: page.total, facts: page.facts.map(normalizeFact) };
-}
-
-export async function listAllFacts(includeInactive = false): Promise<Fact[]> {
-  const out: Fact[] = [];
-  let offset = 0;
-  let total = Number.POSITIVE_INFINITY;
-  while (out.length < total) {
-    const page = await listFacts({ includeInactive, limit: 100, offset });
-    out.push(...page.facts);
-    total = page.total;
-    if (page.facts.length === 0) break;
-    offset += page.facts.length;
-  }
-  return out;
 }
 
 export async function listReflections(
@@ -120,22 +114,6 @@ export async function listReflections(
   };
 }
 
-export async function listAllReflections(
-  includeInactive = true,
-): Promise<Reflection[]> {
-  const out: Reflection[] = [];
-  let offset = 0;
-  let total = Number.POSITIVE_INFINITY;
-  while (out.length < total) {
-    const page = await listReflections({ includeInactive, limit: 100, offset });
-    out.push(...page.reflections);
-    total = page.total;
-    if (page.reflections.length === 0) break;
-    offset += page.reflections.length;
-  }
-  return out;
-}
-
 export function createFact(
   subject: string,
   text: string,
@@ -151,11 +129,12 @@ export function createFact(
 
 export async function updateFact(
   id: string,
-  patch: { text: string; importance: number; status: MemoryStatus },
+  patch: { text: string; importance: number; status: MemoryStatus;expectedRevision?:number },
 ): Promise<Fact> {
   const updated = await mcpTool<RawFact>("memory_update", {
     type: "fact",
     id,
+    expectedRevision:patch.expectedRevision,
     text: patch.text.trim(),
     importance: patch.importance,
     status: patch.status,
@@ -163,7 +142,13 @@ export async function updateFact(
   return normalizeFact(updated);
 }
 
-export function deleteFact(id: string): Promise<unknown> {
+export async function setPinned(fact:Fact):Promise<Fact>{
+ return normalizeFact(await mcpTool<RawFact>("memory_update",{type:"fact",id:fact.id,expectedRevision:fact.revision,pinned:!fact.pinned}));
+}
+export function setDisabled(fact:Fact):Promise<{changed:boolean}>{
+ return mcpTool("memory_disable",{type:"fact",id:fact.id,disabled:!fact.disabled});
+}
+export function deleteFact(id: string): Promise<{deleted:boolean}> {
   return mcpTool("memory_delete", { type: "fact", id });
 }
 
@@ -179,8 +164,8 @@ export async function updateReflection(
   return normalizeReflection(updated);
 }
 
-export function deleteReflection(id: string): Promise<unknown> {
-  return mcpTool("memory_delete", { type: "reflection", id });
+export function deleteReflection(id: string,purge:boolean): Promise<{deleted:boolean}> {
+  return mcpTool("memory_delete", { type: "reflection", id,purge });
 }
 
 export async function searchFacts(query: string): Promise<Fact[]> {
@@ -191,4 +176,8 @@ export async function searchFacts(query: string): Promise<Fact[]> {
     limit: 100,
   });
   return (result.facts ?? []).map(normalizeFact);
+}
+
+export function markUseful(fact:Fact):Promise<Fact>{
+ return mcpTool<RawFact>("memory_update",{type:"fact",id:fact.id,expectedRevision:fact.revision,useful:true}).then(normalizeFact);
 }

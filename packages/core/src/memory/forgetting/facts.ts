@@ -1,67 +1,24 @@
 import { createHash } from "node:crypto";
 import type { MemoryFactInput } from "@helm/shared";
 
-// docs/12 P6 — the DETERMINISTIC pure helpers behind fact extraction +
-// dedup/supersede. These are leaf functions (no LLM, no network, no clock read),
-// exactly like the forgetting score: a reflection that ran twice over the same
-// observations must derive the SAME subject_key + content_hash so the
-// account-scoped UNIQUE(owner_id, content_hash) dedups idempotently and the
-// same-(owner_id, subject_key) supersede targets the same logical fact.
-//
-// The spec's one fuzzy bit — "`subject_key` derivation … deterministic
-// normalization (lowercased tag + entity slug) vs LLM-assigned" — is RESOLVED
-// here as deterministic-from-tags/subject for v1 (CLAUDE.md: "subject_key …
-// DETERMINISTICALLY"); the LLM-assigned variant stays gated behind
-// consolidate.enable_llm_supersede (off, out of scope for P6).
-
-// Normalize a subject string into a stable supersede key (docs/12 P6). Pure,
-// deterministic, applied in the EXACT order CLAUDE.md specifies — "lowercase,
-// trim, collapse whitespace to '-', strip non-alphanumeric-dash":
-//   1. lowercase + trim;
-//   2. collapse any run of whitespace to a single dash (the word separator);
-//   3. strip every remaining char that is not [a-z0-9-] — so intra-word
-//      punctuation is DELETED (joins the neighbours), not turned into a gap;
-//   4. collapse dash runs + trim edge dashes left by steps 2–3.
-// Order matters: collapsing whitespace BEFORE stripping punctuation means
-// "User's favourite: TypeScript!" → "users-favourite-typescript" and
-// "gpt-5.4 model" → "gpt-54-model" (the apostrophe / dot vanish, the space is
-// the only separator). A re-run reproduces the slug byte-for-byte, so two
-// extractions of the same topic land on the same (owner_id, subject_key) and the
-// newer one supersedes the older (pure datetime UPDATE, no LLM). Input that
-// strips to nothing yields "".
-// A subject is a short TOPIC ("favorite-number"), never a blob. Cap the key length
-// as a backstop: a deterministic-fallback fact built from a base64 image dump (one
-// giant whitespace-free "word") otherwise produced a ~2000-char subject_key. The cap
-// only ever truncates pathological input — real topics are well under it.
-const MAX_SUBJECT_KEY_LEN = 80;
-
+// Keep the ASCII slug convention, including punctuation removal. Normalize
+// canonical equivalents and truncate on Unicode boundaries.
 export function normalizeSubjectKey(subject: string): string {
-  return (
-    subject
-      .toLowerCase()
-      .trim()
-      // Whitespace runs are the word boundary → single dash.
-      .replace(/\s+/g, "-")
-      // Strip everything that is not alnum-or-dash (intra-word punctuation is
-      // deleted, joining the neighbours rather than splitting them).
-      .replace(/[^a-z0-9-]+/g, "")
-      // Fold any dash runs that survived + trim leading/trailing dashes.
-      .replace(/-+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      // Backstop length cap; re-trim a dash a mid-key cut may have exposed.
-      .slice(0, MAX_SUBJECT_KEY_LEN)
-      .replace(/-+$/, "")
-  );
+  const key = subject
+    .normalize("NFC")
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, "-")
+    .replace(/[^\p{L}\p{M}\p{N}-]+/gu, "")
+    .replace(/-+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return Array.from(key).slice(0, 80).join("").replace(/-+$/, "");
 }
 
-// A real fact is a sentence — it has whitespace. A long run with NO whitespace is a
-// BLOB (a base64 image / data-URL the deterministic fallback dumped verbatim), not
-// durable memory. Drop it before it becomes a fact: both its subject and its text
-// would be junk. The 200-char floor keeps short single-token facts (a bare URL, an
-// id) while catching base64 payloads, which run to thousands of unbroken chars.
-function isBlobText(text: string): boolean {
-  const t = text.trim();
-  return t.length > 200 && !/\s/.test(t);
+// CJK prose often contains no whitespace. Detect long encoded runs even
+// when a caption precedes a data URL.
+export function isBlobText(text: string): boolean {
+  return /[a-zA-Z0-9+/=_-]{201}/.test(text) || /data:[^\s,]*;base64,/i.test(text);
 }
 
 // Canonicalize fact text into the hash PRE-IMAGE (docs/12 P6). UNLIKE the subject
@@ -86,6 +43,7 @@ export function factContentHash(factText: string): string {
 // Reflector's observation-sourced ExtractedFact and the Observer's raw-message
 // eager extractor, without importing either, so this leaf stays cycle-free).
 export interface FactBatchCandidate {
+  source?: MemoryFactInput["source"];
   subjectText: string;
   factText: string;
   validFrom?: Date; // when the fact became true; falls back to `fallbackNow`
@@ -114,13 +72,18 @@ export function buildReconciledFactBatch(input: {
   const candidates = extracted
     .map((e, index) => ({
       subjectKey: normalizeSubjectKey(e.subjectText),
+      source: e.source,
       factText: e.factText,
       validFrom: e.validFrom ?? fallbackNow,
       sourceObservationRange: e.sourceObservationRange,
       index, // original order — the stable tiebreak when validFrom ties
     }))
     .filter(
-      (c) => c.subjectKey.length > 0 && c.factText.trim().length > 0 && !isBlobText(c.factText),
+      (c) =>
+        Number.isFinite(c.validFrom.getTime()) &&
+        c.subjectKey.length > 0 &&
+        c.factText.trim().length > 0 &&
+        !isBlobText(c.factText),
     );
 
   const bySubject = new Map<string, typeof candidates>();
@@ -141,6 +104,7 @@ export function buildReconciledFactBatch(input: {
     for (const c of kept) {
       facts.push({
         ownerId,
+        ...(c.source ? { source: c.source } : {}),
         subjectKey,
         factText: c.factText,
         contentHash: factContentHash(c.factText),
