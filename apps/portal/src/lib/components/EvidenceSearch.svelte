@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Disclosure } from '@helm/ui';
+  import { Checkbox, Disclosure, Select } from '@helm/ui';
+  import DateTimeField from '../../../../admin/src/lib/components/DateTimeField.svelte';
   let expanded = $state(false);
   $effect(() => {
     if (!expanded) reset();
@@ -104,40 +105,28 @@
         required
         maxlength="500"
       />
-      <select class="input" bind:value={source} onchange={reset} aria-label={$t('Source')}>
-        <option value="all">{$t('All sources')}</option>
-        <option value="fact">{$t('Decisions')}</option>
-        <option value="message">{$t('Conversations')}</option>
-        <option value="agentcrew">AgentCrew</option>
-      </select>
-      <label
-        ><input type="checkbox" bind:checked={history} onchange={reset} />
-        {$t('Include past decisions')}</label
-      >
+      <Select
+        bind:value={source}
+        onchange={reset}
+        aria-label={$t('Source')}
+        options={[
+          { value: 'all', label: $t('All sources') },
+          { value: 'fact', label: $t('Decisions') },
+          { value: 'message', label: $t('Conversations') },
+          { value: 'agentcrew', label: 'AgentCrew' },
+        ]}
+      />
+      <Checkbox bind:checked={history} onchange={reset} label={$t('Include past decisions')} />
       <button type="submit" class="btn-primary" disabled={pending || !query.trim()}
         >{$t('Search')}</button
       >
       <div class="w-full">
         <Disclosure kind="advanced" density="inline" label={$t('Time range')}>
           <div class="flex flex-wrap gap-2">
-            <label
-              >{$t('From')}
-              <input
-                type="datetime-local"
-                class="input"
-                bind:value={since}
-                onchange={reset}
-              /></label
-            >
-            <label
-              >{$t('Until')}
-              <input
-                type="datetime-local"
-                class="input"
-                bind:value={until}
-                onchange={reset}
-              /></label
-            >
+            <span>{$t('From')}</span>
+            <DateTimeField bind:value={since} aria-label={$t('From')} onchange={reset} />
+            <span>{$t('Until')}</span>
+            <DateTimeField bind:value={until} aria-label={$t('Until')} onchange={reset} />
           </div>
         </Disclosure>
       </div>

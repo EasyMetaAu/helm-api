@@ -1384,5 +1384,8 @@
   "Time range": "時間範圍",
   "Unpin": "取消固定",
   "Until": "截至",
-  "Requests can reduce the memory mode or turn it off. Only an authorized project can be used.": "單次請求可減少記憶使用或關閉記憶，只能訪問已授權的項目。"
+  "Requests can reduce the memory mode or turn it off. Only an authorized project can be used.": "單次請求可減少記憶使用或關閉記憶，只能訪問已授權的項目。",
+  "Choose date and time": "選擇日期和時間",
+  "Hour": "小時",
+  "Minute": "分鐘"
 }

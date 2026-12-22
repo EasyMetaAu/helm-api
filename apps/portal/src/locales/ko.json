@@ -1384,5 +1384,8 @@
   "Source unavailable": "출처를 사용할 수 없음",
   "Time range": "기간",
   "Unpin": "고정 해제",
-  "Requests can reduce the memory mode or turn it off. Only an authorized project can be used.": "요청별로 메모리 모드를 제한하거나 끌 수 있습니다. 권한이 있는 프로젝트만 사용할 수 있습니다."
+  "Requests can reduce the memory mode or turn it off. Only an authorized project can be used.": "요청별로 메모리 모드를 제한하거나 끌 수 있습니다. 권한이 있는 프로젝트만 사용할 수 있습니다.",
+  "Choose date and time": "날짜 및 시간 선택",
+  "Hour": "시",
+  "Minute": "분"
 }

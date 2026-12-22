@@ -1384,5 +1384,8 @@
   "Source unavailable": "Fuente no disponible",
   "Time range": "Intervalo de fechas",
   "Unpin": "Desfijar",
-  "Requests can reduce the memory mode or turn it off. Only an authorized project can be used.": "Cada solicitud puede limitar o desactivar la memoria. Solo se pueden usar proyectos autorizados."
+  "Requests can reduce the memory mode or turn it off. Only an authorized project can be used.": "Cada solicitud puede limitar o desactivar la memoria. Solo se pueden usar proyectos autorizados.",
+  "Choose date and time": "Elegir fecha y hora",
+  "Hour": "Hora",
+  "Minute": "Minuto"
 }

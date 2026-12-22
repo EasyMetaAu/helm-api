@@ -184,7 +184,8 @@ test("Portal follows versioned references, keeps history separate and clears una
   const panel = page.getByTestId("evidence-search");
   await panel.getByTestId("evidence-toggle").click();
   await panel.locator('input[type="search"]').fill("退款");
-  await panel.locator('input[type="checkbox"]').check();
+  await panel.getByRole("checkbox").press("Space");
+  await expect(panel.getByRole("checkbox")).toBeChecked();
   await panel.locator('button[type="submit"]').click();
   await panel.getByText("退款期限").click();
   await expect(panel.getByText("原句为七天")).toBeVisible();

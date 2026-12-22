@@ -1384,5 +1384,8 @@
   "Source unavailable": "出典を利用できません",
   "Time range": "期間",
   "Unpin": "固定を解除",
-  "Requests can reduce the memory mode or turn it off. Only an authorized project can be used.": "リクエストごとにメモリの利用を制限または無効にできます。許可されたプロジェクトのみ利用できます。"
+  "Requests can reduce the memory mode or turn it off. Only an authorized project can be used.": "リクエストごとにメモリの利用を制限または無効にできます。許可されたプロジェクトのみ利用できます。",
+  "Choose date and time": "日時を選択",
+  "Hour": "時",
+  "Minute": "分"
 }
