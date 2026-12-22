@@ -10,7 +10,8 @@ it("shows all seven numbers in ONE strip (errors ride on the success rate) and s
   // One flat StatStrip (seven stats at most): no boxed KPI cards, no grid of tiles.
   expect(page).toContain("<StatStrip");
   expect(page).not.toMatch(/class="[^"]*\bkpi\b/);
-  expect(page).not.toMatch(/class="[^"]*\bcard\b/);
+  // A hand-made `card` box class (not the `--space-card` padding token, nor `*-card` test ids).
+  expect(page).not.toMatch(/class="[^"]*(?<![-\w])card(?![-\w)])/);
   for (const key of [
     "requests",
     "success",
@@ -43,12 +44,12 @@ it("shows all seven numbers in ONE strip (errors ride on the success rate) and s
   expect(page).toContain("formatTokens(row.output)");
 });
 
-it("shows tokens by model as a donut beside ranked bars and keeps the budget as one line, not a card", () => {
+it("shows tokens by model as a donut beside ranked bars, and the budget as its own card", () => {
   expect(page).toContain("<ModelShare");
   expect(page).toContain("<ModelDonut");
-  // The trend and the model share are one row on a wide page (3:2), stacked below it.
-  expect(page).toMatch(/<SectionRow[\s\S]*testid="trend-card"[\s\S]*testid="model-share-card"/);
+  // The trend and the model share are cards of one grid row on a wide page (8 + 4), stacked below it.
+  expect(page).toMatch(/<CardGrid[\s\S]*testid="trend-card"[\s\S]*testid="model-share-card"/);
   expect(page).not.toContain("ModelShareCard");
-  expect(page).toContain('data-testid="budget-card"');
+  expect(page).toContain('testid="budget-card"');
   expect(page).toContain("budgetLine(");
 });

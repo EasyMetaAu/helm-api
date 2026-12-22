@@ -41,17 +41,15 @@ describe("cards table", () => {
   });
 
   it("renders request rows as two-line cards on phones through the shared row recipe", () => {
-    expect(css).toMatch(/\.req-list\s*\{[^}]*container/);
-    expect(css).toMatch(/@container req-list/);
+    // The row is the shared `.recent-*` recipe: it lays itself out by its card's width.
+    expect(css).toMatch(/\.recent-row\s*\{/);
+    expect(css).toMatch(/@container card \(width >= 52rem\)/);
     const table = readFileSync(
       join(srcDir, "lib/components/RequestsTable.svelte"),
       "utf8",
     );
-    expect(table).toContain('class="req-list"');
-    expect(table).toContain('class="req-grid"');
-    expect(css).toMatch(/@container req-list \(width >= 70rem\)/);
-    expect(css).toMatch(/grid-template-columns:\s*subgrid/);
-    expect(table).toContain("req-cell-model");
+    expect(table).toContain('class="recent-list"');
+    expect(table).toContain('class="recent-row"');
     for (const page of [
       "routes/+page.svelte",
       "routes/requests/+page.svelte",

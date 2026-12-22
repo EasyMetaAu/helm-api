@@ -826,7 +826,35 @@
   .recent-row:hover .recent-chevron {
     @apply text-ink;
   }
+  /* Portal request rows (additive): the route cell can carry a muted second line (the model
+     asked for, the session), and a number cell a muted sub-line (cache hit, speed). Both only
+     show once the card has room for them (52rem); a phone keeps the three short lines. */
+  .recent-route-stack {
+    grid-area: route;
+    @apply flex min-w-0 flex-col gap-0.5;
+  }
+  .recent-route-sub {
+    @apply hidden min-w-0 flex-wrap gap-x-3 text-caption text-ink-muted;
+  }
+  .recent-route-sub > * {
+    @apply max-w-full truncate;
+  }
+  .recent-num-sub {
+    @apply hidden text-caption text-ink-muted;
+  }
+  .recent-decided {
+    @apply hidden;
+  }
   @container card (width >= 52rem) {
+    .recent-route-sub {
+      @apply flex;
+    }
+    .recent-num-sub {
+      @apply block;
+    }
+    .recent-decided {
+      @apply inline-flex;
+    }
     .recent-row {
       gap: 0 0.875rem;
       grid-template-columns:
@@ -1260,6 +1288,14 @@
   }
   .cards-table-frame.compact {
     container-name: cards-table-compact;
+  }
+  /* A table (or a list of rows) in a v3 card that owns its edges has no second outline: the
+     card is the frame, and the last row follows the card's rounded corners. */
+  .ui-card[data-padding='none'] .cards-table-frame {
+    @apply rounded-b-card rounded-t-none border-x-0 border-b-0;
+  }
+  .ui-card[data-padding='none'] .recent-list > .recent-row:last-child {
+    @apply rounded-b-card;
   }
   /* Tables that fit a 1280px laptop with the sidebar open (≈990px frame). */
   .cards-table-frame.mid {

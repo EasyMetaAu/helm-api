@@ -9,25 +9,26 @@ const memory = read("memory/+page.svelte");
 describe("Connect page: three vertical steps", () => {
   const markup = connect.split("</script>").pop() ?? "";
 
-  it("shows the three numbered steps one under the other, in order, as flat sections", () => {
+  it("shows the three numbered steps in order, each as its own card", () => {
     const steps = ["1. Choose a client", "2. Apply the configuration", "3. Test and verify"];
     const at = steps.map((step) => markup.indexOf(`title={$t("${step}")}`));
     for (const index of at) expect(index).toBeGreaterThan(-1);
     expect(at).toEqual([...at].sort((a, b) => a - b));
     expect(markup).toContain("<Page");
-    expect(markup.match(/<Section\b/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(markup.match(/<Card\b/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(markup).not.toContain("<Section");
   });
 
-  it("has no page-level column split and no outer cards", () => {
+  it("lays the cards on the shared grid, with no hand-made page columns and no nested cards", () => {
+    expect(markup).toContain("<CardGrid");
     expect(markup).not.toMatch(/@min-\[\d+rem\]:grid-cols-\[/);
     expect(markup).not.toMatch(/(?<![-\w])(?:col|row)-span-/);
     expect(markup).not.toMatch(/class="[^"]*(?<![-\w])card(?![-\w])/);
   });
 
-  it("does not split a step into columns at any width", () => {
-    expect(markup).not.toMatch(/grid-cols-/);
+  it("never splits a step by viewport width (only by the width of its own card)", () => {
+    expect(markup).not.toMatch(/(?<![@\w])(?:sm|md|lg|xl|2xl):(?:grid-cols|flex-row)/);
     expect(markup).not.toContain("minmax(min(100%,40rem)");
-    expect(markup).not.toMatch(/(?<![-\w])@(?:min-)?\[?[\w.]+\]?:(?:grid|flex-row)/);
   });
 
   it("offers the clients as one wrapping row of selectable options", () => {
@@ -100,7 +101,7 @@ describe("Memory page: status strip", () => {
 });
 
 describe("Memory page: the same record layout as the admin, scope fixed to the key", () => {
-  it("is flat: no boxed cards, no list | detail columns, no pager buttons", () => {
+  it("uses grid cards only: no hand-made box, no list | detail columns, no pager buttons", () => {
     expect(memory).not.toMatch(/class="[^"]*(?<![-\w])card(?![-\w])/);
     expect(memory).not.toMatch(/(?:col|row)-span-/);
     expect(memory).not.toMatch(/grid-cols-\[/);
@@ -108,8 +109,9 @@ describe("Memory page: the same record layout as the admin, scope fixed to the k
     expect(memory).not.toContain("Previous");
   });
 
-  it("shows the summary in a Section and the facts in another, with one toolbar row", () => {
-    expect(memory).toContain("<Section");
+  it("shows the reflections in a card and the facts in another, with one toolbar row", () => {
+    expect(memory).toContain("<Card");
+    expect(memory).not.toContain("<Section");
     expect(memory).toContain('title={$t("Reflections")}');
     expect(memory).toContain('title={$t("Facts")}');
     expect(memory.match(/<Toolbar/g)).toHaveLength(1);

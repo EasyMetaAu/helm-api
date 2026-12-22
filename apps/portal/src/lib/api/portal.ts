@@ -131,6 +131,8 @@ export interface PortalRequestRow extends CompactRequest {
   serving_provider: string | null;
   session_ref: string | null;
   session_label: string | null;
+  /** The client application the gateway recognised; absent on older gateways and rows. */
+  client_kind?: string | null;
 }
 
 export interface PortalRequestDetail extends CompactRequest {

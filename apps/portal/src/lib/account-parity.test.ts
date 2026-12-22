@@ -6,18 +6,23 @@ const page = readFileSync(
   "utf8",
 );
 
+const meter = readFileSync(
+  new URL("../lib/components/BudgetMeter.svelte", import.meta.url),
+  "utf8",
+);
+
 describe("Portal account page", () => {
-  it("is one flat page: sections stacked on the shared Page, no boxes and no columns", () => {
+  it("is a canvas page of cards on the shared grid, full width", () => {
     expect(page).toContain("<Page");
-    expect(page).toContain("<Section");
-    // A box class, not the `*-card` test ids that name the sections.
-    expect(page).not.toMatch(/class="[^"]*(?<![-\w])(?:card|kpi)(?![-\w])/);
-    for (const banned of ["col-span", "grid-cols", "<dl", "@container", "max-w-"]) {
+    expect(page).toContain("canvas");
+    expect(page).toContain("<CardGrid");
+    expect(page).not.toContain("<Section");
+    for (const banned of ["<dl", "max-w-", "mx-auto"]) {
       expect(page, banned).not.toContain(banned);
     }
   });
 
-  it("groups the key, budget, permissions, recording and memory into their own sections", () => {
+  it("groups the key, budget, permissions, recording and memory into their own cards", () => {
     for (const section of [
       "Key",
       "Your budget",
@@ -25,7 +30,7 @@ describe("Portal account page", () => {
       "Content recording",
       "Memory",
     ]) {
-      expect(page).toContain(`<Section title={$t("${section}")}`);
+      expect(page).toContain(`<Card\n        title={$t("${section}")}`);
     }
     // The facts are rows of the shared FactGrid, not hand-built label/value pairs.
     expect(page).toContain("<FactGrid");
@@ -56,8 +61,9 @@ describe("Portal account page", () => {
 
   it("shows budgets as used / limit with a progress bar, backed by real usage data", () => {
     expect(page).toContain("getUsage");
-    expect(page).toContain("progress-track");
-    expect(page).toContain("progress-bar");
+    expect(page).toContain("<BudgetMeter");
+    expect(meter).toContain("progress-track");
+    expect(meter).toContain("progress-bar");
     expect(page).toContain("me.budget.spend_usd");
     expect(page).toContain("me.budget.tokens");
   });

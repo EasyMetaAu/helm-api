@@ -32,8 +32,13 @@
 {#if onLoginRoute || !$apiKey}
   {@render children()}
 {:else}
-  <!-- White page surface (v2); canvas grey stays in table heads, the hero band and code. -->
-  <div class="min-h-dvh bg-surface text-ink">
+  <!-- A canvas page (every portal page) paints the whole window light grey under a white top
+       bar; the cards on it are white. -->
+  <div
+    class="min-h-dvh text-ink {$canvasActive
+      ? 'bg-surface-canvas'
+      : 'bg-surface'}"
+  >
     <header class="border-b border-border bg-surface">
       <div class="flex h-14 items-center gap-2 px-4 md:gap-4 md:px-6 lg:px-8">
         <a
@@ -76,9 +81,7 @@
     </header>
 
     <main
-      class="px-4 py-6 pb-[calc(3.5rem+env(safe-area-inset-bottom)+1.5rem)] sm:px-6 sm:pb-6 lg:px-8 {$canvasActive
-        ? 'bg-surface-canvas'
-        : ''}"
+      class="px-4 py-6 pb-[calc(3.5rem+env(safe-area-inset-bottom)+1.5rem)] sm:px-6 sm:pb-6 lg:px-8"
     >
       {@render children()}
     </main>

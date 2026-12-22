@@ -2,7 +2,10 @@ import {
   restoreSessionRevisionJson,
   type SessionRevisionForRestore,
 } from "@helm/shared";
-import { toDetail } from "../../../../admin/src/lib/api/requests";
+import {
+  toDetail,
+  type RequestDetail as AdminRequestDetail,
+} from "../../../../admin/src/lib/api/requests";
 import { restoreDetachedImages } from "../request-detail-media";
 import { API_BASE, apiFetch } from "./client";
 import {
@@ -12,7 +15,6 @@ import {
   type PortalRequestDetail,
 } from "./portal";
 export type {
-  RequestDetail,
   AttemptErrorDetail,
   ServingAccountView,
   TokenUsageView,
@@ -20,13 +22,24 @@ export type {
 const BASE = `${API_BASE}/requests`;
 const ENCODED_PAYLOAD_MEDIA_TYPE = "application/vnd.helm.payload";
 
+/** The admin's detail plus the client the gateway recognised (absent on older gateways). */
+export type RequestDetail = AdminRequestDetail & {
+  client_kind?: string | null;
+};
+
 export function toRequestDetail(
   body: Pick<PortalRequestDetail, "decision" | "created_at">,
-) {
-  return toDetail({
-    ...body.decision,
-    created_at: body.decision.created_at ?? body.created_at,
-  });
+): RequestDetail {
+  const decision = body.decision as PortalRequestDetail["decision"] & {
+    client_kind?: string | null;
+  };
+  return {
+    ...toDetail({
+      ...decision,
+      created_at: decision.created_at ?? body.created_at,
+    }),
+    client_kind: decision.client_kind ?? null,
+  };
 }
 export interface RequestPayloadView extends PayloadMeta {
   browser_recoverable?: boolean;
