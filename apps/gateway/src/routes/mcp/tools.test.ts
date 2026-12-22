@@ -616,7 +616,7 @@ describe("callMemoryTool dispatch", () => {
     expect(res.content[0]?.text).toBe("internal error");
   });
 
-  it("wraps Error throws with the error message (line 524)", async () => {
+  it("redacts internal database errors from tool responses", async () => {
     const { store } = harness();
     const brokenStore = Object.create(store) as typeof store;
     brokenStore.insertFactsReconciled = vi.fn().mockRejectedValue(new Error("db locked"));
@@ -636,7 +636,7 @@ describe("callMemoryTool dispatch", () => {
     };
     const res = await callMemoryTool("memory_add", { type: "fact", text: "test" }, ctx);
     expect(res.isError).toBe(true);
-    expect(res.content[0]?.text).toBe("db locked");
+    expect(res.content[0]?.text).toBe("internal error");
   });
 });
 

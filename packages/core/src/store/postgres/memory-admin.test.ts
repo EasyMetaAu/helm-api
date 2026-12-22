@@ -214,9 +214,9 @@ describe("PgMemoryStore admin/MCP surface (docs/13)", () => {
     expect(await store.getReflection({ accountId: "a", projectId: "p" })).toBeNull();
     expect((await store.getReflectionById({ accountId: "a", id: rId }))?.status).toBe("archived");
     // Stage 2 — already-archived row: a second delete HARD-purges it (was a 404).
-    expect(await store.deleteReflection({ accountId: "a", id: rId })).toBe(true);
+    expect(await store.deleteReflection({ purge: true, accountId: "a", id: rId })).toBe(true);
     expect(await store.getReflectionById({ accountId: "a", id: rId })).toBeNull();
-    expect(await store.deleteReflection({ accountId: "a", id: rId })).toBe(false);
+    expect(await store.deleteReflection({ purge: true, accountId: "a", id: rId })).toBe(false);
   });
 
   it("listReflections returns latest version per scope, all with the flag", async () => {
@@ -271,7 +271,7 @@ describe("PgMemoryStore admin/MCP surface (docs/13)", () => {
     expect(await store.getReflection({ accountId: "a", projectId: "p" })).toBeNull();
     // A second delete via the older id HARD-purges every archived version of the
     // scope — no zombie version resurfaces in the admin list after "delete".
-    expect(await store.deleteReflection({ accountId: "a", id: v1 })).toBe(true);
+    expect(await store.deleteReflection({ purge: true, accountId: "a", id: v1 })).toBe(true);
     expect(
       (await store.listReflections({ accountId: "a", status: "all", limit: 10, offset: 0 })).total,
     ).toBe(0);

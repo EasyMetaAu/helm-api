@@ -116,6 +116,12 @@ export const memoryFacts = sqliteTable("memory_facts", {
   resourceId: text("resource_id"),
   threadId: text("thread_id"),
   subjectKey: text("subject_key").notNull(),
+  eventKey: text("event_key"),
+  evidence: text("evidence"),
+  revision: integer("revision").notNull().default(1),
+  pinned: integer("pinned").notNull().default(0),
+  cardinality: text("cardinality").notNull().default("one"),
+  disabledBy: text("disabled_by"),
   factText: text("fact_text").notNull(),
   contentHash: text("content_hash").notNull(), // sha256(normalized_text)
   importance: real("importance").notNull().default(0.5),

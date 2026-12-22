@@ -4,6 +4,7 @@ import {
   encodeScopeId,
   type Fact,
   type FactListStatus,
+  FactSourceSchema,
   type MemoryFactInput,
   type MemoryFactPatch,
   type MemoryJobEnqueueInput,
@@ -28,7 +29,6 @@ import {
   inArray,
   isNotNull,
   isNull,
-  like,
   lt,
   ne,
   type SQL,
@@ -38,21 +38,33 @@ import { factContentHash } from "../../memory/forgetting/facts.js";
 import { forgettingScore, type ScoreConfig } from "../../memory/forgetting/score.js";
 import { sha256Hex } from "../../memory/message-hash.js";
 import { reciprocalRankFusion } from "../../memory/recall/rrf.js";
-import { decodePayloadValue, encodePayloadText } from "../payload-codec.js";
 import {
-  type MemoryAdminStats,
-  type MemoryAdminStatsScope,
-  MemoryFactContentHashConflictError,
-  type MemoryFactReconcileResult,
-  type MemoryJobStatus,
-  type MemoryMessageArchiveRow,
-  type MemoryObserverCursor,
-  type MemoryObserverPage,
-  type MemoryObserverPageCommitInput,
-  type MemoryObserverPageCommitResult,
-  type MemoryReflectionJobCommitInput,
-  type MemoryReflectionJobCommitResult,
-  type MemoryStore,
+  blockedFact,
+  editCollision,
+  type LedgerRow,
+  planEdit,
+  planFact,
+  type SuppressionInput,
+  siblings,
+  suppression,
+  visibleMessages,
+} from "../fact-ledger.js";
+import { decodePayloadValue, encodePayloadText } from "../payload-codec.js";
+import type {
+  EvidenceMessageQuery,
+  EvidenceScope,
+  MemoryAdminStats,
+  MemoryAdminStatsScope,
+  MemoryFactReconcileResult,
+  MemoryJobStatus,
+  MemoryMessageArchiveRow,
+  MemoryObserverCursor,
+  MemoryObserverPage,
+  MemoryObserverPageCommitInput,
+  MemoryObserverPageCommitResult,
+  MemoryReflectionJobCommitInput,
+  MemoryReflectionJobCommitResult,
+  MemoryStore,
 } from "../ports.js";
 import { runBatchedPrune } from "./batched-prune.js";
 import { listSqliteIdleFlushCandidates } from "./idle-flush-candidates.js";
@@ -179,6 +191,11 @@ function sqliteRowToFact(row: typeof memoryFacts.$inferSelect): Fact {
     resourceId: row.resourceId,
     threadId: row.threadId,
     subjectKey: row.subjectKey,
+    ...(row.evidence ? { source: FactSourceSchema.parse(JSON.parse(row.evidence)) } : {}),
+    revision: row.revision,
+    disabled: row.disabledBy !== null,
+    cardinality: row.cardinality === "many" ? "many" : "one",
+    pinned: row.pinned === 1,
     factText: row.factText,
     contentHash: row.contentHash,
     importance: row.importance,
@@ -257,7 +274,9 @@ function factListClauses(input: {
   if (input.threadId !== undefined) clauses.push(eq(memoryFacts.threadId, input.threadId));
   if (input.subjectKey !== undefined) clauses.push(eq(memoryFacts.subjectKey, input.subjectKey));
   if (input.search !== undefined && input.search.length > 0) {
-    clauses.push(like(memoryFacts.factText, `%${input.search}%`));
+    clauses.push(
+      sql`instr(lower(${memoryFacts.subjectKey} || ' ' || ${memoryFacts.factText}), lower(${input.search}))>0`,
+    );
   }
   return clauses;
 }
@@ -469,6 +488,97 @@ export class SqliteMemoryStore implements MemoryStore {
   }
 
   // POST-MVP Phase 2 (Observer): read a thread's raw messages oldest-first.
+  async hasDisabledFacts(input: EvidenceScope): Promise<boolean> {
+    const row = this.db
+      .select({ id: memoryFacts.id })
+      .from(memoryFacts)
+      .where(
+        and(
+          eq(memoryFacts.ownerId, input.accountId),
+          eq(memoryFacts.projectId, input.projectId),
+          isNotNull(memoryFacts.disabledBy),
+        ),
+      )
+      .limit(1)
+      .all();
+    return row.length > 0;
+  }
+  async evidenceMessages(input: EvidenceMessageQuery): Promise<RawMessage[]> {
+    return this.db.$sqlite.transaction(() => {
+      let thread = input.threadId;
+      if (input.id) {
+        const [anchor] = this.db
+          .select({ thread: memoryMessages.threadId })
+          .from(memoryMessages)
+          .where(eq(memoryMessages.id, input.id))
+          .limit(1)
+          .all();
+        if (!anchor || (thread && thread !== anchor.thread)) return [];
+        thread = anchor.thread;
+      }
+      const parents = this.db
+        .select({ id: memoryThreads.id })
+        .from(memoryThreads)
+        .where(
+          and(
+            eq(memoryThreads.ownerId, input.accountId),
+            eq(memoryThreads.projectId, input.projectId),
+            thread ? eq(memoryThreads.id, thread) : undefined,
+            input.resourceId ? eq(memoryThreads.resourceId, input.resourceId) : undefined,
+            isNotNull(memoryThreads.lastMessageAt),
+          ),
+        )
+        .orderBy(desc(memoryThreads.lastMessageAt), desc(memoryThreads.id))
+        .limit(thread ? 1 : 256)
+        .all();
+      if (!parents.length) return [];
+      const rows = this.db
+        .select()
+        .from(memoryMessages)
+        .where(
+          and(
+            inArray(
+              memoryMessages.threadId,
+              parents.map((p) => p.id),
+            ),
+            input.id ? eq(memoryMessages.id, input.id) : undefined,
+            inArray(memoryMessages.role, ["user", "assistant"]),
+            sql`length(cast(${memoryMessages.content} as blob))<=65536`,
+            input.since !== undefined
+              ? sql`${memoryMessages.createdAt}>=${input.since}`
+              : undefined,
+            input.until !== undefined ? sql`${memoryMessages.createdAt}<${input.until}` : undefined,
+          ),
+        )
+        .orderBy(desc(memoryMessages.createdAt), desc(memoryMessages.id))
+        .limit(Math.max(1, Math.min(256, input.limit)))
+        .all();
+      const disabled = this.db
+        .select()
+        .from(memoryFacts)
+        .where(
+          and(
+            eq(memoryFacts.ownerId, input.accountId),
+            eq(memoryFacts.projectId, input.projectId),
+            isNotNull(memoryFacts.disabledBy),
+          ),
+        )
+        .limit(257)
+        .all();
+      return visibleMessages(
+        rows.map((row) => ({
+          id: row.id,
+          threadId: row.threadId,
+          role: row.role as RawMessage["role"],
+          content: decodeMemoryContent(row.content),
+          createdAt: row.createdAt,
+          tokenEstimate: row.tokenEstimate,
+        })),
+        disabled.map(sqliteRowToFact),
+      );
+    })();
+  }
+
   async listMessages(scope: { threadId: string; accountId: string }): Promise<RawMessage[]> {
     const rows = this.db
       .select()
@@ -1633,20 +1743,6 @@ export class SqliteMemoryStore implements MemoryStore {
     return rows.map((row) => row.owner_id);
   }
 
-  // docs/12 P6 — fact ingest with deterministic dedup + same-subject supersede,
-  // ONE synchronous transaction per batch. Per fact (mirrors the port contract):
-  //   1. INSERT OR IGNORE → the account-scoped UNIQUE(owner_id, content_hash)
-  //      makes a repeat assertion a no-op (changes === 0) — idempotent dedup
-  //      (Mem0 borrow). Two accounts with the same content_hash both insert (the
-  //      index is keyed by owner_id, never global).
-  //   2. On a REAL insert, supersede the OLDER same-subject row: a pure datetime
-  //      UPDATE stamping expired_at=now + invalid_at=new.valid_from over the
-  //      still-ACTIVE rows with the same (owner_id, subject_key), the scope
-  //      columns that are non-null on the NEW fact, an OLDER valid_from, and a
-  //      DIFFERENT id (never expire the row we just inserted). NEVER a DELETE
-  //      (Graphiti borrow — decay hides, retention deletes). A skipped (deduped)
-  //      fact triggers no supersede (changes === 0). The owner_id guard is the
-  //      tenant boundary; every predicate carries it.
   private reconcileFactsSync(input: {
     accountId: string;
     scope: { projectId?: string; resourceId?: string; threadId?: string };
@@ -1655,160 +1751,40 @@ export class SqliteMemoryStore implements MemoryStore {
     job?: { id: string; leaseGeneration: number };
   }): MemoryFactReconcileResult {
     if (input.facts.length === 0) return { insertedIds: [], supersededIds: [], resurrectedIds: [] };
-    const nowMs = input.now.getTime();
-    const insertOne = this.db.$sqlite.prepare(
-      `INSERT OR IGNORE INTO memory_facts
-         (id, owner_id, project_id, resource_id, thread_id, subject_key, fact_text,
-          content_hash, importance, reference_count, referenced_at, valid_from,
-          invalid_at, expired_at, status, source_observation_range, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    );
-    const supersede = this.db.$sqlite.prepare(
-      `UPDATE memory_facts
-          SET expired_at = ?, invalid_at = ?, updated_at = ?
-        WHERE owner_id = ?
-          AND subject_key = ?
-          AND status = 'active'
-          AND expired_at IS NULL
-          AND valid_from < ?
-          AND id <> ?
-          AND (? IS NULL OR project_id = ?)
-          AND (? IS NULL OR resource_id = ?)
-          AND (? IS NULL OR thread_id = ?)
-        RETURNING id`,
-    );
-    // Resurrect-on-re-ingest: a manual delete soft-prunes the fact but keeps its
-    // content_hash, so the UNIQUE(owner_id, content_hash) index would otherwise
-    // suppress every re-extraction of it forever. On a dedup hit we look the row up
-    // and, if it is NOT live (pruned/archived), REACTIVATE it instead of skipping.
-    const selectByHash = this.db.$sqlite.prepare(
-      `SELECT id, status FROM memory_facts WHERE owner_id = ? AND content_hash = ?`,
-    );
-    // Re-scope on resurrect (Codex review fix): the (owner_id, content_hash) unique
-    // index is ACCOUNT-GLOBAL, so a fact re-stated under a DIFFERENT project/resource/
-    // thread dedup-hits the old row. Reactivating without re-scoping would revive it at
-    // the STALE scope, and the inject read (scoped by project/resource/thread) would
-    // never surface it — the fact "comes back" but stays invisible. The re-ingest's
-    // scope is authoritative for where the fact should now live, so overwrite the scope
-    // columns too. Same-scope re-statement (the common case) is a no-op rewrite.
-    const reactivate = this.db.$sqlite.prepare(
-      `UPDATE memory_facts
-          SET status = 'active', expired_at = NULL, invalid_at = NULL, valid_from = ?, updated_at = ?,
-              project_id = ?, resource_id = ?, thread_id = ?
-        WHERE id = ?`,
-    );
-    // The whole batch is atomic: a partial ingest must not leave a fact inserted
-    // without its supersede applied (or vice versa). Returns the ids inserted +
-    // superseded + resurrected (docs/13 — the MCP `memory_add` tool echoes them).
-    const runBatch = this.db.$sqlite.transaction((facts: MemoryFactInput[]) => {
-      if (input.job !== undefined && !this.hasCurrentJobLease(input.job)) {
-        return { insertedIds: [], supersededIds: [], resurrectedIds: [], accepted: false };
-      }
-      const insertedIds: string[] = [];
-      const supersededIds: string[] = [];
-      const resurrectedIds: string[] = [];
-      for (const f of facts) {
-        // The top-level accountId is the authoritative tenant guard; each fact's
-        // ownerId must already match it (the Reflector stamps the authenticated
-        // accountId). Persist owner_id from the guard so a mismatched input can
-        // never write under another tenant.
-        const ownerId = input.accountId;
-        const projectId = f.projectId ?? null;
-        const resourceId = f.resourceId ?? null;
-        const threadId = f.threadId ?? null;
-        const id = this.genId();
-        const res = insertOne.run(
-          id,
-          ownerId,
-          projectId,
-          resourceId,
-          threadId,
-          f.subjectKey,
-          f.factText,
-          f.contentHash,
-          f.importance ?? 0.5,
-          f.referenceCount ?? 0,
-          f.referencedAt != null ? f.referencedAt.getTime() : null,
-          f.validFrom.getTime(),
-          f.invalidAt != null ? f.invalidAt.getTime() : null,
-          f.expiredAt != null ? f.expiredAt.getTime() : null,
-          f.status ?? "active",
-          f.sourceObservationRange !== undefined ? JSON.stringify(f.sourceObservationRange) : null,
-          nowMs,
-          nowMs,
-        );
-        // Only a fresh insert supersedes; a deduped fact (changes === 0) does not.
-        if (res.changes === 1) {
-          insertedIds.push(id);
-          // Supersede narrows by the NEW fact's NON-NULL scope columns ONLY — the
-          // SAME semantics as the listActiveFacts read path (Codex review fix: a
-          // stricter all-columns match here let a stale same-subject fact stay
-          // visible to a read that also returns the newer one). A null scope column
-          // on the new fact imposes NO constraint: `(? IS NULL OR col = ?)` is a
-          // no-op clause when the bound value is null (docs/12 "optionally narrowed
-          // by project/resource/thread").
-          const superseded = supersede.all(
-            nowMs,
-            f.validFrom.getTime(),
-            nowMs,
-            ownerId,
-            f.subjectKey,
-            f.validFrom.getTime(),
-            id,
-            projectId,
-            projectId,
-            resourceId,
-            resourceId,
-            threadId,
-            threadId,
-          ) as Array<{ id: string }>;
-          for (const s of superseded) supersededIds.push(s.id);
-        } else {
-          // Dedup hit (res.changes === 0): the (owner_id, content_hash) row exists.
-          // If it is NOT live (pruned by a manual delete, or archived), reactivate
-          // it — a re-observed fact returns rather than staying permanently
-          // suppressed. A live duplicate (active + expired_at IS NULL) is left as a
-          // true idempotent no-op (status NOT in the resurrect set).
-          const existing = selectByHash.get(ownerId, f.contentHash) as
-            | { id: string; status: string }
-            | undefined;
+    return this.db.$sqlite
+      .transaction(() => {
+        if (input.job !== undefined && !this.hasCurrentJobLease(input.job))
+          return { insertedIds: [], supersededIds: [], resurrectedIds: [], accepted: false };
+        const result: MemoryFactReconcileResult = {
+          insertedIds: [],
+          supersededIds: [],
+          resurrectedIds: [],
+        };
+        for (const f of input.facts) {
           if (
-            existing !== undefined &&
-            (existing.status === "pruned" || existing.status === "archived")
-          ) {
-            reactivate.run(
-              f.validFrom.getTime(),
-              nowMs,
-              projectId,
-              resourceId,
-              threadId,
-              existing.id,
-            );
-            resurrectedIds.push(existing.id);
-            // The resurrected row is now the subject's live fact — supersede older
-            // same-subject siblings exactly as a fresh insert would (id <> its own).
-            const superseded = supersede.all(
-              nowMs,
-              f.validFrom.getTime(),
-              nowMs,
-              ownerId,
-              f.subjectKey,
-              f.validFrom.getTime(),
-              existing.id,
-              projectId,
-              projectId,
-              resourceId,
-              resourceId,
-              threadId,
-              threadId,
-            ) as Array<{ id: string }>;
-            for (const s of superseded) supersededIds.push(s.id);
+            (input.scope.projectId !== undefined && f.projectId !== input.scope.projectId) ||
+            (input.scope.resourceId !== undefined && f.resourceId !== input.scope.resourceId) ||
+            (input.scope.threadId !== undefined && f.threadId !== input.scope.threadId)
+          )
+            throw new Error("fact scope mismatch");
+          if (this.db.all<unknown>(blockedFact(input.accountId, f)).length) {
+            result.suppressed = (result.suppressed ?? 0) + 1;
+            continue;
           }
+          const rows = this.db.all<LedgerRow>(siblings(input.accountId, f));
+          for (const q of planFact(
+            input.accountId,
+            f,
+            rows,
+            input.now.getTime(),
+            this.genId(),
+            result,
+          ))
+            this.db.run(q);
         }
-      }
-      return { insertedIds, supersededIds, resurrectedIds };
-    });
-    return runBatch.immediate(input.facts);
+        return result;
+      })
+      .immediate();
   }
 
   async insertFactsReconciled(input: {
@@ -2051,6 +2027,9 @@ export class SqliteMemoryStore implements MemoryStore {
             .prepare(
               `SELECT COUNT(*) AS n,
                 SUM(CASE WHEN status = 'active' AND expired_at IS NULL THEN 1 ELSE 0 END) AS active,
+                COUNT(evidence) AS sourced,
+                COUNT(disabled_by) AS disabled,
+                SUM(pending_review) AS pending,
                 MAX(updated_at) AS lastAt
            FROM memory_facts`,
             )
@@ -2059,12 +2038,24 @@ export class SqliteMemoryStore implements MemoryStore {
             .prepare(
               `SELECT COUNT(*) AS n,
                 SUM(CASE WHEN status = 'active' AND expired_at IS NULL THEN 1 ELSE 0 END) AS active,
+                COUNT(evidence) AS sourced,
+                COUNT(disabled_by) AS disabled,
+                SUM(pending_review) AS pending,
                 MAX(updated_at) AS lastAt
            FROM memory_facts
           WHERE ${itemWhere}`,
             )
             .get(...itemArgs)
-    ) as { n: number; active: number | null; lastAt: number | null } | undefined;
+    ) as
+      | {
+          sourced: number;
+          disabled: number;
+          pending: number | null;
+          n: number;
+          active: number | null;
+          lastAt: number | null;
+        }
+      | undefined;
     const reflections = (
       noScopeFilter
         ? this.db.$sqlite
@@ -2144,6 +2135,12 @@ export class SqliteMemoryStore implements MemoryStore {
         ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
         ...(input.resourceId !== undefined ? { resourceId: input.resourceId } : {}),
         ...(input.threadId !== undefined ? { threadId: input.threadId } : {}),
+      },
+      coverage: {
+        withSource: Number(facts?.sourced ?? 0),
+        withoutSource: Number(facts?.n ?? 0) - Number(facts?.sourced ?? 0),
+        disabled: Number(facts?.disabled ?? 0),
+        pending: Number(facts?.pending ?? 0),
       },
       storage: {
         threads: countOf(threadActivity),
@@ -2226,6 +2223,7 @@ export class SqliteMemoryStore implements MemoryStore {
     threadId?: string;
     queryText: string;
     queryEmbedding?: Float32Array;
+    embeddingModel?: string;
     limit: number;
     now: Date;
     scoreConfig: ScoreConfig;
@@ -2301,9 +2299,25 @@ export class SqliteMemoryStore implements MemoryStore {
           input.queryEmbedding.byteOffset,
           input.queryEmbedding.byteLength,
         );
-        const rows = this.db.$sqlite
-          .prepare(
-            `SELECT mf.id AS id
+        // For versioned evidence use a single scoped table. A global KNN
+        // can fill the entire candidate window with another project.
+        const rows = input.embeddingModel
+          ? (this.db.$sqlite
+              .prepare(
+                `SELECT mf.id,vec_distance_cosine(mf.embedding,?) AS distance FROM memory_facts mf
+          WHERE ${scopeWhere} AND mf.embedding IS NOT NULL AND mf.embedding_model=? AND mf.embedding_dim=? AND distance<=0.65
+          ORDER BY distance,mf.id LIMIT ?`,
+              )
+              .all(
+                qbuf,
+                ...scopeArgs,
+                input.embeddingModel,
+                input.queryEmbedding.length,
+                candidateLimit,
+              ) as Array<{ id: string }>)
+          : (this.db.$sqlite
+              .prepare(
+                `SELECT mf.id AS id
                FROM (
                  SELECT fact_rowid, distance FROM memory_facts_vec
                   WHERE embedding MATCH ? AND k = ?
@@ -2311,8 +2325,8 @@ export class SqliteMemoryStore implements MemoryStore {
                JOIN memory_facts mf ON mf.rowid = v.fact_rowid
               WHERE ${scopeWhere}
               ORDER BY v.distance`,
-          )
-          .all(qbuf, candidateLimit, ...scopeArgs) as Array<{ id: string }>;
+              )
+              .all(qbuf, candidateLimit, ...scopeArgs) as Array<{ id: string }>);
         for (const r of rows) vecIds.push(r.id);
       } catch {
         // vec table absent / dim mismatch → skip the vector leg (fail-open).
@@ -2328,7 +2342,12 @@ export class SqliteMemoryStore implements MemoryStore {
     for (const row of this.db
       .select()
       .from(memoryFacts)
-      .where(inArray(memoryFacts.id, candidateIds))
+      .where(
+        and(
+          inArray(memoryFacts.id, candidateIds),
+          ...factListClauses({ ...input, status: "active" }),
+        ),
+      )
       .all()) {
       factById.set(row.id, sqliteRowToFact(row));
     }
@@ -2457,80 +2476,83 @@ export class SqliteMemoryStore implements MemoryStore {
   async updateFact(input: {
     accountId: string;
     id: string;
+    actor?: "user" | "operator";
     patch: MemoryFactPatch;
     now: Date;
   }): Promise<Fact | null> {
-    const existing = await this.getFactById({ accountId: input.accountId, id: input.id });
-    if (existing === null) return null;
-    const { patch } = input;
-    const set: Partial<typeof memoryFacts.$inferInsert> = { updatedAt: input.now };
-    if (patch.factText !== undefined && patch.factText !== existing.factText) {
-      const newHash = factContentHash(patch.factText);
-      if (newHash !== existing.contentHash) {
-        const conflict = this.db
-          .select({ id: memoryFacts.id })
+    return this.db.$sqlite
+      .transaction(() => {
+        const row = this.db
+          .select()
           .from(memoryFacts)
-          .where(
-            and(
-              eq(memoryFacts.ownerId, input.accountId),
-              eq(memoryFacts.contentHash, newHash),
-              ne(memoryFacts.id, input.id),
-            ),
-          )
+          .where(and(eq(memoryFacts.id, input.id), eq(memoryFacts.ownerId, input.accountId)))
           .get();
-        if (conflict !== undefined) throw new MemoryFactContentHashConflictError(conflict.id);
-      }
-      set.factText = patch.factText;
-      set.contentHash = newHash;
-    }
-    if (patch.importance !== undefined) set.importance = patch.importance;
-    if (patch.status !== undefined) {
-      set.status = patch.status;
-      // Keep expiry in SYNC with the lifecycle so the live read (status='active'
-      // AND expired_at IS NULL) reflects the edit: reactivating CLEARS the
-      // supersede/prune tombstone (else a reactivated fact stays invisible);
-      // pruning STAMPS it (consistent with deleteFact). 'archived' is invisible via
-      // status alone, so expiry is left untouched.
-      if (patch.status === "active") set.expiredAt = null;
-      else if (patch.status === "pruned") set.expiredAt = input.now;
-    }
-    if (patch.invalidAt !== undefined) set.invalidAt = patch.invalidAt; // Date | null
-    this.db
-      .update(memoryFacts)
-      .set(set)
-      .where(and(eq(memoryFacts.id, input.id), eq(memoryFacts.ownerId, input.accountId)))
-      .run();
-    // docs/14 — a TEXT edit invalidates the stored vector. Clear the embedding columns
-    // + drop the vec0 row so the fact re-embeds on the next embedding job and is NEVER
-    // ranked by a stale vector (Codex review). The embedding columns live outside the
-    // Drizzle schema (raw migration v28), so this is a raw clear. `set.factText` is set
-    // only when the text actually changed.
-    if (set.factText !== undefined) {
-      const rowidRow = this.db.$sqlite
-        .prepare("SELECT rowid AS rowid FROM memory_facts WHERE id = ? AND owner_id = ?")
-        .get(input.id, input.accountId) as { rowid: number } | undefined;
-      if (rowidRow !== undefined) {
-        this.db.$sqlite
-          .prepare(
-            "UPDATE memory_facts SET embedding = NULL, embedding_model = NULL, embedding_dim = NULL WHERE rowid = ?",
-          )
-          .run(rowidRow.rowid);
-        if (this.db.$vecLoaded) {
-          try {
+        if (!row) return null;
+        const f = sqliteRowToFact(row);
+        const text = input.patch.factText;
+        const changed = text !== undefined && text !== f.factText;
+        if (
+          this.db.all<unknown>(
+            blockedFact(
+              input.accountId,
+              changed ? { ...f, contentHash: factContentHash(text) } : f,
+            ),
+          ).length
+        )
+          return null;
+        const collision = changed
+          ? this.db.all<{ id: string }>(editCollision(f, text))[0]
+          : undefined;
+        const writes = planEdit(
+          { ...f, eventKey: row.eventKey },
+          input.patch,
+          input.now.getTime(),
+          this.genId(),
+          collision,
+          input.actor,
+        );
+        if (!writes.length) return null;
+        for (const q of writes) this.db.run(q);
+        if (
+          changed &&
+          this.db.$vecLoaded &&
+          this.db.$sqlite.prepare("SELECT 1 FROM sqlite_master WHERE name='memory_facts_vec'").get()
+        ) {
+          const rid = this.db.get<{ rid: number }>(
+            sql`SELECT rowid AS rid FROM memory_facts WHERE id=${f.id} AND owner_id=${f.ownerId}`,
+          );
+          if (rid)
             this.db.$sqlite
-              .prepare("DELETE FROM memory_facts_vec WHERE fact_rowid = ?")
-              .run(BigInt(rowidRow.rowid));
-          } catch {
-            // vec table absent → nothing to drop.
-          }
+              .prepare("DELETE FROM memory_facts_vec WHERE fact_rowid=?")
+              .run(BigInt(rid.rid));
         }
-      }
-    }
-    return this.getFactById({ accountId: input.accountId, id: input.id });
-  }
 
-  // Soft-delete a fact: status='pruned' + stamp expired_at. Never a hard DELETE.
-  // false for unknown/cross-tenant/already-pruned.
+        const updated = this.db
+          .select()
+          .from(memoryFacts)
+          .where(and(eq(memoryFacts.id, input.id), eq(memoryFacts.ownerId, input.accountId)))
+          .get();
+        return updated ? sqliteRowToFact(updated) : null;
+      })
+      .immediate();
+  }
+  async setFactSuppressed(input: SuppressionInput): Promise<boolean> {
+    return this.db.$sqlite
+      .transaction(() => {
+        const row = this.db
+          .select()
+          .from(memoryFacts)
+          .where(and(eq(memoryFacts.id, input.id), eq(memoryFacts.ownerId, input.accountId)))
+          .get();
+        if (!row) return false;
+        const f = sqliteRowToFact(row);
+        const rows = this.db.all<LedgerRow>(siblings(input.accountId, f));
+        const writes = suppression(f, rows, input);
+        for (const q of writes) this.db.run(q);
+        return writes.length > 0;
+      })
+      .immediate();
+  }
   async deleteFact(input: { accountId: string; id: string; now: Date }): Promise<boolean> {
     const res = this.db
       .update(memoryFacts)
@@ -2539,6 +2561,7 @@ export class SqliteMemoryStore implements MemoryStore {
         and(
           eq(memoryFacts.id, input.id),
           eq(memoryFacts.ownerId, input.accountId),
+          isNull(memoryFacts.disabledBy),
           ne(memoryFacts.status, "pruned"),
         ),
       )
@@ -2635,9 +2658,13 @@ export class SqliteMemoryStore implements MemoryStore {
   //     keeps latestPerScope from resurfacing an older archived version as a
   //     "zombie" row right after the operator deletes the visible one.
   // false only for an unknown/cross-tenant id (genuine not-found).
-  async deleteReflection(input: { accountId: string; id: string }): Promise<boolean> {
+  async deleteReflection(input: {
+    accountId: string;
+    id: string;
+    purge?: boolean;
+  }): Promise<boolean> {
     const row = await this.getReflectionById({ accountId: input.accountId, id: input.id });
-    if (row === null) return false;
+    if (row === null || (input.purge === true) !== (row.status !== "active")) return false;
     const scope: ReflectionScope = {
       accountId: input.accountId,
       ...(row.projectId !== null ? { projectId: row.projectId } : {}),
@@ -2697,7 +2724,7 @@ export class SqliteMemoryStore implements MemoryStore {
     // DELETE in the forgetting system). expired_at IS NOT NULL keeps live facts.
     const factsBatch = db.prepare(`DELETE FROM memory_facts WHERE id IN (
       SELECT id FROM memory_facts
-      WHERE expired_at IS NOT NULL AND expired_at < ?
+      WHERE disabled_by IS NULL AND expired_at IS NOT NULL AND expired_at < ?
       ORDER BY expired_at, id LIMIT ?
     )`);
     const factsDeleted = await runBatchedPrune(

@@ -60,7 +60,7 @@ import {
   withHeartbeat,
 } from "./heartbeat.js";
 import { copyLiteLLMRequestParams, providerRawFromRequest } from "./internal-request-params.js";
-import { type MemoryKeyDefaults, resolveMemoryScope } from "./memory-scope.js";
+import { type MemoryKeyDefaults, memoryDecision, resolveMemoryScope } from "./memory-scope.js";
 import {
   backfillCompletionCost,
   captureEnabled,
@@ -150,7 +150,11 @@ export interface ChatRouteDeps {
    *  after; both self-gate on the resolved MemoryScope mode and are fail-open
    *  (a store failure never 5xx's, principle 3). `observe` is the process-wide
    *  ObserveDeps built once in the composition root. */
-  memory?: { observe: ObserveDeps; inject?: InjectWiring };
+  memory?: {
+    observe: ObserveDeps;
+    inject?: InjectWiring;
+    authorized?: (keyId: string, scope: MemoryScope) => Promise<boolean>;
+  };
   /** Per-key usage-budget wiring (docs/06). Optional — absent = no budgets (existing
    *  tests unchanged). `budgetGate.check` runs BEFORE route (fail-CLOSED: a store
    *  error propagates → 5xx); over budget either rejects (429) or yields a degrade
@@ -581,6 +585,7 @@ export function registerChatRoutes(app: Hono<AppEnv>, deps: ChatRouteDeps): void
     const memoryScope = resolveMemoryScope((name) => c.req.header(name), identity.accountId, {
       defaults: identity.caps?.memory,
       signals: {
+        metadataUserId: sig(bodyMetaBag?.user_id),
         metadataThreadId: sig(bodyMetaBag?.thread_id) ?? sig(bodyMetaBag?.conversation_id),
         promptCacheKey: sig(bodyRec.prompt_cache_key),
       },
@@ -706,16 +711,28 @@ export function registerChatRoutes(app: Hono<AppEnv>, deps: ChatRouteDeps): void
     // amplification instead of a fixed per-task memory limit.
     const observeRetainedBytes = Buffer.byteLength(requestJson, "utf8");
     const runObserve = async (task: () => Promise<unknown>, wake = true) => {
+      if (
+        memoryScope.mode === "off" ||
+        !memoryScope.threadId ||
+        (!memoryScope.projectId && !memoryScope.resourceId)
+      )
+        return;
+
       if (deps.writes !== undefined) {
         await deps.writes.enqueueTask(
           async () => {
-            await task();
+            if (
+              !deps.memory?.authorized ||
+              (await deps.memory.authorized(identity.keyId, memoryScope))
+            )
+              await task();
           },
           { wakeOnSettle: wake, retainedBytes: observeRetainedBytes },
         );
         return;
       }
-      await task();
+      if (!deps.memory?.authorized || (await deps.memory.authorized(identity.keyId, memoryScope)))
+        await task();
     };
 
     // Post-served usage-budget settle (docs/06). Fail-OPEN — mirrors `persist`: a
@@ -810,6 +827,8 @@ export function registerChatRoutes(app: Hono<AppEnv>, deps: ChatRouteDeps): void
     // Inject metadata for the DecisionRecord (docs/08 Step 10) — held here and
     // stamped AFTER route() returns (the routing core never learns about memory).
     let memoryMeta: Omit<MemoryDecision, "thread_source"> | null = null;
+    const currentGrant = () => deps.memory?.authorized?.(identity.keyId, memoryScope) ?? true;
+    if (memoryScope.mode !== "off" && !(await currentGrant())) memoryScope.mode = "off";
     if (deps.memory?.inject !== undefined && memoryScope.mode === "inject") {
       const wiring = deps.memory.inject;
       // OpenAI chat: the system prompt is the LEADING system IR message, else "".
@@ -853,17 +872,35 @@ export function registerChatRoutes(app: Hono<AppEnv>, deps: ChatRouteDeps): void
           log: wiring.deps.log,
         },
       );
-      internal.messages = injected.messages as InternalRequest["messages"];
-      memoryMeta = injected.metadata;
+      if (injected.memoryBlock !== null && !(await currentGrant())) {
+        memoryScope.mode = "off";
+      } else {
+        internal.messages = injected.messages as InternalRequest["messages"];
+        memoryMeta = injected.metadata;
+      }
     }
 
     // Memory observe (inbound): persist the original request raw messages AFTER
     // inject hydration. observe is write-only and fail-open; delaying it avoids
     // same-turn self-pollution while still capturing the turn for future calls.
-    if (deps.memory !== undefined) {
+    let inbound: NonNullable<MemoryDecision["inbound_status"]> = "skipped";
+    if (
+      deps.memory !== undefined &&
+      memoryScope.mode !== "off" &&
+      memoryScope.threadId &&
+      (memoryScope.projectId || memoryScope.resourceId)
+    ) {
+      inbound = "queued";
       const memoryObserve = deps.memory.observe;
       await runObserve(
-        () => observeInbound(memoryObserve, memoryScope, originalMessagesForMemory),
+        async () => {
+          const receipt = await observeInbound(
+            memoryObserve,
+            memoryScope,
+            originalMessagesForMemory,
+          );
+          inbound = receipt.persisted ? "stored" : "failed";
+        },
         false, // inbound: do NOT wake — wait for the outbound observe to land the turn
       );
     }
@@ -901,9 +938,8 @@ export function registerChatRoutes(app: Hono<AppEnv>, deps: ChatRouteDeps): void
     // reaches telemetry / the debug UI. Counts + job id only — never memory
     // content (principle 7). Stamped HERE because the routing core is
     // memory-agnostic (memory is a middleware, not a routing input).
-    if (memoryMeta !== null) {
-      result.decision.memory = { ...memoryMeta, thread_source: memoryScope.threadSource };
-    }
+    if (deps.memory !== undefined)
+      result.decision.memory = memoryDecision(memoryScope, memoryMeta, inbound);
 
     // Routing-signal debug headers (read by e2e + operators): the lane the
     // pipeline selected and the model it finally landed on. These expose the

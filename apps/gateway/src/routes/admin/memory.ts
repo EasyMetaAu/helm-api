@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   buildReconciledFactBatch,
   clientThreadIdFromStorageId,
@@ -163,6 +164,55 @@ export function registerMemoryRoutes(app: Hono<AppEnv>, deps: AdminApiDeps): voi
     if (cached !== undefined && cached.expiresAt > nowMs) return c.json(cached.body);
     const stats = await store.getMemoryAdminStats({ ...scope, now: new Date() });
     const body = statsJsonBody(stats);
+    // Decisions have no trusted project dimension. Never label the global sample
+    // with a selected account, resource, thread, or project.
+    if (Object.keys(scope).length === 0 && deps.telemetry?.queryRecent) {
+      try {
+        const recent = await deps.telemetry.queryRecent(100);
+        const sample = {
+          requests: recent.length,
+          opportunities: 0,
+          hydrated: 0,
+          hydratedRequestUsd: null as number | null,
+          queued: 0,
+          stored: 0,
+          failed: 0,
+          tokens: 0,
+          reasons: {} as Record<string, number>,
+        };
+        for (const { record } of recent) {
+          const m = record.memory;
+          if (!m) continue;
+          if (m.mode === "inject") sample.opportunities++;
+          if (m.memory_hydrated) {
+            sample.hydrated++;
+            const cost = record.cost_breakdown?.total_usd;
+            if (cost != null) sample.hydratedRequestUsd = (sample.hydratedRequestUsd ?? 0) + cost;
+          }
+          if (m.inbound_status === "queued") sample.queued++;
+          if (m.inbound_status === "stored") sample.stored++;
+          if (m.inbound_status === "failed" || m.memory_writeback_status === "failed" || m.degraded)
+            sample.failed++;
+          sample.tokens += m.memory_tokens_injected;
+          if (
+            m.skip_reason &&
+            [
+              "load_failed",
+              "no_thread",
+              "suppressed",
+              "no_relevant_evidence",
+              "inject_unavailable",
+              "disabled",
+              "observe_only",
+            ].includes(m.skip_reason)
+          )
+            sample.reasons[m.skip_reason] = (sample.reasons[m.skip_reason] ?? 0) + 1;
+        }
+        body.sample = sample;
+      } catch {
+        body.sampleUnavailable = true;
+      }
+    }
     statsCache.set(key, { expiresAt: nowMs + MEMORY_STATS_CACHE_TTL_MS, body });
     return c.json(body);
   });
@@ -227,7 +277,17 @@ export function registerMemoryRoutes(app: Hono<AppEnv>, deps: AdminApiDeps): voi
     const now = new Date();
     const facts = buildReconciledFactBatch({
       extracted: [
-        { subjectText: parsed.data.subjectText, factText: parsed.data.factText, validFrom: now },
+        {
+          subjectText: parsed.data.subjectText,
+          factText: parsed.data.factText,
+          validFrom: now,
+          source: {
+            kind: "saved",
+            author: "operator",
+            at: now.toISOString(),
+            eventId: randomUUID(),
+          },
+        },
       ],
       ownerId: accountId,
       scope,
@@ -245,6 +305,8 @@ export function registerMemoryRoutes(app: Hono<AppEnv>, deps: AdminApiDeps): voi
       supersededIds: [],
       resurrectedIds: [],
     };
+    if (res.suppressed) return c.json({ error: "topic disabled" }, 409);
+    if (res.pendingIds?.length) return c.json({ error: "pending review" }, 409);
     const resurrected = res.resurrectedIds ?? [];
     // The row we just wrote (a fresh insert OR a resurrected one) — return it so the UI
     // can show it without a second round-trip; null only on a pure dedup (no new row).
@@ -286,8 +348,17 @@ export function registerMemoryRoutes(app: Hono<AppEnv>, deps: AdminApiDeps): voi
         accountId: accountOf(c, deps),
         id: c.req.param("id"),
         patch: parsed.data,
+        actor: "operator",
         now: new Date(),
       });
+      if (!updated && parsed.data.expectedRevision !== undefined) {
+        const current = await store.getFactById({
+          accountId: accountOf(c, deps),
+          id: c.req.param("id"),
+        });
+        if (current && current.revision !== parsed.data.expectedRevision)
+          return c.json({ error: "Revision changed. Reload before editing." }, 409);
+      }
       if (updated !== null) clearStatsCache();
       return updated === null
         ? c.json({ error: "fact not found" }, 404)
@@ -376,7 +447,11 @@ export function registerMemoryRoutes(app: Hono<AppEnv>, deps: AdminApiDeps): voi
     const store = resolveStore(c, deps);
     if (store instanceof Response) return store;
     const id = c.req.param("id");
-    const deleted = await store.deleteReflection({ accountId: accountOf(c, deps), id });
+    const deleted = await store.deleteReflection({
+      accountId: accountOf(c, deps),
+      id,
+      purge: c.req.query("purge") === "true",
+    });
     if (deleted) clearStatsCache();
     return deleted ? c.json({ deleted: id }) : c.json({ error: "reflection not found" }, 404);
   });

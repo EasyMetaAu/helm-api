@@ -55,7 +55,10 @@ function build(rec: ApiKeyRecord | null, overrides: Partial<McpOAuthDeps> = {}) 
   const deps: McpOAuthDeps = {
     // Hash-faithful: only the real key resolves (a real store returns null for
     // anything else), so a tampered bearer that falls through to API-key auth 401s.
-    keyStore: { getByHash: vi.fn(async (h: string) => (rec && h === hashKey(KEY) ? rec : null)) },
+    keyStore: {
+      getById: async () => rec,
+      getByHash: vi.fn(async (h: string) => (rec && h === hashKey(KEY) ? rec : null)),
+    },
     signingKey: deriveMcpSigningKey(ENC_KEY),
     accessTtlSeconds: 3600,
     allowedRedirectPrefixes: ["https://chatgpt.com/connector/oauth/"],
@@ -352,4 +355,21 @@ describe("mcpAuth fallback", () => {
     });
     expect(res.status).toBe(401);
   });
+});
+
+it("rejects a still valid token when project or key access changes", async () => {
+  const key = record();
+  const { app } = build(key);
+  const { tokenRes } = await fullFlow(app);
+  const tok = (await tokenRes?.json()) as { access_token: string };
+  const call = () =>
+    app.request("/mcp", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + tok.access_token },
+    });
+  key.suspended = true;
+  expect((await call()).status).toBe(401);
+  key.suspended = false;
+  key.memory_project_id = "other";
+  expect((await call()).status).toBe(401);
 });

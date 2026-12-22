@@ -39,6 +39,7 @@ export interface MemoryAdminStatsScope {
 }
 
 export interface MemoryAdminStats {
+  coverage?: { withSource: number; withoutSource: number; disabled: number; pending: number };
   generatedAt: Date;
   scope: MemoryAdminStatsScope;
   storage: {
@@ -877,6 +878,8 @@ export interface SignalStore {
 // OPTIONAL on the contract so pre-existing store fakes returning only
 // inserted/superseded stay valid; real adapters always populate it (possibly []).
 export interface MemoryFactReconcileResult {
+  suppressed?: number;
+  pendingIds?: string[];
   insertedIds: string[];
   supersededIds: string[];
   resurrectedIds?: string[];
@@ -956,7 +959,22 @@ export interface MemoryObserverPageCommitResult {
   observationId: string | null;
 }
 
+export interface EvidenceScope {
+  accountId: string;
+  projectId: string;
+  resourceId?: string;
+  threadId?: string;
+}
+export interface EvidenceMessageQuery extends EvidenceScope {
+  id?: string;
+  since?: number;
+  until?: number;
+  limit: number;
+}
 export interface MemoryStore {
+  evidenceMessages?(input: EvidenceMessageQuery): Promise<RawMessage[]>;
+  hasDisabledFacts?(input: EvidenceScope): Promise<boolean>;
+
   // Idempotent upsert of a thread; safe to call on every observed request.
   ensureThread(input: MemoryThreadInput): Promise<void>;
   // Persist one raw message; returns the generated message id. Ingest is
@@ -1452,6 +1470,7 @@ export interface MemoryStore {
     threadId?: string;
     queryText: string;
     queryEmbedding?: Float32Array;
+    embeddingModel?: string;
     limit: number;
     now: Date;
     scoreConfig: ScoreConfig;
@@ -1487,9 +1506,17 @@ export interface MemoryStore {
   // 409) — never a leaked UNIQUE 500. invalidAt is tri-state (absent=leave,
   // null=clear, date=set). Stamps updated_at; never touches valid_from. Unknown /
   // cross-tenant id → null.
+  setFactSuppressed?(input: {
+    accountId: string;
+    projectId?: string;
+    id: string;
+    disabled: boolean;
+    now: Date;
+  }): Promise<boolean>;
   updateFact?(input: {
     accountId: string;
     id: string;
+    actor?: "user" | "operator";
     patch: MemoryFactPatch;
     now: Date;
   }): Promise<Fact | null>;
@@ -1537,7 +1564,7 @@ export interface MemoryStore {
   // scope. The hard delete is operator-initiated only — the automatic forgetting
   // pipeline still never hard-deletes reflections (docs/12). false only for an
   // unknown/cross-tenant id.
-  deleteReflection?(input: { accountId: string; id: string }): Promise<boolean>;
+  deleteReflection?(input: { accountId: string; id: string; purge?: boolean }): Promise<boolean>;
 }
 
 // docs/13 — thrown by updateFact when an edited fact_text's recomputed

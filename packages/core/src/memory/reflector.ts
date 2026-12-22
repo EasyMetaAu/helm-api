@@ -32,6 +32,7 @@ export interface ReflectorJob {
 // deterministic-from-tags/subject). Like `merge`/`summarize`, the real LLM behind
 // this interface is still deferred (docs/08), so a deterministic stub is correct.
 export interface ExtractedFact {
+  source?: MemoryFactInput["source"];
   subjectText: string; // the topic; normalized into subject_key for same-subject supersede
   factText: string; // the atomic assertion; hashed for idempotent ingest
   // docs/12 (Codex review fix) — the time the fact BECAME TRUE, taken from the

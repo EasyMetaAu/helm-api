@@ -12,15 +12,24 @@ import { type AuthIdentity, authMiddleware } from "../../middleware/auth.js";
 // page, and the issued access token is a stateless HS256 JWT carrying that key's
 // account. /mcp then accepts EITHER the JWT or a raw API key (back-compat).
 //
-// ponytail: stateless JWTs, no token/code store, no migration. The authorization
-// code is itself a 60s-lived signed JWT (PKCE-bound). Ceiling: codes are
-// replayable within their 60s window and access tokens are non-revocable until
-// expiry — for a single-resource self-hosted gateway with TLS + PKCE that's an
-// accepted trade. Upgrade path if it ever matters: a one-time-code store + a
-// token denylist (then this whole file gains a store dep).
-
+// Short-lived access tokens are bound to the issuing key and its current project.
+// The original key is read again at exchange and at the start of every RPC.
+async function currentGrant(deps: McpOAuthDeps, claims: Record<string, unknown>) {
+  if (typeof claims.kid !== "string") return false;
+  const key = await deps.keyStore.getById(claims.kid);
+  return (
+    key !== null &&
+    key.key_id === claims.kid &&
+    !key.disabled &&
+    !key.suspended &&
+    key.account_id === claims.sub &&
+    key.role === claims.role &&
+    effectiveMemoryProjectId(key) === claims.pid &&
+    key.memory_mode === claims.mode
+  );
+}
 export interface McpOAuthDeps {
-  keyStore: Pick<KeyStore, "getByHash">;
+  keyStore: Pick<KeyStore, "getByHash" | "getById">;
   /** HS256 key for signing codes + access tokens (deriveMcpSigningKey). */
   signingKey: Buffer;
   /** Access-token lifetime in seconds. */
@@ -333,6 +342,8 @@ export function registerMcpOAuth(app: Hono<AppEnv>, deps: McpOAuthDeps): void {
         NO_STORE,
       );
 
+    if (!(await currentGrant(deps, claims)))
+      return c.json({ error: "invalid_grant" }, 400, NO_STORE);
     const access = signJwt(
       {
         typ: "mcp_access",
@@ -371,7 +382,11 @@ export function mcpAuth(deps: McpOAuthDeps): MiddlewareHandler {
     if (m?.[1]) {
       const claims = verifyJwt(m[1], deps.signingKey, Math.floor(deps.now() / 1000));
       if (claims && claims.typ === "mcp_access") {
-        c.set("identity", identityFromClaims(claims));
+        if (!(await currentGrant(deps, claims)))
+          return c.json({ error: "invalid_token" }, 401, NO_STORE);
+        const identity = identityFromClaims(claims);
+        identity.caps.memory.readOnly = true;
+        c.set("identity", identity);
         return next();
       }
     }

@@ -1,4 +1,4 @@
-import { AccountSelectionTraceSchema, type AccountSelectionTrace } from '@helm/shared';
+import { type MemoryDecision, AccountSelectionTraceSchema, type AccountSelectionTrace } from '@helm/shared';
 // Admin request-debug API client. The admin UI is a PURE consumer of the
 // gateway's /admin/api/* HTTP surface — it imports NO core/gateway business logic
 // and re-computes NO classification/routing/cost (CLAUDE.md Principle 1). It only renders
@@ -158,6 +158,7 @@ export interface ProviderAttempt {
 }
 
 export interface RequestDetail {
+  memory?:MemoryDecision|null;
   request_id: string;
   trace_id: string;
   ts: string;
@@ -281,6 +282,7 @@ interface RawAttempt {
 }
 
 export interface RawDecisionRecord {
+  memory?:MemoryDecision|null;
   request_id?: string;
   trace_id?: string;
   // Epoch ms the gateway recorded the request (store metadata flattened onto the
@@ -731,6 +733,7 @@ export function toDetail(raw: RawDecisionRecord): RequestDetail {
   const evalCacheHit = raw.classifier?.eval_cache_hit ?? null;
   const account = normalizeServingAccount(raw);
   return {
+    memory:raw.memory??null,
     request_id: requestId,
     trace_id: String(raw.trace_id ?? requestId),
     // Same source as the list "Time" column (created_at, flattened by the detail

@@ -188,7 +188,38 @@ export const AssembledMessageSchema = z.object({
 // became true (valid_at); invalidAt = when it became false; expiredAt = when the
 // system LEARNED it was superseded (supersede-on-contradiction stamps this — a
 // pure datetime UPDATE, no LLM). Reads filter `expiredAt IS NULL`.
+export const EvidenceRefSchema = z
+  .object({
+    kind: z.enum(["fact", "message", "agentcrew"]),
+    id: z.string().min(1).max(512),
+    version: z.string().min(1).max(128),
+  })
+  .strict();
+export type EvidenceRef = z.infer<typeof EvidenceRefSchema>;
+export const FactSourceSchema = z
+  .object({
+    kind: z.enum(["saved", "message", "observation", "inferred", "correction"]),
+    author: z.enum(["user", "assistant", "material", "operator"]),
+    eventId: z.string().min(1).max(512),
+    at: z.iso.datetime(),
+    threadId: z.string().min(1).max(512).optional(),
+    messageId: z.string().min(1).max(512).optional(),
+    version: z.string().min(1).max(128).optional(),
+    condition: z.string().max(512).optional(),
+    exception: z.string().max(512).optional(),
+  })
+  .strict();
+
+const evidenceFields = {
+  source: FactSourceSchema.optional(),
+  cardinality: z.enum(["one", "many"]).optional(),
+  pinned: z.boolean().optional(),
+};
 export const FactSchema = z.object({
+  ...evidenceFields,
+  revision: z.number().int().positive().optional(),
+  disabled: z.boolean().optional(),
+
   id: z.string().min(1),
   ownerId: z.string().min(1), // accountId — the tenant boundary
   projectId: z.string().min(1).nullable(),
@@ -217,6 +248,7 @@ export const FactSchema = z.object({
 // caller supplies scope + text + the deterministic contentHash + validFrom.
 // Defaults mirror FactSchema so an input round-trips into a row.
 export const MemoryFactInputSchema = z.object({
+  ...evidenceFields,
   ownerId: z.string().min(1), // accountId — required, server-derived
   projectId: z.string().min(1).optional(),
   resourceId: z.string().min(1).optional(),
@@ -258,6 +290,9 @@ export const MemoryScopeSummarySchema = z.object({
 // re-activate a row. `.strict()` so an unknown field fails closed.
 export const MemoryFactPatchSchema = z
   .object({
+    useful: z.literal(true).optional(),
+    expectedRevision: z.number().int().positive().optional(),
+    pinned: z.boolean().optional(),
     factText: z.string().min(1).optional(),
     importance: z.number().min(0).max(1).optional(),
     status: MemoryStatusSchema.optional(),

@@ -37,6 +37,7 @@
     // Send only the editable fields. importance falls back to the original when an
     // emptied number input binds to undefined (defensive — the field is required).
     const patch: FactPatch = {
+      expectedRevision: fact.revision,
       factText: factText.trim(),
       importance: importance ?? fact.importance,
       status,

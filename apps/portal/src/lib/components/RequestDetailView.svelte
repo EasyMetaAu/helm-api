@@ -1,4 +1,6 @@
 <script lang="ts">
+  import MemoryTrace from '../../../../admin/src/lib/components/MemoryTrace.svelte';
+  import { mcpTool } from '$lib/api/client';
   import {
     buildConclusion,
     Callout,
@@ -915,6 +917,12 @@
         <div class="flex flex-col gap-4">
           <RoutingSummary detail={d} headline={false} />
           <DecisionChain detail={d} />
+          {#if d.memory}
+            {#key d.request_id}<MemoryTrace
+                memory={d.memory}
+                read={(ref) => mcpTool<{ text: string }>('memory_open', { ref })}
+              />{/key}
+          {/if}
         </div>
       </Card>
 

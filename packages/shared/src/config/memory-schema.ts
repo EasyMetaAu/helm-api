@@ -258,6 +258,21 @@ export const MemoryMcpSchema = z
   .object({
     enabled: z.boolean().default(false),
     oauth: McpOAuthSchema.prefault({}),
+    processing_grants: z
+      .array(
+        z
+          .object({
+            key_id: z.string().min(1),
+            project_id: z.string().min(1),
+            expires_at: z.iso.datetime(),
+            economy: z.enum(["economy", "balanced"]),
+            strong: z.enum(["balanced", "premium"]),
+          })
+          .strict(),
+      )
+      .max(128)
+      .optional(),
+    read_only_key_ids: z.array(z.string().min(1)).optional(),
   })
   .strict();
 

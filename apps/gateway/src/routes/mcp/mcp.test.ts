@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
 import type { AppEnv } from "../../app.js";
 import { authMiddleware } from "../../middleware/auth.js";
-import { createTrackedBackgroundTasks } from "../../runtime/maintenance-gate.js";
+
 import {
   type BodyMemoryAdmission,
   createBodyMemoryAdmission,
@@ -88,13 +88,16 @@ function parse(result: { content: Array<{ text: string }>; isError?: boolean }) 
 }
 
 describe("memory MCP tools (docs/13)", () => {
-  it("lists the seven tools with input schemas", () => {
+  it("lists memory tools with input schemas", () => {
     const tools = listMemoryTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
       "memory_add",
       "memory_delete",
+      "memory_disable",
+      "memory_find",
       "memory_get",
       "memory_list",
+      "memory_open",
       "memory_recall",
       "memory_search",
       "memory_update",
@@ -183,7 +186,7 @@ describe("memory MCP tools (docs/13)", () => {
     );
   });
 
-  it("memory_recall reinforces recalled facts (reference bump)", async () => {
+  it("memory_recall alone does not confirm a fact", async () => {
     const { ctxFor, store } = harness();
     const ctx = ctxFor("a");
     const added = parse(
@@ -195,42 +198,22 @@ describe("memory MCP tools (docs/13)", () => {
     );
     const id = (added.added as string[])[0] as string;
     await callMemoryTool("memory_recall", { query: "dark mode" }, ctx);
-    // better-sqlite3 is synchronous, so the fire-and-forget bump has already run.
+
     const got = await store.getFactById?.({ accountId: "a", id });
-    expect(got?.referenceCount).toBe(1);
+    expect(got?.referenceCount).toBe(0);
   });
 
-  it("registers the recall reference bump so maintenance waits for it", async () => {
-    const { ctxFor, store } = harness();
-    const background = createTrackedBackgroundTasks();
-    const runInBackground = vi.fn(background.run);
-    const ctx = ctxFor("a", null, { runInBackground });
+  it("never starts feedback tasks when a client only reads", async () => {
+    const { ctxFor } = harness();
+    const runInBackground = vi.fn(() => true);
+    const ctx = ctxFor("a", "p", { runInBackground });
     await callMemoryTool(
       "memory_add",
       { type: "fact", text: "maintenance-safe recall", subject: "runtime" },
       ctx,
     );
-    let finishBump = () => {};
-    store.bumpReferences = vi.fn(
-      () =>
-        new Promise<void>((resolve) => {
-          finishBump = resolve;
-        }),
-    );
-
     await callMemoryTool("memory_recall", { query: "maintenance-safe" }, ctx);
-    expect(runInBackground).toHaveBeenCalledOnce();
-    await vi.waitFor(() => expect(store.bumpReferences).toHaveBeenCalledOnce());
-    let paused = false;
-    const waiting = background.pauseAndWait().then(() => {
-      paused = true;
-    });
-    await Promise.resolve();
-    expect(paused).toBe(false);
-
-    finishBump();
-    await waiting;
-    expect(paused).toBe(true);
+    expect(runInBackground).not.toHaveBeenCalled();
   });
 
   it("keeps recall fail-open without writing when maintenance rejects the bump", async () => {
@@ -437,7 +420,7 @@ describe("POST /mcp JSON-RPC route (docs/13)", () => {
     const list = (await (await app.request("/mcp", rpc("tools/list"))).json()) as {
       result: { tools: Array<{ name: string }> };
     };
-    expect(list.result.tools).toHaveLength(7);
+    expect(list.result.tools).toHaveLength(10);
 
     const add = (await (
       await app.request(
@@ -464,7 +447,7 @@ describe("POST /mcp JSON-RPC route (docs/13)", () => {
     expect(facts.facts).toHaveLength(1);
   });
 
-  it("passes the runtime background runner to memory_recall", async () => {
+  it("does not schedule writes from memory_recall", async () => {
     const runInBackground = vi.fn((_task: () => Promise<unknown>) => true);
     const app = mcpApp(record(), runInBackground);
     await app.request(
@@ -484,7 +467,7 @@ describe("POST /mcp JSON-RPC route (docs/13)", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(runInBackground).toHaveBeenCalledOnce();
+    expect(runInBackground).not.toHaveBeenCalled();
   });
 
   it("returns 202 with no body for a notification", async () => {
@@ -525,4 +508,186 @@ it("accounts for MCP bodies without adding a wire-size limit", async () => {
   expect(accepted.status).toBe(200);
   expect(await accepted.json()).toMatchObject({ id: 1, result: {} });
   expect(memoryAdmission.reservedBytes).toBe(0);
+});
+
+it("refuses other projects by name or id and separates write access", async () => {
+  const { ctxFor } = harness();
+  const red = ctxFor("a", "red");
+  const blue = ctxFor("a", "blue");
+  const { added } = parse(
+    await callMemoryTool("memory_add", { type: "fact", text: "退款周期为14天" }, red),
+  ) as { added: string[] };
+  const id = added[0];
+  for (const [name, args] of Object.entries({
+    memory_list: { projectId: "red" },
+    memory_search: { projectId: "red", query: "退款" },
+    memory_get: { id },
+    memory_update: { id, text: "错" },
+    memory_delete: { id },
+  })) {
+    expect((await callMemoryTool(name, { type: "fact", ...args }, blue)).isError).toBe(true);
+  }
+  expect(
+    (await callMemoryTool("memory_add", { type: "fact", text: "x" }, { ...red, readOnly: true }))
+      .isError,
+  ).toBe(true);
+  expect((await callMemoryTool("memory_get", { type: "fact", id }, red)).isError).toBeFalsy();
+});
+it("filters and paginates status and text at the server", async () => {
+  const ctx = harness().ctxFor("a", "p");
+  for (const text of ["退款 7天", "退货 30天", "退款 14天"])
+    await callMemoryTool("memory_add", { type: "fact", text }, ctx);
+  const page = parse(
+    await callMemoryTool(
+      "memory_list",
+      { type: "fact", status: "active", search: "退款", limit: 1, offset: 1 },
+      ctx,
+    ),
+  );
+  expect(page).toMatchObject({ total: 2, facts: [{ text: "退款 7天" }] });
+});
+
+it("makes archive retries harmless and requires an explicit purge", async () => {
+  const ctx = harness().ctxFor("a", "red");
+  const { id } = parse(
+    await callMemoryTool("memory_add", { type: "reflection", text: "summary" }, ctx),
+  );
+  const remove = (purge = false) =>
+    callMemoryTool("memory_delete", { type: "reflection", id, purge }, ctx).then(parse);
+  expect(await remove()).toMatchObject({ deleted: true });
+  expect(await remove()).toMatchObject({ deleted: false });
+  expect(await remove(true)).toMatchObject({ deleted: true });
+});
+it("returns source, version, pin and suppression state through MCP", async () => {
+  const ctx = harness().ctxFor("a", "p");
+  const result = parse(
+    await callMemoryTool(
+      "memory_add",
+      { type: "fact", subject: "退款", text: "7天", pinned: true },
+      ctx,
+    ),
+  );
+  const id = (result.added as string[])[0];
+  const args = { type: "fact", id };
+  expect(parse(await callMemoryTool("memory_get", args, ctx))).toMatchObject({
+    revision: 1,
+    source: { author: "user", kind: "saved" },
+    pinned: true,
+  });
+  expect(
+    parse(await callMemoryTool("memory_disable", { ...args, disabled: true }, ctx)),
+  ).toMatchObject({ changed: true });
+  expect(
+    (await callMemoryTool("memory_add", { type: "fact", subject: "退款", text: "14天" }, ctx))
+      .isError,
+  ).toBe(true);
+});
+
+it("opens only current in-scope evidence and refuses a changed version", async () => {
+  const { ctxFor } = harness();
+  const ctx = ctxFor("tenant", "p");
+  await callMemoryTool("memory_add", { type: "fact", text: "退款期为十四天" }, ctx);
+  const hits = parse(await callMemoryTool("memory_find", { query: "退款" }, ctx)).hits as Array<{
+    ref: { id: string };
+  }>;
+  const ref = hits[0]!.ref;
+  expect(parse(await callMemoryTool("memory_open", { ref }, ctx)).text).toBe("退款期为十四天");
+  expect((await callMemoryTool("memory_open", { ref }, ctxFor("tenant", "other"))).isError).toBe(
+    true,
+  );
+  await callMemoryTool("memory_update", { type: "fact", id: ref.id, text: "退款期为七天" }, ctx);
+  expect((await callMemoryTool("memory_open", { ref }, ctx)).isError).toBe(true);
+});
+
+it("receives useful feedback only for an explicitly confirmed current revision", async () => {
+  const { ctxFor, store } = harness(),
+    ctx = ctxFor("a", "project");
+  const added = parse(
+    await callMemoryTool(
+      "memory_add",
+      { type: "fact", subject: "退款", text: "退款期十四天" },
+      ctx,
+    ),
+  );
+  const id = (added.added as string[])[0]!;
+  await callMemoryTool("memory_recall", { query: "退款" }, ctx);
+  const read = () => store.getFactById({ accountId: "a", id });
+  expect((await read())?.referenceCount).toBe(0);
+  const args = { id, type: "fact", useful: true, expectedRevision: 1 };
+  expect((await callMemoryTool("memory_update", args, { ...ctx, readOnly: true })).isError).toBe(
+    true,
+  );
+  expect((await callMemoryTool("memory_update", args, ctx)).isError).not.toBe(true);
+  expect((await read())?.referenceCount).toBe(1);
+  expect((await callMemoryTool("memory_update", args, ctx)).isError).toBe(true);
+  expect((await read())?.referenceCount).toBe(1);
+});
+
+it("allows assisted retrieval only with a processor, rejects non-candidate output and rechecks revocation", async () => {
+  const { ctxFor, store } = harness(),
+    ctx = ctxFor("a", "project");
+  const id = (
+    parse(
+      await callMemoryTool(
+        "memory_add",
+        { type: "fact", subject: "松林", text: "松林会议改为周五" },
+        ctx,
+      ),
+    ).added as string[]
+  )[0]!;
+  const args = { query: "松林会议的时间和地点", strategy: "assisted", source: "fact" };
+  const run = async () => parse(await callMemoryTool("memory_find", args, ctx));
+  expect((await run()).degraded).toContain("model_not_authorized");
+  ctx.assist = async () => ({ selected: [{ index: 99, version: "1", at: NOW.toISOString() }] });
+  expect((await run()).degraded).toContain("invalid_selection");
+  ctx.assist = async () => {
+    await store.setFactSuppressed({
+      accountId: "a",
+      projectId: "project",
+      id,
+      disabled: true,
+      now: NOW,
+    });
+    return { selected: [{ index: 0, version: "1", at: NOW.toISOString() }] };
+  };
+  expect((await run()).hits).toEqual([]);
+});
+it("reports missing or mismatched vectors without losing local evidence", async () => {
+  const { ctxFor } = harness(),
+    ctx = ctxFor("a", "project");
+  await callMemoryTool("memory_add", { type: "fact", subject: "退款", text: "refund 十四天" }, ctx);
+  const args = { query: "退款", strategy: "hybrid", source: "fact" };
+  const run = async () => parse(await callMemoryTool("memory_find", args, ctx));
+  expect(await run()).toMatchObject({
+    degraded: ["no_vector"],
+    hits: [{ excerpt: "refund 十四天" }],
+  });
+  ctx.embedder = { embed: async () => [new Float32Array([1, 2, 3])] };
+  ctx.vectorDimensions = 4;
+  expect(await run()).toMatchObject({
+    degraded: ["vector_dimensions"],
+    hits: [{ excerpt: "refund 十四天" }],
+  });
+});
+
+it("rechecks the grant after an asynchronous source read and suppresses derived summaries", async () => {
+  const { ctxFor } = harness(),
+    ctx = ctxFor("a", "project");
+  const text = "青桐会议定在十点";
+  const id = (
+    parse(await callMemoryTool("memory_add", { type: "fact", text }, ctx)).added as string[]
+  )[0];
+  const summary = parse(await callMemoryTool("memory_add", { type: "reflection", text }, ctx)).id;
+  const revoked = { ...ctx, valid: vi.fn().mockResolvedValueOnce(true).mockResolvedValue(false) };
+  expect((await callMemoryTool("memory_find", { query: "青桐" }, revoked)).isError).toBe(true);
+  await callMemoryTool("memory_disable", { id, type: "fact", disabled: true }, ctx);
+  expect(parse(await callMemoryTool("memory_search", { query: "青桐" }, ctx)).reflections).toEqual(
+    [],
+  );
+  expect(
+    parse(await callMemoryTool("memory_list", { type: "reflection" }, ctx)).reflections,
+  ).toEqual([]);
+  expect(
+    (await callMemoryTool("memory_get", { id: summary, type: "reflection" }, ctx)).isError,
+  ).toBe(true);
 });

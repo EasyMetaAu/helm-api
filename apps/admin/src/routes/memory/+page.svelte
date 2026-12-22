@@ -240,10 +240,48 @@
   const queueFacts = $derived.by(() => {
     if (stats === null) return [];
     const q = stats.queue;
+    const coverage = stats.coverage;
+    const sample = stats.sample;
     const s = stats.storage;
     const a = stats.activity;
     const at = (iso: string | null): string | null => (iso ? formatTimestamp(iso, $locale) : null);
     return [
+      ...(coverage
+        ? [
+            {
+              label: $t('Source recorded / missing'),
+              value: coverage.withSource + ' / ' + coverage.withoutSource,
+            },
+            {
+              label: $t('Awaiting review / disabled'),
+              value: coverage.pending + ' / ' + coverage.disabled,
+            },
+          ]
+        : []),
+      ...(sample
+        ? [
+            {
+              label: $t('Last {n} requests · eligible / injected', { n: sample.requests }),
+              value: sample.opportunities + ' / ' + sample.hydrated,
+            },
+            {
+              label: $t('Input queued / stored / failures'),
+              value: [sample.queued, sample.stored, sample.failed].join(' / '),
+            },
+            { label: $t('Requests with memory · known total cost (USD)'), value: sample.hydratedRequestUsd?.toFixed(6) ?? '—' },
+            { label: $t('Extra input tokens'), value: compactNumber(sample.tokens) },
+            {
+              label: $t('Why memory was skipped'),
+              value:
+                Object.entries(sample.reasons)
+                  .map(([k, n]) => k + ' × ' + n)
+                  .join(' · ') || '—',
+            },
+          ]
+        : stats.sampleUnavailable
+          ? [{ label: $t('Recent requests'), value: $t('Unavailable') }]
+          : []),
+
       {
         label: $t('Queue'),
         value: [
@@ -604,7 +642,7 @@
     if (r === null) return;
     error = null;
     try {
-      await deleteReflection(r.id);
+      await deleteReflection(r.id, r.status === 'archived');
       confirmingReflectionDelete = null;
       await Promise.all([loadReflections(), loadStats()]);
       void refreshScopes();
@@ -1110,7 +1148,7 @@
     <h2 class="section-header">{$t('Delete fact')}</h2>
     <p class="mt-2 text-body text-amber-800">
       {$t(
-        'Remove this fact from memory? It is soft-deleted (pruned) — the gateway stops using it.',
+        'Remove only this fact? The source remains and Helm may learn it again. Disable the topic to prevent this.',
       )}
     </p>
     <p class="mt-2 max-w-full whitespace-normal text-body text-ink-body">
@@ -1135,7 +1173,7 @@
         )}
       {:else}
         {$t(
-          'This reflection is already archived. Deleting it now removes it permanently and cannot be undone.',
+          'Permanently remove every archived summary in this scope? Original messages, derived facts and backups are unaffected.',
         )}
       {/if}
     </p>

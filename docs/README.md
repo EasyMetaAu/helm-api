@@ -49,6 +49,7 @@ See [Connection checks, account evidence and optional privacy](connection-routin
 | 06 | [Auth, API Keys & Rate Limits](06-auth-and-rate-limits.md) | Mandatory auth, bootstrap/root keys, per-key caps, rate limits, usage budgets, and OAuth subscription quota/reset-credit boundaries. |
 | 07 | [Error Model & Observability](07-observability.md) | Structured errors, decision records, payload capture, request list/detail debugging, media/retry surfaces. |
 | 08 | [Memory Middleware](08-memory-middleware.md) | The opt-in per-key memory layer (observe / inject) plus background formation. |
+| — | [可追溯记忆使用与升级](memory-evidence-guide.zh-CN.md) · [SPEC](memory-evidence-spec.zh-CN.md) | 授权、证据检索、停用、版本迁移与恢复。 |
 | 09 | [Delivery Status & Roadmap](09-roadmap.md) | Current delivered surface, explicit implementation gaps, non-goals, and release acceptance boundary. |
 | 10 | [Deployment (Self-hosted / Docker)](10-deployment.md) | Docker deployment, configuration sources, startup behavior, upgrades. |
 | 11 | [Admin UI](11-admin-ui.md) | Web console for keys, lanes, policies, classifier, OAuth providers, memory, requests/replay, settings, and cleanup. |
