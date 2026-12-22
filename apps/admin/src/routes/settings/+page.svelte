@@ -5,6 +5,7 @@
     Card,
     CardGrid,
     countFieldChanges,
+    FactGrid,
     Page,
     SectionNav,
     Select,
@@ -215,23 +216,35 @@
   const storageMetrics = $derived(
     storage
       ? [
-          [$t('Database file'), formatBytes(storage.databaseBytes)],
-          [$t('Write-ahead log'), formatBytes(storage.walBytes)],
-          [$t('Free disk space'), formatBytes(storage.freeBytes)],
-          [
-            storage.incremental
+          { label: $t('Database file'), value: formatBytes(storage.databaseBytes) },
+          { label: $t('Write-ahead log'), value: formatBytes(storage.walBytes) },
+          { label: $t('Free disk space'), value: formatBytes(storage.freeBytes) },
+          {
+            label: storage.incremental
               ? $t('Reusable pages · incremental reclamation supported')
               : $t('Reusable pages'),
-            formatBytes(storage.reusableBytes),
-          ],
-          [$t('Session transcripts · logical size'), formatBytes(storage.sessionBytes)],
-          [$t('Expired transcripts · logical size'), formatBytes(storage.expiredSessionBytes)],
-          [$t('Largest session · logical size'), formatBytes(storage.largestSessionBytes)],
-          [$t('Rolling target per session'), formatBytes(storage.sessionLimitBytes)],
-          [$t('Sessions'), storage.sessionCount],
-          [$t('Payload records'), storage.payloadRows],
-          [$t('Memory messages'), storage.memoryMessages],
-          [$t('Memory jobs'), storage.memoryJobs],
+            value: formatBytes(storage.reusableBytes),
+          },
+          {
+            label: $t('Session transcripts · logical size'),
+            value: formatBytes(storage.sessionBytes),
+          },
+          {
+            label: $t('Expired transcripts · logical size'),
+            value: formatBytes(storage.expiredSessionBytes),
+          },
+          {
+            label: $t('Largest session · logical size'),
+            value: formatBytes(storage.largestSessionBytes),
+          },
+          {
+            label: $t('Rolling target per session'),
+            value: formatBytes(storage.sessionLimitBytes),
+          },
+          { label: $t('Sessions'), value: storage.sessionCount },
+          { label: $t('Payload records'), value: storage.payloadRows },
+          { label: $t('Memory messages'), value: storage.memoryMessages },
+          { label: $t('Memory jobs'), value: storage.memoryJobs },
         ]
       : [],
   );
@@ -858,14 +871,7 @@
               {:else if storage.pressure === 'warning'}
                 <Callout tone="danger">{$t('Disk space is running low.')}</Callout>
               {/if}
-              <dl class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {#each storageMetrics as metric (metric[0])}
-                  <div>
-                    <dt class="text-body text-ink-muted">{metric[0]}</dt>
-                    <dd class="font-medium tabular-nums text-ink">{metric[1]}</dd>
-                  </div>
-                {/each}
-              </dl>
+              <FactGrid items={storageMetrics} min="22rem" />
             {/if}
             <button type="button" class="btn-secondary self-start" onclick={refreshCleanupStatus}
               >{$t('Refresh')}</button
