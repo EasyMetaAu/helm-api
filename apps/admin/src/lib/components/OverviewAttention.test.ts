@@ -29,6 +29,24 @@ describe('overview attention line', () => {
     expect(screen.queryByTestId('attention-strip')).toBeNull();
   });
 
+  it('uses the singular for a count of one', () => {
+    render(OverviewAttention, {
+      summary: {
+        items: [
+          { kind: 'accounts', count: 1, tone: 'warning', href: '/providers?status=attention' },
+          { kind: 'errors', count: 1, ratePct: 0.1, tone: 'warning', href: '/requests?status=error' },
+          { kind: 'keys', count: 1, tone: 'danger', href: '/keys' },
+        ],
+        healthyAccounts: 3,
+        errorRatePct: 0.1,
+        calm: false,
+      } as AttentionSummary,
+    });
+    expect(screen.getByTestId('attention-accounts')).toHaveTextContent('1 account needs attention');
+    expect(screen.getByTestId('attention-errors')).toHaveTextContent('1 error (0.1%)');
+    expect(screen.getByTestId('attention-keys')).toHaveTextContent('1 key over budget');
+  });
+
   it('shows each alert as a plain text link with a status dot and keeps where it goes', () => {
     render(OverviewAttention, { summary: busy });
     const accounts = screen.getByTestId('attention-accounts');

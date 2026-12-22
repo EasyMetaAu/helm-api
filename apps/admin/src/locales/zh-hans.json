@@ -1779,5 +1779,8 @@
   "{count} dimensions": "{count} 个维度",
   "1 model": "1 个模型",
   "{count} models": "{count} 个模型",
-  "1 fact": "1 条事项"
+  "1 fact": "1 条事项",
+  "{count} account needs attention": "{count} 个账号需要处理",
+  "{count} error ({rate}%)": "错误 {count} 次（{rate}%）",
+  "{count} key over budget": "{count} 个密钥超出预算"
 }

@@ -1779,5 +1779,8 @@
   "{count} dimensions": "차원 {count}개",
   "1 model": "모델 1개",
   "{count} models": "모델 {count}개",
-  "1 fact": "사실 1개"
+  "1 fact": "사실 1개",
+  "{count} account needs attention": "계정 {count}개 확인 필요",
+  "{count} error ({rate}%)": "오류 {count}건 ({rate}%)",
+  "{count} key over budget": "예산 초과 키 {count}개"
 }

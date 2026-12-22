@@ -1,0 +1,174 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 632" width="1000" height="632" role="img" aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <title id="t">How Helm fits together</title>
+  <desc id="d">Clients (Claude Code, Codex, SDKs, curl) send requests to the Helm gateway. Inside it a request passes auth and limits, classification, policy and lane choice, the account pool with circuit breaker and fallback, and protocol translation. Requests leave for OAuth subscriptions, API keys, relays and image, video and speech providers. The gateway also writes a decision trail, optional memory, and serves the admin console and the key-holder portal.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M1 1 L9 5 L1 9 z" fill="#64748b"/>
+    </marker>
+    <marker id="arrow-dash" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M1 1 L9 5 L1 9 z" fill="#94a3b8"/>
+    </marker>
+  </defs>
+
+  <rect width="1000" height="632" rx="16" fill="#f4f5f7"/>
+
+  <!-- column labels -->
+  <g font-size="11" font-weight="600" letter-spacing="1.4" fill="#64748b">
+    <text x="124" y="34" text-anchor="middle">YOUR APPS</text>
+    <text x="500" y="34" text-anchor="middle">ONE ENDPOINT</text>
+    <text x="876" y="34" text-anchor="middle">UPSTREAMS</text>
+  </g>
+
+  <!-- clients -->
+  <g stroke="#e2e8f0" fill="#ffffff">
+    <rect x="24" y="88" width="200" height="76" rx="12"/>
+    <rect x="24" y="184" width="200" height="76" rx="12"/>
+    <rect x="24" y="280" width="200" height="76" rx="12"/>
+    <rect x="24" y="376" width="200" height="76" rx="12"/>
+  </g>
+  <g font-size="14" font-weight="600" fill="#0f172a">
+    <text x="42" y="116">Claude Code</text>
+    <text x="42" y="212">Codex</text>
+    <text x="42" y="308">SDKs and apps</text>
+    <text x="42" y="404">curl and scripts</text>
+  </g>
+  <g font-size="12" fill="#475569">
+    <text x="42" y="136">Anthropic Messages</text>
+    <text x="42" y="232">OpenAI Responses</text>
+    <text x="42" y="328">OpenAI · Anthropic · Gemini</text>
+    <text x="42" y="424">Chat Completions · Images</text>
+  </g>
+  <text x="124" y="478" text-anchor="middle" font-size="12" fill="#64748b">one base_url · one Helm key</text>
+
+  <!-- client to Helm -->
+  <g stroke="#64748b" stroke-width="1.5" fill="none" marker-end="url(#arrow)">
+    <path d="M226 126 H262"/>
+    <path d="M226 222 H262"/>
+    <path d="M226 318 H262"/>
+    <path d="M226 414 H262"/>
+  </g>
+
+  <!-- Helm gateway -->
+  <rect x="264" y="46" width="472" height="444" rx="16" fill="#ffffff" stroke="#4f46e5" stroke-width="1.75"/>
+  <rect x="284" y="60" width="28" height="28" rx="8" fill="#4f46e5"/>
+  <text x="298" y="80" text-anchor="middle" font-size="15" font-weight="700" fill="#ffffff">H</text>
+  <text x="322" y="73" font-size="15" font-weight="700" fill="#0f172a">Helm gateway</text>
+  <text x="322" y="88" font-size="11.5" fill="#64748b">one endpoint · every stage driven by config/*.yaml</text>
+
+  <g stroke="#e2e8f0" fill="#f8fafc">
+    <rect x="284" y="104" width="432" height="54" rx="10"/>
+    <rect x="284" y="174" width="432" height="54" rx="10"/>
+    <rect x="284" y="244" width="432" height="54" rx="10"/>
+    <rect x="284" y="314" width="432" height="54" rx="10"/>
+    <rect x="284" y="384" width="432" height="54" rx="10"/>
+  </g>
+  <g fill="#e2e8f0">
+    <circle cx="308" cy="131" r="11"/>
+    <circle cx="308" cy="201" r="11"/>
+    <circle cx="308" cy="271" r="11"/>
+    <circle cx="308" cy="341" r="11"/>
+    <circle cx="308" cy="411" r="11"/>
+  </g>
+  <g font-size="12" font-weight="700" fill="#334155" text-anchor="middle">
+    <text x="308" y="135">1</text>
+    <text x="308" y="205">2</text>
+    <text x="308" y="275">3</text>
+    <text x="308" y="345">4</text>
+    <text x="308" y="415">5</text>
+  </g>
+  <g font-size="14" font-weight="600" fill="#0f172a">
+    <text x="332" y="126">Auth and key limits</text>
+    <text x="332" y="196">Classify</text>
+    <text x="332" y="266">Policy, lane, candidate chain</text>
+    <text x="332" y="336">Account pool and fallback</text>
+    <text x="332" y="406">Protocol translation</text>
+  </g>
+  <g font-size="12" fill="#475569">
+    <text x="332" y="146">hashed key · lane list · rate, budget, concurrency</text>
+    <text x="332" y="216">rules → optional small-model eval → default lane</text>
+    <text x="332" y="286">first-match policy → lane → ordered models</text>
+    <text x="332" y="356">circuit breaker · quota-aware accounts · next model</text>
+    <text x="332" y="426">Chat · Responses · Messages · Gemini, streaming too</text>
+  </g>
+  <g fill="#f1f5f9" stroke="#e2e8f0">
+    <rect x="624" y="112" width="80" height="20" rx="10"/>
+    <rect x="624" y="182" width="80" height="20" rx="10"/>
+    <rect x="596" y="322" width="108" height="20" rx="10"/>
+  </g>
+  <g font-size="10.5" font-weight="600" fill="#475569" text-anchor="middle">
+    <text x="664" y="126">fail-closed</text>
+    <text x="664" y="196">fail-open</text>
+    <text x="650" y="336">execution fallback</text>
+  </g>
+  <g stroke="#94a3b8" stroke-width="1.25" fill="none" marker-end="url(#arrow-dash)">
+    <path d="M500 159 V172"/>
+    <path d="M500 229 V242"/>
+    <path d="M500 299 V312"/>
+    <path d="M500 369 V382"/>
+  </g>
+  <text x="500" y="469" text-anchor="middle" font-size="11.5" fill="#64748b">two fallbacks, never mixed up: classify → default lane, execute → next model</text>
+
+  <!-- Helm to upstreams -->
+  <g stroke="#64748b" stroke-width="1.5" fill="none" marker-end="url(#arrow)">
+    <path d="M738 126 H774"/>
+    <path d="M738 222 H774"/>
+    <path d="M738 318 H774"/>
+    <path d="M738 414 H774"/>
+  </g>
+  <g stroke="#e2e8f0" fill="#ffffff">
+    <rect x="776" y="88" width="200" height="76" rx="12"/>
+    <rect x="776" y="184" width="200" height="76" rx="12"/>
+    <rect x="776" y="280" width="200" height="76" rx="12"/>
+    <rect x="776" y="376" width="200" height="76" rx="12"/>
+  </g>
+  <g font-size="14" font-weight="600" fill="#0f172a">
+    <text x="794" y="114">OAuth subscriptions</text>
+    <text x="794" y="210">API keys</text>
+    <text x="794" y="306">Relays</text>
+    <text x="794" y="402">Image · video · speech</text>
+  </g>
+  <g font-size="12" fill="#475569">
+    <text x="794" y="133">Claude · ChatGPT Codex</text>
+    <text x="794" y="149">Copilot · SuperGrok</text>
+    <text x="794" y="229">OpenAI · Anthropic · Gemini</text>
+    <text x="794" y="245">DeepSeek · Kimi · GLM · …</text>
+    <text x="794" y="325">ZenMux · OpenRouter</text>
+    <text x="794" y="421">GPT Image · MiniMax</text>
+    <text x="794" y="437">Grok Imagine</text>
+  </g>
+  <text x="876" y="478" text-anchor="middle" font-size="12" fill="#64748b">your accounts and keys</text>
+
+  <!-- side outputs -->
+  <g stroke="#94a3b8" stroke-width="1.25" stroke-dasharray="4 4" fill="none">
+    <path d="M500 491 V512"/>
+    <path d="M137 512 H863"/>
+  </g>
+  <g stroke="#94a3b8" stroke-width="1.25" stroke-dasharray="4 4" fill="none" marker-end="url(#arrow-dash)">
+    <path d="M137 512 V532"/>
+    <path d="M379 512 V532"/>
+    <path d="M621 512 V532"/>
+    <path d="M863 512 V532"/>
+  </g>
+  <g stroke="#e2e8f0" fill="#ffffff">
+    <rect x="24" y="534" width="226" height="76" rx="12"/>
+    <rect x="266" y="534" width="226" height="76" rx="12"/>
+    <rect x="508" y="534" width="226" height="76" rx="12"/>
+    <rect x="750" y="534" width="226" height="76" rx="12"/>
+  </g>
+  <g font-size="14" font-weight="600" fill="#0f172a">
+    <text x="42" y="560">Decision trail</text>
+    <text x="284" y="560">Memory</text>
+    <text x="526" y="560">Admin console · /admin</text>
+    <text x="768" y="560">Portal · /portal</text>
+  </g>
+  <g font-size="12" fill="#475569">
+    <text x="42" y="579">redacted record per request:</text>
+    <text x="42" y="595">lane, attempts, cost, speed</text>
+    <text x="284" y="579">optional per key:</text>
+    <text x="284" y="595">observe or inject context</text>
+    <text x="526" y="579">keys, lanes, rules, providers,</text>
+    <text x="526" y="595">requests and settings</text>
+    <text x="768" y="579">each key holder sees only</text>
+    <text x="768" y="595">their own usage and requests</text>
+  </g>
+</svg>

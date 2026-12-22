@@ -1779,5 +1779,8 @@
   "{count} dimensions": "{count} 件のディメンション",
   "1 model": "1 件のモデル",
   "{count} models": "{count} 件のモデル",
-  "1 fact": "1 件の事実"
+  "1 fact": "1 件の事実",
+  "{count} account needs attention": "{count} 件のアカウントに対応が必要です",
+  "{count} error ({rate}%)": "エラー {count} 件（{rate}%）",
+  "{count} key over budget": "{count} 件のキーが予算超過"
 }

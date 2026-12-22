@@ -79,14 +79,16 @@ The SPA ships in seven languages, English by default
 Spanish (`es`), and Portuguese (`pt`). An unrecognized browser/stored language
 tag falls back to `en`.
 
-> **Screenshot provenance.** The ten images below were captured on 2026-07-05
-> from v0.25.2 and are retained as historical layout examples. This chapter's
-> prose was source-audited on 2026-07-16 and is the current contract; do not infer
-> current labels, data windows, or version from the screenshots. Known visible
-> drift includes the Keys column (`Usage (today)` now, not `Usage (24h)`) and the
-> Providers subtitle (`Connect AI subscriptions` now). The repository does not
-> yet have the rich deterministic seed-and-capture fixture needed to reproduce
-> all ten representative views safely.
+## Screenshot provenance
+
+The images in this chapter and in the READMEs were captured on 2026-12-22 from
+the admin console and portal of **v0.30.160** (the v3 layout), in English, at a
+1440 px wide browser at 2x pixel density, then cropped to the feature. All data
+is invented: `example.com` accounts, made-up key names, rounded numbers. No live
+gateway was used. The pages were rendered by the Vite dev servers with every
+`/admin/api/*` and `/portal/api/*` call answered from a fixed mock, so the same
+views can be rebuilt after a UI change. The chapter's prose remains the contract;
+if a label in a picture differs from the text, the text and the source win.
 
 ## What the admin UI can do
 
@@ -101,7 +103,7 @@ day-over-day deltas; token usage over time and by model; recent routing
 decisions; key-filter shortcuts; and the shared auto-refresh cadence used across
 admin pages.
 
-![Dashboard — KPIs, token usage over time, tokens by model, and recent requests](assets/screenshots/01-dashboard.png)
+![Overview — KPIs, token usage over time, tokens by model, and recent requests](assets/screenshots/03-overview.png)
 
 ### Rule management
 
@@ -145,13 +147,13 @@ applied on the very next request, no restart, and durable across restarts. A
 failed write rejects the edit with the live config unchanged, so file and memory
 never diverge.
 
-![Historical API Keys layout — current page shows per-key role, caps, rate limit, budget, memory mode, and today's usage](assets/screenshots/09-keys.png)
+![API Keys — per-key role, caps, rate limit, budget, memory mode, and today's usage](assets/screenshots/10-keys-list.png)
 
-![Lanes — primary model plus an ordered, reorderable fallback chain per lane](assets/screenshots/04-lanes.png)
+![Lanes — primary model plus an ordered, reorderable fallback chain per lane](assets/screenshots/05-lanes.png)
 
-![Policies — first-match rules that force a lane or reasoning effort for matching requests](assets/screenshots/08-policies.png)
+![Policies — first-match rules that force a lane or reasoning effort for matching requests](assets/screenshots/11-policies.png)
 
-![Classifier — Layer-2 eval toggle, confidence threshold, rule dimensions, and eval limits](assets/screenshots/05-classifier.png)
+![Classifier — Layer-2 eval toggle, confidence threshold, rule dimensions, and eval limits](assets/screenshots/12-classifier.png)
 
 ### Providers (OAuth and API keys)
 
@@ -226,7 +228,7 @@ never diverge.
   dedicated editor for that field; API clients performing a full settings PUT
   must preserve it.
 
-![System settings — payload capture & retention, rate-limit defaults, concurrency queue, and database maintenance](assets/screenshots/10-settings.png)
+![System settings — payload capture & retention, rate-limit defaults, concurrency queue, and database maintenance](assets/screenshots/13-settings.png)
 
 ### Memory
 
@@ -241,7 +243,7 @@ never diverge.
   from `memory_threads`; they do not rescan the raw message/observation tables on
   each page load.
 
-![Memory — facts and reflections grouped by scope, with counts and last-updated](assets/screenshots/07-memory.png)
+![Memory — facts and reflections grouped by scope, with counts and last-updated](assets/screenshots/14-memory-list.png)
 
 ### Request debugging
 
@@ -270,9 +272,9 @@ never diverge.
   Anthropic messages, OpenAI Responses, or Gemini) as an isolated, newly-traced
   debug run; a body that cannot be replayed returns a precise 400.
 
-![Requests — filter by decided-by, lane, and status; every row links to its trail](assets/screenshots/02-requests.png)
+![Requests — filter by decided-by, lane, and status; every row links to its trail](assets/screenshots/04-requests.png)
 
-![Request trail — classification, eval, matched policy, lane candidate chain, provider attempts, and cost](assets/screenshots/03-request-trail.png)
+![Request trail — the routing diagram, then classification, eval, matched policy, lane candidate chain, provider attempts, and cost](assets/screenshots/15-request-trail.png)
 
 ## Boundaries
 
