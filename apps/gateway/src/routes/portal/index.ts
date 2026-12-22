@@ -359,6 +359,7 @@ export function registerPortalApi(app: Hono<AppEnv>, deps: PortalApiDeps): void 
       ...toPortalDecisionView(safe),
       decision: {
         ...safe,
+        client_kind: safe.client_kind ?? "unknown",
         key_name: ownKey?.name ?? null,
         ...(createdAt ? { created_at: createdAt.getTime() } : {}),
       },

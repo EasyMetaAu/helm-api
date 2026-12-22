@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
 import type { AppEnv } from "../app.js";
 import type { ConcurrencyGatePort } from "../middleware/concurrency.js";
+import { relayClientIdentityMiddleware } from "../middleware/relay-client-identity.js";
 import { traceIdMiddleware } from "../middleware/trace-id.js";
 import { createRealtimeCallRegistry } from "../realtime-call-registry.js";
 import { registerRealtimeRoutes } from "./realtime.js";
@@ -39,6 +40,7 @@ function setup(
   const registry = createRealtimeCallRegistry();
   const app = new Hono<AppEnv>();
   app.use("*", traceIdMiddleware());
+  app.use("*", relayClientIdentityMiddleware());
   const recordError = vi.fn();
   registerRealtimeRoutes(app, {
     auth: {
@@ -253,7 +255,11 @@ it("records realtime HTTP rejection content for the owning key", async () => {
   );
   const response = await app.request("/v1/realtime/calls", {
     method: "POST",
-    headers: { Authorization: "Bearer helm-key", "X-Trace-Id": "rtc-client-trace" },
+    headers: {
+      Authorization: "Bearer helm-key",
+      "X-Trace-Id": "rtc-client-trace",
+      "User-Agent": "curl/8.7.1",
+    },
     body: multipart({ model: "gpt-realtime-1.5" }),
   });
   expect(((await response.json()) as { error: { message: string } }).error.message).toContain(
@@ -266,6 +272,7 @@ it("records realtime HTTP rejection content for the owning key", async () => {
       keyId: "key-1",
       requestId: receipt,
       traceId: "rtc-client-trace",
+      clientKind: "curl",
       alias: "openai-codex/gpt-realtime-1.5",
       error: expect.objectContaining({
         providerRaw: { error: { message: "unsupported session", code: "invalid_session" } },

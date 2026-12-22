@@ -256,6 +256,7 @@ export class PgTelemetryStore implements TelemetryStore {
       requestId: input.decision.request_id,
       apiKeyId: input.apiKeyId,
       decisionJson: input.decision,
+      clientKind: input.decision.client_kind ?? null,
       finalStatus: input.decision.final.status,
       // Keep SQL aggregates aligned with DecisionRecord's canonical eval+completion total.
       costUsd: denormalizedDecisionCost(input.decision),

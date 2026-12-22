@@ -149,7 +149,11 @@ it("relays native events privately, isolates the ticket path, counts multiple tu
   cleanup.push(() => bridge.close());
   const connect = (suffix = "", key = "helm-test") =>
     new WebSocket(gateway.url + path + suffix, {
-      headers: { Authorization: `Bearer ${key}`, "X-DashScope-WorkSpace": "injected" },
+      headers: {
+        Authorization: `Bearer ${key}`,
+        "X-DashScope-WorkSpace": "injected",
+        "User-Agent": "Cline/3.35.0",
+      },
     });
   for (const [suffix, key, status] of [
     ["", "wrong", 401],
@@ -212,6 +216,7 @@ it("relays native events privately, isolates the ticket path, counts multiple tu
   expect(record).toHaveBeenCalledWith(
     expect.objectContaining({
       keyId: "owner",
+      clientKind: "cline",
       servingAccount: expect.objectContaining({ account: "owner-id" }),
       usage: { input_tokens: 20, output_tokens: 6, total_tokens: 26 },
       failed: true,

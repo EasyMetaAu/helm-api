@@ -13,6 +13,7 @@ import {
   type TokenUsageBreakdown,
 } from "@helm/shared";
 import { countTokens as countO200kHarmonyTokens } from "gpt-tokenizer/encoding/o200k_harmony";
+import { inboundClientKind } from "../middleware/relay-client-identity.js";
 import { CONCURRENCY_LEASE_LOST_REASON } from "../request-cancellation.js";
 import type { WriteQueue } from "../runtime/write-queue.js";
 
@@ -713,12 +714,12 @@ export function redactDecisionForTelemetry(
   return redact(bodyFreeDecision) as DecisionRecord;
 }
 
-export function stampRequestBodyBytes(
+export function stampRequestMetadata(
   decision: DecisionRecord,
   requestJson: string,
   requestBodyBytes = Buffer.byteLength(requestJson, "utf8"),
 ): DecisionRecord {
-  return { ...decision, request_body_bytes: requestBodyBytes };
+  return { ...decision, client_kind: inboundClientKind(), request_body_bytes: requestBodyBytes };
 }
 
 // Record ONE served request: the telemetry row (always — this is what makes the
@@ -753,7 +754,7 @@ export async function recordServed(
   // pipelines may carry a separate client trace_id for response/log correlation,
   // but telemetry.request_id and request_payloads.request_id must always use the
   // server-generated context request_id passed in args.
-  const storageDecision = stampRequestBodyBytes(
+  const storageDecision = stampRequestMetadata(
     args.decision,
     args.requestJson,
     args.requestBodyBytes,
