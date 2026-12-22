@@ -19,17 +19,14 @@ it("shows the latest activity in local time and handles an empty activity histor
   expect(formatLatestTimestamp([null, null])).toBe("—");
 });
 
-it("shows the memory numbers as one flat stat strip and omits unsupported statistics", () => {
+it("shows the memory numbers as the shared MemoryStats strip, in full numbers with units", () => {
+  expect(page).toContain("<MemoryStats");
   expect(page).toContain('testid="memory-stats"');
-  expect(page).toContain("<StatStrip");
-  // Not boxed cards: the strip replaces the old row of KPI tiles.
+  // Not boxed cards, and no compact 10.4K on a memory page.
   expect(page).not.toContain('class="card');
-  expect(page).toContain("stats.storage.activeFacts");
-  expect(page).toContain("stats.storage.activeReflections");
-  expect(page).toContain("stats.storage.messages");
-  expect(page).toContain("stats.queue.staleRunning");
-  // A queue that is taking too long is the one exception that gets a warning tone.
-  expect(page).toMatch(/tone:\s*stats\.queue\.staleRunning > 0 \? "warn"/);
+  expect(page).not.toContain("formatCount");
+  expect(page).not.toContain("<StatStrip");
+  // A gateway without memory hides the strip silently (503 memory_unavailable).
   expect(page).toMatch(
     /status === 503 &&\s+\w+\.code === "memory_unavailable"/,
   );

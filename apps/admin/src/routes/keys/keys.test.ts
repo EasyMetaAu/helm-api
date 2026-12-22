@@ -437,7 +437,7 @@ describe('keys page', () => {
     expect(within(rows[1]).queryByText(/concurren/i)).toBeNull();
   });
 
-  it('shows the memory defaults in the row (mode + thread source + project) only when memory is on', () => {
+  it('shows the memory mode in the row only when memory is on', () => {
     renderPage([
       key('k1', {
         memory_mode: 'inject',
@@ -448,8 +448,8 @@ describe('keys page', () => {
       key('k3', { memory_mode: 'off' }),
     ]);
     const rows = screen.getAllByTestId('key-row');
-    expect(within(rows[0]).getByText(/Memory: Inject · auto thread · proj-a/)).toBeInTheDocument();
-    expect(within(rows[1]).getByText(/observe/i)).toBeInTheDocument();
+    expect(within(rows[0]).getByText('Memory: Record and use')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('Memory: Record only')).toBeInTheDocument();
     expect(within(rows[1]).queryByText(/auto thread/i)).not.toBeInTheDocument();
     // Memory that is off is not worth a tag.
     expect(within(rows[2]).queryByText(/memory/i)).toBeNull();

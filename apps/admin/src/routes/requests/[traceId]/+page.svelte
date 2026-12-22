@@ -1,6 +1,7 @@
 <script lang="ts">
-  import MemoryTrace from '$lib/components/MemoryTrace.svelte';
+  import { memoryTraceLabels } from '$lib/memory-labels.js';
   import {
+    MemoryTrace,
     buildConclusion,
     Callout,
     Card,
@@ -47,6 +48,7 @@
   import {
     formatBytes,
     formatDurationMs,
+    formatNumber,
     formatTimestamp,
     formatTokens,
     formatTps,
@@ -929,7 +931,11 @@
           <RoutingSummary detail={d} headline={false} />
           <DecisionChain detail={d} links={chainLinks} />
           {#if d.memory}
-            {#key d.request_id}<MemoryTrace memory={d.memory} />{/key}
+            {#key d.request_id}<MemoryTrace
+                memory={d.memory}
+                labels={memoryTraceLabels($t)}
+                formatNumber={(value) => formatNumber(value, $locale)}
+              />{/key}
           {/if}
         </div>
       </Card>

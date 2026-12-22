@@ -36,7 +36,7 @@ export const ENUM_LABELS = {
   // Only the synthetic lane the gateway records for a client-pinned model; every
   // other lane is an operator-chosen identifier and stays verbatim.
   lane: { passthrough: 'Pinned model' },
-  memoryMode: { off: 'Off', observe: 'Observe', inject: 'Inject' },
+  memoryMode: { off: 'Memory off', observe: 'Record only', inject: 'Record and use' },
   role: { user: 'Standard key', root: 'Admin key' },
   overBudget: { degrade: 'degrade', reject: 'reject' },
   payloadMode: {
@@ -51,13 +51,6 @@ export const ENUM_LABELS = {
     decay: 'Forgetting old memory',
     embedding: 'Building search index',
     compactor: 'Compacting history',
-  },
-  // Fact / reflection lifecycle status (memory page).
-  memoryFactStatus: {
-    active: 'Active',
-    superseded: 'Superseded',
-    archived: 'Archived',
-    pruned: 'Pruned',
   },
   memoryJobStatus: { pending: 'Queued', running: 'Running', done: 'Done', failed: 'Job failed' },
   complexity: {

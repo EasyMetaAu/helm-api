@@ -102,19 +102,19 @@
     me
       ? [
           {
-            label: $t("Memory mode"),
+            label: $t("Memory"),
             value: $t(enumLabel("memoryMode", me.memory.mode)),
           },
           {
-            label: $t("Project"),
-            value: me.memory.project_name ?? $t("Private to this key"),
+            label: $t("Shared with project"),
+            value: me.memory.project_name ?? $t("Only this key uses it"),
           },
           {
-            label: $t("Thread source"),
+            label: $t("How conversations are recognized"),
             value:
               me.memory.thread_source === "auto"
-                ? $t("Auto (derive from client signals)")
-                : $t("Header only (x-thread-id)"),
+                ? $t("Detect automatically")
+                : $t("Only the x-thread-id request header"),
           },
         ]
       : [],

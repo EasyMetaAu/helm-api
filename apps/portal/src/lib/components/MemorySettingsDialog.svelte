@@ -1,14 +1,15 @@
 <script lang="ts">
-  import { errorText } from '$lib/errors';
-  import { Checkbox, Select } from '@helm/ui';
-  import { t } from '$lib/i18n';
-  import { updateMemorySettings, type Me } from '$lib/api/portal';
+  import { errorText } from "$lib/errors";
+  import { Select } from "@helm/ui";
+  import { t } from "$lib/i18n";
+  import { updateMemorySettings, type Me } from "$lib/api/portal";
   import {
     toMemorySettingsForm,
     toMemorySettingsRequest,
     type ActiveMemoryMode,
-  } from '$lib/api/memory-settings';
-  import Modal from './Modal.svelte';
+  } from "$lib/api/memory-settings";
+  import { memoryModeWords } from "$lib/memory-labels";
+  import Modal from "./Modal.svelte";
 
   let {
     me,
@@ -16,123 +17,135 @@
     onclose,
   }: {
     me: Me;
-    onsaved: (memory: Me['memory']) => void;
+    onsaved: (memory: Me["memory"]) => void;
     onclose: () => void;
   } = $props();
 
-  let enabled = $state(false);
-  let activeMode = $state<ActiveMemoryMode>('inject');
-  let projectName = $state('');
-  let threadSource = $state<'header' | 'auto'>('auto');
+  // The three modes are one choice: off, or one of the two active modes.
+  type Mode = "off" | ActiveMemoryMode;
+  let mode = $state<Mode>("inject");
+  let projectName = $state("");
+  let threadSource = $state<"header" | "auto">("auto");
   let saving = $state(false);
-  let error = $state('');
+  let error = $state("");
 
   $effect(() => {
     const form = toMemorySettingsForm(me.memory);
-    enabled = form.enabled;
-    activeMode = form.activeMode;
+    mode = form.enabled ? form.activeMode : "off";
     projectName = form.projectName;
     threadSource = form.threadSource;
   });
 
+  const words = $derived(memoryModeWords($t));
+  // One line per mode, in a block that always reserves two lines, so picking another mode
+  // never changes the height of the dialog.
+  const modeHelp = $derived<Record<Mode, string>>({
+    off: $t("Helm records nothing and adds nothing to your requests."),
+    observe: $t("Helm notes facts but never adds them to your requests."),
+    inject: $t("Helm notes facts and adds the relevant ones to your requests."),
+  });
+
   async function save(): Promise<void> {
-    if (me.role === 'root' || saving) return;
+    if (me.role === "root" || saving) return;
     saving = true;
-    error = '';
+    error = "";
     try {
       const result = await updateMemorySettings(
         toMemorySettingsRequest({
-          enabled,
-          activeMode,
+          enabled: mode !== "off",
+          activeMode:
+            mode === "off" ? toMemorySettingsForm(me.memory).activeMode : mode,
           projectName,
           threadSource,
         }),
       );
       onsaved(result.memory);
     } catch (e) {
-      error = errorText(e, $t('Failed to save settings'));
+      error = errorText(e, $t("Failed to save settings"));
     } finally {
       saving = false;
     }
   }
 </script>
 
-<Modal label={$t('Memory settings')} {onclose}>
+<Modal label={$t("Memory settings")} {onclose}>
   <form
-    class="space-y-4"
+    class="flex flex-col gap-4"
+    data-testid="memory-settings"
     onsubmit={(event) => {
       event.preventDefault();
       void save();
     }}
   >
     <div>
-      <h2 class="section-header">{$t('Memory settings')}</h2>
+      <h2 class="section-header">{$t("Memory settings")}</h2>
       <p class="field-help mt-1">
         {$t(
-          'Requests can reduce the memory mode or turn it off. Only an authorized project can be used.',
+          "Requests can ask for less memory, or none. Only a project you are allowed to use can be shared.",
         )}
       </p>
     </div>
 
-    <label
-      class="flex items-center justify-between gap-4 rounded-lg border border-border bg-canvas px-3 py-3 text-body"
-    >
-      <span>
-        <span class="block field-label">{$t('Memory')}</span>
-        <span class="field-help">{$t('Record useful context across sessions')}</span>
-      </span>
-      <Checkbox bind:checked={enabled} disabled={me.role === 'root'} aria-label={$t('Memory')} />
-    </label>
-
-    <label class="flex flex-col gap-1 text-body">
-      <span class="field-label">{$t('Memory mode')}</span>
+    <div class="flex flex-col gap-1 text-body">
+      <label class="field-label" for="memory-mode">{$t("Memory")}</label>
       <Select
+        id="memory-mode"
         fullWidth
-        bind:value={activeMode}
+        bind:value={mode}
         options={[
-          { value: 'observe', label: $t('Observe (record only)') },
-          { value: 'inject', label: $t('Inject (record + hydrate)') },
+          { value: "off", label: words.off },
+          { value: "observe", label: words.observe },
+          { value: "inject", label: words.inject },
         ]}
-        disabled={!enabled || me.role === 'root'}
+        disabled={me.role === "root"}
       />
-    </label>
+      <p class="field-help min-h-[2.5rem]" data-testid="memory-mode-help">
+        {modeHelp[mode]}
+      </p>
+    </div>
 
-    <label class="flex flex-col gap-1 text-body">
-      <span class="field-label">{$t('Thread source')}</span>
+    <div class="flex flex-col gap-1 text-body">
+      <label class="field-label" for="memory-thread-source"
+        >{$t("How conversations are recognized")}</label
+      >
       <Select
+        id="memory-thread-source"
         fullWidth
         bind:value={threadSource}
         options={[
-          { value: 'auto', label: $t('Auto (derive from client signals)') },
-          { value: 'header', label: $t('Header only (x-thread-id)') },
+          { value: "auto", label: $t("Detect automatically") },
+          { value: "header", label: $t("Only the x-thread-id request header") },
         ]}
-        disabled={me.role === 'root'}
+        disabled={me.role === "root"}
       />
-    </label>
+    </div>
 
-    <label class="flex flex-col gap-1 text-body">
-      <span class="field-label">{$t('Project')}</span>
+    <div class="flex flex-col gap-1 text-body">
+      <label class="field-label" for="memory-project"
+        >{$t("Shared with project")}</label
+      >
       <input
+        id="memory-project"
         class="input"
         maxlength="100"
-        placeholder={$t('Private to this key')}
+        placeholder={$t("Only this key uses it")}
         value={projectName}
         readonly
       />
-      <span class="field-help">
-        {$t('Only an administrator can assign a shared project.')}
-      </span>
-    </label>
+      <p class="field-help">
+        {$t("Only an administrator can assign a shared project.")}
+      </p>
+    </div>
 
     {#if error}<p class="alert-error" role="alert">{error}</p>{/if}
 
     <div class="flex justify-end gap-2 pt-1">
       <button type="button" class="btn-secondary" onclick={onclose}>
-        {$t('Cancel')}
+        {$t("Cancel")}
       </button>
-      {#if me.role !== 'root'}
+      {#if me.role !== "root"}
         <button type="submit" class="btn-primary" disabled={saving}>
-          {saving ? $t('Saving…') : $t('Save settings')}
+          {saving ? $t("Saving…") : $t("Save settings")}
         </button>
       {/if}
     </div>

@@ -175,29 +175,33 @@ describe("connect", () => {
 describe("memory", () => {
   const page = markup("../routes/memory/+page.svelte");
 
-  it("is cards: status with the numbers, reflections, facts; never a list | detail split", () => {
-    for (const id of ["memory-status-strip", "memory-reflections", "memory-facts"]) {
-      expect(page).toContain(`testid="${id}"`);
-    }
-    expect(page).toContain('variant="cells"');
-    expect(page).toContain("<DataTable");
+  const source = read("../routes/memory/+page.svelte");
+
+  it("is cards in reading order: the switch with the numbers, the summary, the search, then the facts (the facts list scrolls without end, so nothing may follow it); never a list | detail split", () => {
+    const order = [
+      'testid="memory-status-card"',
+      "<MemorySummaryCard",
+      'testid="evidence-search"',
+      'testid="memory-facts"',
+    ].map((marker) => page.indexOf(marker));
+    for (const at of order) expect(at).toBeGreaterThan(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(page).toContain('data-testid="memory-status-strip"');
+    expect(page).toContain("<MemoryStats");
+    expect(page).toContain("<MemoryFactsTable");
     expect(page).not.toMatch(/(?:col|row)-span-/);
   });
 
   it("counts the facts with their unit next to the title, never as a bare number", () => {
-    expect(page).toMatch(/title=\{\$t\("Facts"\)\}[\s\S]{0,200}meta=\{[^}]*\$t\("\{count\} facts"/);
+    expect(page).toMatch(/title=\{\$t\("Remembered facts"\)\}[\s\S]{0,200}meta=\{factsMeta\}/);
+    expect(source).toMatch(/\$t\("\{count\} facts", \{ count: num\(total\) \}\)/);
     expect(page).not.toMatch(/meta=\{formatCount\(/);
   });
 
-  it("gives the facts the full row, keeps the row menu in view and folds Updated under Status", () => {
-    // Reflections above, facts below: no short card beside the tall table.
-    expect(page).toMatch(/title=\{\$t\("Reflections"\)\}[\s\S]{0,200}span=\{\{ base: 12 \}\}/);
-    expect(page).toMatch(/title=\{\$t\("Facts"\)\}[\s\S]{0,200}span=\{\{ base: 12 \}\}/);
-    expect(page).not.toContain('id: "updated"');
-    expect(page).toContain('data-testid="fact-updated"');
-    // A narrow frame shows two-line rows, never a stack of captioned fields.
+  it("gives every card the full row and shows two-line rows on a narrow frame", () => {
+    // No span on the cards: each takes the whole row, so nothing sits beside the tall table.
+    expect(page).not.toMatch(/span=\{\{/);
     expect(page).toContain("phoneLines");
-    expect(page).toContain('stackBelow="mid"');
   });
 });
 

@@ -14,6 +14,7 @@
   import StatusCluster from '$lib/components/StatusCluster.svelte';
   import UserMenu from '$lib/components/UserMenu.svelte';
   import { initI18n, t } from '$lib/i18n';
+  import { memoryRecordName } from '$lib/memory-record';
   import {
     buildCrumbs,
     readSidebarPreference,
@@ -90,6 +91,7 @@
       base,
       privacy: $accountPrivacy,
       t: $t,
+      memoryRecord: $memoryRecordName,
     }),
   );
 </script>

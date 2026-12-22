@@ -10,10 +10,14 @@
     Disclosure,
     EmptyState,
     FactGrid,
+    InfiniteSentinel,
+    MemoryFactsTable,
+    type MemoryFactRow,
+    MemoryStats,
+    MemorySummaryCard,
     Page,
     type PagedState,
-    Select,
-    Tabs,
+    Segmented,
     Toolbar,
   } from '@helm/ui';
   import { goto } from '$app/navigation';
@@ -33,7 +37,7 @@
     listReflections,
     listScopes,
     type MemoryScope,
-    type MemoryStats,
+    type MemoryStats as MemoryStatsData,
     type Reflection,
     resolveKey,
   } from '$lib/api/memory.js';
@@ -47,32 +51,38 @@
   import { enumLabel } from '$lib/format/enum-labels.js';
   import { locale, t } from '$lib/i18n';
   import {
+    memoryFactsLabels,
+    memoryModeWords,
+    memoryStatsLabels,
+    memorySummaryLabels,
+    memoryTraceLabels,
+  } from '$lib/memory-labels.js';
+  import { memoryOpsRows } from '$lib/memory-ops.js';
+  import { memoryRecordName } from '$lib/memory-record.js';
+  import {
     type MemoryQuery,
-    type MemoryTab,
     memorySearch,
-    memoryStatusSummary,
     parseMemoryQuery,
     sameScope,
     scopeId,
     scopeParts,
-    scopePath,
     type SelectedScope,
   } from '$lib/memory-view.js';
 
   // Memory management (docs/13), as a drill-down with two levels, both in the URL:
-  //   /memory                       the list: status line, Scope | Key tabs, one table
-  //   /memory?scope=… (or ?key=…)   one record page: its summary, then its remembered facts
-  // There are no list | detail panes: a row opens the record page, the breadcrumb comes back.
-  // This is a MANAGEMENT surface — it can show superseded/archived/pruned rows (status
-  // filter) and soft-deletes (facts → pruned, reflections → archived) so an operator can
+  //   /memory                       the list: the numbers, the memory spaces, the keys
+  //   /memory?scope=… (or ?key=…)   one memory space: its summary, then its remembered facts
+  // There are no list | detail panes: a card opens the space, the breadcrumb comes back.
+  // This is a MANAGEMENT surface — it can show replaced / archived / deleted facts (status
+  // filter) and soft-deletes (facts → deleted, summaries → archived) so an operator can
   // curate what the gateway remembers. Pure consumer of /admin/api/memory/* (CLAUDE.md
-  // Principle 1); the loader seeds one scope page, keys and facts load on demand.
+  // Principle 1); the loader seeds the first page of spaces, keys and facts load on demand.
   let {
     data,
   }: {
     data: {
       scopePage: { rows: MemoryScope[]; total: number };
-      initialStats?: MemoryStats;
+      initialStats?: MemoryStatsData;
     };
   } = $props();
 
@@ -100,7 +110,7 @@
     });
   }
 
-  /** The real URL of a record page: its row is a link (copy it, open it in a new tab). */
+  /** The real URL of a record page: its card or row is a link (copy it, open it in a new tab). */
   function recordHref(next: Partial<MemoryQuery>): string {
     const search = memorySearch({
       tab: 'scope',
@@ -108,16 +118,24 @@
       key: null,
       search: '',
       status: 'active',
+      add: false,
+      fact: null,
       ...next,
     });
     return `${base}/memory${search ? `?${search}` : ''}`;
   }
 
-  // ── Scopes (level 1, Scope tab) ──────────────────────────────────────────────
+  const num = (value: number): string => formatNumber(value, $locale);
+  const when = (iso: string): string => formatTimestamp(iso, $locale);
+
+  // ── Memory spaces (level 1) ──────────────────────────────────────────────────
   const SCOPE_PAGE_SIZE = 50;
   let scopes = $state<MemoryScope[]>(initialScopePage.rows);
   let scopesTotal = $state(initialScopePage.total);
   let loadingScopes = $state(false);
+  // The first lines of each space's summary, read lazily (a few at a time) for the cards.
+  let previews = $state<Record<string, string>>({});
+  const previewRequested = new Set<string>();
 
   async function loadMoreScopes(): Promise<void> {
     if (loadingScopes || scopes.length >= scopesTotal) return;
@@ -128,7 +146,7 @@
       scopes = [...scopes, ...next.rows.filter((row) => !seen.has(scopeRowKey(row)))];
       scopesTotal = next.total;
     } catch (e) {
-      error = errorText(e, $t('Failed to load memory scopes'));
+      error = errorText(e, $t('Failed to load memory spaces'));
     } finally {
       loadingScopes = false;
     }
@@ -141,7 +159,7 @@
       scopes = first.rows;
       scopesTotal = first.total;
     } catch (e) {
-      error = errorText(e, $t('Failed to load memory scopes'));
+      error = errorText(e, $t('Failed to load memory spaces'));
     }
   }
 
@@ -149,7 +167,38 @@
     return scopeId(s);
   }
 
-  // ── Keys (level 1, Key tab; also the name of a key's page) ───────────────────
+  // A preview is the first paragraph of a space's current summary. Four at a time, and a
+  // failure just leaves the card without a preview.
+  async function loadPreviews(rows: MemoryScope[]): Promise<void> {
+    const wanted = rows.filter(
+      (row) => row.reflectionCount > 0 && !previewRequested.has(scopeRowKey(row)),
+    );
+    for (const row of wanted) previewRequested.add(scopeRowKey(row));
+    const queue = [...wanted];
+    const worker = async (): Promise<void> => {
+      for (let row = queue.shift(); row !== undefined; row = queue.shift()) {
+        try {
+          const result = await listReflections({
+            ...scopeQuery(row),
+            status: 'active',
+            limit: 1,
+          });
+          const text = result.rows[0]?.reflectionText.trim();
+          if (text) previews = { ...previews, [scopeRowKey(row)]: text };
+        } catch {
+          // No preview is fine: the card still opens the space.
+        }
+      }
+    };
+    await Promise.all([worker(), worker(), worker(), worker()]);
+  }
+
+  $effect(() => {
+    const rows = scopes;
+    untrack(() => void loadPreviews(rows));
+  });
+
+  // ── Keys (level 1, below the spaces; also the name of a key's page) ──────────
   let keys = $state<ApiKeyView[]>([]);
   let keysLoaded = $state(false);
   let loadingKeys = $state(false);
@@ -171,53 +220,33 @@
     return k.name && k.name.length > 0 ? k.name : k.prefix;
   }
 
-  $effect(() => {
-    if (query.tab === 'key' || query.key !== null) untrack(() => void loadKeyList());
-  });
+  // Keys with memory on come first; the order inside each group is the server's.
+  const sortedKeys = $derived([
+    ...keys.filter((k) => k.memory_mode !== 'off'),
+    ...keys.filter((k) => k.memory_mode === 'off'),
+  ]);
 
-  // ── Status line ──────────────────────────────────────────────────────────────
+  // ── Numbers and operating details ────────────────────────────────────────────
   let error = $state<string | null>(null);
   let statsError = $state<string | null>(null);
-  // Neutral (non-error) feedback — e.g. "fact added" / "already existed". Cleared when a
-  // new record opens.
+  // Neutral feedback — "fact added" / "already existed". Cleared when a new record opens and
+  // after a few seconds.
   let notice = $state<string | null>(null);
-  let stats = $state<MemoryStats | null>(initialStats);
-
-  function compactNumber(value: number): string {
-    return formatNumber(value, $locale);
+  let noticeTimer: ReturnType<typeof setTimeout> | null = null;
+  const NOTICE_MS = 6000;
+  function say(text: string | null): void {
+    if (noticeTimer !== null) clearTimeout(noticeTimer);
+    noticeTimer = null;
+    notice = text;
+    if (text !== null) noticeTimer = setTimeout(() => (notice = null), NOTICE_MS);
   }
+  onDestroy(() => {
+    if (noticeTimer !== null) clearTimeout(noticeTimer);
+  });
+  let stats = $state<MemoryStatsData | null>(initialStats);
 
-  function ageFromNow(
-    iso: string | null,
-    baseIso: string | null = stats?.generatedAt ?? null,
-  ): string | null {
-    if (iso === null || baseIso === null) return null;
-    return lagLabel(Math.max(0, new Date(baseIso).getTime() - new Date(iso).getTime()));
-  }
-
-  // A wait as "5m" / "2h" / "3d".
-  function lagLabel(ms: number | null): string {
-    if (ms === null) return '—';
-    const minutes = Math.floor(ms / 60_000);
-    if (minutes < 1) return $t('<1m');
-    if (minutes < 60) return $t('{count}m', { count: minutes });
-    const hours = Math.floor(minutes / 60);
-    if (hours < 48) return $t('{count}h', { count: hours });
-    return $t('{count}d', { count: Math.floor(hours / 24) });
-  }
-
-  function statsBadge(s: MemoryStats | null): string {
-    if (s === null) return $t('Unknown');
-    if (s.queue.staleRunning > 0) return $t('Stale jobs');
-    if (s.queue.running > 0) return $t('Running');
-    if (s.queue.pending > 0) return $t('Queued');
-    return $t('Idle');
-  }
-
-  const summary = $derived(memoryStatusSummary(stats));
-
-  // The job and storage detail is for when something looks wrong; browsing is the main job,
-  // so it starts folded. The choice is remembered on this browser.
+  // The operating details are for when something looks wrong; browsing is the main job, so
+  // they start folded. The choice is remembered on this browser.
   const STATUS_OPEN_KEY = 'helm.memory.status-open';
   function readStatusOpen(): boolean {
     try {
@@ -237,110 +266,30 @@
     }
   });
 
-  const queueFacts = $derived.by(() => {
-    if (stats === null) return [];
-    const q = stats.queue;
-    const coverage = stats.coverage;
-    const sample = stats.sample;
-    const s = stats.storage;
-    const a = stats.activity;
-    const at = (iso: string | null): string | null => (iso ? formatTimestamp(iso, $locale) : null);
-    return [
-      ...(coverage
-        ? [
-            {
-              label: $t('Source recorded / missing'),
-              value: coverage.withSource + ' / ' + coverage.withoutSource,
-            },
-            {
-              label: $t('Awaiting review / disabled'),
-              value: coverage.pending + ' / ' + coverage.disabled,
-            },
-          ]
-        : []),
-      ...(sample
-        ? [
-            {
-              label: $t('Last {n} requests · eligible / injected', { n: sample.requests }),
-              value: sample.opportunities + ' / ' + sample.hydrated,
-            },
-            {
-              label: $t('Input queued / stored / failures'),
-              value: [sample.queued, sample.stored, sample.failed].join(' / '),
-            },
-            { label: $t('Requests with memory · known total cost (USD)'), value: sample.hydratedRequestUsd?.toFixed(6) ?? '—' },
-            { label: $t('Extra input tokens'), value: compactNumber(sample.tokens) },
-            {
-              label: $t('Why memory was skipped'),
-              value:
-                Object.entries(sample.reasons)
-                  .map(([k, n]) => k + ' × ' + n)
-                  .join(' · ') || '—',
-            },
-          ]
-        : stats.sampleUnavailable
-          ? [{ label: $t('Recent requests'), value: $t('Unavailable') }]
-          : []),
-
-      {
-        label: $t('Queue'),
-        value: [
-          $t('{count} pending', { count: compactNumber(q.pending) }),
-          $t('{count} running', { count: compactNumber(q.running) }),
-          $t('{count} stale', { count: compactNumber(q.staleRunning) }),
-        ].join(' · '),
-      },
-      {
-        label: $t('Lag'),
-        value:
-          q.oldestPendingAt === null && q.oldestRunningAt === null
-            ? null
-            : [
-                ageFromNow(q.oldestPendingAt) ?? '—',
-                $t('Oldest running: {age}', { age: ageFromNow(q.oldestRunningAt) ?? '—' }),
-              ].join(' · '),
-      },
-      {
-        label: $t('Raw input'),
-        value: [
-          compactNumber(s.messages),
-          $t('{count} threads', { count: compactNumber(s.threads) }),
-          $t('{count} observations', { count: compactNumber(s.observations) }),
-        ].join(' · '),
-      },
-      {
-        label: $t('Learned'),
-        value: [
-          $t('{count} active facts', { count: compactNumber(s.activeFacts) }),
-          $t('{count} active reflections', { count: compactNumber(s.activeReflections) }),
-        ].join(' · '),
-      },
-      { label: $t('Last raw message'), value: at(a.lastMessageAt) },
-      { label: $t('Last observation'), value: at(a.lastObservationAt) },
-      { label: $t('Last completed job'), value: at(q.newestDoneAt) },
-      { label: $t('Last refreshed'), value: at(stats.generatedAt) },
-    ];
+  const ops = $derived.by(() => {
+    if (stats === null) return null;
+    const trace = memoryTraceLabels($t);
+    return memoryOpsRows(stats, {
+      tr: $t,
+      formatNumber: num,
+      formatTime: when,
+      reasonText: (reason) => trace.reasons[reason] ?? reason,
+      jobWord: (type, status) =>
+        `${$t(enumLabel('memoryJobType', type))} · ${$t(enumLabel('memoryJobStatus', status))}`,
+    });
   });
-
-  const jobFacts = $derived(
-    (stats?.queue.byType ?? []).map((row) => ({
-      label: `${$t(enumLabel('memoryJobType', row.type))} · ${$t(enumLabel('memoryJobStatus', row.status))}`,
-      value: compactNumber(row.count),
-      testid: 'memory-job-row',
-    })),
-  );
 
   async function loadStats(scope: SelectedScope | null = selected): Promise<void> {
     statsError = null;
     try {
       stats = await getMemoryStats(scope === null ? {} : scopeQuery(scope));
     } catch (e) {
-      statsError = errorText(e, $t('Failed to load memory status'));
+      statsError = errorText(e, $t('Failed to load memory numbers'));
     }
   }
 
   // ── The open record (level 2) ────────────────────────────────────────────────
-  // accountId + project/resource/thread together address one memory scope.
+  // accountId + project/resource/thread together address one memory space.
   let selected = $state<SelectedScope | null>(null);
 
   // Shared scope→query mapping. A null level is OMITTED (the server treats a missing
@@ -354,8 +303,8 @@
     return q;
   }
 
-  // The scope the page is about before (or without) a resolve: the URL's own scope, or the
-  // key's resolved one.
+  // The space the page is about before (or without) a resolve: the URL's own, or the key's
+  // resolved one.
   const recordScope = $derived(query.scope ?? selected);
 
   const recordTitle = $derived.by(() => {
@@ -363,18 +312,24 @@
       const k = keys.find((item) => item.key_id === query.key);
       return k ? keyName(k) : query.key;
     }
-    if (query.scope !== null) return scopePath(query.scope) || $t('Whole account');
+    const scope = query.scope;
+    if (scope !== null) return scope.projectId ?? $t('Whole account');
     return '';
   });
 
-  // Counts for the heading line: the scope's row when the list has it, otherwise what the
-  // scope's own status says.
-  const recordCounts = $derived.by(() => {
+  // The header breadcrumb ("Memory › agentcrew") reads the name from here while a record is open.
+  $effect(() => {
+    memoryRecordName.set(recordId === null ? null : recordTitle || null);
+  });
+  onDestroy(() => memoryRecordName.set(null));
+
+  // Counts for the heading line: the space's row when the list has it, otherwise what the
+  // space's own numbers say.
+  const recordFactCount = $derived.by(() => {
     if (selected === null) return null;
     const row = scopes.find((item) => sameScope(item, selected as SelectedScope));
-    if (row) return { facts: row.factCount, reflections: row.reflectionCount };
-    if (stats === null) return null;
-    return { facts: stats.storage.activeFacts, reflections: stats.storage.activeReflections };
+    if (row) return row.factCount;
+    return stats === null ? null : stats.storage.activeFacts;
   });
 
   function partLabel(kind: 'project' | 'resource' | 'thread'): string {
@@ -382,7 +337,6 @@
   }
 
   let reflections = $state<Reflection[]>([]);
-  let reflectionsTotal = $state<number>(0);
   let loadingReflections = $state<boolean>(false);
 
   async function loadReflections(scope: SelectedScope | null = selected): Promise<void> {
@@ -392,9 +346,8 @@
       const result = await listReflections({ ...scopeQuery(scope), status: 'all' });
       if (selected !== null && !sameScope(selected, scope)) return;
       reflections = result.rows;
-      reflectionsTotal = result.total;
     } catch (e) {
-      error = errorText(e, $t('Failed to load reflections'));
+      error = errorText(e, $t('Failed to load the summary'));
     } finally {
       loadingReflections = false;
     }
@@ -444,10 +397,9 @@
   async function openRecord(q: MemoryQuery): Promise<void> {
     const token = ++recordToken;
     error = null;
-    notice = null;
+    say(null);
     selected = null;
     reflections = [];
-    reflectionsTotal = 0;
     factsState = { items: [], total: null, loading: true, error: false, done: false };
     let scope: SelectedScope;
     if (q.key !== null) {
@@ -479,9 +431,8 @@
     recordToken += 1;
     selected = null;
     reflections = [];
-    reflectionsTotal = 0;
     error = null;
-    notice = null;
+    say(null);
     activeFactQuery = null;
     factsState = { items: [], total: null, loading: false, error: false, done: false };
     void loadStats(null);
@@ -535,38 +486,67 @@
     if (searchTimer !== null) clearTimeout(searchTimer);
   });
 
-  const statusOptions = $derived([
+  const statusOptions = $derived<Array<{ value: FactStatusFilter; label: string }>>([
     { value: 'active', label: $t('Active') },
-    { value: 'superseded', label: $t('Superseded') },
+    { value: 'superseded', label: $t('Replaced') },
     { value: 'archived', label: $t('Archived') },
-    { value: 'pruned', label: $t('Pruned') },
+    { value: 'pruned', label: $t('Deleted') },
     { value: 'all', label: $t('All') },
   ]);
 
   // ── Dialogs and row actions ──────────────────────────────────────────────────
-  let showAddFact = $state<boolean>(false);
-  let editingFact = $state<Fact | null>(null);
-  let editingReflection = $state<Reflection | null>(null);
-  // "Connect via MCP" guide — opened from the header, no minted key (the snippets carry a
-  // copy-and-replace placeholder). Mirrors the API Keys "Connect a client".
+  // The add and edit dialogs are part of the URL (?add=1, ?fact=<id>), so a refresh, back
+  // and a copied link bring the same dialog back. The edit dialog needs the fact itself: it
+  // is read from the loaded rows, and more batches are fetched (a few) when it is further down.
+  const FACT_SEARCH_BATCHES = 8;
+  const editingFact = $derived(
+    query.fact === null ? null : (factsState.items.find((f) => f.id === query.fact) ?? null),
+  );
+  $effect(() => {
+    const id = query.fact;
+    if (id === null) return;
+    const snapshot = factsState;
+    untrack(() => {
+      if (snapshot.total === null && !snapshot.error) return; // still loading the first batch
+      if (snapshot.items.some((f) => f.id === id) || snapshot.loading) return;
+      if (
+        snapshot.done ||
+        snapshot.error ||
+        snapshot.items.length >= FACT_SEARCH_BATCHES * FACT_BATCH_SIZE
+      ) {
+        go({ fact: null }, true); // not found: drop the dead link instead of showing nothing
+        return;
+      }
+      void factsLoader.loadMore();
+    });
+  });
+
   let showMcp = $state<boolean>(false);
+  let editingReflection = $state<Reflection | null>(null);
   let confirmingFactDelete = $state<Fact | null>(null);
   let confirmingReflectionDelete = $state<Reflection | null>(null);
 
-  // A status for a fact: a live fact is the normal case (a dot); superseded / archived /
-  // pruned are the exceptions and get a neutral pill.
-  function factStatus(f: Fact): { live: boolean; text: string } {
-    if (f.status === 'active') {
-      if (f.expiredAt !== null)
-        return { live: false, text: $t(enumLabel('memoryFactStatus', 'superseded')) };
-      return { live: true, text: $t(enumLabel('memoryFactStatus', 'active')) };
-    }
-    return { live: false, text: $t(enumLabel('memoryFactStatus', f.status)) };
+  // A dialog opened from this page adds a history entry, so Back closes it, and closing it
+  // takes that same step back (no duplicate entry). A dialog restored from a link or a reload
+  // has nothing to step back to, so its URL is replaced instead.
+  let dialogPushed = false;
+  function openDialog(next: Partial<MemoryQuery>): void {
+    dialogPushed = true;
+    go(next);
   }
+  function closeDialog(next: Partial<MemoryQuery>): void {
+    if (dialogPushed) {
+      dialogPushed = false;
+      history.back();
+    } else go(next, true);
+  }
+  $effect(() => {
+    if (!query.add && query.fact === null) dialogPushed = false;
+  });
 
-  function startEditFact(f: Fact): void {
+  function startEditFact(row: MemoryFactRow): void {
     error = null;
-    editingFact = f;
+    openDialog({ fact: row.id, add: false });
   }
 
   // Counts shown on the list and the record page changed; the facts reload from the top.
@@ -577,35 +557,37 @@
   }
 
   function onFactSaved(): void {
-    editingFact = null;
+    closeDialog({ fact: null });
     // The status filter may now exclude the edited row — reload to reflect it.
     afterFactsChanged();
   }
 
-  // After adding a fact: close, jump to the live (Active) view so the new row is visible,
-  // and surface what reconciliation did — a re-added identical fact is a no-op (deduped),
-  // and a same-subject add replaces the older one (superseded).
+  // After adding a fact: close, jump to the live view so the new row is visible, and say what
+  // reconciliation did — a re-added identical fact is a no-op (deduped), and a same-subject add
+  // replaces the older one.
   function onFactCreated(result: FactCreateResult): void {
-    showAddFact = false;
     error = null;
-    notice = result.deduped
-      ? $t('That fact already exists — no duplicate was created.')
-      : result.superseded.length > 0
-        ? $t('Fact added — it replaced an older fact on the same subject.')
-        : $t('Fact added.');
-    if (query.status !== 'active' || query.search !== '') {
-      // The URL change reloads the list through the filters effect.
-      go({ status: 'active', search: '' }, true);
+    say(
+      result.deduped
+        ? $t('That fact already exists — no duplicate was created.')
+        : result.superseded.length > 0
+          ? $t('Fact added — it replaced an older fact on the same subject.')
+          : $t('Fact added.'),
+    );
+    // The URL change closes the dialog and reloads the list through the filters effect.
+    const live = query.status === 'active' && query.search === '';
+    if (live) closeDialog({ add: false });
+    else go({ add: false, status: 'active', search: '' }, true);
+    if (live) afterFactsChanged();
+    else {
       void loadStats();
       void refreshScopes();
-    } else {
-      afterFactsChanged();
     }
   }
 
-  function startEditReflection(r: Reflection): void {
+  function startEditReflection(r: { id: string }): void {
     error = null;
-    editingReflection = r;
+    editingReflection = reflections.find((item) => item.id === r.id) ?? null;
   }
 
   function onReflectionSaved(updated: Reflection): void {
@@ -632,9 +614,9 @@
     }
   }
 
-  function askDeleteReflection(r: Reflection): void {
+  function askDeleteReflection(r: { id: string }): void {
     error = null;
-    confirmingReflectionDelete = r;
+    confirmingReflectionDelete = reflections.find((item) => item.id === r.id) ?? null;
   }
 
   async function confirmDeleteReflection(): Promise<void> {
@@ -647,98 +629,70 @@
       await Promise.all([loadReflections(), loadStats()]);
       void refreshScopes();
     } catch (e) {
-      error = errorText(e, $t('Failed to delete reflection'));
+      error = errorText(e, $t('Failed to delete summary'));
     }
   }
 
-  // First paint: the loader already seeded the list and the status; a record page loads
-  // through the URL effect above.
+  // First paint: the loader already seeded the spaces and the numbers; a record page loads
+  // through the URL effect above. An old ?tab=key link scrolls to the keys.
   onMount(() => {
     if (initialStats === null) void loadStats(null);
+    void loadKeyList();
+    if (query.tab === 'key' && query.key === null) {
+      document.getElementById('memory-keys')?.scrollIntoView({ block: 'start' });
+    }
   });
 
   // ── Tables ───────────────────────────────────────────────────────────────────
-  const scopeColumns = $derived<DataColumn[]>([
-    { id: 'scope', header: $t('Scope'), primary: true },
-    { id: 'factCount', header: $t('Facts'), align: 'end', width: 'fit' },
-    { id: 'reflectionCount', header: $t('Reflections'), align: 'end', width: 'fit' },
-    { id: 'lastUpdated', header: $t('Last updated'), width: 'fit' },
-    { id: 'open', header: '', width: 'fit', align: 'end', hideBelow: '40rem' },
-  ]);
-
   const keyColumns = $derived<DataColumn[]>([
     { id: 'key', header: $t('Key'), primary: true },
-    { id: 'project', header: $t('Project'), hideBelow: '40rem' },
-    { id: 'state', header: $t('Status'), width: 'fit', hideBelow: '40rem' },
-    { id: 'open', header: '', width: 'fit', align: 'end', hideBelow: '40rem' },
+    { id: 'mode', header: $t('Memory mode'), width: 'fit' },
+    { id: 'space', header: $t('Memory space'), hideBelow: '40rem' },
   ]);
 
-  const factColumns = $derived<DataColumn[]>([
-    { id: 'subject', header: $t('Subject'), primary: true, width: '12rem' },
-    { id: 'text', header: $t('Content') },
-    { id: 'importance', header: $t('Importance'), align: 'end', width: 'fit' },
-    { id: 'status', header: $t('Status'), width: 'fit' },
-    { id: 'updated', header: $t('Updated'), width: 'fit' },
-  ]);
+  const factRows = $derived<MemoryFactRow[]>(
+    factsState.items.map((f) => ({
+      id: f.id,
+      subject: f.subjectKey,
+      text: f.factText,
+      importance: f.importance,
+      status: f.status,
+      superseded: f.status === 'active' && f.expiredAt !== null,
+      at: f.updatedAt,
+    })),
+  );
 
-  const tabItems = $derived([
-    { id: 'scope', label: $t('Scope') },
-    { id: 'key', label: $t('Key') },
-  ]);
+  const factsMeta = $derived(
+    factsState.total === null
+      ? undefined
+      : factsState.total === 1
+        ? $t('1 fact')
+        : $t('{count} facts', { count: num(factsState.total) }),
+  );
+
+  function spaceMeta(row: MemoryScope): string {
+    return [
+      row.resourceId !== null ? `${$t('Resource')} ${row.resourceId}` : null,
+      row.threadId !== null ? `${$t('Thread')} ${row.threadId}` : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
+
+  function spaceFooter(row: MemoryScope): string {
+    const facts = $t('{count} facts', { count: num(row.factCount) });
+    return row.lastUpdated
+      ? $t('{facts} · last learned {time}', { facts, time: when(row.lastUpdated) })
+      : facts;
+  }
+
+  const spacesMeta = $derived(
+    scopesTotal === 1 ? $t('1 space') : $t('{count} spaces', { count: num(scopesTotal) }),
+  );
 </script>
 
-{#snippet reflectionMeta(reflection: Reflection)}
-  <span class="inline-flex flex-wrap items-center gap-x-2 text-caption text-ink-muted">
-    {#if reflection.status === 'active'}
-      <span class="status-dot status-dot-success"
-        >{$t(enumLabel('memoryFactStatus', 'active'))}</span
-      >
-    {:else}
-      <span class="badge-neutral">{$t(enumLabel('memoryFactStatus', reflection.status))}</span>
-    {/if}
-    <span>{$t('Version')} {reflection.version}</span>
-    <span aria-hidden="true">·</span>
-    <span>{formatTimestamp(reflection.updatedAt, $locale)}</span>
-  </span>
-{/snippet}
-
-{#snippet reflectionActions(reflection: Reflection)}
-  <button type="button" class="btn-quiet" onclick={() => startEditReflection(reflection)}
-    >{$t('Edit')}</button
-  >
-  <button type="button" class="btn-quiet-danger" onclick={() => askDeleteReflection(reflection)}
-    >{$t('Delete')}</button
-  >
-{/snippet}
-
-{#snippet reflectionHeader()}
-  {#if reflections.length === 1}
-    {@const only = reflections[0] as Reflection}
-    {@render reflectionMeta(only)}
-    {@render reflectionActions(only)}
-  {/if}
-{/snippet}
-
-{#snippet recordMeta()}
-  <span data-testid="memory-record-meta" class="flex flex-wrap items-center gap-x-3 gap-y-1">
-    {#if recordCounts}
-      <span class="tabular-nums"
-        >{$t('{count} facts', { count: compactNumber(recordCounts.facts) })} · {$t(
-          '{count} reflections',
-          { count: compactNumber(recordCounts.reflections) },
-        )}</span
-      >
-    {/if}
-    {#if recordScope}
-      {#each scopeParts(recordScope) as part (part.kind)}
-        <span>{partLabel(part.kind)} <span class="text-ink-strong">{part.value}</span></span>
-      {/each}
-    {/if}
-  </span>
-{/snippet}
-
 {#snippet mcpButton()}
-  <button type="button" class="btn-primary" onclick={() => (showMcp = true)}
+  <button type="button" class="btn-secondary" onclick={() => (showMcp = true)}
     >{$t('Connect via MCP')}</button
   >
 {/snippet}
@@ -747,82 +701,65 @@
   <RefreshControl onRefresh={() => loadStats()} />
 {/snippet}
 
-{#snippet scopeCell(row: MemoryScope, column: DataColumn)}
-  {#if column.id === 'scope'}
-    <span class="block max-w-[40rem] truncate">{scopePath(row) || $t('Whole account')}</span>
-  {:else if column.id === 'factCount'}
-    <span class="tabular-nums">{compactNumber(row.factCount)}</span>
-  {:else if column.id === 'reflectionCount'}
-    <span class="tabular-nums">{compactNumber(row.reflectionCount)}</span>
-  {:else if column.id === 'lastUpdated'}
-    <span class="text-ink-muted"
-      >{row.lastUpdated ? formatTimestamp(row.lastUpdated, $locale) : ''}</span
-    >
-  {:else}
-    <span class="text-ink-faint" aria-hidden="true">›</span>
-  {/if}
+{#snippet recordMeta()}
+  <span data-testid="memory-record-meta" class="flex flex-wrap items-center gap-x-3 gap-y-1">
+    {#if recordScope}
+      {#each scopeParts(recordScope) as part (part.kind)}
+        <span>{partLabel(part.kind)} <span class="text-ink-strong">{part.value}</span></span>
+      {:else}
+        <span>{$t('Whole account')}</span>
+      {/each}
+    {/if}
+    {#if recordFactCount !== null}
+      <span class="tabular-nums">{$t('{count} facts', { count: num(recordFactCount) })}</span>
+    {/if}
+  </span>
 {/snippet}
 
 {#snippet keyCell(row: ApiKeyView, column: DataColumn)}
   {#if column.id === 'key'}
     <span class="flex min-w-0 flex-col">
-      <span class="truncate">{keyName(row)}</span>
+      <span class="flex flex-wrap items-center gap-2">
+        <span>{keyName(row)}</span>
+        {#if row.disabled}<span class="badge-neutral">{$t('Disabled')}</span>{/if}
+      </span>
       {#if row.name && row.name.length > 0}
         <span class="truncate font-mono text-caption font-normal text-ink-muted">{row.prefix}</span>
       {/if}
     </span>
-  {:else if column.id === 'project'}
-    <span class="text-ink-muted">{row.memory_project_id ?? $t('Private to this key')}</span>
-  {:else if column.id === 'state'}
-    {#if row.disabled}<span class="badge-neutral">{$t('Disabled')}</span>{/if}
-  {:else}
-    <span class="text-ink-faint" aria-hidden="true">›</span>
-  {/if}
-{/snippet}
-
-{#snippet factCell(row: Fact, column: DataColumn)}
-  {#if column.id === 'subject'}
-    <span class="block max-w-[12rem] truncate font-mono text-body font-medium text-ink"
-      >{row.subjectKey}</span
-    >
-  {:else if column.id === 'text'}
-    <span class="line-clamp-2 min-w-[14rem] whitespace-normal break-words text-ink-body"
-      >{row.factText}</span
-    >
-  {:else if column.id === 'importance'}
-    <span class="tabular-nums text-ink-muted">{row.importance.toFixed(2)}</span>
-  {:else if column.id === 'status'}
-    {@const status = factStatus(row)}
-    {#if status.live}
-      <span class="status-dot status-dot-success">{status.text}</span>
+  {:else if column.id === 'mode'}
+    {@const words = memoryModeWords($t)}
+    {#if row.memory_mode === 'off'}
+      <span class="text-ink-muted">{words.off}</span>
     {:else}
-      <span class="badge-neutral">{status.text}</span>
+      <span class={row.memory_mode === 'inject' ? 'badge-info' : 'badge-neutral'}
+        >{words[row.memory_mode]}</span
+      >
     {/if}
   {:else}
-    <span class="text-ink-muted">{formatTimestamp(row.updatedAt, $locale)}</span>
+    <span class="text-ink-muted">{row.memory_project_id ?? $t('Only this key')}</span>
   {/if}
 {/snippet}
 
-{#snippet factMenu(row: Fact)}
+{#snippet factMenu(row: MemoryFactRow)}
   <button type="button" class="menu-item" onclick={() => startEditFact(row)}>{$t('Edit')}</button>
   <div role="separator" class="my-1 border-t border-border-hair"></div>
-  <button type="button" class="menu-item-danger" onclick={() => askDeleteFact(row)}
-    >{$t('Delete')}</button
+  <button
+    type="button"
+    class="menu-item-danger"
+    onclick={() => {
+      const fact = factsState.items.find((f) => f.id === row.id);
+      if (fact) askDeleteFact(fact);
+    }}>{$t('Delete')}</button
   >
 {/snippet}
 
-{#snippet noScopes()}
-  <EmptyState
-    title={$t('No memory yet. The gateway forms facts and reflections as it serves traffic.')}
-  />
+{#snippet noFacts()}
+  <EmptyState title={$t('No facts match this view.')} />
 {/snippet}
 
 {#snippet noKeys()}
   <EmptyState title={$t('No keys yet.')} />
-{/snippet}
-
-{#snippet noFacts()}
-  <EmptyState title={$t('No facts for this scope and filter.')} />
 {/snippet}
 
 {#snippet notices()}
@@ -832,205 +769,175 @@
   {#if notice}
     <Callout tone="success">{notice}</Callout>
   {/if}
+  {#if statsError}
+    <Callout tone="danger">{statsError}</Callout>
+  {/if}
+{/snippet}
+
+{#snippet numbers(scope: boolean)}
+  <Card
+    title={$t('Overview')}
+    actions={refreshButton}
+    padding="none"
+    testid={scope ? 'memory-record-stats' : 'memory-stats'}
+  >
+    {#if stats}
+      <MemoryStats
+        {stats}
+        labels={memoryStatsLabels($t)}
+        formatNumber={num}
+        formatTime={when}
+        testid="memory-stat-strip"
+      />
+    {:else if !statsError}
+      <p class="px-[var(--space-card)] py-4 text-body text-ink-muted" role="status">
+        {$t('Loading…')}
+      </p>
+    {/if}
+  </Card>
 {/snippet}
 
 {#if recordId === null}
   <Page
     title={$t('Memory')}
     description={$t(
-      'What the gateway has learned: the facts it remembers and a summary of each scope.',
+      'The facts Helm has noted from conversations, and a summary of each project. Keys with memory on use them in later requests.',
     )}
-    primary={mcpButton}
+    secondary={mcpButton}
     testid="memory-list"
     canvas
   >
-    <!-- Canvas + two cards, one column: the gateway's memory status (one line, the job detail
-         folded under it), then the scopes or keys to open. -->
     {@render notices()}
     <CardGrid testid="memory-grid">
-      <Card title={$t('Status')} actions={refreshButton} testid="memory-stats">
-        <!-- ONE muted line (state · queue · wait · last activity). The job and storage detail
-             sits in a Disclosure under it; the choice is remembered. -->
-        <div class="flex flex-col gap-3">
-          <div
-            data-testid="memory-status-summary"
-            class="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-1 text-body text-ink-muted"
-          >
-            <span
-              class="status-dot"
-              class:status-dot-success={summary.health === 'ok'}
-              class:status-dot-warning={summary.health === 'warn'}
-              data-health={summary.health}>{statsBadge(stats)}</span
-            >
-            <span
-              >{$t('Queue')}
-              <span class="tabular-nums text-ink-strong"
-                >{summary.queueOpen === null ? '—' : compactNumber(summary.queueOpen)}</span
-              ></span
-            >
-            <span
-              >{$t('Lag')}
-              <span class="tabular-nums text-ink-strong">{lagLabel(summary.lagMs)}</span></span
-            >
-            <span
-              >{$t('Last activity')}
-              <span class="text-ink-strong"
-                >{summary.lastActivityAt
-                  ? formatTimestamp(summary.lastActivityAt, $locale)
-                  : '—'}</span
-              ></span
-            >
-          </div>
-          {#if statsError}
-            <Callout tone="danger">{statsError}</Callout>
-          {/if}
-          <Disclosure
-            kind="advanced"
-            label={$t('Job details')}
-            bind:open={statusOpen}
-            testid="memory-status-details"
-            triggerTestid="memory-status-toggle"
-          >
-            <div class="flex flex-col gap-4">
-              <FactGrid items={queueFacts} min="22rem" />
-              <div class="flex flex-col gap-1">
-                <p class="text-label text-ink-muted">{$t('Jobs by type')}</p>
-                {#if jobFacts.length === 0}
-                  <p class="text-body text-ink-muted">—</p>
-                {:else}
-                  <FactGrid items={jobFacts} layout="rows" />
-                {/if}
-              </div>
-            </div>
-          </Disclosure>
-        </div>
-      </Card>
+      {@render numbers(false)}
+    </CardGrid>
 
-      <Card padding="none" testid="memory-browse">
-        <div class="px-[var(--space-card)] pt-3">
-          <Tabs
-            items={tabItems}
-            active={query.tab}
-            label={$t('Memory')}
-            onselect={(id) => go({ tab: id as MemoryTab, scope: null, key: null })}
-          />
-        </div>
-
-        {#if query.tab === 'scope'}
-          <DataTable
-            columns={scopeColumns}
-            rows={scopes}
-            rowKey={scopeRowKey}
-            rowHref={(row) =>
-              recordHref({
+    <CardGrid label={$t('Memory spaces')} meta={spacesMeta} testid="memory-spaces">
+      {#each scopes as row (scopeRowKey(row))}
+        <Card span={{ base: 12, md: 6, lg: 4, xl: 3 }} testid="scope-row">
+          <div class="flex h-full flex-col gap-2">
+            <a
+              class="card-link"
+              data-testid="scope-link"
+              href={recordHref({
                 scope: {
                   accountId: row.accountId,
                   projectId: row.projectId,
                   resourceId: row.resourceId,
                   threadId: row.threadId,
                 },
-              })}
-            cell={scopeCell}
-            rowTestid={() => 'scope-row'}
-            onMore={scopes.length < scopesTotal ? () => void loadMoreScopes() : undefined}
-            empty={noScopes}
-            stackBelow="compact"
-            testid="scope-list"
-          />
-        {:else}
-          <div class="flex flex-col" data-testid="key-list">
-            <p class="px-[var(--space-card)] py-3 text-caption text-ink-muted">
-              {$t(
-                "Showing memory for this key's account + default project (memory is shared across keys on the same account/project).",
-              )}
-            </p>
-            {#if loadingKeys && keys.length === 0}
-              <p class="px-[var(--space-card)] pb-4 text-body text-ink-muted">{$t('Loading…')}</p>
-            {:else}
-              <DataTable
-                columns={keyColumns}
-                rows={keys}
-                rowKey={(row) => row.key_id}
-                rowHref={(row) => recordHref({ tab: 'key', key: row.key_id })}
-                cell={keyCell}
-                rowTestid={() => 'key-row'}
-                empty={noKeys}
-                stackBelow="compact"
-              />
+              })}>{row.projectId ?? $t('Whole account')}</a
+            >
+            {#if spaceMeta(row)}
+              <p class="text-caption text-ink-muted [overflow-wrap:anywhere]">{spaceMeta(row)}</p>
             {/if}
+            {#if previews[scopeRowKey(row)]}
+              <p class="line-clamp-3 text-body text-ink-muted" data-testid="scope-preview">
+                {previews[scopeRowKey(row)]}
+              </p>
+            {/if}
+            <p class="mt-auto pt-1 text-caption text-ink-muted">{spaceFooter(row)}</p>
           </div>
-        {/if}
+        </Card>
+      {:else}
+        <Card testid="scope-empty">
+          <EmptyState
+            title={$t('No memory yet.')}
+            description={$t(
+              'Once a key has memory on, Helm notes facts from its conversations as they happen.',
+            )}
+          />
+        </Card>
+      {/each}
+    </CardGrid>
+    {#if scopes.length < scopesTotal}
+      <InfiniteSentinel onvisible={() => void loadMoreScopes()} watch={scopes.length} />
+    {/if}
+
+    <div id="memory-keys" class="scroll-mt-16">
+      <CardGrid label={$t('Keys')} testid="memory-keys">
+        <Card padding="none" testid="memory-key-card">
+          {#if loadingKeys && keys.length === 0}
+            <p class="px-[var(--space-card)] py-4 text-body text-ink-muted" role="status">
+              {$t('Loading…')}
+            </p>
+          {:else}
+            <DataTable
+              columns={keyColumns}
+              rows={sortedKeys}
+              rowKey={(row) => row.key_id}
+              rowHref={(row) => recordHref({ tab: 'key', key: row.key_id })}
+              cell={keyCell}
+              rowTestid={() => 'key-row'}
+              empty={noKeys}
+              stackBelow="compact"
+              testid="key-list"
+            />
+          {/if}
+        </Card>
+      </CardGrid>
+    </div>
+
+    <CardGrid testid="memory-ops-grid">
+      <Card padding="none" testid="memory-ops">
+        <Disclosure
+          kind="advanced"
+          label={$t('Operating details (for troubleshooting)')}
+          bind:open={statusOpen}
+          testid="memory-status-details"
+          triggerTestid="memory-status-toggle"
+        >
+          {#if ops}
+            <div class="flex flex-col gap-5 px-1 py-2">
+              <FactGrid items={ops.facts} min="22rem" />
+              {#if ops.reasons.length > 0}
+                <div class="flex flex-col gap-1">
+                  <p class="text-label text-ink-muted">{$t('Why memory was not used')}</p>
+                  <FactGrid items={ops.reasons} layout="rows" />
+                </div>
+              {/if}
+              <div class="flex flex-col gap-1">
+                <p class="text-label text-ink-muted">{$t('Background jobs')}</p>
+                {#if ops.jobs.length === 0}
+                  <p class="text-body text-ink-muted">{$t('None right now.')}</p>
+                {:else}
+                  <FactGrid items={ops.jobs} layout="rows" />
+                {/if}
+              </div>
+            </div>
+          {:else}
+            <p class="px-1 py-2 text-body text-ink-muted">{$t('Loading…')}</p>
+          {/if}
+        </Disclosure>
       </Card>
     </CardGrid>
   </Page>
 {:else}
-  <Page
-    title={recordTitle}
-    back={{
-      href: recordHref(query.key !== null ? { tab: 'key' } : {}),
-      label: $t('Memory'),
-    }}
-    meta={recordMeta}
-    testid="memory-record"
-    canvas
-  >
+  <Page title={recordTitle} meta={recordMeta} testid="memory-record" canvas>
     {@render notices()}
-    {#if statsError}
-      <Callout tone="danger">{statsError}</Callout>
-    {/if}
     <CardGrid testid="memory-record-grid">
-      <!-- The summary (the merged, slow-changing overview) comes FIRST, as prose in a reading
-           measure. One summary: its meta and actions sit on the card header row. -->
-      <Card title={$t('Reflections')} actions={reflectionHeader} testid="memory-reflections">
-        {#if loadingReflections && reflections.length === 0}
-          <p class="text-body text-ink-muted">{$t('Loading…')}</p>
-        {:else if reflections.length === 0}
-          <EmptyState title={$t('No reflections for this scope.')} />
-        {:else}
-          <div class="flex flex-col">
-            {#each reflections as reflection (reflection.id)}
-              <div
-                data-testid="reflection-row"
-                class="flex flex-col gap-2 border-t border-border-hair py-4 first:border-t-0 first:pt-0"
-              >
-                {#if reflections.length > 1}
-                  <div class="flex flex-wrap items-center justify-between gap-2">
-                    {@render reflectionMeta(reflection)}
-                    <div class="flex items-center gap-1">
-                      {@render reflectionActions(reflection)}
-                    </div>
-                  </div>
-                {/if}
-                <p
-                  class="max-w-[46rem] whitespace-pre-wrap break-words text-body leading-6 text-ink-body"
-                >
-                  {reflection.reflectionText}
-                </p>
-              </div>
-            {/each}
-          </div>
-          {#if reflectionsTotal > reflections.length}
-            <p class="text-caption text-ink-muted">
-              {$t('Showing {count} of {total} reflections.', {
-                count: reflections.length,
-                total: reflectionsTotal,
-              })}
-            </p>
-          {/if}
-        {/if}
-      </Card>
+      {@render numbers(true)}
+
+      <MemorySummaryCard
+        reflections={reflections.map((r) => ({
+          id: r.id,
+          text: r.reflectionText,
+          version: r.version,
+          updatedAt: r.updatedAt,
+          status: r.status,
+        }))}
+        labels={memorySummaryLabels($t)}
+        formatNumber={num}
+        formatTime={when}
+        onEdit={startEditReflection}
+        onDelete={askDeleteReflection}
+        showPrevious={query.status === 'all'}
+        loading={loadingReflections}
+        testid="memory-reflections"
+      />
 
       <!-- The facts (the atomic detail): ONE toolbar row, then a table that loads as you scroll. -->
-      <Card
-        title={$t('Facts')}
-        meta={factsState.total === null
-          ? undefined
-          : factsState.total === 1
-            ? $t('1 fact')
-            : $t('{count} facts', { count: formatNumber(factsState.total, $locale) })}
-        padding="none"
-        testid="memory-facts"
-      >
+      <Card title={$t('Remembered facts')} meta={factsMeta} padding="none" testid="memory-facts">
         <div class="border-b border-border-hair px-[var(--space-card)] py-3">
           <Toolbar
             activeCount={(query.search ? 1 : 0) + (query.status !== 'active' ? 1 : 0)}
@@ -1049,21 +956,17 @@
                   type="search"
                   class="input"
                   aria-label={$t('Search facts')}
-                  placeholder={$t('Search fact text…')}
+                  placeholder={$t('Search fact text or subject')}
                   bind:value={searchText}
                   oninput={scheduleSearch}
                 />
               </form>
-              <label class="flex items-center gap-2 text-body">
-                <span class="text-label text-ink-muted">{$t('Status')}</span>
-                <Select
-                  class="w-40"
-                  aria-label={$t('Fact status filter')}
-                  value={query.status}
-                  options={statusOptions}
-                  onchange={(value) => go({ status: value as FactStatusFilter }, true)}
-                />
-              </label>
+              <Segmented
+                label={$t('Fact status filter')}
+                value={query.status}
+                options={statusOptions}
+                onchange={(value) => go({ status: value }, true)}
+              />
             {/snippet}
             {#snippet end()}
               <button
@@ -1071,8 +974,8 @@
                 data-testid="add-fact"
                 class="btn-primary-sm"
                 onclick={() => {
-                  notice = null;
-                  showAddFact = true;
+                  say(null);
+                  openDialog({ add: true, fact: null });
                 }}>{$t('Add fact')}</button
               >
             {/snippet}
@@ -1084,22 +987,18 @@
             {$t('Loading…')}
           </p>
         {:else}
-          <DataTable
-            columns={factColumns}
-            rows={factsState.items}
-            rowKey={(row) => row.id}
-            cell={factCell}
-            onRowClick={startEditFact}
+          <MemoryFactsTable
+            rows={factRows}
+            statusFilter={query.status}
+            labels={memoryFactsLabels($t)}
+            formatTime={when}
+            onOpen={startEditFact}
             rowMenu={factMenu}
-            rowMenuLabel={$t('More actions')}
-            rowMenuTestid={() => 'fact-menu'}
-            rowTestid={() => 'fact-row'}
             onMore={factsState.done || factsState.error
               ? undefined
               : () => void factsLoader.loadMore()}
             loading={factsState.loading}
             empty={noFacts}
-            stackBelow="mid"
             testid="fact-list"
           />
           {#if factsState.loading && factsState.items.length > 0}
@@ -1128,12 +1027,20 @@
   <ConnectMcpDialog onclose={() => (showMcp = false)} />
 {/if}
 
-{#if showAddFact && selected !== null}
-  <AddFactDialog scope={selected} onsaved={onFactCreated} onclose={() => (showAddFact = false)} />
+{#if query.add && selected !== null}
+  <AddFactDialog
+    scope={selected}
+    onsaved={onFactCreated}
+    onclose={() => closeDialog({ add: false })}
+  />
 {/if}
 
 {#if editingFact}
-  <EditFactDialog fact={editingFact} onsaved={onFactSaved} onclose={() => (editingFact = null)} />
+  <EditFactDialog
+    fact={editingFact}
+    onsaved={onFactSaved}
+    onclose={() => closeDialog({ fact: null })}
+  />
 {/if}
 
 {#if editingReflection}
@@ -1146,10 +1053,10 @@
 
 {#if confirmingFactDelete}
   <Modal label={$t('Confirm delete')} onclose={() => (confirmingFactDelete = null)}>
-    <h2 class="section-header">{$t('Delete fact')}</h2>
+    <h2 class="section-header">{$t('Delete this fact?')}</h2>
     <p class="mt-2 text-body text-amber-800">
       {$t(
-        'Remove only this fact? The source remains and Helm may learn it again. Disable the topic to prevent this.',
+        'Only this fact is removed. The conversation it came from stays, so Helm may learn it again.',
       )}
     </p>
     <p class="mt-2 max-w-full whitespace-normal text-body text-ink-body">
@@ -1166,15 +1073,13 @@
 
 {#if confirmingReflectionDelete}
   <Modal label={$t('Confirm delete')} onclose={() => (confirmingReflectionDelete = null)}>
-    <h2 class="section-header">{$t('Delete reflection')}</h2>
+    <h2 class="section-header">{$t('Delete this summary?')}</h2>
     <p class="mt-2 text-body text-amber-800">
       {#if confirmingReflectionDelete.status === 'active'}
-        {$t(
-          'Remove this reflection? It is soft-deleted (archived) — the gateway stops injecting it.',
-        )}
+        {$t('Helm stops using this summary. It is archived, not erased.')}
       {:else}
         {$t(
-          'Permanently remove every archived summary in this scope? Original messages, derived facts and backups are unaffected.',
+          'Every earlier version of this summary is removed for good. The conversations and facts are not affected.',
         )}
       {/if}
     </p>

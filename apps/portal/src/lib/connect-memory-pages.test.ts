@@ -10,7 +10,11 @@ describe("Connect page: three vertical steps", () => {
   const markup = connect.split("</script>").pop() ?? "";
 
   it("shows the three numbered steps in order, each as its own card", () => {
-    const steps = ["1. Choose a client", "2. Apply the configuration", "3. Test and verify"];
+    const steps = [
+      "1. Choose a client",
+      "2. Apply the configuration",
+      "3. Test and verify",
+    ];
     const at = steps.map((step) => markup.indexOf(`title={$t("${step}")}`));
     for (const index of at) expect(index).toBeGreaterThan(-1);
     expect(at).toEqual([...at].sort((a, b) => a - b));
@@ -27,7 +31,9 @@ describe("Connect page: three vertical steps", () => {
   });
 
   it("never splits a step by viewport width (only by the width of its own card)", () => {
-    expect(markup).not.toMatch(/(?<![@\w])(?:sm|md|lg|xl|2xl):(?:grid-cols|flex-row)/);
+    expect(markup).not.toMatch(
+      /(?<![@\w])(?:sm|md|lg|xl|2xl):(?:grid-cols|flex-row)/,
+    );
     expect(markup).not.toContain("minmax(min(100%,40rem)");
   });
 
@@ -39,7 +45,7 @@ describe("Connect page: three vertical steps", () => {
     expect(row).toContain("flex-wrap");
     expect(row).not.toContain("flex-col");
     expect(picker).not.toContain("aria-orientation");
-    expect(picker).toContain('data-testid={`client-${ct.id}`}');
+    expect(picker).toContain("data-testid={`client-${ct.id}`}");
     expect(picker).toContain("navigate({ client: ct.id");
     // The hint is always visible: the option shows its name and one line about it.
     expect(markup).not.toContain("hidden text-caption");
@@ -68,18 +74,20 @@ describe("Connect page: three vertical steps", () => {
     expect(connect).toContain("<Select");
     expect(connect).toContain("laneChoices(me)");
     expect(connect).toContain("CUSTOM_LANE");
-    expect(connect).toContain('"auto" lets Helm pick the lane for each request');
+    expect(connect).toContain(
+      '"auto" lets Helm pick the lane for each request',
+    );
   });
 
   it("keeps the base URL warnings, the key reveal and copy, and the browser test", () => {
     expect(connect).toContain("Base URL must NOT include /v1 for Claude Code");
     expect(connect).toContain('$t("Show full key")');
-    expect(connect).toContain("copy(key, \"key\")");
+    expect(connect).toContain('copy(key, "key")');
     expect(connect).toContain("testInferenceConnection");
   });
 });
 
-describe("Memory page: status strip", () => {
+describe("Memory page: the switch card", () => {
   it("shows whether memory is on with a switch that saves the same setting as the dialog", () => {
     expect(memory).toContain('data-testid="memory-status-strip"');
     expect(memory).toContain("<Switch");
@@ -87,16 +95,18 @@ describe("Memory page: status strip", () => {
     expect(memory).toContain("toMemorySwitchRequest");
     expect(memory).toContain('$t("Memory is on")');
     expect(memory).toContain('$t("Memory is off")');
+    expect(memory).toContain("modeWords");
   });
 
   it("states whose memory it is, and keeps the settings dialog", () => {
-    expect(memory).toContain("This memory is shared with other keys in project");
+    expect(memory).toContain("Shared with the other keys in project");
+    expect(memory).toContain("Only this key uses it");
     expect(memory).toContain("MemorySettingsDialog");
   });
 
-  it("keeps the open dialog and help panel in the URL", () => {
+  it("keeps the open settings dialog in the URL, and drops the help flag", () => {
     expect(memory).toContain('"settings"');
-    expect(memory).toContain('"help"');
+    expect(memory).not.toContain('"help"');
   });
 });
 
@@ -106,27 +116,40 @@ describe("Memory page: the same record layout as the admin, scope fixed to the k
     expect(memory).not.toMatch(/(?:col|row)-span-/);
     expect(memory).not.toMatch(/grid-cols-\[/);
     expect(memory).not.toContain("paginationItems");
-    expect(memory).not.toContain("Previous");
+    expect(memory).not.toMatch(/\bPrevious\b/);
+    expect(memory).not.toContain("Load more");
   });
 
-  it("shows the reflections in a card and the facts in another, with one toolbar row", () => {
+  it("shows the switch card, the summary card, the facts card and the evidence search card", () => {
     expect(memory).toContain("<Card");
     expect(memory).not.toContain("<Section");
-    expect(memory).toContain('title={$t("Reflections")}');
-    expect(memory).toContain('title={$t("Facts")}');
+    expect(memory).toContain("<MemorySummaryCard");
+    expect(memory).toContain('title={$t("Remembered facts")}');
+    expect(memory).toContain(
+      'title={$t("Find in the original conversations")}',
+    );
     expect(memory.match(/<Toolbar/g)).toHaveLength(1);
     expect(memory).toContain('data-testid="add-fact"');
     expect(memory).toContain('aria-label={$t("Search facts")}');
-    expect(memory).toContain('aria-label={$t("Fact status filter")}');
+    expect(memory).toContain('label={$t("Fact status filter")}');
+    expect(memory).toContain("<Segmented");
   });
 
-  it("lists facts in the shared DataTable: the row opens the edit dialog, edit and delete are in the row menu", () => {
-    expect(memory).toContain("<DataTable");
-    expect(memory).toContain("onRowClick=");
+  it("lists facts in the shared MemoryFactsTable: the row opens the edit dialog; pin, helpful, disable and delete are in the row menu", () => {
+    expect(memory).toContain("<MemoryFactsTable");
+    expect(memory).toContain("onOpen=");
     expect(memory).toContain("rowMenu=");
-    expect(memory).toContain('rowTestid={() => "fact-row"}');
     expect(memory).toMatch(/menu-item-danger/);
-    expect(memory).toContain("line-clamp-2");
+    for (const action of [
+      "Mark helpful",
+      "Pin",
+      "Unpin",
+      "Disable topic",
+      "Restore topic",
+    ]) {
+      expect(memory).toContain(`$t("${action}")`);
+    }
+    expect(memory).toContain("phoneLines");
   });
 
   it("loads the long list as you scroll (a window over the loaded facts)", () => {
@@ -140,8 +163,7 @@ describe("Memory page: the same record layout as the admin, scope fixed to the k
     expect(memory).toContain("replaceState");
   });
 
-  it("keeps the summary actions as quiet buttons and every dialog", () => {
-    expect(memory).toContain("btn-quiet");
+  it("keeps every dialog", () => {
     for (const dialog of [
       "AddFactDialog",
       "EditFactDialog",
@@ -150,12 +172,12 @@ describe("Memory page: the same record layout as the admin, scope fixed to the k
     ]) {
       expect(memory).toContain(`<${dialog}`);
     }
-    expect(memory).toContain('data-testid="reflection-row"');
   });
 
-  it("shows fact and reflection status as capitalised words, not raw lowercase keys", () => {
+  it("words fact status through the shared labels, never raw lowercase keys", () => {
     expect(memory).not.toMatch(/\$t\("(active|archived|pruned|superseded)"\)/);
-    expect(memory).toContain('$t("Active")');
-    expect(memory).toContain('$t("Archived")');
+    expect(memory).toContain("memoryFactsLabels");
+    expect(memory).toContain('$t("Replaced")');
+    expect(memory).toContain('$t("Deleted")');
   });
 });

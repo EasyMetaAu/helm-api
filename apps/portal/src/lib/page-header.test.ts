@@ -34,9 +34,12 @@ describe("portal page header", () => {
     );
   });
 
-  it("keeps the memory help toggle next to the title", () => {
+  it("puts the memory explanation on the first card, not behind a round ? button", () => {
     const memory = markup("../routes/memory/+page.svelte");
-    expect(memory).toMatch(/snippet titleExtra[\s\S]*btn-help/);
+    expect(memory).not.toContain("btn-help");
+    expect(memory).not.toContain("titleExtra");
+    expect(memory).toContain('data-testid="memory-explainer"');
+    expect(memory).toContain("Helm notes small facts from your conversations");
   });
 });
 

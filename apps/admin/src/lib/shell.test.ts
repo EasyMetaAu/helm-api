@@ -126,6 +126,21 @@ describe('buildCrumbs', () => {
     }
   });
 
+  it('memory: a memory space page is "Memory › its name"; the list has no crumb', () => {
+    expect(buildCrumbs({ ...ctx, routeId: '/memory', data: {}, memoryRecord: null })).toEqual([]);
+    expect(buildCrumbs({ ...ctx, routeId: '/memory', data: {} })).toEqual([]);
+    expect(
+      buildCrumbs({ ...ctx, routeId: '/memory', data: {}, memoryRecord: 'agentcrew' }),
+    ).toEqual([
+      { label: 'Memory', href: '/admin/memory', testid: 'back-to-memory' },
+      { label: 'agentcrew' },
+    ]);
+    // Another page never borrows the memory crumb.
+    expect(buildCrumbs({ ...ctx, routeId: '/keys', data: {}, memoryRecord: 'agentcrew' })).toEqual(
+      [],
+    );
+  });
+
   it('request detail: the parent crumb goes to the ?from= destination, with the back-link test id', () => {
     const from = '/admin/requests?status=error&page=2';
     const crumbs = buildCrumbs({

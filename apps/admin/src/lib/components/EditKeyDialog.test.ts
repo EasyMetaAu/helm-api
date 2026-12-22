@@ -31,6 +31,21 @@ const key: ApiKeyView = {
   request_content_mode: null,
   max_reasoning_effort: null,
 };
+describe('EditKeyDialog memory summary', () => {
+  it('keeps the closed Memory row to the mode word, so the row title is never squeezed', () => {
+    render(EditKeyDialog, {
+      key: { ...key, memory_mode: 'observe', memory_project_id: 'agentcrew' },
+      lanes: ['balanced'],
+      onsaved: vi.fn(),
+      onclose: vi.fn(),
+    });
+    const row = screen.getByRole('button', { name: /^Memory/ });
+    expect(row).toHaveTextContent('Record only');
+    expect(row.textContent).not.toContain('agentcrew');
+    expect(row.textContent).not.toContain('Conversations');
+  });
+});
+
 describe('EditKeyDialog client policy', () => {
   beforeEach(() => {
     updateKey.mockReset();

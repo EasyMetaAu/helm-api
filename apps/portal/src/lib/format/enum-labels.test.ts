@@ -8,7 +8,9 @@ describe("enumLabel — raw backend enums become display labels", () => {
     expect(enumLabel("decidedBy", "eval")).toBe("eval");
     expect(enumLabel("lane", "passthrough")).toBe("Pinned model");
     expect(enumLabel("role", "root")).toBe("Admin key");
-    expect(enumLabel("memoryMode", "observe")).toBe("Observe");
+    expect(enumLabel("memoryMode", "observe")).toBe("Record only");
+    expect(enumLabel("memoryMode", "inject")).toBe("Record and use");
+    expect(enumLabel("memoryMode", "off")).toBe("Memory off");
     expect(enumLabel("taskType", "tool_use")).toBe("Tool use");
   });
 

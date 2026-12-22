@@ -835,8 +835,11 @@ describe('key page: requests', () => {
 describe('key page: memory', () => {
   it("summarises this key's memory and links to the memory page filtered to the key", async () => {
     render(KeyDetailPage, { data: pageData() });
-    await waitFor(() => expect(screen.getByTestId('memory-facts')).toHaveTextContent('8'));
-    expect(screen.getByTestId('memory-reflections')).toHaveTextContent('2');
+    await waitFor(() =>
+      expect(screen.getByTestId('memory-stat-facts')).toHaveTextContent(/8\s*facts/),
+    );
+    expect(screen.getByTestId('memory-stat-summary')).toHaveTextContent(/2\s*times/);
+    expect(screen.getByTestId('memory-stat-conversations')).toHaveTextContent(/3\s*conversations/);
     expect(mocks.resolveKey).toHaveBeenCalledWith('k1');
     expect(mocks.getMemoryStats).toHaveBeenCalledWith({ accountId: 'acct_1' });
     expect(screen.getByTestId('open-memory')).toHaveAttribute('href', '/memory?key=k1');

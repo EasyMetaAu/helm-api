@@ -34,15 +34,15 @@
       });
       onsaved(updated);
     } catch (e) {
-      error = errorText(e, $t('Failed to update reflection'));
+      error = errorText(e, $t('Failed to update summary'));
     } finally {
       saving = false;
     }
   }
 </script>
 
-<Modal label={$t('Edit reflection')} {onclose} wide>
-  <h2 class="section-header">{$t('Edit reflection')}</h2>
+<Modal label={$t('Edit summary')} {onclose} wide>
+  <h2 class="section-header">{$t('Edit summary')}</h2>
 
   {#if error}
     <p class="alert-error mt-2" role="alert">{error}</p>
@@ -50,13 +50,10 @@
 
   <div class="mt-3 flex flex-col gap-3">
     <label class="flex flex-col gap-1 text-body">
-      <span class="field-label">{$t('Reflection text')}</span>
-      <textarea
-        class="input"
-        rows="8"
-        aria-label={$t('Reflection text')}
-        bind:value={reflectionText}
+      <span class="field-label">{$t('Summary text')}</span>
+      <textarea class="input" rows="10" aria-label={$t('Summary text')} bind:value={reflectionText}
       ></textarea>
+      <span class="field-help">{$t('Separate paragraphs with a blank line.')}</span>
     </label>
   </div>
 
