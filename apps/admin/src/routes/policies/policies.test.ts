@@ -62,18 +62,24 @@ describe('policies page', () => {
     expect(explainer.textContent ?? '').not.toMatch(/score|scoring/i);
   });
 
-  it('is flat: one muted explainer line, then a Rules section with the count and hairline rows', () => {
+  it('sits on the v3 canvas: a Rules card with its count and rows, next to a card that explains first match', () => {
     renderPage([policy(), policy({ match: { task_type: 'math' } })]);
+    expect(screen.getByTestId('policies-page')).toHaveAttribute('data-canvas', 'true');
+    const heading = screen.getByRole('heading', { name: 'Rules', level: 2 });
+    const rules = heading.closest('[data-ui="card"]') as HTMLElement;
+    expect(rules).not.toBeNull();
+    expect(within(rules).getByTestId('policies-count')).toHaveTextContent('2');
+    expect(within(rules).getAllByTestId('policy-row')).toHaveLength(2);
+    expect(within(rules).getByRole('button', { name: /add policy/i })).toBeInTheDocument();
+    // The explanation is a muted paragraph in its own card, in the same grid.
     const explainer = screen.getByTestId('first-match-explainer');
     expect(explainer.tagName).toBe('P');
     expect(explainer.className).toContain('text-ink-muted');
-    const heading = screen.getByRole('heading', { name: 'Rules', level: 2 });
-    const section = heading.closest('section') as HTMLElement;
-    expect(section).toHaveAttribute('data-ui', 'section');
-    expect(within(section).getByTestId('section-count')).toHaveTextContent('2');
-    expect(within(section).getAllByTestId('policy-row')).toHaveLength(2);
-    // No card boxes anywhere on the page.
-    expect(document.querySelector('.card')).toBeNull();
+    const note = explainer.closest('[data-ui="card"]') as HTMLElement;
+    expect(note).not.toBeNull();
+    expect(note).not.toBe(rules);
+    expect(note.parentElement).toBe(rules.parentElement);
+    expect(rules.parentElement?.classList.contains('ui-card-grid')).toBe(true);
   });
 
   it('shows an empty list as one muted sentence with the way forward, not a dashed box', () => {

@@ -143,7 +143,7 @@
 <!-- One rule is one hairline row: grip, priority number, the one-line summary, remove. The whole
      row opens the editor below it. -->
 <div
-  class={`@container border-b border-border-hair transition-colors ${
+  class={`@container border-b border-border-hair transition-colors last:border-b-0 ${
     dragging ? 'bg-canvas opacity-60' : ''
   } ${dropTarget ? 'bg-canvas' : ''} ${highlight ? 'bg-info-soft' : ''}`}
   data-testid="policy-row"
@@ -155,7 +155,7 @@
 >
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <header
-    class="flex cursor-pointer items-center gap-2 px-1 py-1 hover:bg-canvas"
+    class="flex cursor-pointer items-center gap-2 px-4 py-1.5 hover:bg-canvas sm:px-5"
     data-testid="policy-header"
     onclick={onheaderclick}
   >
@@ -198,9 +198,9 @@
           <span class="text-ink-muted">{$t('When')}</span>
           <span class="font-medium text-ink-strong">{conditionText}</span>
         </span>
-        <span class="min-w-0 truncate">
+        <span class="flex min-w-0 items-center gap-2">
           <span class="text-ink-muted">→</span>
-          <span class="font-medium text-ink-strong">{useLane || '—'}</span>
+          <span class="stage-chip truncate font-medium text-ink-strong">{useLane || '—'}</span>
         </span>
         <span class="flex min-w-0 flex-wrap items-center gap-1.5">
           {#if match.needs_json}<span class="badge-neutral">JSON</span>{/if}
@@ -231,7 +231,11 @@
   </header>
 
   {#if isCatchAll}
-    <p class="alert-warn mx-1 mb-2 text-caption" data-testid="catch-all-warning" role="note">
+    <p
+      class="alert-warn mx-4 mb-2 text-caption sm:mx-5"
+      data-testid="catch-all-warning"
+      role="note"
+    >
       {$t(
         'Empty match = catch-all. It matches every request and, by first-match order, swallows any rule below it — keep it last.',
       )}
@@ -240,7 +244,7 @@
 
   <div
     id={bodyId}
-    class="flex flex-col gap-3 px-1 pt-2 pb-4"
+    class="flex flex-col gap-3 px-4 pt-2 pb-5 sm:px-5"
     data-testid="policy-body"
     hidden={!expanded}
   >

@@ -26,6 +26,10 @@ function lane(name: string, overrides: Partial<Lane> = {}): Lane {
   };
 }
 
+// The lane a card shows: the card carries it on its body, not on the card root.
+const laneNameOf = (card: HTMLElement) =>
+  card.querySelector('[data-lane-name]')?.getAttribute('data-lane-name') ?? null;
+
 function renderPage(lanes: Lane[], models: ModelOption[] = [], defaultLane = 'balanced') {
   return render(LanesPage, { data: { lanes, models, defaultLane } });
 }
@@ -274,6 +278,19 @@ describe('lanes page groups', () => {
     expect(document.querySelector('details')).toBeNull();
   });
 
+  it('sits on the v3 canvas: each group is a card grid and every lane is one card in it', () => {
+    renderPage(mixed());
+    expect(screen.getByTestId('lanes-page')).toHaveAttribute('data-canvas', 'true');
+    for (const group of screen.getAllByTestId('lane-group')) {
+      const grid = group.querySelector('[data-ui="card-grid"]') as HTMLElement;
+      expect(grid).not.toBeNull();
+      for (const card of within(group).getAllByTestId('lane-card')) {
+        expect(card).toHaveAttribute('data-ui', 'card');
+        expect(card.parentElement?.classList.contains('ui-card-grid')).toBe(true);
+      }
+    }
+  });
+
   it('shows every group of 12 or fewer lanes open, with no show-all button', () => {
     renderPage(mixed());
     expect(screen.getAllByTestId('lane-card')).toHaveLength(5);
@@ -322,8 +339,11 @@ describe('lanes page groups', () => {
     await fireEvent.click(screen.getByTestId('lane-group-toggle'));
     await fireEvent.click(screen.getByTestId('lane-group-toggle'));
     expect(
-      (screen.getAllByTestId('lane-card')[0].querySelector("input[name='primary']") as HTMLInputElement)
-        .value,
+      (
+        screen
+          .getAllByTestId('lane-card')[0]
+          .querySelector("input[name='primary']") as HTMLInputElement
+      ).value,
     ).toBe('edited_model');
     expect(screen.getByTestId('save-bar-count')).toHaveTextContent('1 unsaved change');
   });
@@ -337,7 +357,7 @@ describe('lanes page groups', () => {
     expect(within(vendor).getAllByTestId('lane-card')).toHaveLength(13);
     const target = within(vendor)
       .getAllByTestId('lane-card')
-      .find((card) => card.getAttribute('data-lane-name') === 'claude-model-13') as HTMLElement;
+      .find((card) => laneNameOf(card) === 'claude-model-13') as HTMLElement;
     expect(within(target).getByTestId('lane-summary')).toHaveAttribute('aria-expanded', 'true');
   });
 
@@ -352,13 +372,18 @@ describe('lanes page groups', () => {
     expect(note.tagName).toBe('P');
   });
 
-  it('shows each lane as a row with its model chain inline, primary first', () => {
+  it('shows each lane as a card with its models as a list, primary first', () => {
     renderPage([
-      lane('economy', { primary: 'gpt-luna', fallback: ['gpt-sol', 'claude-haiku', 'kimi', 'glm'] }),
+      lane('economy', {
+        primary: 'gpt-luna',
+        fallback: ['gpt-sol', 'claude-haiku', 'kimi', 'glm'],
+      }),
     ]);
-    const chain = screen.getByTestId('lane-chain');
-    expect(chain).toHaveTextContent('gpt-luna → gpt-sol → claude-haiku');
-    expect(screen.getByRole('button', { name: 'Show 2 more models' })).toHaveTextContent('+2');
+    const models = within(screen.getByTestId('lane-chain'))
+      .getAllByTestId('candidate-model')
+      .map((el) => el.textContent);
+    expect(models).toEqual(['gpt-luna', 'gpt-sol', 'claude-haiku', 'kimi']);
+    expect(screen.getByRole('button', { name: 'Show 1 more models' })).toHaveTextContent('+1');
   });
 
   it('shows the translated text of a shipped description and a custom one as written', () => {
@@ -382,7 +407,7 @@ describe('lanes page deep link (?lane=)', () => {
       .filter(
         (card) => within(card).getByTestId('lane-summary').getAttribute('aria-expanded') === 'true',
       )
-      .map((card) => card.getAttribute('data-lane-name'));
+      .map(laneNameOf);
     expect(open).toEqual(['premium']);
   });
 

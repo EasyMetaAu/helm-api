@@ -48,22 +48,30 @@ describe('LaneEditor', () => {
     expect(idxPremium).toBeLessThan(idxBalanced);
   });
 
-  it('is one flat row (name, model chain, effort) that opens the editor from its name button', async () => {
+  // The models of the lane in the order they are tried, read from the card's candidate list.
+  const chainModels = () =>
+    within(screen.getByTestId('lane-chain'))
+      .getAllByTestId('candidate-model')
+      .map((el) => el.textContent);
+
+  it('is one v3 card (name, candidate list, effort) that opens the editor from its Edit button', async () => {
     render(LaneEditor, {
       lane: makeLane({ reasoning_effort: 'high' }),
       onchange: vi.fn(),
     });
     const card = screen.getByTestId('lane-card');
-    // No native disclosure triangle and no box: a plain row.
-    expect(card.tagName).toBe('DIV');
+    expect(card).toHaveAttribute('data-ui', 'card');
     expect(card.querySelector('details, summary')).toBeNull();
     const summary = within(card).getByTestId('lane-summary');
     expect(summary).toHaveAttribute('aria-expanded', 'false');
-    expect(summary).toHaveTextContent('coding');
-    // primary → fallbacks, inline, in order
-    expect(within(card).getByTestId('lane-chain')).toHaveTextContent(
-      'best_code_model → premium → balanced',
-    );
+    expect(summary).toHaveTextContent('Edit');
+    // primary → fallbacks as a vertical ordered list; the first row is the primary one
+    const chain = within(card).getByTestId('lane-chain');
+    expect(chain.tagName).toBe('OL');
+    expect(chainModels()).toEqual(['best_code_model', 'premium', 'balanced']);
+    const rows = within(chain).getAllByTestId('lane-candidate');
+    expect(rows[0]).toHaveAttribute('data-primary', 'true');
+    expect(rows[1]).not.toHaveAttribute('data-primary');
     // The stored value (`high`) never shows; the plain-language label does.
     const effort = within(card).getByTestId('lane-effort');
     expect(effort).toHaveTextContent('Reasoning effort High');
@@ -72,7 +80,21 @@ describe('LaneEditor', () => {
     expect(within(card).getByRole('heading', { name: 'coding' })).toBeInTheDocument();
     await fireEvent.click(summary);
     expect(summary).toHaveAttribute('aria-expanded', 'true');
+    expect(summary).toHaveTextContent('Done');
     expect(within(card).getByTestId('lane-editor')).not.toHaveClass('hidden');
+  });
+
+  it('draws each model with its provider logo, provider and model; a lane reference wears a Lane chip', () => {
+    render(LaneEditor, {
+      lane: makeLane({ primary: 'anthropic/claude-opus-4-1', fallback: ['premium'] }),
+      laneNames: ['coding', 'premium'],
+      onchange: vi.fn(),
+    });
+    const rows = within(screen.getByTestId('lane-chain')).getAllByTestId('lane-candidate');
+    expect(rows[0]).toHaveTextContent('anthropic');
+    expect(rows[0]).toHaveTextContent('claude-opus-4-1');
+    expect(rows[0].querySelector('[data-ui="brand-icon"]')).not.toBeNull();
+    expect(rows[1]).toHaveTextContent('Lane');
   });
 
   it('keeps the editor fields mounted while closed, so edits and reads still work', () => {
@@ -95,42 +117,44 @@ describe('LaneEditor', () => {
     expect(screen.getByTestId('lane-summary')).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('shows the first three models of a long chain and a +N button that expands the rest inline', async () => {
+  it('shows the first four models of a long chain and a +N button that expands the rest inline', async () => {
     render(LaneEditor, {
       lane: makeLane({ primary: 'm1', fallback: ['m2', 'm3', 'm4', 'm5', 'm6'] }),
       onchange: vi.fn(),
     });
     const chain = screen.getByTestId('lane-chain');
-    expect(chain).toHaveTextContent('m1 → m2 → m3');
-    expect(chain).not.toHaveTextContent('m4');
-    const more = within(chain).getByRole('button', { name: 'Show 3 more models' });
-    expect(more).toHaveTextContent('+3');
+    expect(chainModels()).toEqual(['m1', 'm2', 'm3', 'm4']);
+    const more = screen.getByRole('button', { name: 'Show 2 more models' });
+    expect(more).toHaveTextContent('+2');
     expect(more).toHaveAttribute('aria-expanded', 'false');
 
     await fireEvent.click(more);
-    expect(chain).toHaveTextContent('m1 → m2 → m3 → m4 → m5 → m6');
+    expect(chainModels()).toEqual(['m1', 'm2', 'm3', 'm4', 'm5', 'm6']);
     // It expands the chain only; the editor stays closed.
     expect(screen.getByTestId('lane-summary')).toHaveAttribute('aria-expanded', 'false');
 
-    await fireEvent.click(within(chain).getByRole('button', { name: 'Show fewer models' }));
-    expect(chain).toHaveTextContent('m1 → m2 → m3');
-    expect(chain).not.toHaveTextContent('m4');
+    await fireEvent.click(screen.getByRole('button', { name: 'Show fewer models' }));
+    expect(chainModels()).toEqual(['m1', 'm2', 'm3', 'm4']);
+    expect(chain).not.toHaveTextContent('m5');
   });
 
-  it('has no +N button when the whole chain fits in three names', () => {
-    render(LaneEditor, { lane: makeLane({ primary: 'm1', fallback: ['m2', 'm3'] }), onchange: vi.fn() });
+  it('has no +N button when the whole chain fits in four names', () => {
+    render(LaneEditor, {
+      lane: makeLane({ primary: 'm1', fallback: ['m2', 'm3', 'm4'] }),
+      onchange: vi.fn(),
+    });
     expect(screen.queryByTestId('lane-chain-more')).not.toBeInTheDocument();
   });
 
   it('keeps the chain current as the primary and fallbacks are edited', async () => {
     render(LaneEditor, { lane: makeLane({ fallback: ['premium'] }), onchange: vi.fn() });
     await fireEvent.input(screen.getByLabelText(/primary/i), { target: { value: 'new_model' } });
-    expect(screen.getByTestId('lane-chain')).toHaveTextContent('new_model → premium');
+    expect(chainModels()).toEqual(['new_model', 'premium']);
     await fireEvent.input(screen.getByTestId('fallback-add-input'), {
       target: { value: 'economy' },
     });
     await fireEvent.click(screen.getByRole('button', { name: /add fallback/i }));
-    expect(screen.getByTestId('lane-chain')).toHaveTextContent('new_model → premium → economy');
+    expect(chainModels()).toEqual(['new_model', 'premium', 'economy']);
   });
 
   it('emits the complete lane when primary changes', async () => {

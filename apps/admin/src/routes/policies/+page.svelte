@@ -1,6 +1,6 @@
 <script lang="ts">
   import { errorText } from '$lib/errors';
-  import { countKeyedChanges, EmptyState, Page, Section } from '@helm/ui';
+  import { Card, CardGrid, countKeyedChanges, EmptyState, Page } from '@helm/ui';
   import { tick, untrack } from 'svelte';
   import { page } from '$app/stores';
   import { type Policy, savePolicies, TASK_TYPE_OPTIONS } from '$lib/api/policies.js';
@@ -305,57 +305,68 @@
   description={$t(
     'Server-side routing rules. Each is a condition → action (force a lane). Policies override task lanes but never the execution fallback chain.',
   )}
+  canvas
   testid="policies-page"
 >
   <RoutingFlow current="policies" />
-  <p class="text-body text-ink-muted" data-testid="first-match-explainer">
-    {$t('Rules are evaluated top to bottom; the')}
-    <strong class="font-semibold text-ink-strong">{$t('first matching')}</strong>
-    {$t(
-      'rule wins (first-match). Order is the priority — drag a rule up to give it precedence. Rules apply in plain order, not by any weighting.',
-    )}
-  </p>
 
-  <Section title={$t('Rules')} count={policyRows.length}>
-    {#snippet actions()}
-      <button type="button" class="btn-secondary" onclick={addRow}>{$t('Add policy')}</button>
-    {/snippet}
+  <CardGrid>
+    <Card title={$t('Rules')} padding="none" span={{ base: 12, xl: 8 }} testid="policies-rules">
+      {#snippet actions()}
+        <span class="text-body tabular-nums text-ink-muted" data-testid="policies-count"
+          >{policyRows.length}</span
+        >
+        <button type="button" class="btn-secondary" onclick={addRow}>{$t('Add policy')}</button>
+      {/snippet}
 
-    {#if policyRows.length === 0}
-      <EmptyState
-        testid="policies-empty"
-        title={$t('No policies yet')}
-        description={$t(
-          'Without a policy, requests are routed only by their task lane. Add a policy to force a lane for matching requests.',
-        )}
-      />
-    {/if}
-
-    {#key resetNonce}
-      <div class="flex flex-col border-t border-border-hair">
-        {#each policyRows as row, i (row.key)}
-          <PolicyRow
-            policy={row.policy}
-            index={i}
-            total={policyRows.length}
-            {lanes}
-            open={row.fresh === true}
-            dragging={draggingKey === row.key}
-            dropTarget={dropTargetKey === row.key}
-            highlight={focusIndex === i}
-            onchange={(next) => updateRow(i, next)}
-            onremove={removeRow}
-            onmove={moveRow}
-            ondragstart={handleDragStart}
-            ondragover={handleDragOver}
-            ondrop={handleDrop}
-            ondragend={resetDrag}
-            onpointerstart={handlePointerStart}
+      {#if policyRows.length === 0}
+        <div class="px-5 pb-5">
+          <EmptyState
+            testid="policies-empty"
+            title={$t('No policies yet')}
+            description={$t(
+              'Without a policy, requests are routed only by their task lane. Add a policy to force a lane for matching requests.',
+            )}
           />
-        {/each}
-      </div>
-    {/key}
-  </Section>
+        </div>
+      {/if}
+
+      {#key resetNonce}
+        <div class="flex flex-col border-t border-border-hair">
+          {#each policyRows as row, i (row.key)}
+            <PolicyRow
+              policy={row.policy}
+              index={i}
+              total={policyRows.length}
+              {lanes}
+              open={row.fresh === true}
+              dragging={draggingKey === row.key}
+              dropTarget={dropTargetKey === row.key}
+              highlight={focusIndex === i}
+              onchange={(next) => updateRow(i, next)}
+              onremove={removeRow}
+              onmove={moveRow}
+              ondragstart={handleDragStart}
+              ondragover={handleDragOver}
+              ondrop={handleDrop}
+              ondragend={resetDrag}
+              onpointerstart={handlePointerStart}
+            />
+          {/each}
+        </div>
+      {/key}
+    </Card>
+
+    <Card title={$t('How rules are matched')} span={{ base: 12, xl: 4 }} fit>
+      <p class="text-body text-ink-muted" data-testid="first-match-explainer">
+        {$t('Rules are evaluated top to bottom; the')}
+        <strong class="font-semibold text-ink-strong">{$t('first matching')}</strong>
+        {$t(
+          'rule wins (first-match). Order is the priority — drag a rule up to give it precedence. Rules apply in plain order, not by any weighting.',
+        )}
+      </p>
+    </Card>
+  </CardGrid>
 
   <EditSaveBar
     count={changeCount}

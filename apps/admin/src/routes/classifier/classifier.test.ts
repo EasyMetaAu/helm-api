@@ -157,7 +157,7 @@ describe('classifier page', () => {
   it('shows every dimension of a short list at once, with the title, the intro and no toggle', () => {
     renderPage(config());
     const heading = screen.getByRole('heading', { name: 'Rule dimensions' });
-    const section = heading.closest('section') as HTMLElement;
+    const section = heading.closest('[data-ui="card"]') as HTMLElement;
     expect(within_text(section, 'How Layer-1 scores each request')).toBe(true);
     expect(within_text(section, 'classifier.yaml')).toBe(true);
     expect(screen.getAllByTestId('dimension-row')).toHaveLength(2);
@@ -177,11 +177,11 @@ describe('classifier page', () => {
     expect(screen.getAllByTestId('dimension-row')).toHaveLength(12);
     expect(screen.getByText('dimension_12')).toBeInTheDocument();
     expect(screen.queryByText('dimension_13')).not.toBeInTheDocument();
-    // The section header carries the full count.
+    // The card header carries the full count.
     const heading = screen.getByRole('heading', { name: 'Rule dimensions' });
-    expect(within(heading.closest('section') as HTMLElement).getByTestId('section-count')).toHaveTextContent(
-      '42',
-    );
+    expect(
+      within(heading.closest('[data-ui="card"]') as HTMLElement).getByText('42'),
+    ).toBeInTheDocument();
 
     const toggle = screen.getByRole('button', { name: 'Show all 42 dimensions' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -270,8 +270,17 @@ describe('classifier sections (?section=)', () => {
     renderPage(config());
     expect(screen.queryByRole('tab')).not.toBeInTheDocument();
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
-    expect(document.getElementById('rules')).toHaveAttribute('data-ui', 'section');
-    expect(document.getElementById('review')).toHaveAttribute('data-ui', 'section');
+    // v3: a grey canvas, each section a card grid of white cards (no bare sections).
+    expect(screen.getByTestId('classifier-page')).toHaveAttribute('data-canvas', 'true');
+    for (const id of ['rules', 'review']) {
+      const wrapper = document.getElementById(id) as HTMLElement;
+      expect(wrapper.querySelector('[data-ui="card-grid"]')).not.toBeNull();
+      expect(wrapper.querySelectorAll('[data-ui="card"]').length).toBeGreaterThanOrEqual(2);
+      expect(wrapper.querySelector('[data-ui="section"]')).toBeNull();
+    }
+    expect(
+      screen.getByRole('heading', { name: 'Classifier order' }).closest('[data-ui="card"]'),
+    ).not.toBeNull();
     // Settings of both layers and the read-only tables are all there without a click.
     expect(screen.getByLabelText(/confidence threshold/i)).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: /eval/i })).toBeInTheDocument();

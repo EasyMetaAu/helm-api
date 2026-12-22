@@ -251,7 +251,7 @@ test.describe("admin config pages", () => {
     await page.goto(`${BASE}/admin/policies`);
     const section = page
       .getByRole("heading", { name: "Rules", level: 2 })
-      .locator("xpath=ancestor::section[1]");
+      .locator("xpath=ancestor::*[@data-ui='card'][1]");
     await expect(section.getByRole("button", { name: /^add policy$/i })).toBeVisible();
     const first = page.getByTestId("policy-row").first();
     const toggle = first.getByTestId("policy-toggle");

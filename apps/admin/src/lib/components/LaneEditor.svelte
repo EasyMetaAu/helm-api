@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { Checkbox, SettingGroup, SettingRow, Switch } from '@helm/ui';
+  import { Card, Checkbox, SettingRow, Switch } from '@helm/ui';
+  import CandidateRow from '$lib/components/CandidateRow.svelte';
   import EffortSelect from '$lib/components/EffortSelect.svelte';
   import { accountPrivacy } from '$lib/account-privacy';
   import { tooltip } from '$lib/tooltip';
   import { untrack } from 'svelte';
-  import { type Lane, REASONING_EFFORTS, type ReasoningEffort } from '$lib/api/lanes.js';
+  import { type Lane, type ReasoningEffort } from '$lib/api/lanes.js';
   import type { ModelOption } from '$lib/api/models.js';
   import { lanePurposeText } from '$lib/lane-purposes';
   import { t } from '$lib/i18n';
@@ -30,6 +31,7 @@
     laneNames = [],
     canDelete = true,
     open = false,
+    span = { base: 12, lg: 6, xl: 4, xxl: 3 },
     onchange,
     ondelete = () => {},
   }: {
@@ -38,6 +40,8 @@
     laneNames?: string[];
     canDelete?: boolean;
     open?: boolean;
+    /** How many of the grid's 12 columns the card takes, per page width. */
+    span?: { base?: number; md?: number; lg?: number; xl?: number; xxl?: number };
     onchange: (lane: Lane) => void;
     ondelete?: (name: string) => void;
   } = $props();
@@ -62,7 +66,7 @@
   let newFallback = $state('');
   let draggingIndex = $state<number | null>(null);
   let stopPointerDrag: (() => void) | null = null;
-  let fallbackList: HTMLUListElement | undefined;
+  let chainList: HTMLOListElement | undefined;
 
   // Per-card <datalist> id (each lane renders its own editor). Drives the
   // combobox on both the primary and fallback-add inputs.
@@ -111,19 +115,21 @@
   const uid = $props.id();
   const bodyId = `lane-body-${uid}`;
 
-  // The model chain on the row: primary → fallbacks. The first three names show; the rest sit
-  // behind a labelled "+N" button that expands them in place (it never opens the editor).
-  const CHAIN_PREVIEW = 3;
+  // The models on the card: primary → fallbacks, one candidate row each. The first four show;
+  // the rest sit behind a labelled "+N" button that expands them in place (it never opens the
+  // editor).
+  const CHAIN_PREVIEW = 4;
   let chainOpen = $state(false);
   const chain = $derived([trimmedPrimary || '—', ...fallback]);
-  const shownChain = $derived(chainOpen ? chain : chain.slice(0, CHAIN_PREVIEW));
+  // The open editor lists every model: it is the list you reorder and remove from.
+  const shownChain = $derived(expanded || chainOpen ? chain : chain.slice(0, CHAIN_PREVIEW));
   const hiddenCount = $derived(Math.max(0, chain.length - CHAIN_PREVIEW));
 
-  // The whole row opens the editor; controls inside the row (the +N button, the name button
-  // itself) keep their own click.
-  function onrowclick(event: MouseEvent): void {
+  // A click anywhere on the card body opens the editor; controls inside it (the +N button, an
+  // input, a switch) keep their own click.
+  function onbodyclick(event: MouseEvent): void {
     const target = event.target as Element | null;
-    if (target?.closest('a, button, input, select, textarea, label')) return;
+    if (target?.closest('a, button, input, select, textarea, label, [role="switch"]')) return;
     expanded = !expanded;
   }
 
@@ -193,8 +199,9 @@
     finishDrag();
   }
 
+  // The list's first row is the primary model: fallback `i` is row `i + 1`.
   function targetIndex(clientY: number): number {
-    const items = Array.from(fallbackList?.children ?? []);
+    const items = Array.from(chainList?.children ?? []).slice(1);
     for (let i = 0; i < items.length; i += 1) {
       const rect = items[i].getBoundingClientRect();
       if (clientY < rect.top + rect.height / 2) return i;
@@ -241,63 +248,114 @@
   }
 </script>
 
-<!-- One lane is one hairline row: name and description, the model chain (primary → fallbacks,
-     the first three inline, the rest behind a +N button), the forced reasoning effort and, on
-     a wide page, the lane's flags. The whole row opens the editor below it. The editor stays
-     in the DOM while closed (find-in-page, tests), and an invalid lane forces itself open so
-     its error is never hidden. -->
-<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div
-  class="@container border-b border-border-hair"
-  data-testid="lane-card"
-  data-lane-name={lane.name}
-  data-open={expanded ? 'true' : 'false'}
->
-  <div
-    class="grid cursor-pointer grid-cols-1 items-start gap-x-4 gap-y-1 px-1 py-3 hover:bg-canvas @3xl:grid-cols-[minmax(0,4fr)_minmax(0,5fr)_minmax(0,2fr)] @6xl:grid-cols-[minmax(0,4fr)_minmax(0,5fr)_minmax(0,2fr)_minmax(0,3fr)]"
-    onclick={onrowclick}
-  >
-    <div class="min-w-0">
-      <h3 class="text-body font-semibold text-ink">
-        <button
-          type="button"
-          data-testid="lane-summary"
-          class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 fine:min-h-0"
-          aria-expanded={expanded}
-          aria-controls={bodyId}
-          onclick={() => (expanded = !expanded)}
-        >
-          <svg
-            viewBox="0 0 20 20"
-            class="size-4 shrink-0 text-ink-faint transition-transform {expanded
-              ? 'rotate-90'
-              : ''}"
-            fill="currentColor"
-            aria-hidden="true"
-            ><path
-              d="M7.2 4.2a.75.75 0 0 1 1.06 0l5.25 5.25a.75.75 0 0 1 0 1.06L8.26 15.8a.75.75 0 1 1-1.06-1.06L11.94 10 7.2 5.26a.75.75 0 0 1 0-1.06Z"
-            /></svg
-          >
-          {lane.name}
-        </button>
-      </h3>
-      {#if purposeText}
-        <p class="pl-6 text-caption text-ink-muted">{purposeText}</p>
-      {/if}
-    </div>
-
-    <div
-      class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 pl-6 text-caption @3xl:pl-0 @3xl:pt-2.5"
-      data-testid="lane-chain"
+<!-- One lane is one card: its name, what it is for, the models it tries in order (one candidate
+     row each, the primary one first) and its flags. The Edit button, or a click anywhere on the
+     card body, opens the editor below the list. The editor stays in the DOM while closed
+     (find-in-page, tests), and an invalid lane forces itself open so its error is never
+     hidden. -->
+<Card title={lane.name} level={3} {span} testid="lane-card">
+  {#snippet actions()}
+    <button
+      type="button"
+      data-testid="lane-summary"
+      class="btn-secondary"
+      aria-expanded={expanded}
+      aria-controls={bodyId}
+      onclick={() => (expanded = !expanded)}
     >
-      {#each shownChain as model, index (index)}
-        {#if index > 0}{' '}<span class="text-ink-faint" aria-hidden="true">→</span>{/if}
-        <code class="break-all font-mono text-ink-body">{model}</code>
-      {/each}
+      {expanded ? $t('Done') : $t('Edit')}
+    </button>
+  {/snippet}
+
+  <div
+    class="flex min-w-0 flex-col gap-4"
+    data-lane-name={lane.name}
+    data-open={expanded ? 'true' : 'false'}
+  >
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="flex cursor-pointer flex-col gap-3" onclick={onbodyclick}>
+      {#if purposeText}
+        <p class="text-body text-ink-muted">{purposeText}</p>
+      {/if}
+
+      <!-- The same list reads as the lane's summary and, once the editor is open, is the list
+           you reorder (drag handle, or the arrow keys on it) and remove from. Row 1 is the
+           primary model; it is changed in the Primary field below. -->
+      <ol
+        class="m-0 flex list-none flex-col gap-2 p-0"
+        data-testid="lane-chain"
+        aria-label={$t('Candidates, in fallback order')}
+        bind:this={chainList}
+      >
+        {#each shownChain as entry, index (index)}
+          {#if index === 0}
+            <CandidateRow
+              {entry}
+              position={1}
+              primary
+              lane={isLaneRef(entry)}
+              testid="lane-candidate"
+            />
+          {:else}
+            {@const i = index - 1}
+            <CandidateRow
+              {entry}
+              position={index + 1}
+              lane={isLaneRef(entry)}
+              testid="lane-candidate"
+              innerTestid="fallback-item"
+              dragging={draggingIndex === i}
+              ondragover={(event) => event.preventDefault()}
+              ondrop={(event) => handleDrop(i, event)}
+            >
+              {#snippet lead()}
+                <button
+                  type="button"
+                  class="btn-icon -ml-1.5 shrink-0 cursor-grab text-ink-faint hover:text-ink-strong active:cursor-grabbing {expanded
+                    ? ''
+                    : 'hidden'}"
+                  aria-label={$t('drag to reorder fallback')}
+                  use:tooltip={$t('drag to reorder fallback')}
+                  disabled={fallback.length < 2}
+                  draggable={fallback.length > 1}
+                  ondragstart={(event) => handleDragStart(i, event)}
+                  ondragend={finishDrag}
+                  onpointerdown={(event) => handlePointerStart(i, event)}
+                  onkeydown={(event) => handleDragKeydown(i, event)}
+                >
+                  <svg viewBox="0 0 20 20" class="h-4 w-4" fill="currentColor" aria-hidden="true">
+                    <path
+                      d="M7 5.25a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 0 1 2.5 0Zm0 4.75a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 0 1 2.5 0Zm-1.25 6a1.25 1.25 0 1 0 0-2.5 1.25 1.25 0 0 0 0 2.5Zm9.75-10.75a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 0 1 2.5 0ZM14.25 11.25a1.25 1.25 0 1 0 0-2.5 1.25 1.25 0 0 0 0 2.5Zm1.25 3.5a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 0 1 2.5 0Z"
+                    />
+                  </svg>
+                </button>
+              {/snippet}
+              {#snippet trail()}
+                {#if sharedPriority}
+                  {#if isLaneRef(entry)}
+                    <span class="badge-neutral">{$t('Lane · fallback')}</span>
+                  {:else}
+                    <span class="badge-rules">{$t('In pool')}</span>
+                  {/if}
+                {/if}
+                <button
+                  type="button"
+                  class="btn-icon {expanded ? '' : 'hidden'}"
+                  aria-label={`remove ${entry}`}
+                  use:tooltip={`remove ${entry}`}
+                  onclick={() => removeFallback(i)}>✕</button
+                >
+              {/snippet}
+            </CandidateRow>
+          {/if}
+        {/each}
+      </ol>
       {#if hiddenCount > 0}
         <button
           type="button"
-          class="rounded px-1 font-medium text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+          class="-mt-1 self-start rounded px-1 text-body font-medium text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 {expanded
+            ? 'hidden'
+            : ''}"
           data-testid="lane-chain-more"
           aria-expanded={chainOpen}
           aria-label={chainOpen
@@ -308,275 +366,226 @@
           {chainOpen ? $t('Show fewer models') : `+${hiddenCount}`}
         </button>
       {/if}
-    </div>
 
-    <div class="flex min-w-0 flex-wrap items-center gap-1.5 pl-6 @3xl:pl-0 @3xl:pt-2">
-      {#if reasoningEffort}
-        <span class="badge-neutral" data-testid="lane-effort" title={$t('Forced reasoning effort')}
-          >{$t('Reasoning effort')} {$t(enumLabel('effort', reasoningEffort))}</span
-        >
-      {/if}
-    </div>
-
-    <!-- A wide page has room for the lane's switches and limits too. -->
-    <div
-      class="hidden min-w-0 flex-wrap items-center gap-1.5 @6xl:flex @6xl:pt-2"
-      data-testid="lane-flags"
-    >
-      {#if showInCodex}<span class="badge-neutral">Codex</span>{/if}
-      {#if showInClaude}<span class="badge-neutral">Claude Code</span>{/if}
-      {#if sharedPriority}<span class="badge-rules">{$t('In pool')}</span>{/if}
-      {#if requireTools}<span class="badge-neutral">{$t('Require tools')}</span>{/if}
-      {#if requireJson}<span class="badge-neutral">{$t('Require JSON')}</span>{/if}
-    </div>
-  </div>
-
-  <!-- Closed with a CSS class, so the fields stay mounted (their edits are kept and the page can
-       read them) while the row is one line. -->
-  <div
-    id={bodyId}
-    class="{expanded ? 'flex' : 'hidden'} flex-col gap-4 px-1 pt-2 pb-4"
-    data-testid="lane-editor"
-  >
-    <label class="flex flex-col gap-1">
-      <span class="field-label flex items-center gap-2"
-        >{$t('Primary')}{#if sharedPriority}<span
-            class={isLaneRef(primary) ? 'badge-neutral' : 'badge-rules'}
-            data-testid="primary-pool-badge"
-            >{isLaneRef(primary) ? $t('Lane · fallback') : $t('In pool')}</span
-          >{/if}</span
-      >
-      <input
-        name="primary"
-        class="input"
-        list={modelsListId}
-        value={primary}
-        oninput={(event) => {
-          primary = event.currentTarget.value;
-          emit();
-        }}
-      />
-      <span class="field-help">
-        {$t('The model this lane uses first. Tried before any fallback.')}
-      </span>
-    </label>
-
-    <!-- Shared suggestion list for the primary + fallback comboboxes: other lanes
-       (labelled, so they read as tiers) followed by the model-alias catalog.
-       Empty when neither is loaded → the inputs behave as plain text fields. -->
-    <datalist id={modelsListId}>
-      {#each laneOptions as ln (ln)}
-        <option value={ln} label={$t('lane')}></option>
-      {/each}
-      {#each models as { alias, accounts, outputKind } (alias)}
-        <!-- label = the subscription account(s) backing this model (e.g. "default" /
-           "default, mylukin"); for configured providers with no account it falls
-           back to the provider name, so every option shows a source hint. -->
-        <option value={alias} label={modelLabel(alias, accounts, outputKind)}></option>
-      {/each}
-    </datalist>
-
-    <fieldset class="flex flex-col gap-1">
-      <legend class="field-label">{$t('Fallback (ordered)')}</legend>
-      <span class="field-help">
-        {$t('Tried top to bottom when the primary fails. Order is the try order.')}
-      </span>
-      <ul class="flex flex-col gap-1" bind:this={fallbackList}>
-        {#each fallback as f, i (i + ':' + f)}
-          <li
-            class={`flex items-center gap-2 rounded bg-canvas px-2 py-1 text-body ${draggingIndex === i ? 'opacity-60 ring-2 ring-border-frame' : ''}`}
-            data-testid="fallback-item"
-            ondragover={(event) => event.preventDefault()}
-            ondrop={(event) => handleDrop(i, event)}
+      <div class="flex min-w-0 flex-wrap items-center gap-1.5" data-testid="lane-flags">
+        {#if reasoningEffort}
+          <span
+            class="badge-neutral"
+            data-testid="lane-effort"
+            title={$t('Forced reasoning effort')}
+            >{$t('Reasoning effort')} {$t(enumLabel('effort', reasoningEffort))}</span
           >
-            <button
-              type="button"
-              class="btn-icon shrink-0 cursor-grab text-ink-faint hover:text-ink-strong active:cursor-grabbing"
-              aria-label={$t('drag to reorder fallback')}
-              use:tooltip={$t('drag to reorder fallback')}
-              disabled={fallback.length < 2}
-              draggable={fallback.length > 1}
-              ondragstart={(event) => handleDragStart(i, event)}
-              ondragend={finishDrag}
-              onpointerdown={(event) => handlePointerStart(i, event)}
-              onkeydown={(event) => handleDragKeydown(i, event)}
-            >
-              <svg viewBox="0 0 20 20" class="h-4 w-4" fill="currentColor" aria-hidden="true">
-                <path
-                  d="M7 5.25a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 0 1 2.5 0Zm0 4.75a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 0 1 2.5 0Zm-1.25 6a1.25 1.25 0 1 0 0-2.5 1.25 1.25 0 0 0 0 2.5Zm9.75-10.75a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 0 1 2.5 0ZM14.25 11.25a1.25 1.25 0 1 0 0-2.5 1.25 1.25 0 0 0 0 2.5Zm1.25 3.5a1.25 1.25 0 1 1-2.5 0 1.25 1.25 0 0 1 2.5 0Z"
-                />
-              </svg>
-            </button>
-            <span class="badge-fallback">{i + 1}</span>
-            <span class="flex-1">{f}</span>
-            {#if sharedPriority}
-              {#if isLaneRef(f)}
-                <span class="badge-neutral">{$t('Lane · fallback')}</span>
-              {:else}
-                <span class="badge-rules">{$t('In pool')}</span>
-              {/if}
-            {/if}
-            <button
-              type="button"
-              class="btn-icon"
-              aria-label={`remove ${f}`}
-              use:tooltip={`remove ${f}`}
-              onclick={() => removeFallback(i)}>✕</button
-            >
-          </li>
-        {/each}
-        {#if fallback.length === 0}
-          <li class="text-body text-ink-muted">
-            {$t('No fallback models yet. Add one below.')}
-          </li>
         {/if}
-      </ul>
-      <div class="flex gap-2">
-        <input
-          class="input flex-1"
-          placeholder={$t('model or lane')}
-          list={modelsListId}
-          data-testid="fallback-add-input"
-          bind:value={newFallback}
-        />
-        <button type="button" class="btn-secondary" onclick={addFallback}
-          >{$t('Add fallback')}</button
+        {#if showInCodex}<span class="badge-neutral">Codex</span>{/if}
+        {#if showInClaude}<span class="badge-neutral">Claude Code</span>{/if}
+        {#if sharedPriority}<span class="badge-rules">{$t('In pool')}</span>{/if}
+        {#if requireTools}<span class="badge-neutral">{$t('Require tools')}</span>{/if}
+        {#if requireJson}<span class="badge-neutral">{$t('Require JSON')}</span>{/if}
+      </div>
+    </div>
+
+    <!-- Closed with a CSS class, so the fields stay mounted (their edits are kept and the page
+         can read them) while the card shows only its list. -->
+    <div
+      id={bodyId}
+      class="{expanded ? 'flex' : 'hidden'} flex-col gap-4 border-t border-border-hair pt-4"
+      data-testid="lane-editor"
+    >
+      <label class="flex flex-col gap-1">
+        <span class="field-label flex items-center gap-2"
+          >{$t('Primary')}{#if sharedPriority}<span
+              class={isLaneRef(primary) ? 'badge-neutral' : 'badge-rules'}
+              data-testid="primary-pool-badge"
+              >{isLaneRef(primary) ? $t('Lane · fallback') : $t('In pool')}</span
+            >{/if}</span
         >
-      </div>
-    </fieldset>
-
-    <SettingGroup>
-      <SettingRow
-        title={$t('Mix accounts by priority')}
-        help={$t(
-          'When on, every account behind the models listed directly in this lane (subscriptions, API keys, other providers) is used in one order by its priority — lower numbers first, and accounts with the same number share traffic. Lane names stay as fallbacks after them. Set priorities on the Providers page.',
-        )}
-      >
-        {#snippet control({ id, describedby, label })}
-          <Switch
-            {id}
-            aria-describedby={describedby}
-            {label}
-            checked={sharedPriority}
-            onchange={(value) => {
-              sharedPriority = value;
-              emit();
-            }}
-          />
-        {/snippet}
-      </SettingRow>
-      <SettingRow
-        title={$t('Show in Codex')}
-        help={$t(
-          'Codex App and CLI use the smallest context window across permitted models. Each model needs a known context size, streaming and tool support.',
-        )}
-      >
-        {#snippet control({ id, describedby, label })}
-          <Switch
-            {id}
-            aria-describedby={describedby}
-            {label}
-            checked={showInCodex}
-            onchange={(value) => {
-              showInCodex = value;
-              emit();
-            }}
-          />
-        {/snippet}
-      </SettingRow>
-      <SettingRow
-        title={$t('Show in Claude Code')}
-        help={`${$t('Enable gateway discovery in Claude Code and restart the CLI.')} CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1`}
-      >
-        {#snippet control({ id, describedby, label })}
-          <Switch
-            {id}
-            aria-describedby={describedby}
-            {label}
-            checked={showInClaude}
-            onchange={(value) => {
-              showInClaude = value;
-              emit();
-            }}
-          />
-        {/snippet}
-      </SettingRow>
-    </SettingGroup>
-
-    <div class="flex flex-col gap-2">
-      <span class="field-label">{$t('Constraints')}</span>
-      <span class="field-help">
-        {$t('Optional requirements a model must meet for this lane to use it.')}
-      </span>
-      <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <label class="checkbox-field">
-          <Checkbox
-            checked={requireTools}
-            onchange={(checked) => {
-              requireTools = checked;
-              emit();
-            }}
-          />
-          <span>{$t('Require tools')}</span>
-        </label>
-        <label class="checkbox-field">
-          <Checkbox
-            checked={requireJson}
-            onchange={(checked) => {
-              requireJson = checked;
-              emit();
-            }}
-          />
-          <span>{$t('Require JSON')}</span>
-        </label>
-      </div>
-      <label class="field">
-        <span class="field-label">{$t('Max latency (ms)')}</span>
         <input
-          type="number"
-          min="1"
-          class="input-sm w-32"
-          value={maxLatency ?? ''}
-          oninput={(e) => {
-            const v = (e.currentTarget as HTMLInputElement).value;
-            maxLatency = v === '' ? null : Number(v);
+          name="primary"
+          class="input"
+          list={modelsListId}
+          value={primary}
+          oninput={(event) => {
+            primary = event.currentTarget.value;
             emit();
           }}
         />
+        <span class="field-help">
+          {$t('The model this lane uses first. Tried before any fallback.')}
+        </span>
       </label>
-    </div>
 
-    <label class="field flex flex-col gap-1">
-      <span class="field-label">{$t('Forced reasoning effort')}</span>
-      <EffortSelect
-        class="w-44"
-        data-testid="reasoning-effort"
-        value={reasoningEffort}
-        leading={{ value: '', label: $t('Unset (client decides)') }}
-        onchange={(value) => {
-          reasoningEffort = value as ReasoningEffort | '';
-          emit();
-        }}
-      />
-      <span class="field-help">
-        {$t('When set, overrides the client reasoning effort for every request on this lane.')}
-      </span>
-    </label>
+      <!-- Shared suggestion list for the primary + fallback comboboxes: other lanes
+       (labelled, so they read as tiers) followed by the model-alias catalog.
+       Empty when neither is loaded → the inputs behave as plain text fields. -->
+      <datalist id={modelsListId}>
+        {#each laneOptions as ln (ln)}
+          <option value={ln} label={$t('lane')}></option>
+        {/each}
+        {#each models as { alias, accounts, outputKind } (alias)}
+          <!-- label = the subscription account(s) backing this model (e.g. "default" /
+           "default, mylukin"); for configured providers with no account it falls
+           back to the provider name, so every option shows a source hint. -->
+          <option value={alias} label={modelLabel(alias, accounts, outputKind)}></option>
+        {/each}
+      </datalist>
 
-    {#if primaryEmpty}
-      <p class="alert-error" role="alert">
-        {$t('Primary is required and cannot be empty.')}
-      </p>
-    {/if}
+      <fieldset class="flex min-w-0 flex-col gap-2">
+        <legend class="field-label">{$t('Fallback (ordered)')}</legend>
+        <span class="field-help">
+          {$t('Tried top to bottom when the primary fails. Order is the try order.')}
+        </span>
+        {#if fallback.length === 0}
+          <p class="text-body text-ink-muted">
+            {$t('No fallback models yet. Add one below.')}
+          </p>
+        {/if}
+        <div class="flex gap-2">
+          <input
+            class="input min-w-0 flex-1"
+            placeholder={$t('model or lane')}
+            list={modelsListId}
+            data-testid="fallback-add-input"
+            bind:value={newFallback}
+          />
+          <button type="button" class="btn-secondary shrink-0" onclick={addFallback}
+            >{$t('Add fallback')}</button
+          >
+        </div>
+      </fieldset>
 
-    <div class="flex justify-end border-t border-border-hair pt-3">
-      <button
-        type="button"
-        class="btn-danger-outline"
-        disabled={!canDelete}
-        title={canDelete ? undefined : $t('The default lane cannot be deleted.')}
-        onclick={() => ondelete(initial.name)}>{$t('Delete')}</button
-      >
+      <div class="setting-rows">
+        <SettingRow
+          title={$t('Mix accounts by priority')}
+          help={$t(
+            'When on, every account behind the models listed directly in this lane (subscriptions, API keys, other providers) is used in one order by its priority — lower numbers first, and accounts with the same number share traffic. Lane names stay as fallbacks after them. Set priorities on the Providers page.',
+          )}
+        >
+          {#snippet control({ id, describedby, label })}
+            <Switch
+              {id}
+              aria-describedby={describedby}
+              {label}
+              checked={sharedPriority}
+              onchange={(value) => {
+                sharedPriority = value;
+                emit();
+              }}
+            />
+          {/snippet}
+        </SettingRow>
+        <SettingRow
+          title={$t('Show in Codex')}
+          help={$t(
+            'Codex App and CLI use the smallest context window across permitted models. Each model needs a known context size, streaming and tool support.',
+          )}
+        >
+          {#snippet control({ id, describedby, label })}
+            <Switch
+              {id}
+              aria-describedby={describedby}
+              {label}
+              checked={showInCodex}
+              onchange={(value) => {
+                showInCodex = value;
+                emit();
+              }}
+            />
+          {/snippet}
+        </SettingRow>
+        <SettingRow
+          title={$t('Show in Claude Code')}
+          help={`${$t('Enable gateway discovery in Claude Code and restart the CLI.')} CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1`}
+        >
+          {#snippet control({ id, describedby, label })}
+            <Switch
+              {id}
+              aria-describedby={describedby}
+              {label}
+              checked={showInClaude}
+              onchange={(value) => {
+                showInClaude = value;
+                emit();
+              }}
+            />
+          {/snippet}
+        </SettingRow>
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <span class="field-label">{$t('Constraints')}</span>
+        <span class="field-help">
+          {$t('Optional requirements a model must meet for this lane to use it.')}
+        </span>
+        <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
+          <label class="checkbox-field">
+            <Checkbox
+              checked={requireTools}
+              onchange={(checked) => {
+                requireTools = checked;
+                emit();
+              }}
+            />
+            <span>{$t('Require tools')}</span>
+          </label>
+          <label class="checkbox-field">
+            <Checkbox
+              checked={requireJson}
+              onchange={(checked) => {
+                requireJson = checked;
+                emit();
+              }}
+            />
+            <span>{$t('Require JSON')}</span>
+          </label>
+        </div>
+        <label class="field">
+          <span class="field-label">{$t('Max latency (ms)')}</span>
+          <input
+            type="number"
+            min="1"
+            class="input-sm w-32"
+            value={maxLatency ?? ''}
+            oninput={(e) => {
+              const v = (e.currentTarget as HTMLInputElement).value;
+              maxLatency = v === '' ? null : Number(v);
+              emit();
+            }}
+          />
+        </label>
+      </div>
+
+      <label class="field flex flex-col gap-1">
+        <span class="field-label">{$t('Forced reasoning effort')}</span>
+        <EffortSelect
+          class="w-44"
+          data-testid="reasoning-effort"
+          value={reasoningEffort}
+          leading={{ value: '', label: $t('Unset (client decides)') }}
+          onchange={(value) => {
+            reasoningEffort = value as ReasoningEffort | '';
+            emit();
+          }}
+        />
+        <span class="field-help">
+          {$t('When set, overrides the client reasoning effort for every request on this lane.')}
+        </span>
+      </label>
+
+      {#if primaryEmpty}
+        <p class="alert-error" role="alert">
+          {$t('Primary is required and cannot be empty.')}
+        </p>
+      {/if}
+
+      <div class="flex justify-end border-t border-border-hair pt-3">
+        <button
+          type="button"
+          class="btn-danger-outline"
+          disabled={!canDelete}
+          title={canDelete ? undefined : $t('The default lane cannot be deleted.')}
+          onclick={() => ondelete(initial.name)}>{$t('Delete')}</button
+        >
+      </div>
     </div>
   </div>
-</div>
+</Card>

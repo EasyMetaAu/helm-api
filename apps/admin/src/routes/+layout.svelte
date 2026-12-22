@@ -155,7 +155,7 @@
          table heads, the hero band and code blocks. -->
     <main
       data-canvas={$canvasActive ? 'true' : undefined}
-      class="flex-1 pb-[calc(3.5rem+env(safe-area-inset-bottom))] min-h-0 sm:overflow-y-auto sm:pb-0 {$canvasActive
+      class="flex-1 pb-[calc(3.5rem+env(safe-area-inset-bottom))] min-h-[calc(100dvh-3.5rem)] sm:min-h-0 sm:overflow-y-auto sm:pb-0 {$canvasActive
         ? 'bg-surface-canvas'
         : 'bg-surface'}"
     >
