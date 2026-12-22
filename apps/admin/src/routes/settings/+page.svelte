@@ -22,6 +22,7 @@
     type CleanupReport,
     getCleanupStatus,
     runCleanupNow,
+    type StorageStatus,
     vacuumDatabase,
   } from '$lib/api/cleanup.js';
   import {
@@ -210,6 +211,32 @@
   // ——— Data cleanup runtime actions (independent of the settings form Save) ———
   let lastRun = $state<CleanupReport | null>(null);
   let archives = $state<CleanupArchiveEntry[]>([]);
+  let storage = $state<StorageStatus>();
+  const storageMetrics = $derived(
+    storage
+      ? [
+          [$t('Database file'), formatBytes(storage.databaseBytes)],
+          [$t('Write-ahead log'), formatBytes(storage.walBytes)],
+          [$t('Free disk space'), formatBytes(storage.freeBytes)],
+          [
+            storage.incremental
+              ? $t('Reusable pages · incremental reclamation supported')
+              : $t('Reusable pages'),
+            formatBytes(storage.reusableBytes),
+          ],
+          [$t('Session transcripts · logical size'), formatBytes(storage.sessionBytes)],
+          [$t('Expired transcripts · logical size'), formatBytes(storage.expiredSessionBytes)],
+          [$t('Largest session · logical size'), formatBytes(storage.largestSessionBytes)],
+          [$t('Rolling target per session'), formatBytes(storage.sessionLimitBytes)],
+          [$t('Sessions'), storage.sessionCount],
+          [$t('Payload records'), storage.payloadRows],
+          [$t('Memory messages'), storage.memoryMessages],
+          [$t('Memory jobs'), storage.memoryJobs],
+        ]
+      : [],
+  );
+  let overdue = $state(false);
+  let running = $state(false);
   let cleaning = $state(false);
   let vacuuming = $state(false);
   let cleanupError = $state<string | null>(null);
@@ -224,12 +251,17 @@
       const status = await getCleanupStatus();
       lastRun = status.lastRun;
       archives = status.archives;
+      storage = status.storage;
+      overdue = status.overdue ?? false;
+      running = status.running ?? false;
     } catch {
       // Status is best-effort; the card still renders the form controls.
     }
   }
 
-  onMount(refreshCleanupStatus);
+  onMount(() => {
+    void refreshCleanupStatus();
+  });
 
   async function handleCleanNow(): Promise<void> {
     cleanupError = null;
@@ -717,7 +749,9 @@
             </SettingRow>
             <SettingRow
               title={$t('Run every (hours)')}
-              help={$t('Interval changes take effect on the next restart.')}
+              help={$t(
+                'Changes apply after saving. Overdue runs resume automatically after restart.',
+              )}
             >
               {#snippet control({ id, describedby })}
                 <input
@@ -808,6 +842,37 @@
       </Card>
 
       <!-- ——— Maintenance: runs now, never part of the save bar ——— -->
+      {#if storage || running || overdue || (lastRun && !lastRun.ok)}
+        <Card title={$t('Storage and cleanup')} span={CARD_SPAN} testid="cleanup-storage">
+          <div class="flex flex-col gap-4">
+            {#if running}<p role="status">{$t('Cleanup is running.')}</p>{/if}
+            {#if overdue}<Callout tone="danger">{$t('Automatic cleanup is overdue.')}</Callout>{/if}
+            {#if lastRun && !lastRun.ok}<Callout tone="danger"
+                >{$t('The last cleanup reported errors.')}</Callout
+              >{/if}
+            {#if storage}
+              {#if storage.pressure === 'paused'}
+                <Callout tone="danger"
+                  >{$t('Low disk space. Body capture is paused until space recovers.')}</Callout
+                >
+              {:else if storage.pressure === 'warning'}
+                <Callout tone="danger">{$t('Disk space is running low.')}</Callout>
+              {/if}
+              <dl class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {#each storageMetrics as metric (metric[0])}
+                  <div>
+                    <dt class="text-body text-ink-muted">{metric[0]}</dt>
+                    <dd class="font-medium tabular-nums text-ink">{metric[1]}</dd>
+                  </div>
+                {/each}
+              </dl>
+            {/if}
+            <button type="button" class="btn-secondary self-start" onclick={refreshCleanupStatus}
+              >{$t('Refresh')}</button
+            >
+          </div>
+        </Card>
+      {/if}
       <Card id="maintenance" title={$t('Maintenance actions')} span={CARD_SPAN}>
         <div class="flex flex-col gap-4">
           <p class="text-body text-ink-muted">

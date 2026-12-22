@@ -16,7 +16,8 @@ export function registerCleanupRoutes(app: Hono<AppEnv>, deps: AdminApiDeps): vo
       deps.cleanup.lastReport(),
       deps.cleanup.listArchives(),
     ]);
-    return c.json({ lastRun, archives });
+    const status = await deps.cleanup.status?.(lastRun);
+    return c.json({ lastRun, archives, ...status });
   });
 
   // Clean Now: run one pass immediately and return its report.

@@ -85,3 +85,23 @@ describe("cleanup admin routes", () => {
     expect((await app.request("/admin/api/cleanup/vacuum", { method: "POST" })).status).toBe(503);
   });
 });
+
+it("reports a missed sweep, occupied space and capture pressure even without archives", async () => {
+  const res = await appWith({
+    runNow: vi.fn(),
+    lastReport: async () => report,
+    vacuum: vi.fn(),
+    listArchives: async () => [],
+    resolveArchive: vi.fn(),
+    status: vi.fn().mockResolvedValue({
+      overdue: true,
+      running: false,
+      storage: { databaseBytes: 250, pressure: "paused" },
+    }),
+  }).request("/admin/api/cleanup");
+  expect(await res.json()).toMatchObject({
+    overdue: true,
+    running: false,
+    storage: { databaseBytes: 250, pressure: "paused" },
+  });
+});

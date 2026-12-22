@@ -15,6 +15,7 @@ import type {
   ResponseWorkAdmission,
   RouteOptions,
   StoredCleanupReport,
+  StoreSet,
   TelemetryStore,
 } from "@helm/core";
 import type {
@@ -460,6 +461,11 @@ export interface CleanupArchiveEntry {
 // live settings → archive → delete → persist report, VACUUM, archive listing) is
 // wired in server.ts; the route stays pure HTTP glue.
 export interface CleanupAccess {
+  status?: (last: StoredCleanupReport | null) => Promise<{
+    overdue: boolean;
+    running: boolean;
+    storage?: Awaited<ReturnType<NonNullable<StoreSet["storageStatus"]>>>;
+  }>;
   // Run ONE cleanup pass now (the manual "Clean Now" button). Same code path as the
   // scheduled tick. Returns the run report.
   runNow(): Promise<StoredCleanupReport>;

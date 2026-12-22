@@ -382,6 +382,7 @@ export const StoreConfigSchema = z.object({
   // env var name holding the Postgres connection string (supabase driver). A
   // reference only — the loader/factory resolves it at startup, never logged.
   url_env: z.string().min(1).optional(),
+  session_capture_max_mib: z.number().int().min(1).max(65536).optional(),
 });
 
 // Opt-in routing feedback from aggregated Agentic Signals. Disabled by default

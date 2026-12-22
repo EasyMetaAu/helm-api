@@ -181,6 +181,7 @@ export {
   type CleanupTableReport,
   runCleanup,
 } from "./cleanup/cleanup-runner.js";
+export { retentionDueAt, startRetentionScheduler } from "./cleanup/retention.js";
 export {
   CLEANUP_LAST_RUN_KEY,
   type CleanupTrigger,

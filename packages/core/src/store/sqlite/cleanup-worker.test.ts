@@ -166,3 +166,43 @@ it("prunes a large session while foreground writes progress and retained generat
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it("reads storage counters off the request thread without exposing bodies", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "helm-status-"));
+  const databasePath = join(dir, "helm.db");
+  const db = createSqliteDb(databasePath);
+  try {
+    const { readSqliteStorage } = await import("./cleanup-worker.js");
+    const stats = await readSqliteStorage({ databasePath, cutoff: 5, sessionLimitBytes: 100 });
+    expect(stats).toMatchObject({ sessionCount: 0, payloadRows: 0, sessionLimitBytes: 100 });
+  } finally {
+    db.$sqlite.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("isolates portal and admin list queries and aggregates from the gateway event loop", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "helm-reads-"));
+  const databasePath = join(dir, "helm.db");
+  const db = createSqliteDb(databasePath);
+  try {
+    const { createTelemetryReader } = await import("./telemetry-reader.js");
+    const reader = createTelemetryReader(databasePath);
+    try {
+      db.$sqlite
+        .prepare(
+          "INSERT INTO telemetry(id,request_id,api_key_id,decision_json,created_at) VALUES ('old','old','other','{}',1)",
+        )
+        .run();
+      const result = await reader.queryPage({ apiKeyId: "own", limit: 20, offset: 0 });
+      expect(result).toEqual({ rows: [], total: 0 });
+      expect((await reader.aggregate(0, 10, "day", 0, "own")).totals.requests).toBe(0);
+      expect((await reader.aggregate(0, 10, "day", 0, "other")).totals.requests).toBe(1);
+    } finally {
+      await reader.close();
+    }
+  } finally {
+    db.$sqlite.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -56,6 +56,7 @@ import type {
 } from "../ports.js";
 import { PERSISTED_SESSION_MAX_REVISIONS } from "../ports.js";
 import { selectStreamingSessionRevisions } from "../session-page.js";
+import { retiredSegment } from "../session-retention.js";
 import { likeContains } from "../sql-like.js";
 import {
   denormalizedDecisionCost,
@@ -186,6 +187,9 @@ export class SqliteTelemetryStore implements TelemetryStore {
     private readonly db: SqliteDb,
     private readonly genId: () => string = randomUUID,
     private readonly recoverSession?: (sessionRef: string) => Promise<number>,
+    readonly sessionCaptureLimitBytes = 1024 ** 3,
+    private readonly capturePaused: () => boolean = () => false,
+    private readonly rotateSession?: (sessionRef: string) => Promise<void>,
   ) {
     db.$sqlite.aggregate<Decimal | null>("helm_decimal_sum", {
       start: () => null,
@@ -213,6 +217,7 @@ export class SqliteTelemetryStore implements TelemetryStore {
       (request_id, generation, part, chunk_index, codec, raw_bytes, bytes, created_at)
       VALUES (@requestId, @generation, @part, @chunkIndex, @codec, @rawBytes, @bytes, @createdAt)`);
     const writeBatch = db.transaction((rows: readonly SessionBodyChunkInsert[]) => {
+      this.requireCaptureSpace();
       for (const row of rows) insert.run(row);
     });
     const batch: SessionBodyChunkInsert[] = [];
@@ -355,7 +360,7 @@ export class SqliteTelemetryStore implements TelemetryStore {
         `UPDATE session_revisions
             SET response_id = @responseId,
                 response_json = '',
-                body_bytes = @bodyBytes,
+                body_bytes = coalesce(body_bytes + @responseBytes,@bodyBytes),
                 response_body_generation = @responseBodyGeneration,
                 fidelity = @fidelity
           WHERE request_id = @requestId`,
@@ -446,11 +451,16 @@ export class SqliteTelemetryStore implements TelemetryStore {
       .run();
   }
 
+  private requireCaptureSpace() {
+    if (this.capturePaused()) throw new Error("capture paused for disk reserve");
+  }
   async upsertSessionRevision(input: UpsertSessionRevisionInput): Promise<void> {
+    this.requireCaptureSpace();
     // A persisted marker makes a multi-batch prune crash-safe. Reactivation waits for
     // the expired capture to finish, then starts a fresh root instead of reviving a
     // partially deleted revision chain.
     let resumedAfterPrune = false;
+    let rotate = false;
     const at = input.createdAt;
     const atMs = at.getTime();
     const storedBytes = Buffer.byteLength(
@@ -501,6 +511,12 @@ export class SqliteTelemetryStore implements TelemetryStore {
             .onConflictDoNothing()
             .run();
 
+          const current = this.db
+            .select({ revisionCount: sessions.revisionCount, storedBytes: sessions.storedBytes })
+            .from(sessions)
+            .where(eq(sessions.sessionRef, input.sessionRef))
+            .get();
+          if (!current) throw new Error("session row missing after insert");
           const existing = this.db
             .select({
               requestId: sessionRevisions.requestId,
@@ -520,6 +536,7 @@ export class SqliteTelemetryStore implements TelemetryStore {
                 ? Buffer.byteLength(responseJson, "utf8")
                 : 0;
             if (responseBytes === 0 || responseJson === null) return true;
+            rotate = current.storedBytes + responseBytes > this.sessionCaptureLimitBytes;
             this.db
               .update(sessions)
               .set({
@@ -532,6 +549,7 @@ export class SqliteTelemetryStore implements TelemetryStore {
               requestId: input.requestId,
               responseId: input.responseId ?? null,
               bodyBytes: storedBytes,
+              responseBytes,
               responseBodyGeneration: generation,
               fidelity: input.fidelity,
             });
@@ -552,16 +570,18 @@ export class SqliteTelemetryStore implements TelemetryStore {
             }
           }
 
-          const session = this.db
-            .select({ revisionCount: sessions.revisionCount })
-            .from(sessions)
-            .where(eq(sessions.sessionRef, input.sessionRef))
-            .get();
-          if (!session) throw new Error("session row missing after insert");
-          if (session.revisionCount >= PERSISTED_SESSION_MAX_REVISIONS) {
-            throw new Error("session capture limit exceeded");
-          }
-          const sequence = session.revisionCount + 1;
+          rotate =
+            current.revisionCount >= PERSISTED_SESSION_MAX_REVISIONS ||
+            current.storedBytes + storedBytes > this.sessionCaptureLimitBytes;
+          const sequence =
+            Number(
+              this.db.$sqlite
+                .prepare(
+                  "SELECT coalesce(max(sequence),0) FROM session_revisions WHERE session_ref=?",
+                )
+                .pluck()
+                .get(input.sessionRef),
+            ) + 1;
           this.sessionWriteStmts().insert.run({
             requestId: input.requestId,
             sessionRef: input.sessionRef,
@@ -582,7 +602,7 @@ export class SqliteTelemetryStore implements TelemetryStore {
             .update(sessions)
             .set({
               headRequestId: input.requestId,
-              revisionCount: sequence,
+              revisionCount: current.revisionCount + 1,
               storedBytes: sql`${sessions.storedBytes} + ${storedBytes}`,
               lastSeenAt: sql`max(${sessions.lastSeenAt}, ${atMs})`,
             })
@@ -610,9 +630,94 @@ export class SqliteTelemetryStore implements TelemetryStore {
           return true;
         })
         .immediate();
-      if (admitted) return;
+      if (admitted) {
+        if (rotate) {
+          if (this.rotateSession) await this.rotateSession(input.sessionRef);
+          else await this.trimSessionHistory(input.sessionRef);
+        }
+        return;
+      }
       resumedAfterPrune = true;
       await this.finishClaimedSessionPrune(input.sessionRef);
+    }
+  }
+
+  async trimSessionHistory(ref: string): Promise<void> {
+    const db = this.db.$sqlite;
+    // Read metadata before taking the writer lock. A foreground append, response
+    // backfill, or whole-session claim invalidates the planned cut.
+    const unlink = () => {
+      const current = this.db
+        .select({
+          count: sessions.revisionCount,
+          bytes: sessions.storedBytes,
+          head: sessions.headRequestId,
+        })
+        .from(sessions)
+        .where(eq(sessions.sessionRef, ref))
+        .get();
+      if (
+        !current ||
+        current.head === SESSION_PRUNE_MARKER ||
+        (current.count <= PERSISTED_SESSION_MAX_REVISIONS &&
+          current.bytes <= this.sessionCaptureLimitBytes)
+      )
+        return [];
+      const rows = this.db
+        .select({
+          requestId: sessionRevisions.requestId,
+          parentRequestId: sessionRevisions.parentRequestId,
+          bodyBytes: sessionRevisions.bodyBytes,
+          request: sessionRevisions.requestBodyGeneration,
+          response: sessionRevisions.responseBodyGeneration,
+        })
+        .from(sessionRevisions)
+        .where(eq(sessionRevisions.sessionRef, ref))
+        .orderBy(asc(sessionRevisions.sequence))
+        .all();
+      if (rows.at(-1)?.requestId !== current.head) return [];
+      const discard = retiredSegment(rows, this.sessionCaptureLimitBytes);
+      if (!discard.length) return [];
+      const bytes = discard.reduce((n, r) => n + (r.bodyBytes ?? 0), 0);
+      return db
+        .transaction(() => {
+          const changed = db
+            .prepare(
+              "UPDATE sessions SET revision_count=revision_count-?, stored_bytes=max(0,stored_bytes-?) WHERE session_ref=? AND revision_count=? AND stored_bytes=? AND head_request_id=?",
+            )
+            .run(discard.length, bytes, ref, current.count, current.bytes, current.head);
+          if (!changed.changes) return [];
+          const removed = this.db
+            .delete(sessionRevisions)
+            .where(
+              and(
+                eq(sessionRevisions.sessionRef, ref),
+                inArray(
+                  sessionRevisions.requestId,
+                  discard.map((r) => r.requestId),
+                ),
+              ),
+            )
+            .run();
+          if (removed.changes !== discard.length)
+            throw new Error("session retention changed while rotating");
+          return discard;
+        })
+        .immediate();
+    };
+    const remove = db.prepare(`DELETE FROM session_revision_body_chunks WHERE rowid IN (
+      SELECT rowid FROM session_revision_body_chunks WHERE request_id = ? AND generation = ? LIMIT ?
+    )`);
+    for (;;) {
+      const discard = unlink();
+      if (discard.length === 0) return;
+      for (const r of discard) {
+        for (const g of new Set([r.request, r.response])) {
+          if (g !== null)
+            await runBatchedPrune((limit) => remove.run(r.requestId, g, limit).changes);
+        }
+        await yieldToEventLoop();
+      }
     }
   }
 
@@ -857,6 +962,7 @@ export class SqliteTelemetryStore implements TelemetryStore {
             sessionRef: sessionRevisions.sessionRef,
             responseBodyStored: sql<number>`${sessionRevisions.responseJson} IS NOT NULL`,
             sequence: sessionRevisions.sequence,
+            parentRequestId: sessionRevisions.parentRequestId,
             fidelity: sessionRevisions.fidelity,
             createdAt: sessionRevisions.createdAt,
           })
@@ -864,6 +970,7 @@ export class SqliteTelemetryStore implements TelemetryStore {
           .where(eq(sessionRevisions.requestId, requestId))
           .get();
         if (!row) return null;
+        const after = row.parentRequestId === null && row.sequence > 1 ? row.sequence - 1 : 0;
         const recovery = this.db
           .select({
             bytes: sql<number | null>`CASE
@@ -888,6 +995,7 @@ export class SqliteTelemetryStore implements TelemetryStore {
             and(
               eq(sessionRevisions.sessionRef, row.sessionRef),
               lte(sessionRevisions.sequence, row.sequence),
+              gt(sessionRevisions.sequence, after),
             ),
           )
           .get();
@@ -897,6 +1005,7 @@ export class SqliteTelemetryStore implements TelemetryStore {
           requestId: row.requestId,
           sessionRef: row.sessionRef,
           responseBodyStored: Boolean(row.responseBodyStored),
+          ...(after > 0 ? { recoveryAfterSequence: after } : {}),
           recoveryWireBytes:
             recovery?.bytes !== null &&
             Number.isSafeInteger(recoveryWireBytes) &&
@@ -1362,6 +1471,7 @@ export class SqliteTelemetryStore implements TelemetryStore {
   }
 
   async insertPayload(input: InsertPayloadInput): Promise<void> {
+    this.requireCaptureSpace();
     // Payload row + its blobs commit atomically (a half-written row would fail to
     // rehydrate). better-sqlite3 nests via savepoints, so this is safe inside the
     // batch transaction below too.
@@ -1370,6 +1480,7 @@ export class SqliteTelemetryStore implements TelemetryStore {
 
   // Batch payload upsert (perf): all rows in ONE transaction = ONE commit.
   async insertPayloads(inputs: InsertPayloadInput[]): Promise<void> {
+    this.requireCaptureSpace();
     if (inputs.length === 0) return;
     this.db.$sqlite.transaction(() => {
       for (const input of inputs) this.writePayloadRaw(input);
@@ -1379,6 +1490,7 @@ export class SqliteTelemetryStore implements TelemetryStore {
   async beginPayloadResponse(
     input: Omit<InsertPayloadInput, "responseJson">,
   ): Promise<PayloadResponseWriter> {
+    this.requireCaptureSpace();
     const generation = randomUUID();
     this.db.$sqlite.transaction(() => {
       if (this.stmts().get.get(input.requestId)) throw new Error("payload request already exists");
@@ -1396,6 +1508,7 @@ export class SqliteTelemetryStore implements TelemetryStore {
         .run();
     return createPayloadResponseWriter({
       write: async (chunk) => {
+        this.requireCaptureSpace();
         this.db
           .insert(requestPayloadResponseChunks)
           .values({ ...chunk, requestId: input.requestId, generation })

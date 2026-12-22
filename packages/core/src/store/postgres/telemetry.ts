@@ -50,6 +50,7 @@ import type {
 } from "../ports.js";
 import { PERSISTED_SESSION_MAX_REVISIONS } from "../ports.js";
 import { selectStreamingSessionRevisions } from "../session-page.js";
+import { retiredSegment } from "../session-retention.js";
 import { likeContains } from "../sql-like.js";
 import {
   denormalizedDecisionCost,
@@ -195,6 +196,7 @@ export class PgTelemetryStore implements TelemetryStore {
   constructor(
     private readonly db: PgDb,
     private readonly genId: () => string = randomUUID,
+    readonly sessionCaptureLimitBytes = 1024 ** 3,
   ) {}
 
   private async stageSessionBodyChunks(
@@ -325,6 +327,7 @@ export class PgTelemetryStore implements TelemetryStore {
       "utf8",
     );
     let resumedAfterPrune = false;
+    let rotate = false;
     for (;;) {
       const existingSession = await this.db
         .select({ headRequestId: sessions.headRequestId })
@@ -372,6 +375,7 @@ export class PgTelemetryStore implements TelemetryStore {
           await tx
             .select({
               revisionCount: sessions.revisionCount,
+              storedBytes: sessions.storedBytes,
               headRequestId: sessions.headRequestId,
             })
             .from(sessions)
@@ -399,6 +403,7 @@ export class PgTelemetryStore implements TelemetryStore {
               ? Buffer.byteLength(input.responseJson, "utf8")
               : 0;
           if (responseBytes === 0) return true;
+          rotate = lockedSession.storedBytes + responseBytes > this.sessionCaptureLimitBytes;
           await tx
             .update(sessions)
             .set({
@@ -411,7 +416,7 @@ export class PgTelemetryStore implements TelemetryStore {
             .set({
               responseId: input.responseId ?? null,
               responseJson: "",
-              bodyBytes: storedBytes,
+              bodyBytes: sql`coalesce(${sessionRevisions.bodyBytes} + ${responseBytes},${storedBytes})`,
               responseBodyGeneration: generation,
               fidelity: input.fidelity,
             })
@@ -419,6 +424,9 @@ export class PgTelemetryStore implements TelemetryStore {
           return true;
         }
 
+        rotate =
+          lockedSession.storedBytes + storedBytes > this.sessionCaptureLimitBytes ||
+          lockedSession.revisionCount >= PERSISTED_SESSION_MAX_REVISIONS;
         const parentRequestId = resumedAfterPrune ? null : input.parentRequestId;
         if (parentRequestId !== null) {
           const parent = await tx
@@ -429,7 +437,14 @@ export class PgTelemetryStore implements TelemetryStore {
           if (!parent[0] || parent[0].sessionRef !== input.sessionRef)
             throw new Error("session parent mismatch");
         }
-        const updated = await tx
+        const [tail] = await tx
+          .select({ sequence: sessionRevisions.sequence })
+          .from(sessionRevisions)
+          .where(eq(sessionRevisions.sessionRef, input.sessionRef))
+          .orderBy(desc(sessionRevisions.sequence))
+          .limit(1);
+        const sequence = (tail?.sequence ?? 0) + 1;
+        await tx
           .update(sessions)
           .set({
             headRequestId: input.requestId,
@@ -437,15 +452,7 @@ export class PgTelemetryStore implements TelemetryStore {
             storedBytes: sql`${sessions.storedBytes} + ${storedBytes}`,
             lastSeenAt: sql`GREATEST(${sessions.lastSeenAt}, ${at})`,
           })
-          .where(
-            and(
-              eq(sessions.sessionRef, input.sessionRef),
-              lt(sessions.revisionCount, PERSISTED_SESSION_MAX_REVISIONS),
-            ),
-          )
-          .returning();
-        const sequence = updated[0]?.revisionCount;
-        if (sequence === undefined) throw new Error("session row missing after insert");
+          .where(eq(sessions.sessionRef, input.sessionRef));
         await tx.insert(sessionRevisions).values({
           requestId: input.requestId,
           sessionRef: input.sessionRef,
@@ -481,9 +488,80 @@ export class PgTelemetryStore implements TelemetryStore {
         }
         return true;
       });
-      if (admitted) return;
+      if (admitted) {
+        if (rotate) await this.trimSessionHistory(input.sessionRef);
+        return;
+      }
       await this.finishClaimedSessionPrune(input.sessionRef, Number.MAX_SAFE_INTEGER);
       resumedAfterPrune = true;
+    }
+  }
+
+  private async trimSessionHistory(ref: string): Promise<void> {
+    for (;;) {
+      const discard = await this.db.transaction(async (tx) => {
+        const [current] = await tx
+          .select({
+            count: sessions.revisionCount,
+            bytes: sessions.storedBytes,
+            head: sessions.headRequestId,
+          })
+          .from(sessions)
+          .where(eq(sessions.sessionRef, ref))
+          .for("update");
+        if (
+          !current ||
+          current.head === SESSION_PRUNE_MARKER ||
+          (current.count <= PERSISTED_SESSION_MAX_REVISIONS &&
+            current.bytes <= this.sessionCaptureLimitBytes)
+        )
+          return [];
+        const rows = await tx
+          .select({
+            requestId: sessionRevisions.requestId,
+            parentRequestId: sessionRevisions.parentRequestId,
+            bodyBytes: sessionRevisions.bodyBytes,
+            request: sessionRevisions.requestBodyGeneration,
+            response: sessionRevisions.responseBodyGeneration,
+          })
+          .from(sessionRevisions)
+          .where(eq(sessionRevisions.sessionRef, ref))
+          .orderBy(asc(sessionRevisions.sequence));
+        if (rows.at(-1)?.requestId !== current.head) return [];
+        const retired = retiredSegment(rows, this.sessionCaptureLimitBytes);
+        if (!retired.length) return [];
+        const bytes = retired.reduce((n, r) => n + (r.bodyBytes ?? 0), 0);
+        await tx.delete(sessionRevisions).where(
+          and(
+            eq(sessionRevisions.sessionRef, ref),
+            inArray(
+              sessionRevisions.requestId,
+              retired.map((r) => r.requestId),
+            ),
+          ),
+        );
+        await tx
+          .update(sessions)
+          .set({
+            revisionCount: current.count - retired.length,
+            storedBytes: Math.max(0, current.bytes - bytes),
+          })
+          .where(eq(sessions.sessionRef, ref));
+        return retired;
+      });
+      if (!discard.length) return;
+      for (const row of discard) {
+        const generations = [row.request, row.response].filter((g): g is string => g !== null);
+        if (generations.length)
+          await this.db
+            .delete(sessionRevisionBodyChunks)
+            .where(
+              and(
+                eq(sessionRevisionBodyChunks.requestId, row.requestId),
+                inArray(sessionRevisionBodyChunks.generation, generations),
+              ),
+            );
+      }
     }
   }
 
@@ -704,6 +782,7 @@ export class PgTelemetryStore implements TelemetryStore {
         sessionRef: sessionRevisions.sessionRef,
         responseBodyStored: sql<boolean>`${sessionRevisions.responseJson} IS NOT NULL`,
         sequence: sessionRevisions.sequence,
+        parentRequestId: sessionRevisions.parentRequestId,
         fidelity: sessionRevisions.fidelity,
         createdAt: sessionRevisions.createdAt,
       })
@@ -712,6 +791,7 @@ export class PgTelemetryStore implements TelemetryStore {
       .limit(1);
     const row = rows[0];
     if (!row) return null;
+    const after = row.parentRequestId === null && row.sequence > 1 ? row.sequence - 1 : 0;
     const recoveryRows = await this.db
       .select({
         bytes: sql<number>`sum(${sessionRevisionWireBytes})`,
@@ -722,6 +802,7 @@ export class PgTelemetryStore implements TelemetryStore {
         and(
           eq(sessionRevisions.sessionRef, row.sessionRef),
           lte(sessionRevisions.sequence, row.sequence),
+          gt(sessionRevisions.sequence, after),
         ),
       );
     const recoveryWireBytes = Number(recoveryRows[0]?.bytes);
@@ -730,6 +811,7 @@ export class PgTelemetryStore implements TelemetryStore {
       requestId: row.requestId,
       sessionRef: row.sessionRef,
       responseBodyStored: row.responseBodyStored,
+      ...(after > 0 ? { recoveryAfterSequence: after } : {}),
       recoveryWireBytes:
         Number.isSafeInteger(recoveryWireBytes) && recoveryWireBytes >= 0
           ? recoveryWireBytes
