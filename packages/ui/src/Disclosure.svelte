@@ -28,6 +28,7 @@
     density = 'row',
     testid,
     triggerTestid,
+    keepMounted = false,
     children,
   }: {
     /** Plain header text. Optional when a `header` snippet is given. */
@@ -46,6 +47,11 @@
     testid?: string;
     /** Test id of the header button (the element that carries `aria-expanded`). */
     triggerTestid?: string;
+    /**
+     * Keep the content in the DOM while folded (hidden), for a short trace whose parts must
+     * stay findable (tests, find-in-page, print). Big raw bodies leave this off.
+     */
+    keepMounted?: boolean;
     children: Snippet;
   } = $props();
 
@@ -75,7 +81,7 @@
         ? 'text-ink-body'
         : 'text-ink-strong hover:bg-canvas'}"
     aria-expanded={open}
-    aria-controls={open ? panelId : undefined}
+    aria-controls={open || keepMounted ? panelId : undefined}
     onclick={() => (open = !open)}
   >
     <svg
@@ -101,11 +107,12 @@
       <span class="shrink-0 text-caption tabular-nums text-ink-muted">{summary}</span>
     {/if}
   </button>
-  {#if open}
+  {#if open || keepMounted}
     <div
       id={panelId}
       role="region"
       aria-labelledby={buttonId}
+      hidden={!open}
       class={inline ? '' : 'px-1 pt-1 pb-3'}
     >
       {@render children()}

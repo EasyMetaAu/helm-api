@@ -232,8 +232,10 @@ describe('entity links', () => {
     expect(listKeys).not.toHaveBeenCalled();
   });
 
-  it('also links the lanes and the matched rule inside the route timeline', () => {
+  it('also links the lanes and the matched rule inside the route timeline', async () => {
     open(detail());
+    // the step-by-step timeline is folded under the routing stage; a person opens it first
+    await fireEvent.click(screen.getByTestId('stage-steps-toggle'));
     const lanes = screen.getByTestId('chain-lanes');
     expect(within(lanes).getAllByRole('link')[0]).toHaveAttribute('href', '/lanes?lane=premium');
     expect(within(screen.getByTestId('chain-policy')).getByRole('link')).toHaveAttribute(

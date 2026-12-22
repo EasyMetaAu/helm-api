@@ -7,6 +7,7 @@
   import type { RequestDetail } from '$lib/api/requests.js';
   import { attemptCodeLabel } from '$lib/format/attempt-codes.js';
   import { t } from '$lib/i18n';
+  import { routeSentence } from '@helm/ui';
 
   // `headline` is the one-line outcome. The request detail page shows that sentence in its
   // hero band instead, so it renders this block with `headline={false}`: only the
@@ -31,81 +32,66 @@
   );
 </script>
 
-<section
-  class="space-y-2 break-words text-body"
-  aria-labelledby={headline ? 'routing-summary-title' : undefined}
-  data-testid="routing-explanation"
->
-  {#if headline}
-    <h2 id="routing-summary-title" class="section-header">{$t('What happened')}</h2>
-    <p class="font-medium text-ink-strong" role="status">
-      {#if d.stream_outcome === 'client_aborted'}
-        {$t('The client disconnected before the response completed.')}
-      {:else if d.status === 'error' && restrictedAttempt}
-        {$t('OpenAI blocked Codex usage for {account}.', {
-          account: d.serving_account
-            ? servingAccountLabel(d.serving_account, $accountPrivacy)
-            : '—',
-        })}
-      {:else if d.status === 'error' || (d.stream_outcome && d.stream_outcome !== 'completed')}
-        {$t('The response did not complete. Check the execution details below.')}
-      {:else if delivered && d.final_model}
-        {#if earlierFailure}
-          {$t('An earlier attempt failed; {model} completed the response.', {
-            model: d.final_model,
+{#if headline || (d.status === 'error' && restrictedAttempt)}
+  <section
+    class="space-y-2 break-words text-body"
+    aria-labelledby={headline ? 'routing-summary-title' : undefined}
+    data-testid="routing-explanation"
+  >
+    {#if headline}
+      <h2 id="routing-summary-title" class="section-header">{$t('What happened')}</h2>
+      <p class="font-medium text-ink-strong" role="status">
+        {#if d.stream_outcome === 'client_aborted'}
+          {$t('The client disconnected before the response completed.')}
+        {:else if d.status === 'error' && restrictedAttempt}
+          {$t('OpenAI blocked Codex usage for {account}.', {
+            account: d.serving_account
+              ? servingAccountLabel(d.serving_account, $accountPrivacy)
+              : '—',
           })}
+        {:else if d.status === 'error' || (d.stream_outcome && d.stream_outcome !== 'completed')}
+          {$t('The response did not complete. Check the execution details below.')}
+        {:else if delivered && d.final_model}
+          {#if earlierFailure}
+            {$t('An earlier attempt failed; {model} completed the response.', {
+              model: d.final_model,
+            })}
+          {:else}
+            {$t('{model} completed the response.', { model: d.final_model })}
+          {/if}
+        {:else if d.final_model && d.status === 'ok'}
+          {$t('The request succeeded; stream completion was not recorded.')}
         {:else}
-          {$t('{model} completed the response.', { model: d.final_model })}
+          {$t('No completion evidence was recorded.')}
         {/if}
-      {:else if d.final_model && d.status === 'ok'}
-        {$t('The request succeeded; stream completion was not recorded.')}
-      {:else}
-        {$t('No completion evidence was recorded.')}
-      {/if}
-    </p>
-  {/if}
-  {#if d.status === 'error' && restrictedAttempt}
-    <p class="text-ink-body">
-      {$t(
-        'OpenAI treated this request as Codex BYOK and rejected it because of the organization’s monthly API Credits benefit. This does not mean all requests using this key will fail; the recorded error does not show which request detail triggered this classification.',
-      )}
-    </p>
-    <p class="text-ink-body">
-      {$t(
-        'An organization owner can review the benefit in OpenAI billing. Cancelling it changes billing benefits; use another eligible key if you want to keep it.',
-      )}
-      <a
-        class="link underline"
-        href="https://platform.openai.com/settings/organization/billing/overview"
-        target="_blank"
-        rel="noopener noreferrer">{$t('OpenAI organization billing')}</a
-      >
-    </p>
-  {/if}
-  {#if delivered && earlierFailure}
-    <p class="text-ink-body">
-      {earlierFailure.model}:
-      <span>{$t(attemptCodeLabel(earlierFailure.error_class ?? earlierFailure.outcome))}</span>
-    </p>
-  {/if}
-  <p class="text-ink-body">
-    {#if d.policy_reason === 'stateful Responses continuation'}
-      {$t('This conversation must continue with the provider holding its state.')}
-    {:else if d.policy_reason === 'explicit model passthrough'}
-      {$t('The client chose an exact model; Helm passed the request to it.')}
-    {:else if d.matched_policy}
-      {$t('Policy {policy} selected lane {lane}.', {
-        policy: d.matched_policy,
-        lane: d.lane || '—',
-      })}
-    {:else if d.lane && d.classifier_output.decided_by === 'fallback'}
-      {$t('Classification used the fallback lane: {lane}.', { lane: d.lane })}
-    {:else if d.lane && d.classifier_output.decided_by === 'rules'}
-      {$t('Routing rules selected lane {lane}.', { lane: d.lane })}
-    {:else if d.lane && d.classifier_output.decided_by === 'eval'}
-      {$t('The classifier model selected lane {lane}.', { lane: d.lane })}
-    {:else if d.lane}
-      {$t('Recorded lane: {lane}.', { lane: d.lane })}
+      </p>
     {/if}
-  </p>
-</section>
+    {#if d.status === 'error' && restrictedAttempt}
+      <p class="text-ink-body">
+        {$t(
+          'OpenAI treated this request as Codex BYOK and rejected it because of the organization’s monthly API Credits benefit. This does not mean all requests using this key will fail; the recorded error does not show which request detail triggered this classification.',
+        )}
+      </p>
+      <p class="text-ink-body">
+        {$t(
+          'An organization owner can review the benefit in OpenAI billing. Cancelling it changes billing benefits; use another eligible key if you want to keep it.',
+        )}
+        <a
+          class="link underline"
+          href="https://platform.openai.com/settings/organization/billing/overview"
+          target="_blank"
+          rel="noopener noreferrer">{$t('OpenAI organization billing')}</a
+        >
+      </p>
+    {/if}
+    {#if headline}
+      {#if delivered && earlierFailure}
+        <p class="text-ink-body">
+          {earlierFailure.model}:
+          <span>{$t(attemptCodeLabel(earlierFailure.error_class ?? earlierFailure.outcome))}</span>
+        </p>
+      {/if}
+      <p class="text-ink-body">{routeSentence(d, $t)}</p>
+    {/if}
+  </section>
+{/if}

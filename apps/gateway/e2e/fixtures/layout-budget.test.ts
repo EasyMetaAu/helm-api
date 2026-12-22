@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   boxesInFold,
+  evaluateLayout,
   headingInFold,
+  type LayoutSnapshot,
+  narrowCards,
   type Rect,
   sharedRowPairs,
   unequalTiles,
@@ -87,6 +90,71 @@ describe("unequalTiles", () => {
   it("accepts zero or one tile", () => {
     expect(unequalTiles([])).toBe(false);
     expect(unequalTiles([500])).toBe(false);
+  });
+});
+
+describe("narrowCards", () => {
+  it("accepts cards at least 22rem (352px) wide, with 1px of rounding", () => {
+    expect(
+      narrowCards([
+        { id: "a", width: 352 },
+        { id: "b", width: 351.5 },
+        { id: "c", width: 900 },
+      ]),
+    ).toEqual([]);
+  });
+
+  it("names a card squeezed below 22rem", () => {
+    expect(
+      narrowCards([
+        { id: "trend", width: 700 },
+        { id: "share", width: 280 },
+      ]),
+    ).toEqual(["share (280px)"]);
+  });
+
+  it("lets a card that fills its whole row be as narrow as the phone makes it", () => {
+    expect(
+      narrowCards([
+        { id: "one column", width: 326, fillsRow: true },
+        { id: "squeezed", width: 326, fillsRow: false },
+      ]),
+    ).toEqual(["squeezed (326px)"]);
+  });
+});
+
+describe("evaluateLayout on a card-grid page", () => {
+  const base: LayoutSnapshot = {
+    sections: [],
+    boxes: Array.from({ length: 9 }, (_, i) => ({
+      id: `card-${i}`,
+      top: 10,
+      width: 400,
+      height: 120,
+    })),
+    cards: [{ id: "a", width: 600 }],
+    cardGrid: true,
+    tileGrids: [],
+    overflowing: [],
+    smallText: [],
+    headingTops: [120],
+  };
+
+  it("lets cards be the boxes: the first-screen box budget does not apply", () => {
+    expect(evaluateLayout(base)).toEqual([]);
+    expect(evaluateLayout({ ...base, cardGrid: false })).toEqual([
+      "9 bordered boxes in the first 900px (budget 4)",
+    ]);
+  });
+
+  it("still flags a card that is too narrow and a missing heading", () => {
+    const squeezed = evaluateLayout({
+      ...base,
+      cards: [{ id: "share", width: 300 }],
+      headingTops: [],
+    });
+    expect(squeezed).toContain("card narrower than 22rem: share (300px)");
+    expect(squeezed).toContain("no section heading in the first 600px");
   });
 });
 

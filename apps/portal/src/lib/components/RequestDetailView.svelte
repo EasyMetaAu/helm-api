@@ -2,6 +2,9 @@
   import {
     buildConclusion,
     Callout,
+    Card,
+    CardGrid,
+    routeNote,
     EmptyState,
     FactGrid,
     findNeighbors,
@@ -10,7 +13,6 @@
     parseFromTarget,
     RequestHero,
     resolveDetailTab,
-    Section,
     shortenIdentifier,
     tabSearch,
     Tabs,
@@ -854,6 +856,7 @@
 <Page
   title={$t('Request trail')}
   testid="request-detail"
+  canvas
   back={{ href: backTo, label: $t('Back to requests'), testid: 'back-to-requests' }}
 >
   {#snippet meta()}{#if data.detail}{@render pageMeta(data.detail)}{/if}{/snippet}
@@ -905,47 +908,53 @@
       <RequestHero tone={conclusion.tone} text={conclusion.text} note={conclusion.note} {stats} />
     {/if}
 
-    <Section title={$t('How it was routed')} testid="route-panel">
-      <RoutingSummary detail={d} headline={false} />
-      <DecisionChain detail={d} />
-    </Section>
-
-    <Section title={$t('Details')} testid="request-summary">
-      <FactGrid items={detailFacts} min="21rem" copyLabel={$t('Copy')} />
-    </Section>
-
-    <Section title={$t('Cost and usage')} testid="usage-summary">
-      <div class="flex flex-col gap-6">
-        <CostBreakdown
-          cost={d.cost_breakdown}
-          measurement={d.usage.measurement}
-          apiEquivalent={d.serving_account !== null}
-        />
-        <TokenUsage usage={d.usage} skip={['input', 'output']}>
-          <!-- Throughput: true TPS and its denominator (the generation window). Both '—' for a
-               non-streaming response, which is distinct from a measured 0. -->
-          <FactGrid items={throughput} min="13rem" testid="throughput" />
-        </TokenUsage>
-      </div>
-    </Section>
-
-    <Section title={$t('Content')}>
-      <div class="flex flex-col gap-4">
-        <Tabs
-          items={tabs}
-          active={activeTab}
-          onselect={selectTab}
-          label={$t('Request content')}
-          idPrefix="request-detail"
-        />
-        <div
-          role="tabpanel"
-          id="request-detail-panel"
-          aria-labelledby="request-detail-tab-{activeTab}"
-        >
-          {@render contentPanel(d, activeTab)}
+    <!-- Canvas + cards, the same as the admin page: the routing stage first, then the facts and
+         the cost side by side on a wide page, then the content. -->
+    <CardGrid>
+      <Card title={$t('How it was routed')} meta={routeNote(d, $t)} testid="route-panel">
+        <div class="flex flex-col gap-4">
+          <RoutingSummary detail={d} headline={false} />
+          <DecisionChain detail={d} />
         </div>
-      </div>
-    </Section>
+      </Card>
+
+      <Card title={$t('Details')} testid="request-summary" span={{ base: 12, lg: 6 }}>
+        <FactGrid items={detailFacts} min="21rem" copyLabel={$t('Copy')} />
+      </Card>
+
+      <Card title={$t('Cost and usage')} testid="usage-summary" span={{ base: 12, lg: 6 }}>
+        <div class="flex flex-col gap-6">
+          <CostBreakdown
+            cost={d.cost_breakdown}
+            measurement={d.usage.measurement}
+            apiEquivalent={d.serving_account !== null}
+          />
+          <TokenUsage usage={d.usage} skip={['input', 'output']}>
+            <!-- Throughput: true TPS and its denominator (the generation window). Both '—' for a
+                 non-streaming response, which is distinct from a measured 0. -->
+            <FactGrid items={throughput} min="13rem" testid="throughput" />
+          </TokenUsage>
+        </div>
+      </Card>
+
+      <Card title={$t('Content')}>
+        <div class="flex flex-col gap-4">
+          <Tabs
+            items={tabs}
+            active={activeTab}
+            onselect={selectTab}
+            label={$t('Request content')}
+            idPrefix="request-detail"
+          />
+          <div
+            role="tabpanel"
+            id="request-detail-panel"
+            aria-labelledby="request-detail-tab-{activeTab}"
+          >
+            {@render contentPanel(d, activeTab)}
+          </div>
+        </div>
+      </Card>
+    </CardGrid>
   {/if}
 </Page>

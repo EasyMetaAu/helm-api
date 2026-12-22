@@ -4,6 +4,7 @@
   import { base } from "$app/paths";
   import { goto } from "$app/navigation";
   import { page } from "$app/stores";
+  import { canvasActive } from "@helm/ui";
   import { initI18n, t } from "$lib/i18n";
   import KeyMenu from "$lib/components/KeyMenu.svelte";
   import LocaleSwitcher from "$lib/components/LocaleSwitcher.svelte";
@@ -75,7 +76,9 @@
     </header>
 
     <main
-      class="px-4 py-6 pb-[calc(3.5rem+env(safe-area-inset-bottom)+1.5rem)] sm:px-6 sm:pb-6 lg:px-8"
+      class="px-4 py-6 pb-[calc(3.5rem+env(safe-area-inset-bottom)+1.5rem)] sm:px-6 sm:pb-6 lg:px-8 {$canvasActive
+        ? 'bg-surface-canvas'
+        : ''}"
     >
       {@render children()}
     </main>

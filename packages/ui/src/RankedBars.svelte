@@ -50,16 +50,14 @@
   <ul
     aria-label={label}
     data-testid="{testid}-list"
-    class="grid gap-x-4 gap-y-3 [grid-template-columns:minmax(0,1fr)_auto_auto] @min-[40rem]:[grid-template-columns:fit-content(24rem)_minmax(6rem,1fr)_3rem_4.5rem]"
+    class="grid gap-x-3 gap-y-2 [grid-template-columns:minmax(0,1fr)_auto_auto] @min-[40rem]:gap-x-4 @min-[40rem]:gap-y-3 @min-[40rem]:[grid-template-columns:fit-content(24rem)_minmax(6rem,1fr)_3rem_4.5rem]"
   >
     {#each rows as row (row.name)}
       <li
         data-testid="{testid}-row"
-        class="grid items-center gap-y-1 [grid-column:1/-1] [grid-template-columns:subgrid]"
+        class="grid items-center gap-y-0.5 [grid-column:1/-1] [grid-template-columns:subgrid]"
       >
-        <span
-          class="flex min-w-0 items-start gap-2 [grid-column:1/-1] @min-[40rem]:[grid-column:auto]"
-        >
+        <span class="flex min-w-0 items-start gap-2">
           {#if row.color}
             <span
               data-testid="{testid}-dot"
@@ -74,7 +72,10 @@
             class="min-w-0 break-words text-body leading-snug text-ink-strong">{row.name}</span
           >
         </span>
-        <span class="h-2 min-w-0 overflow-hidden rounded-full bg-neutral-soft" aria-hidden="true">
+        <span
+          class="order-last h-1.5 min-w-0 overflow-hidden rounded-full bg-neutral-soft [grid-column:1/-1] @min-[40rem]:order-none @min-[40rem]:h-2 @min-[40rem]:[grid-column:auto]"
+          aria-hidden="true"
+        >
           <span
             data-testid="{testid}-bar"
             class="block h-full rounded-full"

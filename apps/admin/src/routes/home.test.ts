@@ -342,13 +342,13 @@ describe('overview dashboard layout', () => {
     }
     const tokens = screen.getByTestId('stat-tokens');
     expect(tokens).toHaveTextContent('1.5K');
-    expect(tokens).toHaveTextContent('Input');
-    expect(tokens).toHaveTextContent('1K');
-    expect(tokens).toHaveTextContent('Output');
-    expect(tokens).toHaveTextContent('500');
-    expect(tokens).toHaveTextContent('Cached');
-    expect(tokens).toHaveTextContent('400');
-    expect(tokens).toHaveTextContent('Hit rate: 40%');
+    // Two short lines that fit a narrow cell; the full wording is the hover text.
+    expect(tokens).toHaveTextContent('In 1K · Out 500');
+    expect(tokens).toHaveTextContent('Cached 400 (40%)');
+    expect(within(tokens).getByText(/Cached 400/)).toHaveAttribute(
+      'title',
+      expect.stringContaining('Hit rate: 40%'),
+    );
     // The speed keeps its unit beside the number, and the success rate its error count.
     expect(screen.getByTestId('stat-avg-tps')).toHaveTextContent('41.5');
     expect(screen.getByTestId('stat-avg-tps')).toHaveTextContent('tok/s');
@@ -367,9 +367,10 @@ describe('overview dashboard layout', () => {
 
     const requests = screen.getByTestId('stat-requests');
     const up = within(requests).getByText(/32%/);
-    expect(up).toHaveTextContent("32% vs yesterday's full day");
+    // Short on the card; the baseline and the exact comparison are the hover text.
+    expect(up).toHaveTextContent(/^32% vs yesterday$/);
     expect(up).toHaveAttribute('data-trend', 'up');
-    expect(up).toHaveAttribute('title', 'Yesterday: 150');
+    expect(up).toHaveAttribute('title', "Yesterday: 150 · vs yesterday's full day");
     expect(within(screen.getByTestId('stat-spend')).getByText(/8%/)).toHaveAttribute(
       'data-trend',
       'down',
@@ -541,15 +542,31 @@ describe('overview dashboard layout', () => {
     ]);
   });
 
-  it('puts the trend and tokens by model in one section row: stacked, or 3:2 on a wide page', () => {
+  it('lays the trend (8 of 12 columns) beside tokens by model (4) on one card grid', () => {
     render(HomePage, { data: withModels(7) });
 
-    const row = screen.getByTestId('charts-row');
-    expect(row).toHaveAttribute('data-ui', 'section-row');
-    expect([...row.children].map((el) => el.getAttribute('data-testid'))).toEqual([
-      'trend-card',
-      'model-share-card',
-    ]);
+    const grid = screen.getByTestId('overview-grid');
+    expect(grid).toHaveAttribute('data-ui', 'card-grid');
+    const trend = screen.getByTestId('trend-card');
+    const share = screen.getByTestId('model-share-card');
+    expect(trend.parentElement).toBe(share.parentElement);
+    expect(trend).toHaveAttribute('data-ui', 'card');
+    // stacked first (12 columns each), side by side once the page is 64rem wide
+    expect(trend.style.getPropertyValue('--span')).toBe('12');
+    expect(trend.style.getPropertyValue('--span-lg')).toBe('8');
+    expect(share.style.getPropertyValue('--span')).toBe('12');
+    expect(share.style.getPropertyValue('--span-lg')).toBe('4');
+    expect(trend.compareDocumentPosition(share) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('is a canvas page: the numbers are ONE card holding the strip of cells', () => {
+    const { container } = render(HomePage, { data: busy() });
+
+    expect(container.querySelector('[data-ui=page]')).toHaveAttribute('data-canvas', 'true');
+    const card = screen.getByTestId('overview-stats-card');
+    expect(card).toHaveAttribute('data-ui', 'card');
+    expect(within(card).getByTestId('overview-stats')).toHaveAttribute('data-variant', 'cells');
+    expect(within(card).getAllByTestId(/^stat-/).length).toBeGreaterThanOrEqual(6);
   });
 
   it('shows no donut when no model used any tokens', () => {
@@ -587,10 +604,11 @@ describe('overview dashboard layout', () => {
     const recent = screen.getByTestId('recent-requests');
     const trend = screen.getByTestId('trend-card');
     expect(trend.compareDocumentPosition(recent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // Same column as the charts: no wrapper that splits the page into two columns.
+    // On the same grid as the charts, and it takes the whole row (no side rail).
     const root = container.firstElementChild as HTMLElement;
-    expect(recent.parentElement?.contains(trend)).toBe(true);
-    expect(recent.parentElement?.className).not.toMatch(/grid-cols/);
+    expect(recent.parentElement).toBe(trend.parentElement);
+    expect(recent.style.getPropertyValue('--span')).toBe('12');
+    expect(recent.style.getPropertyValue('--span-lg')).toBe('');
     expect(root.innerHTML).not.toMatch(/min-\[140rem\]/);
   });
 

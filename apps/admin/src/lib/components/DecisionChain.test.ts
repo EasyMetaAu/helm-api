@@ -108,6 +108,26 @@ function detail(overrides: Partial<RequestDetail> = {}): RequestDetail {
   };
 }
 
+// The step-by-step list is folded under the routing stage (it stays in the DOM, hidden);
+// the tests that read it by role open it first, as a person would.
+async function openSteps(): Promise<void> {
+  const toggle = screen.getByTestId('stage-steps-toggle');
+  // A failed or fallen-back request opens the list by itself; do not close it again.
+  if (toggle.getAttribute('aria-expanded') !== 'true') await fireEvent.click(toggle);
+}
+
+const FIRST_TRY = [
+  {
+    model: 'claude-x',
+    provider: 'anthropic',
+    provider_model: 'claude-x',
+    serving_account: { provider_id: 'anthropic', account: 'claude-team-a' },
+    outcome: 'success',
+    latency_ms: 900,
+    error_detail: null,
+  },
+] as RequestDetail['provider_attempts'];
+
 describe('DecisionChain', () => {
   it('labels a committed attempt as partial when its stream later fails', () => {
     render(DecisionChain, {
@@ -388,6 +408,7 @@ describe('DecisionChain', () => {
 
   it('shows why an attempt failed as text, and folds only the raw upstream body', async () => {
     render(DecisionChain, { detail: detail() });
+    await openSteps();
     const attempts = screen.getByTestId('chain-attempts');
     const rows = within(attempts).getAllByTestId('attempt-row');
     // The first attempt failed: its detail is the only record of WHY.
@@ -413,10 +434,11 @@ describe('DecisionChain', () => {
     expect(screen.getByTestId('chain-attempts')).toBeInTheDocument();
     expect(screen.getByTestId('chain-classifier')).not.toBe(screen.getByTestId('chain-attempts'));
   });
-  it('collapses the steps that did not run into one muted line', () => {
+  it('collapses the steps that did not run into one muted line', async () => {
     render(DecisionChain, {
       detail: detail({ eval_triggered: false, eval_model: null, matched_policy: null }),
     });
+    await openSteps();
     const evalStep = screen.getByTestId('chain-eval');
     expect(evalStep).toHaveTextContent(/not triggered/i);
     expect(within(evalStep).queryByText('model:')).toBeNull();
@@ -446,8 +468,9 @@ describe('DecisionChain', () => {
     expect(screen.getByTestId('chain-lanes').className).toContain('bg-danger-soft');
   });
 
-  it('links lanes and the matched policy only when the page provides links', () => {
+  it('links lanes and the matched policy only when the page provides links', async () => {
     const { unmount } = render(DecisionChain, { detail: detail() });
+    await openSteps();
     expect(within(screen.getByTestId('chain-lanes')).queryByRole('link')).toBeNull();
     expect(within(screen.getByTestId('chain-policy')).queryByRole('link')).toBeNull();
     unmount();
@@ -458,6 +481,7 @@ describe('DecisionChain', () => {
         policy: (id: string) => `/policies?rule=${id}`,
       },
     });
+    await openSteps();
     expect(
       within(screen.getByTestId('chain-lanes'))
         .getAllByRole('link')
@@ -467,6 +491,98 @@ describe('DecisionChain', () => {
       'href',
       '/policies?rule=policy_coding_premium',
     );
+  });
+});
+
+// The recorded chain names the candidate MODELS in order (the shared fixture above keeps the
+// older lane-name shape, whose rows are simply "not reached").
+const CHAIN = ['openai/gpt-x', 'anthropic/claude-x', 'local/small-x'];
+
+describe('DecisionChain routing stage', () => {
+  it('draws the request, the candidates in order and the result in one stage', () => {
+    render(DecisionChain, { detail: detail() });
+    const stage = screen.getByTestId('routing-stage');
+    expect(within(stage).getByTestId('stage-request')).toHaveTextContent('helm_live_ab12');
+    expect(within(stage).getByTestId('stage-request')).toHaveTextContent('gpt-4o');
+    const result = within(stage).getByTestId('stage-result');
+    expect(result).toHaveTextContent('claude-x');
+    expect(result).toHaveTextContent('claude-team-a');
+    expect(result).toHaveTextContent('Succeeded');
+    // the wires are decoration: hidden from assistive technology
+    expect(stage.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('marks the stage that decided and keeps classification apart from the candidates', () => {
+    render(DecisionChain, { detail: detail() });
+    expect(screen.getByTestId('stage-strip-eval')).toHaveAttribute('data-state', 'decided');
+    expect(screen.getByTestId('stage-strip-rules')).toHaveAttribute('data-state', 'ran');
+    expect(screen.getByTestId('stage-strip-policy')).toHaveAttribute('data-state', 'decided');
+    // the classification strip and the candidate rows are different regions (Principle 5)
+    expect(screen.getByTestId('stage-strip').contains(screen.getByTestId('stage-rows'))).toBe(
+      false,
+    );
+  });
+
+  it('gives every candidate its state: failed (red tag), served, skipped', () => {
+    render(DecisionChain, { detail: detail({ lane_candidates: CHAIN }) });
+    const rows = screen.getAllByTestId('stage-row');
+    expect(rows.map((row) => row.getAttribute('data-state'))).toEqual([
+      'failed',
+      'served',
+      'skipped',
+    ]);
+    expect(within(rows[0] as HTMLElement).getByTestId('stage-row-tag')).toHaveTextContent(
+      'Provider error',
+    );
+    expect(within(rows[0] as HTMLElement).getByText('HTTP 429')).toBeInTheDocument();
+    expect(rows[2]).toHaveTextContent('No compatible model');
+  });
+
+  it('says in one plain sentence who answered, and counts the attempts', () => {
+    render(DecisionChain, { detail: detail({ lane_candidates: CHAIN }) });
+    expect(screen.getByTestId('stage-sentence')).toHaveTextContent('claude-x answered in');
+    expect(screen.getByTestId('stage-sentence')).toHaveTextContent('after 1 fallback');
+    expect(screen.getByTestId('stage-stat-attempts')).toHaveTextContent('2');
+    expect(screen.getByTestId('stage-stat-fallbacks')).toHaveTextContent('1');
+  });
+
+  it('folds the step-by-step trace after a clean first try, and the toggle opens it', async () => {
+    render(DecisionChain, { detail: detail({ provider_attempts: FIRST_TRY }) });
+    const toggle = screen.getByTestId('stage-steps-toggle');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('chain-attempts')).toBeVisible();
+  });
+
+  it('opens the step-by-step trace by itself when an attempt fell back', () => {
+    render(DecisionChain, { detail: detail() });
+    expect(screen.getByTestId('stage-steps-toggle')).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('chain-attempts')).toBeVisible();
+  });
+
+  it('opens the step-by-step trace by itself when the request failed', () => {
+    render(DecisionChain, {
+      detail: detail({ status: 'error', stream_outcome: null, provider_attempts: FIRST_TRY }),
+    });
+    expect(screen.getByTestId('stage-steps-toggle')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('says nothing answered when the request failed', () => {
+    render(DecisionChain, {
+      detail: detail({
+        status: 'error',
+        stream_outcome: null,
+        provider_attempts: [],
+        final_model: null,
+        served_provider: null,
+        serving_account: null,
+      }),
+    });
+    expect(screen.getByTestId('stage-sentence')).toHaveTextContent(
+      'No model answered this request',
+    );
+    expect(screen.getByTestId('stage-result-tag')).toHaveTextContent('Failed');
   });
 });
 
@@ -507,6 +623,7 @@ describe('DecisionChain account selection', () => {
   it('answers "why this account?" under the serving attempt, in words, without a toggle', () => {
     render(DecisionChain, {
       detail: detail({
+        lane_candidates: CHAIN,
         serving_account: {
           provider_id: 'anthropic',
           account: 'claude-team-a',
@@ -514,13 +631,19 @@ describe('DecisionChain account selection', () => {
         },
       }),
     });
-    const rows = screen.getAllByTestId('attempt-row');
-    const box = within(rows[1]).getByTestId('account-selection');
+    // The routing stage opens the pool in place under the row that answered; the step list
+    // does not repeat it.
+    const served = screen
+      .getAllByTestId('stage-row')
+      .find((row) => row.getAttribute('data-state') === 'served');
+    expect(served).toBeDefined();
+    const box = within(served as HTMLElement).getByTestId('account-selection');
     expect(box).toHaveTextContent('Kept the account this conversation already used');
     expect(box).toHaveTextContent('Use quota that expires soonest');
     expect(box).not.toHaveTextContent(/sticky_hit|use_expiring|unsupported_model/);
     expect(within(box).getByTestId('selection-chosen')).toHaveTextContent('claude-team-a');
     expect(box).toHaveTextContent('Does not offer this model');
+    expect(screen.getAllByTestId('account-selection')).toHaveLength(1);
     expect(screen.getByTestId('chain-attempts').querySelector('details')).toBeNull();
   });
 });

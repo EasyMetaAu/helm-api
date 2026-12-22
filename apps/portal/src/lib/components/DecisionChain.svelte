@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { RouteTrail, type TrailDeps } from '@helm/ui';
+  import { protocolLabel, RoutingStage, type TrailDeps } from '@helm/ui';
   import {
     accountPseudonym,
     isCodexCreditPromoRestriction,
@@ -8,15 +8,17 @@
   import { attemptCodeLabel } from '$lib/format/attempt-codes.js';
   import { enumLabel } from '$lib/format/enum-labels.js';
   import type { RequestDetail, ServingAccountView } from '$lib/api/request-trail.js';
-  import { formatDurationMs } from '$lib/format.js';
+  import { formatDurationMs, formatTokens, formatUsd } from '$lib/format.js';
   import { t } from '$lib/i18n';
 
-  // The recorded route of one request, in order: classifier output -> eval -> matched
-  // policy -> lane candidates -> provider attempts (with the account choice under the
+  // The recorded route of one request as the routing stage: the request on the left, the
+  // candidates in fallback order in the middle (classification strip above them), the result on
+  // the right, and the whole step-by-step trace folded below (classifier output -> eval ->
+  // matched policy -> lane candidates -> provider attempts, with the account choice under the
   // attempt that served). CLAUDE.md Principle 5: the classification stage and the execution
-  // fallback are separate steps and never conflated. Read-only: nothing is recomputed.
-  // The layout is the shared `RouteTrail`; this wrapper only supplies the Portal's wording
-  // and its account pseudonyms.
+  // fallback are separate zones and never conflated. Read-only: nothing is recomputed.
+  // The layout is the shared `RoutingStage`; this wrapper only supplies the Portal's wording,
+  // number formats and its account pseudonyms.
   let {
     detail,
     links,
@@ -43,6 +45,25 @@
     duration: formatDurationMs,
     links,
   });
+
+  const protocol = $derived(protocolLabel(detail.protocol));
+  const request = $derived({
+    // The record does not say which client app sent it; the key's name stands in.
+    client: null,
+    key: detail.key_name ?? detail.key_prefix,
+    protocol: protocol ? $t(protocol) : null,
+    model: detail.requested_model,
+  });
+  const result = $derived({
+    model: detail.final_model,
+    provider: detail.served_provider,
+    account: detail.serving_account ? servingAccountLabel(detail.serving_account, pseudonym) : null,
+    tokens: formatTokens(detail.usage.total),
+    cost:
+      detail.cost_breakdown.total_usd === null
+        ? '—'
+        : `${detail.usage.measurement === 'estimated_partial' ? '≈' : ''}${formatUsd(detail.cost_breakdown.total_usd)}`,
+  });
 </script>
 
-<RouteTrail {detail} {deps} />
+<RoutingStage {detail} {deps} {request} {result} />

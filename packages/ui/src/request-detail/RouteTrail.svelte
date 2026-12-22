@@ -26,7 +26,13 @@
   //
   // The page passes its own translator, account naming and code labels (`deps`); nothing is
   // recomputed here.
-  let { detail, deps }: { detail: TrailDetail; deps: TrailDeps } = $props();
+  // `showSelection={false}` leaves the account comparison out: the routing stage already
+  // shows it under the candidate that served the request.
+  let {
+    detail,
+    deps,
+    showSelection = true,
+  }: { detail: TrailDetail; deps: TrailDeps; showSelection?: boolean } = $props();
 
   const t = (key: string, vars?: Record<string, string | number>): string => deps.t(key, vars);
 
@@ -34,7 +40,7 @@
   const failStep = $derived(failedStep(detail));
   const candidates = $derived(candidateStates(detail.lane_candidates, detail.provider_attempts));
   const servingIndex = $derived(servingAttemptIndex(detail));
-  const selection = $derived(detail.serving_account?.selection);
+  const selection = $derived(showSelection ? detail.serving_account?.selection : undefined);
   const pinReason = $derived(
     detail.lane_candidates.length === 1 && detail.policy_reason ? detail.policy_reason : null,
   );

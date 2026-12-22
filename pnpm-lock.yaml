@@ -307,6 +307,9 @@ importers:
       '@floating-ui/dom':
         specifier: ^1.8.1
         version: 1.8.1
+      '@lobehub/icons-static-svg':
+        specifier: ^1.107.0
+        version: 1.107.0
     devDependencies:
       '@sveltejs/vite-plugin-svelte':
         specifier: ^6.2.4
@@ -1004,6 +1007,9 @@ packages:
 
   '@layerstack/utils@1.0.1':
     resolution: {integrity: sha512-sWP9b+SFMkJYMZyYFI01aLxbg2ZUrix6Tv+BCDmeOrcLNxtWFsMYAomMhALzTMHbb+Vis/ua5vXhpdNXEw8a2Q==}
+
+  '@lobehub/icons-static-svg@1.107.0':
+    resolution: {integrity: sha512-eCcev8PGmtOMm67S/bzLHM/XH9XOMbdv5PW8h2gfpT7O81DbD+dz+91+I5P9YPS1HdLXViXFsHZH/jUBBvJNcA==}
 
   '@mylukin/easy-i18n-js@0.1.2':
     resolution: {integrity: sha512-Zm3y5UU3y/sT0TYumK66dFjEW1PGK9wDFTTX6l2FzE1imN94SS3bmhbttksV2liZi4/WQIk0VJJ6UfUnxTZizg==}
@@ -2112,6 +2118,7 @@ packages:
   glob@13.0.6:
     resolution: {integrity: sha512-Wjlyrolmm8uDpm/ogGyXZXb1Z+Ca2B8NbJwqBVg0axK9GbBeoS7yGV6vjXnYdGm6X53iehEuxxbyiKp8QmN4Vw==}
     engines: {node: 18 || 20 || >=22}
+    deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
   gopd@1.2.0:
     resolution: {integrity: sha512-ZUKRh6/kUFoAiTAtTYPZJ3hw9wNxx+BIBOijnlG9PnrJsCcSjs1wyyD6vJpaYtgnzDrKYRSqf3OO6Rfa93xsRg==}
@@ -3731,6 +3738,8 @@ snapshots:
       d3-array: 3.2.4
       date-fns: 4.4.0
       lodash-es: 4.18.1
+
+  '@lobehub/icons-static-svg@1.107.0': {}
 
   '@mylukin/easy-i18n-js@0.1.2(svelte@5.56.0)':
     dependencies:

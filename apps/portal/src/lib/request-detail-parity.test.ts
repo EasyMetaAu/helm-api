@@ -45,7 +45,8 @@ describe("Portal full request-detail parity", () => {
   it("uses the same one-column layout, hero band, content tabs and ?tab= state as the admin page", () => {
     for (const piece of [
       "<Page",
-      "<Section",
+      "<CardGrid",
+      "<Card ",
       "<RequestHero",
       "<FactGrid",
       "<Tabs",
