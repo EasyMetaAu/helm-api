@@ -1,6 +1,7 @@
 import { parentPort, workerData } from "node:worker_threads";
 import { LocalVolumeSink } from "../../cleanup/archive/local-volume-sink.js";
 import { runCleanupPass } from "../../cleanup/run-pass.js";
+import { pacedPrune } from "./batched-prune.js";
 import type {
   CleanupWorkerMessage,
   SessionPruneInput,
@@ -33,23 +34,25 @@ try {
     result = await readStorageStats(db.$sqlite, input.cutoff, input.sessionLimitBytes);
   } else if ("sessionRef" in input) {
     if (input.sessionLimitBytes === undefined) {
-      result = await telemetry.finishClaimedSessionPrune(input.sessionRef);
+      result = await pacedPrune(() => telemetry.finishClaimedSessionPrune(input.sessionRef));
     } else {
-      await telemetry.trimSessionHistory(input.sessionRef);
+      await pacedPrune(() => telemetry.trimSessionHistory(input.sessionRef));
       result = 0;
     }
   } else {
-    result = await runCleanupPass({
-      ...input,
-      telemetry,
-      memory: new SqliteMemoryStore(db),
-      oauthUsage: new SqliteOAuthUsageStore(db),
-      config: new SqliteConfigStore(db),
-      archiveSink: new LocalVolumeSink(input.archiveDir),
-      now: Date.now,
-      log: (line, meta) =>
-        send({ kind: "log", line, meta: meta as Record<string, unknown> | undefined }),
-    });
+    result = await pacedPrune(() =>
+      runCleanupPass({
+        ...input,
+        telemetry,
+        memory: new SqliteMemoryStore(db),
+        oauthUsage: new SqliteOAuthUsageStore(db),
+        config: new SqliteConfigStore(db),
+        archiveSink: new LocalVolumeSink(input.archiveDir),
+        now: Date.now,
+        log: (line, meta) =>
+          send({ kind: "log", line, meta: meta as Record<string, unknown> | undefined }),
+      }),
+    );
   }
   send({ kind: "done", result });
 } finally {
