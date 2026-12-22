@@ -349,6 +349,7 @@ export async function assembleInjectedContext(
   let gaps: RawMessage[] = [];
   let restricted = false;
   const evidenceOnly = input.query !== undefined && input.injectKnownFacts === true;
+  const factQuery = input.query === undefined ? undefined : queryTerms(input.query, "inject");
   try {
     if (input.scope.projectId) {
       const scope = { ...input.scope, projectId: input.scope.projectId };
@@ -373,9 +374,7 @@ export async function assembleInjectedContext(
         ? { nowMs: deps.now().getTime(), ...deps.forgetting.scoreConfig }
         : undefined,
       restricted || evidenceOnly,
-      input.query === undefined
-        ? undefined
-        : { terms: queryTerms(input.query).positive, currentAt: +deps.now() },
+      factQuery === undefined ? undefined : { terms: factQuery.positive, currentAt: +deps.now() },
     );
   } catch (err) {
     return failOpenInjectResult(input, deps, err);
@@ -424,14 +423,14 @@ export async function assembleInjectedContext(
   // else recency. Capped to top-K; the kept survivors are sorted oldest-first for the
   // STABLE block order later (decoupled from `now`).
   const rankedFacts =
-    input.query !== undefined
+    factQuery !== undefined
       ? rankFacts(
           visibleFacts.filter(
             (f) =>
               (!f.threadId || f.threadId === input.scope.threadId) &&
               (!f.resourceId || f.resourceId === input.scope.resourceId),
           ),
-          input.query,
+          factQuery,
           factNow,
         ).slice(0, Math.min(4, Math.max(0, factCap)))
       : [...visibleFacts]
