@@ -72,6 +72,47 @@ const aliases = [
   ["超时", "timeout"],
   ["部署", "deploy"],
 ];
+// A shared bigram is useful for search but too weak for unsolicited recall.
+// In short Chinese questions require the named topic and the requested field.
+// Keep alternative fields separate so two different records can answer A 和 B.
+const segmenter = new Intl.Segmenter("zh", { granularity: "word" });
+const filler = new Set(
+  "请 请问 麻烦 帮 帮我 我 你 告诉 能 查 查找 查到 对应 目前 当前 现在 上次 之前 我们 约定 要用 采用 使用 每期 几点 最新 标准 多少 什么 最后 改到 哪个 什么时候 分别 的 了 吗 么 是 时候 在 用 哪 种 叫 哪里 记得 讨论".split(
+    " ",
+  ),
+);
+function questionAnchors(text: string) {
+  const [firstSentence = ""] = text.split(/[？?。！!；;，,\n]/u, 1);
+  const question = firstSentence.trim();
+  if (question.length > 120 || !/\p{Script=Han}/u.test(question)) return [];
+  function words(phrase: string) {
+    const terms: string[] = [];
+    let singles = "";
+    for (const { segment } of segmenter.segment(phrase)) {
+      const meaningful = /^\p{Script=Han}+$/u.test(segment) && !filler.has(segment);
+      // ICU often splits uncommon names into individual characters.
+      if (meaningful && segment.length === 1) {
+        singles += segment;
+        continue;
+      }
+      if (singles.length >= 2) terms.push(singles);
+      singles = "";
+      if (meaningful) terms.push(segment);
+    }
+    if (singles.length >= 2) terms.push(singles);
+    return terms;
+  }
+  const fields = question
+    .replace(/^(?:你还记得|还记得|写出|请问|能否|可以|查一下|我想知道)/u, "")
+    .replace(/定下|归谁|多长|多久|怎么|如何/gu, " ")
+    .split(/[和与及、]/u);
+  const [first = ""] = fields;
+  const prefix = fields.length > 1 ? first.lastIndexOf("的") + 1 : 0;
+  const common = words(first.slice(0, prefix));
+  return fields
+    .map((f, i) => [...common, ...words(i === 0 ? f.slice(prefix) : f)])
+    .filter((x) => x.length);
+}
 export function queryTerms(query: string, mode: "search" | "inject" = "search") {
   const negative: string[] = [];
   const clean = query
@@ -83,7 +124,8 @@ export function queryTerms(query: string, mode: "search" | "inject" = "search") 
     });
   // With a named topic, matching just a field like “代号” is insufficient.
   // A deliberate search for the field alone should still find literal hits.
-  const specific = clean.replace(/项目|代号|编号|记录|的/gu, " ");
+  const named = clean.replace(/项目|代号|编号|记录/gu, " ");
+  const specific = named.replaceAll("的", " ");
   const topic = mode === "search" && !specific.trim() ? clean : specific;
   const positive = new Set<string>();
   for (const word of topic.match(/[\p{Script=Han}]+|[a-z0-9]+(?:[-._/][a-z0-9]+)*/gu) ?? []) {
@@ -98,11 +140,26 @@ export function queryTerms(query: string, mode: "search" | "inject" = "search") 
   }
   for (const group of aliases)
     if (group.some((x) => positive.has(x))) for (const alias of group) positive.add(alias);
-  return { positive: [...positive].slice(0, 48), negative };
+  return {
+    positive: [...positive].slice(0, 48),
+    negative,
+    anchors: mode === "inject" ? questionAnchors(named) : [],
+  };
 }
 function match(text: string, terms: ReturnType<typeof queryTerms>) {
   const normalized = text.toLowerCase();
   if (terms.negative.some((term) => normalized.includes(term))) return 0;
+  if (
+    terms.anchors.length &&
+    !terms.anchors.some((group) =>
+      group.every(
+        (term) =>
+          normalized.includes(term) ||
+          aliases.some((pair) => pair.includes(term) && pair.some((x) => normalized.includes(x))),
+      ),
+    )
+  )
+    return 0;
   let score = 0;
   for (const term of terms.positive) {
     if (/\d/.test(term)) {
