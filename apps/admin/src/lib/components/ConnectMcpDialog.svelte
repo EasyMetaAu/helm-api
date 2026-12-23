@@ -106,7 +106,7 @@
     {$t('Let ChatGPT, Claude Code and other tools look up and save the memory kept here.')}
   </p>
   <div
-    class="mt-3 flex max-w-full gap-4 overflow-x-auto border-b border-border [scrollbar-width:thin]"
+    class="mt-3 flex max-w-full gap-1 overflow-x-auto sm:gap-4 border-b border-border [scrollbar-width:thin]"
     role="tablist"
     aria-label={$t('Connect via MCP')}
   >
@@ -133,7 +133,7 @@
   label={$t('Connect via MCP')}
   {onclose}
   wide
-  height="h-[min(36rem,calc(100dvh-2rem))]"
+  height="h-[min(34rem,calc(100dvh-2rem))]"
   {header}
   {footer}
 >
