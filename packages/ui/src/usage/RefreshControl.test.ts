@@ -106,6 +106,23 @@ describe('RefreshControl', () => {
     visibility.mockRestore();
   });
 
+  it('keeps slow timer ticks quiet and still shows progress on a manual click', async () => {
+    let finish!: () => void;
+    const onRefresh = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    render(RefreshControl, { ...KEYS, onRefresh });
+    const button = screen.getByTestId('refresh-now');
+    await fireEvent.click(screen.getByTestId('refresh-toggle'));
+    await fireEvent.click(screen.getByTestId('refresh-interval-5'));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(onRefresh).toHaveBeenCalledOnce();
+    expect(button.querySelector('.animate-spin')).toBeNull();
+    finish();
+    await vi.advanceTimersByTimeAsync(0);
+    await fireEvent.click(button);
+    expect(button.querySelector('.animate-spin')).not.toBeNull();
+    finish();
+  });
+
   it('can keep manual refresh separate from cache-only auto refresh', async () => {
     const onRefresh = vi.fn();
     const onAutoRefresh = vi.fn();

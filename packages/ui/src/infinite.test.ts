@@ -52,6 +52,89 @@ describe('createPagedLoader', () => {
     expect(fetchPage).toHaveBeenCalledTimes(2);
   });
 
+  it('refreshes the loaded window in place, then continues at the next page', async () => {
+    const slow = deferred<{ items: Row[]; total: number }>();
+    const fetchPage = vi
+      .fn()
+      .mockResolvedValueOnce({ items: rows('a', 'b'), total: 5 })
+      .mockResolvedValueOnce({ items: rows('c', 'd'), total: 5 })
+      .mockReturnValueOnce(slow.promise)
+      .mockResolvedValueOnce({ items: rows('d', 'e'), total: 6 });
+    const { loader, states } = setup(fetchPage);
+    await loader.reset();
+    await loader.loadMore();
+    const before = states.length;
+    const pending = loader.refresh(4);
+    expect(fetchPage).toHaveBeenLastCalledWith(1, 4, expect.anything());
+    expect(states).toHaveLength(before);
+    slow.resolve({ items: rows('new', 'a', 'b', 'c'), total: 6 });
+    await pending;
+    expect(states).toHaveLength(before + 1);
+    expect(loader.state.items).toEqual(rows('new', 'a', 'b', 'c'));
+    await loader.loadMore();
+    expect(fetchPage).toHaveBeenLastCalledWith(3, 2, expect.anything());
+    expect(loader.state.items).toEqual(rows('new', 'a', 'b', 'c', 'd', 'e'));
+  });
+
+  it('keeps the last result on refresh failure and retries even after the last page', async () => {
+    const fetchPage = vi
+      .fn()
+      .mockResolvedValueOnce({ items: rows('a'), total: 1 })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ items: [], total: 0 });
+    const { loader } = setup(fetchPage);
+    await loader.reset();
+    await loader.refresh(4);
+    expect(loader.state).toMatchObject({ items: rows('a'), total: 1, error: true, loading: false });
+    await loader.retry();
+    expect(loader.state).toEqual({ items: [], total: 0, error: false, loading: false, done: true });
+  });
+
+  it('does not let a slow refresh replace a new filter or interrupt a first load', async () => {
+    const slow = deferred<{ items: Row[]; total: number }>();
+    const fetchPage = vi
+      .fn()
+      .mockResolvedValueOnce({ items: rows('old'), total: 1 })
+      .mockReturnValueOnce(slow.promise)
+      .mockResolvedValueOnce({ items: rows('filtered'), total: 1 });
+    const { loader } = setup(fetchPage);
+    const first = loader.reset();
+    void loader.refresh(4);
+    await first;
+    const pending = loader.refresh(4);
+    await loader.reset();
+    slow.resolve({ items: rows('stale'), total: 1 });
+    await pending;
+    expect(loader.state.items).toEqual(rows('filtered'));
+    expect(fetchPage).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps every page if a later refresh chunk fails and gives scrolling priority', async () => {
+    const slow = deferred<{ items: Row[]; total: number }>();
+    const fetchPage = vi
+      .fn()
+      .mockResolvedValueOnce({ items: rows('a', 'b'), total: 6 })
+      .mockResolvedValueOnce({ items: rows('c', 'd'), total: 6 })
+      .mockResolvedValueOnce({ items: rows('new', 'a'), total: 7 })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ items: rows('a', 'b'), total: 6 })
+      .mockResolvedValueOnce({ items: rows('c', 'd'), total: 6 })
+      .mockReturnValueOnce(slow.promise)
+      .mockResolvedValueOnce({ items: rows('e', 'f'), total: 6 });
+    const { loader } = setup(fetchPage);
+    await loader.reset();
+    await loader.loadMore();
+    await loader.refresh(2);
+    expect(loader.state).toMatchObject({ error: true, total: 6, items: rows('a', 'b', 'c', 'd') });
+    await loader.retry();
+    expect(fetchPage).toHaveBeenLastCalledWith(2, 2, expect.anything());
+    const pending = loader.refresh(2);
+    await loader.loadMore();
+    slow.resolve({ items: rows('stale'), total: 1 });
+    await pending;
+    expect(loader.state.items).toEqual(rows('a', 'b', 'c', 'd', 'e', 'f'));
+  });
+
   it('ends on an empty page even when the total over-reports', async () => {
     const fetchPage = vi
       .fn()

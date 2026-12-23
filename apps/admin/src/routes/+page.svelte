@@ -15,6 +15,7 @@
   } from '@helm/ui';
   import { untrack } from 'svelte';
   import { goto, invalidateAll } from '$app/navigation';
+  import { _loadOverview } from './+page.js';
   import { base } from '$app/paths';
   import type { RequestListItem } from '$lib/api/requests.js';
   import type { DashboardStats } from '$lib/api/stats.js';
@@ -55,7 +56,7 @@
   };
 
   let {
-    data,
+    data: routeData,
   }: {
     data: {
       items: RequestListItem[];
@@ -76,6 +77,27 @@
       sources?: Promise<OverviewSources>;
     };
   } = $props();
+
+  // Navigation replaces the entire snapshot. A tick only updates the current view.
+  let data = $derived(routeData);
+  async function autoRefresh() {
+    const current = routeData;
+    const next = await _loadOverview(new URL(window.location.href), data);
+    if (current === routeData) data = next;
+    await next.sources;
+  }
+
+  // Keep both auxiliary components mounted until the new sources resolve.
+  let sources = $state.raw<OverviewSources>();
+  $effect(() => {
+    let active = true;
+    void data.sources?.then((next) => {
+      if (active) sources = next;
+    });
+    return () => {
+      active = false;
+    };
+  });
 
   const stats = $derived(data.stats);
   // Speed number without its unit: the unit renders beside it as a smaller .stat-unit.
@@ -182,8 +204,8 @@
   let customStart = $state(untrack(() => data.startDate) ?? '');
   let customEnd = $state(untrack(() => data.endDate) ?? '');
   $effect(() => {
-    customStart = data.startDate ?? '';
-    customEnd = data.endDate ?? '';
+    customStart = routeData.startDate ?? '';
+    customEnd = routeData.endDate ?? '';
   });
   // Future days have no data → cap both pickers at the viewer's local today.
   const today = todayLocalDate();
@@ -350,9 +372,7 @@
   canvas
 >
   {#snippet meta()}
-    {#await data.sources then sources}
-      <OverviewAttention summary={attentionFor(sources)} />
-    {/await}
+    <OverviewAttention summary={attentionFor(sources)} />
   {/snippet}
   {#snippet secondary()}
     <RangeBar
@@ -369,15 +389,13 @@
       {#snippet trailing()}
         <!-- Refresh now + auto-refresh cadence; icon-only on phones. Re-runs the loader,
              covering stats, comparisons, charts, and the recent requests in one pass. -->
-        <RefreshControl {...REFRESH_STORAGE} onRefresh={() => invalidateAll()} />
+        <RefreshControl {...REFRESH_STORAGE} onRefresh={() => invalidateAll()} onAutoRefresh={autoRefresh} />
       {/snippet}
     </RangeBar>
   {/snippet}
 
   <CardGrid testid="overview-grid">
-    {#await data.sources then sources}
-      <OnboardingChecklist state={onboardingFor(sources)} onlanes={markLanesVisited} />
-    {/await}
+    <OnboardingChecklist state={onboardingFor(sources)} onlanes={markLanesVisited} />
 
     <Card padding="none" testid="overview-stats-card">
       <StatStrip items={statItems} variant="cells" testid="overview-stats" />

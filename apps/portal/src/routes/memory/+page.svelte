@@ -3,6 +3,7 @@
   import { errorText } from "$lib/errors";
   import {
     RefreshControl,
+    readPageWindow,
     Modal,
     Callout,
     Card,
@@ -70,6 +71,7 @@
   // that loads as you scroll, and a search through the original conversations. The scope is
   // fixed to the key's own memory. Words come from the shared memory labels.
   const FACT_WINDOW = 25;
+  const FACT_LIMIT = 100; // memory_list maximum per request
   const FACT_SEARCH_WINDOWS = 8;
   const SEARCH_DELAY_MS = 300;
 
@@ -179,10 +181,12 @@
 
   async function loadStats(): Promise<void> {
     const loadId = ++latestStatsLoad;
-    statsError = false;
     try {
       const nextStats = await getMemoryStats();
-      if (loadId === latestStatsLoad) stats = nextStats;
+      if (loadId === latestStatsLoad) {
+        stats = nextStats;
+        statsError = false;
+      }
     } catch (failure) {
       if (loadId !== latestStatsLoad) return;
       if (
@@ -207,20 +211,34 @@
       confirmingFactDelete = null;
       confirmingReflectionDelete = null;
       editingReflection = null;
+      error = null;
+      disabled = false;
     }
     paging = false;
     moreError = false;
-    error = null;
-    disabled = false;
+    const previous = facts;
+    const size = Math.max(FACT_WINDOW, previous.length);
     try {
       const [identity, page, summaries] = await Promise.all([
         getMe(),
-        listFacts({ search, status, limit: FACT_WINDOW }),
+        readPageWindow(
+          size,
+          FACT_LIMIT,
+          async (page, limit) => {
+            const result = await listFacts({ search, status, limit, offset: (page - 1) * limit });
+            return { items: result.facts, total: result.total };
+          },
+          (fact) => fact.id,
+        ),
         listReflections({ includeInactive: true, limit: FACT_WINDOW }),
       ]);
       if (current !== generation) return;
+      error = null;
+      disabled = false;
       me = identity;
-      facts = page.facts;
+      // A scroll may already have appended another batch while this refresh was pending.
+      if (paging || previous !== facts) return;
+      facts = page.items;
       total = page.total;
       reflections = summaries.reflections;
     } catch (e) {
@@ -235,6 +253,10 @@
       if (current === generation) loading = false;
     }
   }
+  function refresh() {
+    if (!loading && !paging) return load();
+  }
+
   async function nextPage() {
     if (paging) return;
     const current = generation;
@@ -530,7 +552,7 @@
     >
       {$t("Memory settings")}
     </button>
-    <RefreshControl {...REFRESH_STORAGE} onRefresh={() => load()} />
+    <RefreshControl {...REFRESH_STORAGE} onRefresh={refresh} />
   {/snippet}
 
   {#if !loading && !disabled}

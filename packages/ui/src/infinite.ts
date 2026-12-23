@@ -38,9 +38,30 @@ export interface PagedLoader<T> {
   readonly state: PagedState<T>;
   /** Forget everything and load page 1. */
   reset(): Promise<void>;
+  /** Refresh the same filters without publishing an intermediate loading state. */
+  refresh(maxPageSize: number): Promise<void>;
   loadMore(): Promise<void>;
   /** Re-run the page that failed. */
   retry(): Promise<void>;
+}
+
+// Re-read the visible prefix in the fewest API pages the endpoint allows. Do not
+// publish a partial result if a later page fails or a new filter takes over.
+export async function readPageWindow<T>(
+  size: number,
+  maxPageSize: number,
+  fetchPage: (page: number, pageSize: number) => Promise<{ items: T[]; total: number }>,
+  key: (item: T) => string,
+): Promise<{ items: T[]; total: number }> {
+  const pageSize = Math.min(size, maxPageSize);
+  const byId = new Map<string, T>();
+  for (let page = 1; ; page++) {
+    const { items, total } = await fetchPage(page, pageSize);
+    for (const item of items) byId.set(key(item), item);
+    if (items.length < pageSize || page * pageSize >= Math.min(total, size)) {
+      return { items: Array.from(byId.values()).slice(0, size), total };
+    }
+  }
 }
 
 export function createPagedLoader<T>(opts: PagedLoaderOptions<T>): PagedLoader<T> {
@@ -48,14 +69,50 @@ export function createPagedLoader<T>(opts: PagedLoaderOptions<T>): PagedLoader<T
   let nextPage = 1;
   let generation = 0;
   let controller: AbortController | null = null;
+  let failedRefresh: number | null = null;
+  let refreshing = false;
 
   function set(patch: Partial<PagedState<T>>): void {
     state = { ...state, ...patch };
     opts.onChange?.(state);
   }
 
+  async function refresh(maxPageSize: number): Promise<void> {
+    if (state.loading || refreshing) return;
+    const mine = ++generation;
+    controller = new AbortController();
+    const { signal } = controller;
+    refreshing = true;
+    try {
+      const size = Math.max(1, nextPage - 1) * opts.pageSize;
+      const { items, total } = await readPageWindow(
+        size,
+        maxPageSize,
+        (page, limit) => {
+          signal.throwIfAborted();
+          return opts.fetchPage(page, limit, signal);
+        },
+        opts.key,
+      );
+      if (generation !== mine) return;
+      nextPage = Math.ceil(items.length / opts.pageSize) + 1;
+      failedRefresh = null;
+      set({ items, total, error: false, done: items.length >= total });
+    } catch {
+      if (generation !== mine) return;
+      failedRefresh = maxPageSize;
+      set({ error: true });
+    } finally {
+      if (generation === mine) refreshing = false;
+    }
+  }
+
   async function run(): Promise<void> {
-    const mine = generation;
+    // Scrolling and filter changes take priority over a background refresh.
+    const mine = ++generation;
+    controller?.abort();
+    refreshing = false;
+    failedRefresh = null;
     controller = new AbortController();
     set({ loading: true, error: false });
     try {
@@ -82,17 +139,17 @@ export function createPagedLoader<T>(opts: PagedLoaderOptions<T>): PagedLoader<T
       return state;
     },
     reset() {
-      generation += 1;
-      controller?.abort();
       nextPage = 1;
       state = { items: [], total: null, loading: false, error: false, done: false };
       return run();
     },
+    refresh,
     loadMore() {
       if (state.loading || state.done || state.error) return Promise.resolve();
       return run();
     },
     retry() {
+      if (failedRefresh !== null) return refresh(failedRefresh);
       if (state.loading || state.done || !state.error) return Promise.resolve();
       return run();
     },

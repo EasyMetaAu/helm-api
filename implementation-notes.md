@@ -5,6 +5,10 @@
 >
 > **体积控制规则（必须遵守）**：本文件只保留**最近 10 条**可追踪记录。完整原文可经 git history 回溯。
 
+## 2026-12-23 · 自动刷新时保留当前内容（docs/07、08、11、Portal）
+
+请求列表和 Portal 记忆页按已经浏览的深度取数。每次请求最多读取 200 条请求记录或 100 条记忆，超过上限就分批读取，全部成功后一起更新。列表越长，单次刷新需要的读取次数越多。切换筛选条件仍会重新加载，旧响应不能覆盖新筛选。定时刷新不显示旋转图标，手动点击保留反馈。
+
 ## 2026-12-23 · Portal 与 Admin 界面一致（PR 2：把分叉的组件合并进 `@helm/ui`，连接页对齐；docs/Portal）
 
 PR 1 之后两个应用里还各有一份的组件，现在都只剩 `packages/ui` 里的一份：请求详情整页（`RequestDetailView`）、`Modal`（不再有适配层，两端直接用 `@helm/ui` 的 `Modal` 并传 `closeLabel`）、JSON / 流式 / 文本 / 图片查看器、对话视图、用量小部件（`RangeBar`、`RangeFilter`、`DayRangePicker`、`RefreshControl`、`ModelDonut`、`TokenTrendChart`）、`CostBreakdown`、`TokenUsage`、`RoutingSummary`、`DecisionChain`，以及 `format`、`sse`、`imageData`、`conversation`、`attempt-codes`、`deep-equal` 这些纯函数。Admin 的 `RequestsTable`、`TokensCell` 和只剩它们在用的 `.req-*` 样式已删除（共用请求行早已取代它们）。Admin 的页面看起来不变。
@@ -100,47 +104,6 @@ SQLite v62 和 Postgres v61 增加可空列，不回填历史记录。管理后�
 
 ---
 
-## 2026-12-21 · UI 改版 Phase D1：系统设置（Admin）
-
-设置页改成一页到底：没有左侧栏，没有分组卡片。页头下面是 `SectionNav`（流量控制 / 隐私与内容记录 / 日志记录 / 数据保留与清理 / 维护操作），当前章节写入 `?section=`（id 不变，旧链接可用）。点击章节会 `pushState`（返回键回到上一章），滚动只 `replaceState`；两者都不是真正的导航，所以「离开前未保存」的守卫不会弹出。
-
-- 每个章节是 `Section`（H2），章节内的组是 H3 加细线行。每一行是共用的 `SettingRow`：左边标题加帮助文字，右边控件。所有控件的左边缘落在同一条轴上（18rem 列）：下拉框和数字框填满该列，开关靠左对齐。「保留窗口」一行有开关加天数两个控件，开关在轴上，天数紧随其后。
-- 共用组件的增量（只增不改）：`SettingGroup`（可选标题的一组行）、`SettingGroups`（章节内的组容器，页面容器宽度 ≥103rem（1648px，每栏 ≥760px）时分两栏，即 1920 屏幕展开侧栏时两栏，1440 笔记本始终单栏；否则单栏）；`helm.css` 新增 `.setting-group` / `.setting-groups` 规则，并让 `.ui-page .save-bar` 用 `--space-page` 抵消页面内边距。`SettingRow` 本身未改，分类页继续使用旧版布局。
-- 文案：帮助文字里的 HTTP 状态码（429/503）、`MAX(...)` 公式和 VACUUM 改成了白话（7 种语言，旧键已删除）。维护操作的两个按钮各成一行，标题是「Delete old data now」「Free up disk space」，帮助文字复用弹窗里的说明。
-- 「Clean now」按钮和它的确认弹窗按钮改为红色（删除不可撤销）；「Compact database」保持普通样式。两个确认流程不变。
-- 验收后调整：两栏阈值由 107rem 降到 103rem，让 1920（展开侧栏）也分两栏。
-- 踩坑：页面很短时 `SectionNav` 滚动监听会在到底时把高亮移到最后一个章节（已有行为）。
-
 ## 更早历史总览
 
-2026-12-21 · UI 改版 Phase C（实体详情页：供应商账号、密钥、Portal「我的密钥」）：三页一页到底，标签改成章节，`SectionNav` 写入 `?section=`，旧 `?tab=` 仍可打开并被改写；账号页额度一行一个窗口，密钥页章节顺序为 今天、配置、用量、记忆、请求（请求是无限列表放最后），吊销移入「⋯」菜单；Portal 只有与默认值不同的设置才占一行；踩坑：页面很短时 `SectionNav` 会在到底时高亮最后一个章节（已有行为，e2e 因此不断言高亮）。
-
-2026-12-21 · UI 改版 B1 请求详情（Admin + Portal）：两端共用 `packages/ui/src/request-detail/`（`RequestHero`、`RouteTrail`、`AccountSelection`）；页面一列到底，内容用 `Tabs` 并写入 `?tab=`；候选模型全部编号，超过 12 个先显示 8 个；重试不可用的原因直接显示；数字只在顶部色带出现一次；手机上色带三列、20px 数字以满足布局预算；旧语言包键暂留。
-
-2026-12-21 · UI 改版 P4（Admin 通道、路由规则、请求分类、设置）：共用编辑外壳放在 `packages/ui`（SaveBar、ReorderList、SettingRow），只在有未保存改动时显示保存栏；通道按名称分组，请求分类候选改为拖拽排序（键盘可用）；设置页新增「隐私与内容记录」；踩坑：Svelte `$state` 代理须先 `$state.snapshot` 再 `structuredClone`；旧的「Move up」等语言包键未清理。
-
-2026-12-21 的 P3b 将密钥详情改成控制页，保留了明文密钥只在对话框中短暂显示的约束。同日的 P2a 调整了 Admin 和 Portal 总览及请求列表。2026-12-21 · UI 改版 P2b 请求详情页（Admin + Portal）：顶部结论条 + 上一条/下一条（按 `?from=` 同筛选找邻居）+ `?tab=` 内容标签（replaceState，仅 search 变化时回读地址）；重试/重放不可用时带原因提示；当时详情接口缺 `key_id`（已在 #1166 补上）。
-
-2026-12-20 · Codex 切换模型时保留工具历史和可选推理档位（docs/04、05、07）：`requestCompatibility.openaiResponses.history: vllm` 把历史工具声明移到顶层（同名同类型取当前声明），只在该次上游请求中去掉不可用的推理密文；候选均不兼容时在开启 SSE 前返回 400；Codex 只展示各候选共同支持且不超过密钥上限的推理档位。
-
-2026-12-20 · 在 Codex 和 Claude Code 中展示自定义 lane（docs/04、05、06）：`show_in_codex` / `show_in_claude` 默认关闭，只控制目录展示；窗口取可用候选中最小值（Codex 95% 可用、90% 自动压缩），缺窗口/流式/工具能力的候选隐藏；自定义 lane 用简短通用编程指令；Claude Code 用 `helm-claude/<lane>`，实际窗口仍需在客户端配置。
-
-2026-12-20 · Responses 流进展诊断（docs/05、07）在解析完整帧后立即更新统计，仅在内存中保留相邻增量的摘要，诊断信号不会触发重试或提前断流。详见[流式诊断](docs/07-observability.md#diagnosing-a-responses-stream)。
-
-2026-12-19 · 所有对话 lane 优先使用同协议接口（docs/04、05、06）：先定候选模型，再按入站协议选该模型已声明的接口；托管配置改动后按实际地址和模型重新匹配；同协议接口不可用或不能处理工具/严格 JSON 时沿用供应商默认协议并经中间表示转换；上游已收到请求后沿用原错误和回退规则，避免重复生成或计费。
-
-2026-12-17 · 百炼实时语音（docs/04、05、06、07）：每条连接只接受一次按住说话，仅在收到 session.finished 后按已发送 PCM 时长估价；实时连接按一次请求预留额度并占用并发名额至关闭事件；上游取消时用量可能缺失，因此拒绝带 Token/金额上限的受限密钥；人民币按可覆盖的固定汇率换算；本机模拟只覆盖协议联调，真实效果和计费未验证；同时校准了模型价格（DeepSeek 峰时、OpenRouter 单独报价、异步任务创建时冻结价目）。
-
-2026-12-14 · Anthropic 重试与 Claude Code 恢复会话（docs/02、04、05）：503/529 重试沿用单次最长 10 秒预算，上游要求更久则保留原错误；401 仅在无禁止重试时立即刷新；明确的 `x-should-retry: false` 也停止模型回退；首个流事件前确认失败且有重试提示时按 HTTP 错误返回。
-
-2026-12-12 · 更新模型和媒体协议（docs/04、05、07）：Gemini Pro、Flash 和图片通道分别选用 Carbon、Hydrogen 和 Nano Banana 3。OpenRouter 的 DeepSeek 回退锁定到已核对的快照。Seedream Pro 采用 5.5，Flash 继续使用 5.0。
-
-2026-12-12 · MiniMax 文本通道升级到 M4：`minimax-text` 用 MiniMax-M4（100 万上下文、五档推理），旧 M3.1-Flash 别名仍可显式指定；默认国际站美元价，国内站价格单独配置。
-
-2026-12-12 · GPT-6.3 Astra 配置：上下文 1,050,000，超 272K 用长上下文价；6.2/6.3 Astra 共用 `gpt-astra`（首选 6.3），6.2 Sol 用 `gpt-sol`；Codex 目录同步至 `rust-v0.177.3`，订阅最低客户端 `0.177.0`。
-
-2026-12-11 · 按客户端关联号对账：SQLite 查虚拟列、Postgres 用 JSON 表达式并复用索引；仅汇总已入库遥测，pending_count 返回 null；单笔费用按可往返的十进制求和，历史已舍入的精度无法恢复。
-
-2026-12-11 · 管理后台直播时可在当前浏览器隐藏上游账号标签。
-
-过载时遵守上游 retry-after，有状态的续接请求保留原账号。2026-12-10 起，订阅池过载时优先尝试可用的同池账号，保留失败记录。此前还调整了 SQLite 分批清理、Codex 非流式响应还原、视频尺寸与上游压缩、决策模型轮转、虚拟素材授权、多模态计价、Portal 请求归属校验、供应商与账号管理及自托管免凭据配置。更早工作涵盖 API Key 暂停与吊销、固定配额和预算，客户端身份与版本快照，Codex／Claude／Grok／DeepSeek 协议兼容、模型目录与订阅额度，HTTP/WebSocket/SSE 生命周期、发送后结果不明禁止重放、fallback 与熔断，Memory 观察／注入／压缩／保留，payload/session 持久化、SQLite/Postgres 一致性与资源保护，图片／视频／语音权限及计费，Admin/Portal/i18n，以及构建、CI、Docker、发布与验收。历史默认值和实测以对应提交为准；完整条目可从基线 632e2971db3363b1a2575cba1ed31cbac213634c 的本文件及 Git history 回溯。 Fun-ASR／Paraformer 录音识别、零用量空截断恢复、文件转写下载凭据与预算回执等更早补记一并归入上述历史范围。
+2026-12-21 · 系统设置改为单页分节，地址栏保留章节位置，维护操作沿用二次确认。此前的界面改版统一了详情页、编辑器和账号隐私显示，密钥明文只在对话框中短暂显示。路由和协议调整涵盖同协议优先、Codex 工具历史、自定义通道、Responses 流诊断、Anthropic 重试和会话恢复、百炼实时语音、模型目录更新和客户端关联号对账。完整记录见 Git 历史。

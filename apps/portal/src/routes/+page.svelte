@@ -68,6 +68,7 @@
   let previousStats = $state<UsageStats | null>(null);
   let recent = $state<PortalRequestRow[]>([]);
   let loading = $state(true);
+  let refreshError = $state("");
   let error = $state("");
   let latestLoad = 0;
 
@@ -100,10 +101,15 @@
     return { start: win.start ?? 0, end: win.end ?? now };
   }
 
-  async function load(q: OverviewQuery = query) {
+  async function load(q: OverviewQuery = query, background = false) {
+    if (background && loading) return;
     const loadId = ++latestLoad;
-    loading = true;
-    error = "";
+    const retain = background && stats !== null && !error;
+    if (!retain) {
+      loading = true;
+      error = "";
+      refreshError = "";
+    }
     try {
       const tz = -new Date().getTimezoneOffset(); // east-positive minutes
       const { start, end } = windowOf(q, Date.now());
@@ -122,12 +128,15 @@
         getRequests({ pageSize: 8, start, end }),
       ]);
       if (loadId !== latestLoad) return;
+      refreshError = "";
       stats = s;
       previousStats = p;
       recent = r.items;
     } catch (e) {
       if (loadId !== latestLoad) return;
-      error = errorText(e, $t("Could not load your usage."));
+      const message = errorText(e, $t("Could not load your usage."));
+      if (retain) refreshError = message;
+      else error = message;
     } finally {
       if (loadId === latestLoad) loading = false;
     }
@@ -546,11 +555,14 @@
       onclear={clearCustom}
     >
       {#snippet trailing()}
-        <RefreshControl {...REFRESH_STORAGE} onRefresh={() => load()} />
+        <RefreshControl {...REFRESH_STORAGE} onRefresh={() => load(query, true)} />
       {/snippet}
     </RangeBar>
   {/snippet}
 
+  {#if refreshError}
+    <p class="alert-error" role="alert">{refreshError}</p>
+  {/if}
   {#if isEmpty}
     <!-- Zero requests → onboarding, not an empty dashboard (§3). -->
     <CardGrid>

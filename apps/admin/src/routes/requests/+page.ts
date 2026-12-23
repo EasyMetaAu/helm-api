@@ -4,8 +4,9 @@ import type { PageLoad } from './$types.js';
 
 // SPA load: read the filter state from the URL and the key choices for the filter bar.
 // The rows themselves are NOT loaded here — the list fetches them batch by batch as you
-// scroll (see +page.svelte) and starts over whenever this load re-runs (a filter change,
-// the refresh control). Old `?page=` / `?pageSize=` links are accepted and ignored.
+// scroll (see +page.svelte). The list starts over only when the URL filters change.
+// Timer ticks update the rows in place without reloading key choices.
+// Old `?page=` / `?pageSize=` links are accepted and ignored.
 export const load: PageLoad = async ({ url }) => {
   const filters = parseFilters(url.searchParams);
   // Key choices are convenience metadata for the filter bar. If this side fetch
