@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 10
     runs-on:
       group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow_ref == 'EasyMetaAu/helm-api/.github/workflows/ci.yml@refs/heads/main' && 'ci-helm-main' || 'ci-helm-pr' }}
-      labels: [self-hosted, Linux, X64, helm-noble]
+      labels: [self-hosted, Linux, X64, helm-noble, "helm-${{ github.run_id }}-${{ github.run_attempt }}-verify"]
     steps:
       - &check_context
         name: Require the canonical CI caller and event
@@ -79,7 +79,7 @@ jobs:
     timeout-minutes: 8
     runs-on:
       group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow_ref == 'EasyMetaAu/helm-api/.github/workflows/ci.yml@refs/heads/main' && 'ci-helm-main' || 'ci-helm-pr' }}
-      labels: [self-hosted, Linux, X64, helm-noble]
+      labels: [self-hosted, Linux, X64, helm-noble, "helm-${{ github.run_id }}-${{ github.run_attempt }}-fast_1"]
     env:
       SHARD: 1/2
     steps: &fast_steps
@@ -135,7 +135,7 @@ jobs:
     timeout-minutes: 8
     runs-on:
       group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow_ref == 'EasyMetaAu/helm-api/.github/workflows/ci.yml@refs/heads/main' && 'ci-helm-main' || 'ci-helm-pr' }}
-      labels: [self-hosted, Linux, X64, helm-noble]
+      labels: [self-hosted, Linux, X64, helm-noble, "helm-${{ github.run_id }}-${{ github.run_attempt }}-fast_2"]
     env:
       SHARD: 2/2
     steps: *fast_steps
@@ -144,7 +144,7 @@ jobs:
     timeout-minutes: 8
     runs-on:
       group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow_ref == 'EasyMetaAu/helm-api/.github/workflows/ci.yml@refs/heads/main' && 'ci-helm-main' || 'ci-helm-pr' }}
-      labels: [self-hosted, Linux, X64, helm-noble]
+      labels: [self-hosted, Linux, X64, helm-noble, "helm-${{ github.run_id }}-${{ github.run_attempt }}-store"]
     steps:
       - *check_context
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -200,7 +200,7 @@ jobs:
     timeout-minutes: 10
     runs-on:
       group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow_ref == 'EasyMetaAu/helm-api/.github/workflows/ci.yml@refs/heads/main' && 'ci-helm-main' || 'ci-helm-pr' }}
-      labels: [self-hosted, Linux, X64, helm-noble, helm-browser]
+      labels: [self-hosted, Linux, X64, helm-noble, helm-browser, "helm-${{ github.run_id }}-${{ github.run_attempt }}-e2e"]
     steps:
       - *check_context
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -255,7 +255,7 @@ jobs:
     timeout-minutes: 12
     runs-on:
       group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow_ref == 'EasyMetaAu/helm-api/.github/workflows/ci.yml@refs/heads/main' && 'ci-helm-main' || 'ci-helm-pr' }}
-      labels: [self-hosted, Linux, X64, helm-noble, helm-rootless]
+      labels: [self-hosted, Linux, X64, helm-noble, helm-rootless, "helm-${{ github.run_id }}-${{ github.run_attempt }}-docker"]
     steps:
       - *check_context
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -279,45 +279,48 @@ jobs:
         # Inject build info (docs/10) so GET /version reports real values instead
         # of "unknown": app version from package.json, the commit, and a UTC stamp.
         run: |
+          built=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          echo "CI_BUILT_AT=$built" >> "$GITHUB_ENV"
+          # The guest forwards npm TLS unchanged. BuildKit proxy arguments stay out of the runtime image.
           docker build -t helm-api:ci \
+            --add-host registry.npmjs.org:10.0.2.15 \
+            --build-arg HTTP_PROXY=http://10.0.2.2:3128 \
+            --build-arg HTTPS_PROXY=http://10.0.2.2:3128 \
             --build-arg HELM_VERSION="$(node -p "require('./package.json').version")" \
             --build-arg HELM_GIT_SHA="$(git rev-parse --short HEAD)" \
-            --build-arg HELM_BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --build-arg HELM_BUILT_AT="$built" \
             .
       - name: Run container with required env
-        # The provider credential is referenced by env NAME only (principle 7);
-        # /healthz never calls upstream, so a dummy value is enough to boot. Config
-        # is baked into the image (see Dockerfile) — no host bind-mount, which would
-        # not resolve against the self-hosted runner's Docker daemon (DinD).
+        # The first-run setup link contains a private token. Never capture container logs.
         run: |
-          docker rm -f helm-ci 2>/dev/null || true
-          docker run -d --name helm-ci \
-            -p 8080:8080 \
+          docker run -d --name helm-ci --pull=never --log-driver none \
+            -p 127.0.0.1:8080:8080 \
             -e DEEPSEEK_API_KEY=sk-ci-smoke-test \
             helm-api:ci
-      - name: Wait for /healthz to be healthy
+      - name: Wait for /healthz to report first-run readiness
         run: |
+          set -o pipefail
           for i in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8080/healthz; then
-              echo "healthy after ${i}s"
+            if curl --max-time 1 -fs http://127.0.0.1:8080/healthz | node -e '
+              const h = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+              if (h.status !== "setup_required" || h.ready !== true || h.checks?.setup !== "required") process.exit(1);
+            ' 2>/dev/null; then
+              echo "setup ready after ${i}s"
               exit 0
             fi
             sleep 1
           done
-          echo "::error::gateway did not become healthy within 30s"
-          docker logs helm-ci
+          echo "::error::gateway setup did not become ready"
+          docker inspect -f 'status={{.State.Status}} exit={{.State.ExitCode}}' helm-ci
           exit 1
       - name: Verify /version reports injected build info
-        # Guards the build-arg wiring above: a regression that drops the args
-        # would make /version fall back to "unknown" and fail here.
         run: |
-          body=$(curl -fsS http://127.0.0.1:8080/version)
-          echo "$body"
+          set -eo pipefail
           expected=$(node -p "require('./package.json').version")
-          echo "$body" | grep -q "\"version\":\"${expected}\"" \
-            || { echo "::error::/version did not report injected version ${expected}"; exit 1; }
-          echo "$body" | grep -q '"gitSha":"unknown"' \
-            && { echo "::error::/version gitSha was not injected"; exit 1; } || true
+          curl --max-time 5 -fsS http://127.0.0.1:8080/version | node -e '
+            const v = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            if (v.version !== process.argv[1] || v.gitSha !== process.argv[2] || v.builtAt !== process.env.CI_BUILT_AT) process.exit(1);
+          ' "$expected" "$(git rev-parse --short HEAD)" 2>/dev/null
       - name: Stop container
         if: always()
         continue-on-error: true
@@ -329,7 +332,7 @@ jobs:
     needs: [verify, fast_1, fast_2, store]
     runs-on:
       group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow_ref == 'EasyMetaAu/helm-api/.github/workflows/ci.yml@refs/heads/main' && 'ci-helm-main' || 'ci-helm-pr' }}
-      labels: [self-hosted, Linux, X64, helm-noble]
+      labels: [self-hosted, Linux, X64, helm-noble, "helm-${{ github.run_id }}-${{ github.run_attempt }}-verify_gate"]
     steps:
       - *check_context
       - name: Require verification, both fast shards and Store tests
@@ -346,7 +349,7 @@ jobs:
     needs: [verify_gate, e2e, docker]
     runs-on:
       group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow_ref == 'EasyMetaAu/helm-api/.github/workflows/ci.yml@refs/heads/main' && 'ci-helm-main' || 'ci-helm-pr' }}
-      labels: [self-hosted, Linux, X64, helm-noble]
+      labels: [self-hosted, Linux, X64, helm-noble, "helm-${{ github.run_id }}-${{ github.run_attempt }}-core_ci"]
     steps:
       - *check_context
       - name: Require every essential CI boundary
