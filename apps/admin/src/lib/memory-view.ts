@@ -13,7 +13,7 @@ import type { FactStatusFilter } from '$lib/api/memory.js';
 export type MemoryTab = 'scope' | 'key';
 /** Which keys the list shows: the ones with memory on (default) or every key. */
 export type KeysFilter = 'on' | 'all';
-export const MCP_TABS = ['chatgpt', 'claude', 'json', 'codex', 'curl'] as const;
+export const MCP_TABS = ['chatgpt', 'claude', 'codex', 'json', 'curl'] as const;
 export type McpTab = (typeof MCP_TABS)[number];
 
 /** One memory scope: the account plus the optional project / resource / thread levels. */
@@ -96,7 +96,13 @@ export function parseMemoryQuery(sp: URLSearchParams): MemoryQuery {
   const add = record && fact === null && sp.get('add') === '1';
   const keys: KeysFilter = sp.get('keys') === 'all' ? 'all' : 'on';
   const mcpParam = sp.get('mcp');
-  const mcp = record ? null : (MCP_TABS.find((value) => value === mcpParam) ?? null);
+  // A link with `?mcp=` always opens the guide. A tab name that is not known (an old or
+  // mistyped link) opens it on the first tab, never silently on nothing.
+  const mcp = record
+    ? null
+    : mcpParam === null
+      ? null
+      : (MCP_TABS.find((value) => value === mcpParam) ?? MCP_TABS[0]);
   return { tab, scope, key, search: sp.get('q')?.trim() ?? '', status, add, fact, keys, mcp };
 }
 

@@ -751,8 +751,9 @@
             )}
           </p>
           <p class="text-caption text-ink-muted">
-            {$t("Shared with project")}: {me.memory.project_name ??
-              $t("Only this key uses it")}
+            {$t("Shared with project: {project}", {
+              project: me.memory.project_name ?? $t("Only this key uses it"),
+            })}
           </p>
         </div>
         {#if memoryFailed}

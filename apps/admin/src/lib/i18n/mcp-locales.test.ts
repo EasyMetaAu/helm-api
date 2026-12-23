@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import en from '../../locales/en.json';
+import es from '../../locales/es.json';
 import ja from '../../locales/ja.json';
 import ko from '../../locales/ko.json';
+import pt from '../../locales/pt.json';
 import zhHans from '../../locales/zh-hans.json';
 import zhHant from '../../locales/zh-hant.json';
 
@@ -16,7 +18,6 @@ const mcpKeys = [
   'Server address',
   'Terminal command',
   'Config file',
-  'JSON config',
   'Can’t connect?',
   'The address always ends in /mcp and has no /v1 in it. Your key is sent in the Authorization header.',
   'If the address answers “not found”, turn on memory.mcp.enabled in the gateway settings. ChatGPT also needs memory.mcp.oauth.enabled.',
@@ -52,12 +53,25 @@ describe('ConnectMcpDialog locale coverage', () => {
     },
   );
 
+  // A tab is the tool's own name. "ChatGPT 客户端" or "curl 命令" only repeats what the
+  // person already knows and makes five tabs too wide for a phone.
+  it.each(Object.entries({ ...translatedLocales, es, pt }))(
+    '%s names the five tabs by the tool alone',
+    (_locale, dict: Record<string, string>) => {
+      for (const tab of ['ChatGPT', 'Claude Code', 'Codex', 'JSON', 'curl']) {
+        expect(dict[tab], tab).toBe(tab);
+      }
+    },
+  );
+
   it.each(['zh-hans', 'zh-hant'] as const)(
     'the %s guide uses plain words: no raw protocol terms in the visible text',
     (locale) => {
       const dict = translatedLocales[locale] as Record<string, string>;
       for (const key of mcpKeys) {
-        expect(dict[key], key).not.toMatch(/记住的事项|記住的事項|裸源|bare origin|范围|範圍|Bearer/);
+        expect(dict[key], key).not.toMatch(
+          /记住的事项|記住的事項|裸源|bare origin|范围|範圍|Bearer/,
+        );
       }
     },
   );

@@ -1449,7 +1449,6 @@
   "{mode} · Not used": "{mode} · 사용 안 함",
   "{mode} · Not used: {reason}": "{mode} · 사용 안 함: {reason}",
   "{tokens} tokens": "토큰 {tokens}개",
-  "A one-line topic. A newer fact on the same topic replaces this one.": "한 줄짜리 주제입니다. 같은 주제의 새 사실이 이 사실을 대체합니다.",
   "Added by hand": "직접 추가함",
   "Adding facts is not available right now": "지금은 사실을 추가할 수 없습니다",
   "AgentCrew": "AgentCrew",
@@ -1489,7 +1488,6 @@
   "Memory off": "메모리 끔",
   "Memory switch": "메모리 스위치",
   "Memory worked in a reduced way": "메모리가 일부만 작동했습니다",
-  "Moderate": "보통",
   "No facts match this view.": "이 조건에 맞는 사실이 없습니다.",
   "No saved fact matched this request": "이 요청과 일치하는 저장된 사실이 없습니다",
   "No summary yet": "아직 요약이 없습니다",
@@ -1523,7 +1521,6 @@
   "Summary updated.": "요약을 업데이트했습니다.",
   "The facts and summary Helm noted from your conversations. Only this key, and keys in the same project, can see them.": "Helm이 내 대화에서 기록한 사실과 요약입니다. 이 키와 같은 프로젝트의 키만 볼 수 있습니다.",
   "The request asked not to use memory this time": "이번 요청은 메모리를 사용하지 않도록 요청했습니다",
-  "The topic decides whether a new fact replaces this one, so it cannot be changed.": "주제에 따라 새 사실이 이 사실을 대체할지 정해지므로 변경할 수 없습니다.",
   "This conversation's text": "이 대화의 텍스트",
   "times": "회",
   "Topic turned off": "주제 꺼짐",
@@ -1551,5 +1548,11 @@
   "Try fewer words, another source, or a wider date range.": "단어를 줄이거나 다른 출처를 고르거나 날짜 범위를 넓혀 보세요.",
   "Once memory is on, Helm notes facts from your conversations. You can also add one yourself.": "메모리를 켜면 Helm이 대화에서 사실을 기록합니다. 직접 추가할 수도 있습니다.",
   "Helm notes small facts from your conversations and keeps a summary, so later requests can use them. Do not store passwords or other secrets.": "Helm은 대화에서 작은 사실을 기록하고 요약을 유지하여 이후 요청에서 사용할 수 있게 합니다. 비밀번호 등 비밀 정보는 저장하지 마세요.",
-  "Read, correct or delete what Helm remembered.": "Helm이 기억한 내용을 확인하고, 고치고, 삭제할 수 있습니다."
+  "Read, correct or delete what Helm remembered.": "Helm이 기억한 내용을 확인하고, 고치고, 삭제할 수 있습니다.",
+  "Last updated {time}": "마지막 업데이트 {time}",
+  "Choose whether Helm remembers conversations from this key, and whether it uses them in later requests.": "Helm이 이 키의 대화를 기억할지, 이후 요청에서 사용할지 선택합니다.",
+  "Shared with project: {project}": "공유 프로젝트: {project}",
+  "The subject decides whether a new fact replaces this one, so it cannot be changed.": "주제에 따라 새 사실이 이 사실을 대체할지 정해지므로 변경할 수 없습니다.",
+  "A one-line subject. A newer fact on the same subject replaces this one.": "한 줄짜리 주제입니다. 같은 주제의 새 사실이 이 사실을 대체합니다.",
+  "Normal": "보통"
 }

@@ -252,7 +252,7 @@
           role="status"
           data-testid="evidence-empty"
         >
-          <p class="font-medium text-ink-body">
+          <p class="text-body font-medium text-ink-body">
             {$t("Nothing matched “{query}”", { query: searched })}
           </p>
           <p class="text-body text-ink-muted">

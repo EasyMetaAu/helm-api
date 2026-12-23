@@ -57,7 +57,9 @@ describe("Connect page: three vertical steps", () => {
   });
 
   it("draws every snippet with the shared CodeBlock the admin dialogs use, never a local copy", () => {
-    expect(connect).toMatch(/import\s*{[^}]*\bCodeBlock\b[^}]*}\s*from "@helm\/ui"/);
+    expect(connect).toMatch(
+      /import\s*{[^}]*\bCodeBlock\b[^}]*}\s*from "@helm\/ui"/,
+    );
     expect(markup).toContain("<CodeBlock");
     expect(markup).not.toContain("<pre");
     // The old local frame (hairline border, canvas body, secondary Copy) is gone.
@@ -66,7 +68,9 @@ describe("Connect page: three vertical steps", () => {
     expect(markup).toContain("copyText=");
     expect(markup).toContain("keyForDisplay");
     expect(markup).toContain("oncopy=");
-    expect(markup).toContain('$t("Copy failed. Select and copy the configuration manually.")');
+    expect(markup).toContain(
+      '$t("Copy failed. Select and copy the configuration manually.")',
+    );
   });
 
   it("marks the chosen client with the shared selected look: grey surface, filled dot and the word Selected", () => {
@@ -197,6 +201,101 @@ describe("Memory page: the same record layout as the admin, scope fixed to the k
     // Skeleton rows while the first load runs, a quiet line while more arrive.
     expect(memory).toContain("<SkeletonRows");
     expect(memory).toContain('$t("Loading more…")');
+  });
+
+  it("a failed load is a message with a retry, never an empty memory", () => {
+    const markup = memory.split("</script>").pop() ?? "";
+    // The failure is drawn in its own card, which replaces the summary, search and facts cards.
+    expect(markup).toContain('testid="memory-load-error"');
+    const failedAt = markup.indexOf("{:else if loadFailed}");
+    expect(failedAt).toBeGreaterThan(-1);
+    expect(failedAt).toBeLessThan(
+      markup.indexOf("<MemorySummaryCard", failedAt),
+    );
+    expect(failedAt).toBeLessThan(markup.indexOf("<MemoryFactsTable"));
+    const card = markup.slice(
+      failedAt,
+      markup.indexOf("<MemorySummaryCard", failedAt),
+    );
+    expect(card).toContain('$t("Try again")');
+    expect(card).toContain("load(true)");
+    expect(card).not.toContain("Add fact");
+    // The same failure is not also shown as a banner above.
+    expect(markup).toContain("{#if error && !loadFailed}");
+  });
+
+  it("a failed numbers read says so next to a retry, and loading draws the numbers, the summary and the facts as grey shapes", () => {
+    const markup = memory.split("</script>").pop() ?? "";
+    const numbers = markup.slice(
+      markup.indexOf('testid="memory-status-card"'),
+      markup.indexOf("{#if loading}"),
+    );
+    expect(numbers).toContain("stats={statsLoading ? null : stats}");
+    expect(numbers).toContain('testid="memory-stats-error"');
+    expect(numbers).toContain('$t("Try again")');
+    expect(numbers).toContain("void loadStats()");
+    const loading = markup.slice(
+      markup.indexOf(
+        "{#if loading}",
+        markup.indexOf('testid="memory-status-card"'),
+      ),
+      markup.indexOf("{:else if disabled}"),
+    );
+    expect(loading).toContain("<MemorySummaryCard");
+    expect(loading).toContain("loading");
+    expect(loading).toContain('title={$t("Remembered facts")}');
+    expect(loading).toContain("<SkeletonRows");
+  });
+
+  it("puts the refresh control first in the header, then the action, as the admin does", () => {
+    const markup = memory.split("</script>").pop() ?? "";
+    const header = markup.slice(
+      markup.indexOf("{#snippet secondary()}"),
+      markup.indexOf("{/snippet}", markup.indexOf("{#snippet secondary()}")),
+    );
+    expect(header.indexOf("<RefreshControl")).toBeGreaterThan(-1);
+    expect(header.indexOf("<RefreshControl")).toBeLessThan(
+      header.indexOf("Memory settings"),
+    );
+  });
+
+  it("the evidence search writes a space around the dot and the arrow, and its empty title is body size like every other empty title", () => {
+    const search = readFileSync(
+      new URL("./components/EvidenceSearch.svelte", import.meta.url),
+      "utf8",
+    );
+    expect(search).toContain('.join(" · ")');
+    expect(search).toContain("} → ${");
+    const title = /<p class="([^"]*)">\s*\{\$t\("Nothing matched/.exec(search);
+    expect(title?.[1]).toContain("text-body");
+  });
+
+  it("the settings dialog says in plain words what it changes, does not mention sharing a project it cannot change, and reserves help height without a gap", () => {
+    const dialog = readFileSync(
+      new URL("./components/MemorySettingsDialog.svelte", import.meta.url),
+      "utf8",
+    );
+    expect(dialog).not.toContain("Only a project you are allowed to use");
+    expect(dialog).toContain(
+      "Choose whether Helm remembers conversations from this key, and whether it uses them in later requests.",
+    );
+    // The three one-line helps share one grid cell: the block is as tall as the tallest, so
+    // the gap under the first field never changes and never has a blank reserved line.
+    expect(dialog).not.toContain("min-h-[2.5rem]");
+    expect(dialog).toContain("col-start-1 row-start-1");
+  });
+
+  it("the My key card joins a label and its value with the language's own colon, from one translated sentence", () => {
+    const account = read("account/+page.svelte");
+    expect(account).not.toMatch(/\{\$t\("Shared with project"\)\}:/);
+    expect(account).toContain('$t("Shared with project: {project}"');
+  });
+
+  it("keeps every failure as a key and translates it when it is drawn, so a language file that loads late cannot leave English behind", () => {
+    expect(memory).toContain("problem(");
+    expect(memory).toContain("problemText(");
+    expect(memory).not.toContain("errorText(");
+    expect(memory).not.toMatch(/error = \$t\(/);
   });
 
   it("keeps ONE last-learned time: in the numbers, not again in the switch strip", () => {

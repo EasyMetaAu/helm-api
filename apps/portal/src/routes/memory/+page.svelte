@@ -1,6 +1,6 @@
 <script lang="ts">
   import { REFRESH_STORAGE } from "$lib/refresh";
-  import { errorText } from "$lib/errors";
+  import { problem, problemText, type Problem } from "$lib/network-error";
   import {
     RefreshControl,
     readPageWindow,
@@ -76,12 +76,19 @@
   let me = $state<Me | null>(null);
   let stats = $state<MemoryStatsData | null>(null);
   let statsError = $state(false);
+  // The numbers are on their way (and none are on screen yet): the card draws grey bars.
+  let statsLoading = $state(true);
   let latestStatsLoad = 0;
   let facts = $state<Fact[]>([]);
   let reflections = $state<Reflection[]>([]);
   let loading = $state(true);
   let disabled = $state(false);
-  let error = $state<string | null>(null);
+  // A failure is kept as a key and translated where it is drawn, so one that arrives before
+  // the language file has loaded still reads in the person's language.
+  let error = $state<Problem | null>(null);
+  // The first read failed: there is nothing to show, and "nothing" must not look like empty
+  // memory.
+  let loadFailed = $state(false);
   let notice = $state<string | null>(null);
   let total = $state(0);
   let generation = 0;
@@ -146,7 +153,10 @@
   let confirmingFactDelete = $state<Fact | null>(null);
   let confirmingReflectionDelete = $state<Reflection | null>(null);
   let deleting = $state(false);
-  let deleteError = $state<string | null>(null);
+  let deleteError = $state<Problem | null>(null);
+  const deleteErrorText = $derived(
+    deleteError ? problemText(deleteError, $t) : null,
+  );
 
   const sharedPool = $derived(me?.memory.project_name ?? null);
   const modeWords = $derived(memoryModeWords($t));
@@ -188,6 +198,8 @@
 
   async function loadStats(): Promise<void> {
     const loadId = ++latestStatsLoad;
+    statsLoading = true;
+    statsError = false;
     try {
       const nextStats = await getMemoryStats();
       if (loadId === latestStatsLoad) {
@@ -203,6 +215,8 @@
       )
         return;
       statsError = true;
+    } finally {
+      if (loadId === latestStatsLoad) statsLoading = false;
     }
   }
 
@@ -219,6 +233,7 @@
       confirmingReflectionDelete = null;
       editingReflection = null;
       error = null;
+      loadFailed = false;
       disabled = false;
     }
     paging = false;
@@ -246,6 +261,7 @@
       ]);
       if (current !== generation) return;
       error = null;
+      loadFailed = false;
       disabled = false;
       me = identity;
       // A scroll may already have appended another batch while this refresh was pending.
@@ -260,7 +276,8 @@
         (e.message.includes("not enabled") || e.message.includes("404"))
       )
         disabled = true;
-      else error = errorText(e, $t("Failed to load memory"));
+      else error = problem(e, "Failed to load memory");
+      if (facts.length === 0 && reflections.length === 0) loadFailed = true;
     } finally {
       if (current === generation) loading = false;
     }
@@ -287,7 +304,7 @@
       total = added.length ? page.total : facts.length;
     } catch (e) {
       if (current === generation) {
-        error = errorText(e, $t("Failed to load memory"));
+        error = problem(e, "Failed to load memory");
         moreError = true;
       }
     } finally {
@@ -335,8 +352,7 @@
         throw new Error($t("No changes were made."));
       if (current === generation) await load();
     } catch (e) {
-      if (current === generation)
-        error = errorText(e, $t("Failed to save settings"));
+      if (current === generation) error = problem(e, "Failed to save settings");
     }
   }
   // A live fact is one that is in effect: active and not replaced by a newer one.
@@ -395,7 +411,7 @@
       me = { ...me, memory: result.memory };
       notice = $t("Saved");
     } catch (e) {
-      error = errorText(e, $t("Failed to save settings"));
+      error = problem(e, "Failed to save settings");
     } finally {
       switching = false;
     }
@@ -430,7 +446,7 @@
       notice = deleted ? $t("Fact deleted.") : $t("No changes were made.");
       await load();
     } catch (e) {
-      deleteError = errorText(e, $t("Failed to delete fact"));
+      deleteError = problem(e, "Failed to delete fact");
     } finally {
       deleting = false;
     }
@@ -451,7 +467,7 @@
       notice = deleted ? $t("Summary deleted.") : $t("No changes were made.");
       await load();
     } catch (e) {
-      deleteError = errorText(e, $t("Failed to delete summary"));
+      deleteError = problem(e, "Failed to delete summary");
     } finally {
       deleting = false;
     }
@@ -599,6 +615,7 @@
   canvas
 >
   {#snippet secondary()}
+    <RefreshControl {...REFRESH_STORAGE} onRefresh={refresh} />
     <button
       type="button"
       class="btn-secondary"
@@ -607,12 +624,11 @@
     >
       {$t("Memory settings")}
     </button>
-    <RefreshControl {...REFRESH_STORAGE} onRefresh={refresh} />
   {/snippet}
 
   {#if !loading && !disabled}
-    {#if error}
-      <Callout tone="danger">{error}</Callout>
+    {#if error && !loadFailed}
+      <Callout tone="danger">{problemText(error, $t)}</Callout>
     {/if}
     {#if notice}
       <Callout tone="success">{notice}</Callout>
@@ -620,7 +636,7 @@
   {/if}
 
   <CardGrid testid="memory-grid">
-    {#if (me && !disabled) || stats || statsError}
+    {#if (me && !disabled) || stats || statsError || loading}
       <Card padding="none" testid="memory-status-card">
         {#if me && !disabled}
           <section
@@ -663,10 +679,17 @@
             )}
           </p>
         {/if}
-        {#if stats}
-          <div class="border-t border-border-hair px-[var(--space-card)] py-4">
+        {#if stats || statsLoading}
+          <!-- While the numbers load, the same strip is drawn as grey bars (stats = null). -->
+          <div
+            class="px-[var(--space-card)] py-4 {me && !disabled
+              ? 'border-t border-border-hair'
+              : ''}"
+            role={stats ? undefined : "status"}
+            aria-label={stats ? undefined : $t("Loading…")}
+          >
             <MemoryStats
-              {stats}
+              stats={statsLoading ? null : stats}
               labels={memoryStatsLabels($t)}
               formatNumber={num}
               formatTime={when}
@@ -674,9 +697,18 @@
             />
           </div>
         {:else if statsError}
-          <div class="px-[var(--space-card)] pb-4">
-            <Callout tone="danger"
-              >{$t("Could not load memory statistics.")}</Callout
+          <div
+            class="flex flex-wrap items-center gap-3 px-[var(--space-card)] py-4"
+            role="alert"
+            data-testid="memory-stats-error"
+          >
+            <p class="text-body text-danger-fg">
+              {$t("Could not load memory statistics.")}
+            </p>
+            <button
+              type="button"
+              class="btn-secondary"
+              onclick={() => void loadStats()}>{$t("Try again")}</button
             >
           </div>
         {/if}
@@ -684,7 +716,20 @@
     {/if}
 
     {#if loading}
-      <Card padding="none" testid="memory-loading">
+      <!-- The summary and the facts as grey shapes of their final size. -->
+      <MemorySummaryCard
+        reflections={[]}
+        loading
+        labels={memorySummaryLabels($t)}
+        formatNumber={num}
+        formatTime={when}
+        testid="memory-reflections"
+      />
+      <Card
+        title={$t("Remembered facts")}
+        padding="none"
+        testid="memory-loading"
+      >
         <div role="status" aria-label={$t("Loading…")}>
           <SkeletonRows rows={5} lines={2} />
         </div>
@@ -692,6 +737,22 @@
     {:else if disabled}
       <Card>
         <EmptyState title={$t("Memory is not enabled for this gateway.")} />
+      </Card>
+    {:else if loadFailed}
+      <Card padding="none" testid="memory-load-error">
+        <div
+          class="flex flex-wrap items-center gap-3 px-[var(--space-card)] py-4"
+          role="alert"
+        >
+          <p class="text-body text-danger-fg">
+            {error ? problemText(error, $t) : $t("Failed to load memory")}
+          </p>
+          <button
+            type="button"
+            class="btn-secondary"
+            onclick={() => void load(true)}>{$t("Try again")}</button
+          >
+        </div>
       </Card>
     {:else}
       <MemorySummaryCard
@@ -860,7 +921,7 @@
     )}
     labels={memoryDeleteLabels($t)}
     busy={deleting}
-    error={deleteError}
+    error={deleteErrorText}
     onconfirm={confirmDeleteFact}
     onclose={() => (confirmingFactDelete = null)}
   />
@@ -876,7 +937,7 @@
         )}
     labels={memoryDeleteLabels($t)}
     busy={deleting}
-    error={deleteError}
+    error={deleteErrorText}
     onconfirm={confirmDeleteReflection}
     onclose={() => (confirmingReflectionDelete = null)}
   />

@@ -76,7 +76,7 @@ describe('ConnectMcpDialog', () => {
     await fireEvent.click(screen.getByRole('tab', { name: /claude code/i }));
     expect(screen.getByText('Terminal command')).toBeInTheDocument();
     expect(screen.queryByText('mcp-chatgpt')).toBeNull();
-    await fireEvent.click(screen.getByRole('tab', { name: /json config/i }));
+    await fireEvent.click(screen.getByRole('tab', { name: /^json$/i }));
     expect(screen.getByText('Config file')).toBeInTheDocument();
     await fireEvent.click(screen.getByRole('tab', { name: /^curl$/i }));
     expect(screen.getByText('Terminal command')).toBeInTheDocument();
@@ -122,7 +122,7 @@ describe('ConnectMcpDialog', () => {
 
   it('renders the JSON config tab with type "http" and the bearer header', async () => {
     setup();
-    await fireEvent.click(screen.getByRole('tab', { name: /json config/i }));
+    await fireEvent.click(screen.getByRole('tab', { name: /^json$/i }));
     const snippet = screen.getByTestId('snippet-mcp-json').textContent ?? '';
     expect(snippet).toContain('"mcpServers"');
     expect(snippet).toContain('"type": "http"');
@@ -166,7 +166,7 @@ describe('ConnectMcpDialog', () => {
     expect(screen.getByTestId('snippet-mcp-claude').textContent ?? '').not.toContain(
       '<your-helm-key>',
     );
-    await fireEvent.click(screen.getByRole('tab', { name: /json config/i }));
+    await fireEvent.click(screen.getByRole('tab', { name: /^json$/i }));
     expect(screen.getByTestId('snippet-mcp-json').textContent ?? '').toContain(KEY);
     expect(screen.getByTestId('connect-secret-note')).toBeInTheDocument();
   });
@@ -191,7 +191,10 @@ describe('ConnectMcpDialog', () => {
     const header = within(dialog).getByTestId('modal-header');
     const body = within(dialog).getByTestId('modal-body');
     const footer = within(dialog).getByTestId('modal-footer');
-    expect(dialog.className).toMatch(/h-\[min\(46rem/);
+    // One height for every tab, lower than the default so the ChatGPT tab (the longest, with
+    // the notes closed) just fits; the opened notes scroll inside the body.
+    expect(dialog.className).toMatch(/\bh-\[min\(\d+rem,calc\(100dvh-2rem\)\)\]/);
+    expect(dialog.className).not.toMatch(/h-\[min\(46rem/);
     expect(header).toContainElement(screen.getByRole('tablist'));
     expect(within(footer).getByRole('button', { name: 'Close' })).toBeInTheDocument();
     expect(body).toContainElement(screen.getByTestId('snippet-mcp-chatgpt'));
@@ -199,18 +202,15 @@ describe('ConnectMcpDialog', () => {
     // Switching tabs, or opening the notes, never adds a second scrollbar.
     await fireEvent.click(screen.getByRole('tab', { name: /^curl$/i }));
     await fireEvent.click(screen.getByRole('button', { name: /can.t connect/i }));
-    expect(body.querySelectorAll('.overflow-auto, .overflow-y-auto, [class*="max-h-"]')).toHaveLength(
-      0,
-    );
+    expect(
+      body.querySelectorAll('.overflow-auto, .overflow-y-auto, [class*="max-h-"]'),
+    ).toHaveLength(0);
   });
 
-  it('exposes ChatGPT, Claude Code, JSON config, Codex and curl tabs', () => {
+  it('shows the tabs by the tool name only, in the order ChatGPT, Claude Code, Codex, JSON, curl', () => {
     setup();
-    expect(screen.getByRole('tab', { name: /chatgpt/i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /claude code/i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /json config/i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /codex/i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /^curl$/i })).toBeInTheDocument();
+    const names = screen.getAllByRole('tab').map((tab) => tab.textContent?.trim());
+    expect(names).toEqual(['ChatGPT', 'Claude Code', 'Codex', 'JSON', 'curl']);
   });
 
   it('does not falsely flip to "Copied" when the Clipboard API is unavailable', async () => {

@@ -236,7 +236,9 @@ describe('memory page', () => {
       const card = screen.getByTestId('memory-spaces');
       expect(card.getAttribute('data-ui')).toBe('card');
       expect(card).toHaveTextContent('Memory spaces');
-      expect(card).toHaveTextContent('3 spaces');
+      // The title already says "spaces": the count beside it is only "3 in total".
+      expect(card).toHaveTextContent('3 in total');
+      expect(card).not.toHaveTextContent('3 spaces');
       expect(
         within(card)
           .getAllByRole('columnheader')
@@ -362,6 +364,24 @@ describe('memory page', () => {
       expect(screen.getByTestId('memory-keys')).toHaveTextContent('Which keys use memory');
     });
 
+    it('sizes the keys table like the spaces table above it: the same first column, the space beside it, the mode last, and the space never hidden on a phone', async () => {
+      renderPage([scope()], threeKeys);
+      await waitFor(() => expect(screen.getAllByTestId('key-row')).toHaveLength(2));
+      const headers = (testid: string) =>
+        within(screen.getByTestId(testid)).getAllByRole('columnheader');
+      const keys = headers('key-list');
+      expect(keys.map((h) => h.textContent?.trim())).toEqual([
+        'Name',
+        'Memory space',
+        'Memory mode',
+      ]);
+      // The name column is as wide as the name column of the spaces table, so the second column
+      // of both tables starts at the same edge.
+      expect(keys[0]?.getAttribute('style')).toBe(headers('scope-list')[0]?.getAttribute('style'));
+      expect(keys[0]?.getAttribute('style')).toContain('width');
+      for (const header of keys) expect(header).not.toHaveAttribute('data-hide-below');
+    });
+
     it('switches between "Turned on" and "All" with the counts on the switch, and puts it in the URL', async () => {
       renderPage([scope()], threeKeys);
       await waitFor(() => expect(screen.getAllByTestId('key-row')).toHaveLength(2));
@@ -370,7 +390,10 @@ describe('memory page', () => {
       expect(radios.map((r) => r.textContent?.trim())).toEqual(['Turned on 2', 'All 3']);
       expect(radios[0]).toHaveAttribute('aria-checked', 'true');
       await fireEvent.click(radios[1]);
-      expect(goto).toHaveBeenLastCalledWith('?keys=all', expect.objectContaining({ replaceState: true }));
+      expect(goto).toHaveBeenLastCalledWith(
+        '?keys=all',
+        expect.objectContaining({ replaceState: true }),
+      );
       setMockPage({ path: '/memory?keys=all' });
       await waitFor(() => expect(screen.getAllByTestId('key-row')).toHaveLength(3));
       expect(screen.getAllByTestId('key-row')[2]).toHaveTextContent('Memory off');
@@ -378,11 +401,19 @@ describe('memory page', () => {
     });
 
     it('explains an empty "Turned on" list and links to the keys, where memory is turned on', async () => {
-      renderPage([scope()], [key('k0', { name: 'Idle', memory_mode: 'off', memory_project_id: null })]);
+      renderPage(
+        [scope()],
+        [key('k0', { name: 'Idle', memory_mode: 'off', memory_project_id: null })],
+      );
       const empty = await screen.findByTestId('keys-empty');
       expect(empty).toHaveTextContent('No key has memory turned on yet');
-      expect(empty).toHaveTextContent('Helm only records conversations once you turn memory on in a key’s settings.');
-      expect(within(empty).getByRole('link', { name: 'Turn it on' })).toHaveAttribute('href', '/keys');
+      expect(empty).toHaveTextContent(
+        'Helm only records conversations once you turn memory on in a key’s settings.',
+      );
+      expect(within(empty).getByRole('link', { name: 'Turn it on' })).toHaveAttribute(
+        'href',
+        '/keys',
+      );
     });
 
     it('shows an empty state with a way forward when there are no spaces', () => {
@@ -390,7 +421,10 @@ describe('memory page', () => {
       const empty = screen.getByTestId('scope-empty');
       expect(empty).toHaveTextContent('No memory yet');
       expect(empty).toHaveTextContent('Turn memory on in a key’s settings');
-      expect(within(empty).getByRole('link', { name: 'Turn it on' })).toHaveAttribute('href', '/keys');
+      expect(within(empty).getByRole('link', { name: 'Turn it on' })).toHaveAttribute(
+        'href',
+        '/keys',
+      );
     });
 
     it('shows a quiet skeleton, not a bare word, while the keys load for the first time', () => {
@@ -399,6 +433,20 @@ describe('memory page', () => {
         data: { scopePage: { rows: [scope()], total: 1 }, initialStats: stats() },
       });
       expect(screen.getByTestId('keys-skeleton')).toHaveAttribute('aria-hidden', 'true');
+    });
+
+    it('says the keys could not be loaded, with a retry, instead of a skeleton that never ends', async () => {
+      listKeys.mockRejectedValue(new Error('boom'));
+      render(MemoryPage, {
+        data: { scopePage: { rows: [scope()], total: 1 }, initialStats: stats() },
+      });
+      const failed = await screen.findByTestId('keys-error');
+      expect(failed).toHaveTextContent('The keys could not be loaded.');
+      expect(screen.queryByTestId('keys-skeleton')).toBeNull();
+      expect(screen.queryByTestId('keys-empty')).toBeNull();
+      listKeys.mockResolvedValue([key('k1')]);
+      await fireEvent.click(within(failed).getByRole('button', { name: 'Try again' }));
+      await waitFor(() => expect(screen.getAllByTestId('key-row')).toHaveLength(1));
     });
 
     it('loads the next page of spaces when the end of the list comes into view', async () => {
@@ -430,7 +478,9 @@ describe('memory page', () => {
       renderPage([scope()]);
       const header = screen.getByRole('heading', { level: 1 }).closest('header') as HTMLElement;
       expect(within(header).getByTestId('refresh-control')).toBeInTheDocument();
-      expect(within(screen.getByTestId('memory-stats')).queryByTestId('refresh-control')).toBeNull();
+      expect(
+        within(screen.getByTestId('memory-stats')).queryByTestId('refresh-control'),
+      ).toBeNull();
     });
 
     it('uses the shared refresh control for number reloads and cadence selection', async () => {
@@ -566,7 +616,24 @@ describe('memory page', () => {
       listFacts.mockReturnValue(new Promise(() => {}));
       renderPage([scope()]);
       expect(await screen.findByTestId('facts-skeleton')).toHaveAttribute('aria-hidden', 'true');
-      expect(screen.getByTestId('memory-facts')).toContainElement(screen.getByTestId('facts-skeleton'));
+      expect(screen.getByTestId('memory-facts')).toContainElement(
+        screen.getByTestId('facts-skeleton'),
+      );
+    });
+
+    it('loads the numbers and the summary as grey shapes of their final size, not a thin bar and a word', async () => {
+      getMemoryStats.mockReturnValue(new Promise(() => {}));
+      listReflections.mockReturnValue(new Promise(() => {}));
+      renderPage([scope()]);
+      const numbers = await screen.findByTestId('memory-record-stats');
+      const strip = within(numbers).getByTestId('memory-stat-strip');
+      expect(strip).toHaveAttribute('aria-hidden', 'true');
+      expect(strip.querySelectorAll('.animate-pulse')).toHaveLength(8);
+      expect(numbers.querySelector('[data-ui="skeleton-rows"]')).toBeNull();
+      const summary = screen.getByTestId('memory-reflections');
+      expect(within(summary).getByTestId('memory-summary-skeleton')).toBeInTheDocument();
+      expect(summary).not.toHaveTextContent('Loading…');
+      expect(summary).not.toHaveTextContent('No summary yet');
     });
 
     it('says plainly that this space has no facts yet, and offers to add one', async () => {
@@ -578,10 +645,7 @@ describe('memory page', () => {
         'Once a key has memory on, Helm notes facts from its conversations. You can also add one yourself.',
       );
       await fireEvent.click(within(empty).getByRole('button', { name: 'Add fact' }));
-      expect(goto).toHaveBeenLastCalledWith(
-        '?scope=acct%7Cproj-a%7C%7C&add=1',
-        expect.anything(),
-      );
+      expect(goto).toHaveBeenLastCalledWith('?scope=acct%7Cproj-a%7C%7C&add=1', expect.anything());
     });
 
     it('says what a search found nothing for, and clears it', async () => {
@@ -618,6 +682,30 @@ describe('memory page', () => {
       listFacts.mockResolvedValue({ rows: [fact('f1')], total: 1 });
       await fireEvent.click(within(failed).getByRole('button', { name: 'Try again' }));
       await waitFor(() => expect(screen.getAllByTestId('fact-row')).toHaveLength(1));
+    });
+
+    it('says the summary could not be loaded, with a retry, instead of "No summary yet"', async () => {
+      listReflections.mockRejectedValue(new Error('boom'));
+      renderPage([scope()]);
+      const failed = await screen.findByTestId('reflections-error');
+      expect(failed).toHaveTextContent('The summary could not be loaded.');
+      expect(screen.getByTestId('memory-reflections')).not.toHaveTextContent('No summary yet');
+      listReflections.mockResolvedValue({ rows: [reflection('r1')], total: 1 });
+      await fireEvent.click(within(failed).getByRole('button', { name: 'Try again' }));
+      await waitFor(() => expect(screen.queryByTestId('reflections-error')).toBeNull());
+      expect(screen.getByTestId('memory-summary-body')).toBeInTheDocument();
+    });
+
+    it('says the numbers could not be loaded, with a retry, instead of an empty card', async () => {
+      getMemoryStats.mockRejectedValue(new Error('boom'));
+      renderPage([scope()]);
+      const failed = await screen.findByTestId('stats-error');
+      expect(failed).toHaveTextContent('The numbers could not be loaded.');
+      expect(screen.getByTestId('memory-record-stats')).toContainElement(failed);
+      getMemoryStats.mockResolvedValue(stats());
+      await fireEvent.click(within(failed).getByRole('button', { name: 'Try again' }));
+      await waitFor(() => expect(screen.queryByTestId('stats-error')).toBeNull());
+      expect(screen.getByTestId('memory-stat-strip')).toBeInTheDocument();
     });
 
     it('shows a quiet line at the end while more facts are loading', async () => {
@@ -710,7 +798,9 @@ describe('memory page', () => {
       expect(within(dialog).getByText('Edit fact')).toBeInTheDocument();
       // The subject is shown as text and cannot be changed.
       expect(within(dialog).queryByLabelText(/^subject$/i)).toBeNull();
-      expect(within(dialog).getByTestId('fact-subject-readonly')).toHaveTextContent('favorite_color');
+      expect(within(dialog).getByTestId('fact-subject-readonly')).toHaveTextContent(
+        'favorite_color',
+      );
     });
 
     it('deletes from inside the edit dialog: a quiet button at the left leads to the confirmation, Escape closes only that', async () => {
@@ -751,6 +841,8 @@ describe('memory page', () => {
       renderPage([scope()]);
       const notFound = await screen.findByTestId('memory-not-found');
       expect(notFound).toHaveTextContent('This memory space was not found');
+      // Its card leaves the spacing to the empty state: the same air as the facts empty state.
+      expect(screen.getByTestId('memory-not-found-card')).toHaveAttribute('data-padding', 'none');
       expect(within(notFound).getByRole('link', { name: 'Back to memory' })).toHaveAttribute(
         'href',
         '/memory',
@@ -847,12 +939,13 @@ describe('memory page', () => {
       );
     });
 
-    it('shows the project summary as paragraphs with "updated N times" (never a version), and edit / delete in the header', async () => {
+    it('shows the project summary as paragraphs with only "Last updated …" (the count is in the numbers above, never a version), and edit / delete in the header', async () => {
       renderPage([scope()]);
       const text = await screen.findByText('The user is a backend engineer working on a gateway.');
       const section = screen.getByTestId('memory-reflections');
       expect(section).toContainElement(text);
-      expect(section).toHaveTextContent(/updated 3 times/i);
+      expect(section).toHaveTextContent(/last updated/i);
+      expect(section.textContent).not.toMatch(/updated 3 times/i);
       expect(section.textContent).not.toMatch(/version/i);
       expect(within(section).getByRole('button', { name: /^edit$/i }).className).toContain(
         'btn-secondary',

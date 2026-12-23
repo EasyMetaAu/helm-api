@@ -38,7 +38,8 @@ export function memoryStatsLabels($t: Tr): MemoryStatsLabels {
 export function memorySummaryLabels($t: Tr): MemorySummaryLabels {
   return {
     title: $t('Project summary'),
-    meta: $t('Last updated {time} · updated {count} times'),
+    // Only the time: how many times it was rewritten is already in the numbers above.
+    meta: $t('Last updated {time}'),
     edit: $t('Edit'),
     delete: $t('Delete'),
     previous: $t('Earlier versions'),
@@ -58,7 +59,7 @@ export function memoryFactsLabels($t: Tr): MemoryFactsLabels {
     time: $t('Updated'),
     menu: $t('More actions'),
     pinned: $t('Pinned'),
-    importanceWords: { low: $t('Low'), normal: $t('Moderate'), high: $t('High') },
+    importanceWords: { low: $t('Low'), normal: $t('Normal'), high: $t('High') },
     statusWords: {
       active: $t('Active'),
       superseded: $t('Replaced'),
@@ -79,16 +80,16 @@ export function memoryFactDialogLabels($t: Tr): MemoryFactDialogLabels {
     editTitle: $t('Edit fact'),
     subject: $t('Subject'),
     subjectPlaceholder: $t('e.g. favorite number'),
-    subjectHelp: $t('A one-line topic. A newer fact on the same topic replaces this one.'),
+    subjectHelp: $t('A one-line subject. A newer fact on the same subject replaces this one.'),
     subjectFixedHelp: $t(
-      'The topic decides whether a new fact replaces this one, so it cannot be changed.',
+      'The subject decides whether a new fact replaces this one, so it cannot be changed.',
     ),
     subjectRequired: $t('Enter a subject.'),
     text: $t('Fact'),
     textPlaceholder: $t("e.g. The user's favorite number is 42."),
     textRequired: $t('Write the fact.'),
     importance: $t('Importance'),
-    importanceWords: { low: $t('Low'), normal: $t('Moderate'), high: $t('High') },
+    importanceWords: { low: $t('Low'), normal: $t('Normal'), high: $t('High') },
     status: $t('Status'),
     statusWords: { active: $t('Active'), archived: $t('Archived'), pruned: $t('Deleted') },
     cancel: $t('Cancel'),

@@ -269,6 +269,13 @@
   .input {
     @apply min-h-11 w-full rounded border border-slate-300 bg-surface px-2 py-1.5 text-base text-slate-900 transition-colors placeholder:text-slate-400 focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200 fine:min-h-0 fine:text-sm;
   }
+  /* A search box has no browser-drawn blue "×": it is off-style and only some browsers draw it.
+     Deleting the text clears the box; Escape clears it in the browsers that support it. */
+  input[type='search']::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
+  }
   /* Compact variant of .input for inline/table use (per-key rate limits, the
      latency cap). Same border + focus ring as .input — ONLY the padding is
      tighter — so every text/number field shares one height + one focus state.
@@ -1342,6 +1349,10 @@
   .fact-row[data-emphasis='true'] > .fact-label,
   .fact-row[data-emphasis='true'] > .fact-value {
     @apply font-semibold text-ink;
+  }
+  /* One label column for every row: the values start at one x even when a label is long. */
+  .fact-grid[data-labels='aligned'] .fact-row {
+    grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr);
   }
   .fact-grid[data-layout='rows'] {
     grid-template-columns: minmax(0, 1fr);

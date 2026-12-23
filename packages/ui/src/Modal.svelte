@@ -30,6 +30,7 @@
     dismissible = true,
     wide = false,
     fit = false,
+    height = 'h-[min(46rem,calc(100dvh-2rem))]',
     header,
     footer,
     children,
@@ -41,6 +42,8 @@
     dismissible?: boolean;
     wide?: boolean;
     fit?: boolean;
+    /** The fixed height of a header + footer dialog, as one whole `h-[min(…,calc(100dvh-2rem))]` class (whole so Tailwind finds it). Unused with `fit`. */
+    height?: string;
     header?: Snippet;
     footer?: Snippet;
     children: Snippet;
@@ -94,7 +97,7 @@
     class={`modal-panel${wide ? ' max-w-3xl' : ''}${
       fixed
         ? ` flex ${
-            fit ? 'max-h-[min(46rem,calc(100dvh-2rem))]' : 'h-[min(46rem,calc(100dvh-2rem))]'
+            fit ? 'max-h-[min(46rem,calc(100dvh-2rem))]' : height
           } flex-col overflow-hidden p-0`
         : ''
     }`}

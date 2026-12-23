@@ -36,8 +36,8 @@
   });
 
   const words = $derived(memoryModeWords($t));
-  // One line per mode, in a block that always reserves two lines, so picking another mode
-  // never changes the height of the dialog.
+  // One sentence per mode. All three are laid out together (see the template), so picking
+  // another mode never changes the height of the dialog.
   const modeHelp = $derived<Record<Mode, string>>({
     off: $t("Helm records nothing and adds nothing to your requests."),
     observe: $t("Helm notes facts but never adds them to your requests."),
@@ -71,7 +71,7 @@
   <h2 class="section-header">{$t("Memory settings")}</h2>
   <p class="field-help mt-1">
     {$t(
-      "Requests can ask for less memory, or none. Only a project you are allowed to use can be shared.",
+      "Choose whether Helm remembers conversations from this key, and whether it uses them in later requests.",
     )}
   </p>
   {#if error}<p class="alert-error mt-2" role="alert">{error}</p>{/if}
@@ -125,9 +125,21 @@
         ]}
         disabled={me.role === "root"}
       />
-      <p class="field-help min-h-[2.5rem]" data-testid="memory-mode-help">
-        {modeHelp[mode]}
-      </p>
+      <!-- All three helps share one grid cell and only the chosen one shows: the block is as
+           tall as the tallest, so picking another mode never changes the dialog's height and
+           the gap under this field has no blank reserved line. -->
+      <div class="grid">
+        {#each ["off", "observe", "inject"] as const as option (option)}
+          <p
+            class="field-help col-start-1 row-start-1"
+            class:invisible={option !== mode}
+            aria-hidden={option !== mode}
+            data-testid={option === mode ? "memory-mode-help" : undefined}
+          >
+            {modeHelp[option]}
+          </p>
+        {/each}
+      </div>
     </div>
 
     <div class="flex flex-col gap-1 text-body">

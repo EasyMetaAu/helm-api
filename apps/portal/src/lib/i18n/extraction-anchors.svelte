@@ -65,6 +65,10 @@
   {$t("7d")}{$t("30d")}
   <!-- lib/network-error.ts: dropped-connection message, passed to translate() as a variable -->
   {$t("Cannot reach the gateway. Check your network and try again.")}
+  <!-- memory page failures (routes/memory/+page.svelte keeps them as keys and translates when drawn) -->
+  {$t("Failed to load memory")}{$t("Failed to save settings")}{$t(
+    "Failed to delete fact",
+  )}{$t("Failed to delete summary")}
   <!-- request list column headers (request list column headers, rendered via $t(variable)) -->
   {$t("Time")}{$t("Result")}{$t("Model")}{$t("Routing")}{$t("Tokens")}{$t(
     "Cost",

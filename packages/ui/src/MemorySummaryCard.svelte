@@ -108,11 +108,22 @@
   title={labels.title}
   {meta}
   actions={current && (onEdit || onDelete) ? actions : undefined}
+  padding={!current && !loading ? 'none' : 'md'}
   {span}
   {testid}
 >
   {#if loading && !current}
-    <p class="text-body text-ink-muted" role="status">{labels.loading}</p>
+    <!-- Grey text lines in the card's final shape; the status is named once, for screen readers. -->
+    <div
+      class="flex flex-col gap-3"
+      role="status"
+      aria-label={labels.loading}
+      data-testid="memory-summary-skeleton"
+    >
+      <div class="h-6 w-full animate-pulse rounded bg-neutral-soft" aria-hidden="true"></div>
+      <div class="h-6 w-11/12 animate-pulse rounded bg-neutral-soft" aria-hidden="true"></div>
+      <div class="h-6 w-2/3 animate-pulse rounded bg-neutral-soft" aria-hidden="true"></div>
+    </div>
   {:else if !current}
     <EmptyState title={labels.empty} description={labels.emptyHelp} />
   {:else}

@@ -74,8 +74,10 @@ describe('memoryOpsGroups', () => {
       deps,
     );
     expect(groups.map((g) => g.id)).toEqual(['facts', 'requests', 'jobs', 'times']);
+    // The counts come from every fact ever stored (replaced, archived and deleted ones too),
+    // not from the "Remembered" total above, so the title says so.
     expect(groups.map((g) => g.title)).toEqual([
-      'Facts',
+      'All facts, including replaced and deleted ones',
       'Last 100 requests',
       'Background jobs',
       'Times',

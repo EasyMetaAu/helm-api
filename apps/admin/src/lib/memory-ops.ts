@@ -67,8 +67,10 @@ export function memoryOpsGroups(stats: MemoryStats, deps: OpsDeps): OpsGroup[] {
     );
     for (const [reason, count] of Object.entries(sample.reasons ?? {}))
       requestRows.push(row(deps.reasonText(reason), times(count)));
-    if (sample.queued > 0) requestRows.push(row(tr('Conversation text waiting'), times(sample.queued)));
-    if (sample.failed > 0) requestRows.push(row(tr('Conversation text failed'), times(sample.failed)));
+    if (sample.queued > 0)
+      requestRows.push(row(tr('Conversation text waiting'), times(sample.queued)));
+    if (sample.failed > 0)
+      requestRows.push(row(tr('Conversation text failed'), times(sample.failed)));
     if (sample.hydratedRequestUsd !== null && sample.hydratedRequestUsd > 0)
       requestRows.push(
         row(
@@ -83,7 +85,9 @@ export function memoryOpsGroups(stats: MemoryStats, deps: OpsDeps): OpsGroup[] {
   // 3. Background jobs: only what waits, runs, failed or is stuck.
   const jobRows: OpsRow[] = queue.byType
     .filter((entry) => entry.status !== 'done' && entry.count > 0)
-    .map((entry) => row(deps.jobWord(entry.type, entry.status), items(entry.count), 'memory-job-row'));
+    .map((entry) =>
+      row(deps.jobWord(entry.type, entry.status), items(entry.count), 'memory-job-row'),
+    );
   if (queue.staleRunning > 0) jobRows.push(row(tr('Jobs stuck'), items(queue.staleRunning)));
   const snapshot = Date.parse(stats.generatedAt);
   const oldest = queue.oldestPendingAt ? Date.parse(queue.oldestPendingAt) : Number.NaN;
@@ -98,7 +102,14 @@ export function memoryOpsGroups(stats: MemoryStats, deps: OpsDeps): OpsGroup[] {
   ].filter((entry) => entry.value !== null);
 
   const groups: OpsGroup[] = [];
-  if (factRows.length > 0) groups.push({ id: 'facts', title: tr('Facts'), rows: factRows });
+  // These counts cover every fact ever stored, replaced and deleted ones too, so they are
+  // larger than the "Remembered" total on the page. The title says so.
+  if (factRows.length > 0)
+    groups.push({
+      id: 'facts',
+      title: tr('All facts, including replaced and deleted ones'),
+      rows: factRows,
+    });
   if (requestRows.length > 0)
     groups.push({
       id: 'requests',
@@ -110,7 +121,12 @@ export function memoryOpsGroups(stats: MemoryStats, deps: OpsDeps): OpsGroup[] {
   groups.push(
     jobRows.length > 0
       ? { id: 'jobs', title: tr('Background jobs'), rows: jobRows }
-      : { id: 'jobs', title: tr('Background jobs'), rows: [], note: tr('No waiting or stuck jobs') },
+      : {
+          id: 'jobs',
+          title: tr('Background jobs'),
+          rows: [],
+          note: tr('No waiting or stuck jobs'),
+        },
   );
   if (timeRows.length > 0) groups.push({ id: 'times', title: tr('Times'), rows: timeRows });
   return groups;

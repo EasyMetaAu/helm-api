@@ -54,8 +54,8 @@
   const tabs = $derived<{ id: McpTab; label: string }[]>([
     { id: 'chatgpt', label: $t('ChatGPT') },
     { id: 'claude', label: $t('Claude Code') },
-    { id: 'json', label: $t('JSON config') },
-    { id: 'codex', label: $t('Codex CLI') },
+    { id: 'codex', label: $t('Codex') },
+    { id: 'json', label: $t('JSON') },
     { id: 'curl', label: $t('curl') },
   ]);
 
@@ -128,7 +128,15 @@
   </div>
 {/snippet}
 
-<Modal closeLabel={$t('Close')} label={$t('Connect via MCP')} {onclose} wide {header} {footer}>
+<Modal
+  closeLabel={$t('Close')}
+  label={$t('Connect via MCP')}
+  {onclose}
+  wide
+  height="h-[min(36rem,calc(100dvh-2rem))]"
+  {header}
+  {footer}
+>
   <div class="flex flex-col gap-4 py-1">
     {#if plaintextKey}
       <p data-testid="connect-secret-note" class="text-body text-amber-700">

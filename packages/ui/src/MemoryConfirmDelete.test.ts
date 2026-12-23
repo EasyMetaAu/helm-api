@@ -19,7 +19,12 @@ describe('MemoryConfirmDelete', () => {
     expect(within(dialog).getByRole('heading', { name: 'Delete this fact?' })).toBeInTheDocument();
     const quote = screen.getByTestId('delete-quote');
     expect(quote).toHaveTextContent('Prefers short answers.');
-    expect(quote).toHaveClass('line-clamp-3');
+    // The padded box holds a clamped text with NO padding of its own: padding inside a
+    // line-clamped element shows the top of the 4th line under the "…" line.
+    const text = within(quote).getByTestId('delete-quote-text');
+    expect(text).toHaveClass('line-clamp-3');
+    expect(text.className).not.toMatch(/(^|\s)p[xytblr]?-/);
+    expect(quote).not.toHaveClass('line-clamp-3');
     expect(dialog).toHaveTextContent('Only this fact is removed.');
   });
 

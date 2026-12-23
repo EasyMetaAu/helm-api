@@ -1449,7 +1449,6 @@
   "{mode} · Not used": "{mode} · 未帶入",
   "{mode} · Not used: {reason}": "{mode} · 未帶入：{reason}",
   "{tokens} tokens": "{tokens} 個 Token",
-  "A one-line topic. A newer fact on the same topic replaces this one.": "一句話說明主題。同一主題的新事實會取代這一條。",
   "Added by hand": "手動新增",
   "Adding facts is not available right now": "暫時無法帶入事實",
   "AgentCrew": "AgentCrew",
@@ -1489,7 +1488,6 @@
   "Memory off": "未開啟",
   "Memory switch": "記憶開關",
   "Memory worked in a reduced way": "記憶這次只發揮了一部分作用",
-  "Moderate": "普通",
   "No facts match this view.": "目前條件下沒有事實。",
   "No saved fact matched this request": "沒有已存的事實與這次請求相關",
   "No summary yet": "還沒有總結",
@@ -1523,7 +1521,6 @@
   "Summary updated.": "總結已更新。",
   "The facts and summary Helm noted from your conversations. Only this key, and keys in the same project, can see them.": "Helm 在你的對話裡記下的事實和總結。只有你這把金鑰（以及同專案的金鑰）能看到。",
   "The request asked not to use memory this time": "這次請求要求不使用記憶",
-  "The topic decides whether a new fact replaces this one, so it cannot be changed.": "主題決定新事實是否會取代這一條，所以不能修改。",
   "This conversation's text": "這段對話的文字",
   "times": "次",
   "Topic turned off": "主題已停用",
@@ -1551,5 +1548,11 @@
   "Try fewer words, another source, or a wider date range.": "試試少用幾個詞、換一個來源，或者放寬日期範圍。",
   "Once memory is on, Helm notes facts from your conversations. You can also add one yourself.": "開啟記憶後，Helm 會從你的對話中記錄事實。你也可以自己新增一條。",
   "Helm notes small facts from your conversations and keeps a summary, so later requests can use them. Do not store passwords or other secrets.": "Helm 會從你的對話中記下零散的事實，並保留一份總結，之後的請求可以用上它們。請不要存放密碼或其他機密。",
-  "Read, correct or delete what Helm remembered.": "查看、修改或刪除 Helm 記下的內容。"
+  "Read, correct or delete what Helm remembered.": "查看、修改或刪除 Helm 記下的內容。",
+  "Last updated {time}": "最近更新 {time}",
+  "Choose whether Helm remembers conversations from this key, and whether it uses them in later requests.": "選擇 Helm 是否記住這把金鑰的對話，以及之後的請求是否使用這些記憶。",
+  "Shared with project: {project}": "共享的專案：{project}",
+  "The subject decides whether a new fact replaces this one, so it cannot be changed.": "主題決定新事實是否會取代這一條，所以不能修改。",
+  "A one-line subject. A newer fact on the same subject replaces this one.": "一句話說明主題。同一主題的新事實會取代這一條。",
+  "Normal": "普通"
 }

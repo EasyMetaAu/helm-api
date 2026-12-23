@@ -112,6 +112,12 @@ describe('MemoryTrace', () => {
     expect(trace.textContent).not.toMatch(/\bstored\b|\bqueued\b|thread-id\b(?! request)/);
   });
 
+  it('starts every value at one x: the rows share one label column, however long a label is', async () => {
+    render(MemoryTrace, { memory: base, labels, formatNumber });
+    await userEvent.click(screen.getByRole('button', { name: /Memory/ }));
+    expect(screen.getByTestId('memory-trace-rows')).toHaveAttribute('data-labels', 'aligned');
+  });
+
   it('shows evidence as short chips with the first 8 characters of the id', async () => {
     render(MemoryTrace, { memory: base, labels, formatNumber });
     await userEvent.click(screen.getByRole('button', { name: /Memory/ }));

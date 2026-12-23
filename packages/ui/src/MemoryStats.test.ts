@@ -29,6 +29,17 @@ const format = {
 };
 
 describe('MemoryStats', () => {
+  it('while the numbers load, draws the same four cells as grey bars: same grid, no words', () => {
+    render(MemoryStats, { stats: null, labels, ...format, testid: 'ms' });
+    const strip = screen.getByTestId('ms');
+    expect(strip).toHaveAttribute('data-ui', 'stat-strip');
+    expect(strip).toHaveAttribute('data-density', 'compact');
+    expect(strip).toHaveAttribute('data-count', '4');
+    expect(strip).toHaveAttribute('aria-hidden', 'true');
+    expect(strip.querySelectorAll('.animate-pulse')).toHaveLength(8);
+    expect(strip).not.toHaveTextContent('Remembered');
+  });
+
   it('shows four cells, every number with a unit and a full thousands-separated value', () => {
     render(MemoryStats, { stats, labels, ...format, testid: 'ms' });
     const strip = screen.getByTestId('ms');

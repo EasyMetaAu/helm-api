@@ -35,6 +35,30 @@ describe('MemorySummaryCard', () => {
     expect(card.textContent?.toLowerCase()).not.toContain('version');
   });
 
+  it('while the summary loads, draws grey text lines in the card (named for a screen reader), not the word "Loading…"', () => {
+    render(MemorySummaryCard, { reflections: [], loading: true, labels, ...format, testid: 'sum' });
+    const card = screen.getByTestId('sum');
+    expect(within(card).getByRole('heading', { name: 'Project summary' })).toBeInTheDocument();
+    const skeleton = within(card).getByTestId('memory-summary-skeleton');
+    expect(skeleton).toHaveAttribute('role', 'status');
+    expect(skeleton).toHaveAttribute('aria-label', 'Loading…');
+    expect(skeleton.querySelectorAll('.animate-pulse').length).toBeGreaterThanOrEqual(3);
+    expect(card).not.toHaveTextContent('Loading…');
+    expect(card).not.toHaveTextContent('No summary yet');
+  });
+
+  it('gives the empty state the same air as the facts empty state: the card leaves the padding to it', () => {
+    render(MemorySummaryCard, { reflections: [], labels, ...format, testid: 'sum' });
+    const card = screen.getByTestId('sum');
+    expect(card).toHaveAttribute('data-padding', 'none');
+    expect(card).toHaveTextContent('No summary yet');
+  });
+
+  it('keeps the normal card padding once there is a summary to read', () => {
+    render(MemorySummaryCard, { reflections: [current], labels, ...format, testid: 'sum' });
+    expect(screen.getByTestId('sum')).not.toHaveAttribute('data-padding');
+  });
+
   it('keeps the text own paragraphs as paragraphs, with no 46rem box', () => {
     render(MemorySummaryCard, { reflections: [current], labels, ...format, testid: 'sum' });
     const body = screen.getByTestId('memory-summary-body');

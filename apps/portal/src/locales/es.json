@@ -1449,7 +1449,6 @@
   "{mode} · Not used": "{mode} · No usado",
   "{mode} · Not used: {reason}": "{mode} · No usado: {reason}",
   "{tokens} tokens": "{tokens} tokens",
-  "A one-line topic. A newer fact on the same topic replaces this one.": "Un tema en una línea. Un hecho más reciente sobre el mismo tema reemplaza a este.",
   "Added by hand": "Añadido a mano",
   "Adding facts is not available right now": "Ahora no se pueden añadir hechos",
   "AgentCrew": "AgentCrew",
@@ -1489,7 +1488,6 @@
   "Memory off": "Memoria desactivada",
   "Memory switch": "Interruptor de memoria",
   "Memory worked in a reduced way": "La memoria funcionó de forma reducida",
-  "Moderate": "Media",
   "No facts match this view.": "Ningún hecho coincide con esta vista.",
   "No saved fact matched this request": "Ningún hecho guardado coincidía con esta petición",
   "No summary yet": "Aún no hay resumen",
@@ -1523,7 +1521,6 @@
   "Summary updated.": "Resumen actualizado.",
   "The facts and summary Helm noted from your conversations. Only this key, and keys in the same project, can see them.": "Los hechos y el resumen que Helm anotó de tus conversaciones. Solo esta clave y las claves del mismo proyecto pueden verlos.",
   "The request asked not to use memory this time": "La petición pidió no usar la memoria esta vez",
-  "The topic decides whether a new fact replaces this one, so it cannot be changed.": "El tema decide si un hecho nuevo reemplaza a este, por lo que no se puede cambiar.",
   "This conversation's text": "El texto de esta conversación",
   "times": "veces",
   "Topic turned off": "Tema desactivado",
@@ -1551,5 +1548,11 @@
   "Try fewer words, another source, or a wider date range.": "Prueba con menos palabras, otra fuente o un rango de fechas más amplio.",
   "Once memory is on, Helm notes facts from your conversations. You can also add one yourself.": "Con la memoria activada, Helm anota hechos de tus conversaciones. También puedes añadir uno tú.",
   "Helm notes small facts from your conversations and keeps a summary, so later requests can use them. Do not store passwords or other secrets.": "Helm anota pequeños hechos de tus conversaciones y mantiene un resumen, para que las solicitudes posteriores puedan usarlos. No guardes contraseñas ni otros secretos.",
-  "Read, correct or delete what Helm remembered.": "Consulta, corrige o elimina lo que Helm ha recordado."
+  "Read, correct or delete what Helm remembered.": "Consulta, corrige o elimina lo que Helm ha recordado.",
+  "Last updated {time}": "Última actualización {time}",
+  "Choose whether Helm remembers conversations from this key, and whether it uses them in later requests.": "Elige si Helm recuerda las conversaciones de esta clave y si las usa en solicitudes posteriores.",
+  "Shared with project: {project}": "Compartida con el proyecto: {project}",
+  "The subject decides whether a new fact replaces this one, so it cannot be changed.": "El tema decide si un hecho nuevo reemplaza a este, por lo que no se puede cambiar.",
+  "A one-line subject. A newer fact on the same subject replaces this one.": "Un tema en una línea. Un hecho más reciente sobre el mismo tema reemplaza a este.",
+  "Normal": "Media"
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MCP_TABS,
   memorySearch,
   parseMemoryQuery,
   parseScopeId,
@@ -38,11 +39,17 @@ describe('the keys list filter (?keys=)', () => {
 });
 
 describe('the MCP guide in the URL (?mcp=<tab>)', () => {
-  it('reads a known tab and ignores an unknown one', () => {
+  it('reads a known tab; an unknown or empty value still opens the guide, on the first tab', () => {
     expect(parseMemoryQuery(new URLSearchParams('mcp=claude')).mcp).toBe('claude');
     expect(parseMemoryQuery(new URLSearchParams('mcp=chatgpt')).mcp).toBe('chatgpt');
-    expect(parseMemoryQuery(new URLSearchParams('mcp=zzz')).mcp).toBeNull();
+    expect(parseMemoryQuery(new URLSearchParams('mcp=other')).mcp).toBe('chatgpt');
+    expect(parseMemoryQuery(new URLSearchParams('mcp=zzz')).mcp).toBe('chatgpt');
+    expect(parseMemoryQuery(new URLSearchParams('mcp=')).mcp).toBe('chatgpt');
     expect(parseMemoryQuery(new URLSearchParams('')).mcp).toBeNull();
+  });
+
+  it('lists the tabs in the order the guide shows them', () => {
+    expect([...MCP_TABS]).toEqual(['chatgpt', 'claude', 'codex', 'json', 'curl']);
   });
 
   it('writes the tab on the list, together with ?keys=all, and never on a record', () => {

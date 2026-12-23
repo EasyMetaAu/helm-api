@@ -186,7 +186,7 @@
 <Disclosure testid="memory-trace" kind="log" bind:open={expanded} {header}>
   <!-- The disclosure body is inset 4px; the rows start where the page's other blocks start. -->
   <div class="-mx-1 flex flex-col gap-3" data-testid="memory-trace-body">
-    <FactGrid items={rows} min="26rem" />
+    <FactGrid items={rows} min="26rem" alignLabels testid="memory-trace-rows" />
     {#if (memory.evidence_refs ?? []).length > 0}
       <FactGrid items={[{ label: labels.rowUsedFacts, content: chips }]} min="100%" />
     {/if}

@@ -208,16 +208,20 @@
   // ── Keys (level 1, below the spaces; also the name of a key's page) ──────────
   let keys = $state<ApiKeyView[]>([]);
   let keysLoaded = $state(false);
+  let keysFailed = $state(false);
   let loadingKeys = $state(false);
 
   async function loadKeyList(force = false): Promise<void> {
     if ((keysLoaded && !force) || loadingKeys) return;
     loadingKeys = true;
+    keysFailed = false;
     try {
       keys = await listKeys();
       keysLoaded = true;
-    } catch (e) {
-      error = errorText(e, $t('Failed to load keys'));
+    } catch {
+      // A list that did not load is not an empty list: say so, next to a retry.
+      keysFailed = !keysLoaded;
+      if (keysLoaded) error = $t('The keys could not be loaded.');
     } finally {
       loadingKeys = false;
     }
@@ -244,7 +248,7 @@
 
   // ── Numbers and operating details ────────────────────────────────────────────
   let error = $state<string | null>(null);
-  let statsError = $state<string | null>(null);
+  let statsFailed = $state(false);
   // Neutral feedback — "fact added" / "already existed". Cleared when a new record opens and
   // after a few seconds.
   let notice = $state<string | null>(null);
@@ -297,11 +301,11 @@
   });
 
   async function loadStats(scope: SelectedScope | null = selected): Promise<void> {
-    statsError = null;
+    statsFailed = false;
     try {
       stats = await getMemoryStats(scope === null ? {} : scopeQuery(scope));
-    } catch (e) {
-      statsError = errorText(e, $t('Failed to load memory numbers'));
+    } catch {
+      statsFailed = true;
     }
   }
 
@@ -362,15 +366,19 @@
   let reflections = $state<Reflection[]>([]);
   let loadingReflections = $state<boolean>(false);
 
+  let reflectionsFailed = $state(false);
+
   async function loadReflections(scope: SelectedScope | null = selected): Promise<void> {
     if (scope === null) return;
     loadingReflections = true;
+    reflectionsFailed = false;
     try {
       const result = await listReflections({ ...scopeQuery(scope), status: 'all' });
       if (selected !== null && !sameScope(selected, scope)) return;
       reflections = result.rows;
-    } catch (e) {
-      error = errorText(e, $t('Failed to load the summary'));
+    } catch {
+      // "No summary yet" would be a claim about data that did not load.
+      reflectionsFailed = true;
     } finally {
       loadingReflections = false;
     }
@@ -714,16 +722,18 @@
 
   // ── Tables ───────────────────────────────────────────────────────────────────
   const spaceColumns = $derived<DataColumn[]>([
-    { id: 'name', header: $t('Name'), primary: true },
+    { id: 'name', header: $t('Name'), primary: true, width: '20rem' },
     { id: 'summary', header: $t('Summary'), wide: true },
     { id: 'facts', header: $t('Facts'), align: 'end', width: 'fit' },
     { id: 'learned', header: $t('Last learned'), width: 'fit' },
   ]);
 
   const keyColumns = $derived<DataColumn[]>([
-    { id: 'key', header: $t('Name'), primary: true },
+    // The name column is as wide as the spaces table's, so the second column starts at the
+    // same edge in both tables; the space takes the room left and the mode sits at the end.
+    { id: 'key', header: $t('Name'), primary: true, width: '20rem' },
+    { id: 'space', header: $t('Memory space') },
     { id: 'mode', header: $t('Memory mode'), width: 'fit' },
-    { id: 'space', header: $t('Memory space'), hideBelow: '40rem' },
   ]);
 
   const factRows = $derived<MemoryFactRow[]>(
@@ -760,9 +770,8 @@
       .join(' · ');
   }
 
-  const spacesMeta = $derived(
-    scopesTotal === 1 ? $t('1 space') : $t('{count} spaces', { count: num(scopesTotal) }),
-  );
+  // The card's title already says "memory spaces"; the count beside it is only the total.
+  const spacesMeta = $derived($t('{count} in total', { count: num(scopesTotal) }));
 
   const emptyFactsTitle = $derived(
     query.search !== ''
@@ -918,9 +927,17 @@
   {#if notice}
     <Callout tone="success">{notice}</Callout>
   {/if}
-  {#if statsError}
-    <Callout tone="danger">{statsError}</Callout>
-  {/if}
+{/snippet}
+
+{#snippet failure(testid: string, message: string, retry: () => void)}
+  <div
+    class="flex flex-wrap items-center gap-3 px-[var(--space-card)] py-4"
+    role="alert"
+    data-testid={testid}
+  >
+    <p class="text-body text-danger-fg">{message}</p>
+    <button type="button" class="btn-secondary" onclick={retry}>{$t('Try again')}</button>
+  </div>
 {/snippet}
 
 {#snippet keysSwitch()}
@@ -936,8 +953,14 @@
 
 {#snippet numbers(testid: string)}
   <Card padding="none" {testid}>
-    {#if stats}
-      <div class="p-[var(--space-card)]">
+    {#if stats || !statsFailed}
+      <!-- While the numbers load, the same strip is drawn as grey bars (stats = null): the
+           card keeps its final height. -->
+      <div
+        class="p-[var(--space-card)]"
+        role={stats ? undefined : 'status'}
+        aria-label={stats ? undefined : $t('Loading…')}
+      >
         <MemoryStats
           {stats}
           labels={memoryStatsLabels($t)}
@@ -946,10 +969,13 @@
           testid="memory-stat-strip"
         />
       </div>
-    {:else if !statsError}
-      <div role="status" aria-label={$t('Loading…')}>
-        <SkeletonRows rows={1} lines={1} />
-      </div>
+    {/if}
+    {#if statsFailed}
+      {@render failure(
+        'stats-error',
+        $t('The numbers could not be loaded.'),
+        () => void loadStats(recordId === null ? null : selected),
+      )}
     {/if}
   </Card>
 {/snippet}
@@ -1024,7 +1050,13 @@
         padding="none"
         testid="memory-keys"
       >
-        {#if !keysLoaded}
+        {#if keysFailed}
+          {@render failure(
+            'keys-error',
+            $t('The keys could not be loaded.'),
+            () => void loadKeyList(true),
+          )}
+        {:else if !keysLoaded}
           <SkeletonRows rows={3} lines={1} testid="keys-skeleton" />
         {:else if shownKeys.length === 0 && keys.length > 0}
           <EmptyState
@@ -1079,6 +1111,10 @@
                   </div>
                 {/each}
               </div>
+            {:else if statsFailed}
+              <p class="px-1 py-2 text-body text-danger-fg">
+                {$t('The numbers could not be loaded.')}
+              </p>
             {:else}
               <p class="px-1 py-2 text-body text-ink-muted">{$t('Loading…')}</p>
             {/if}
@@ -1097,7 +1133,7 @@
   >
     {@render notices()}
     {#if notFound}
-      <Card testid="memory-not-found-card">
+      <Card padding="none" testid="memory-not-found-card">
         <EmptyState
           testid="memory-not-found"
           title={$t('This memory space was not found')}
@@ -1112,24 +1148,34 @@
       <CardGrid testid="memory-record-grid">
         {@render numbers('memory-record-stats')}
 
-        <MemorySummaryCard
-          reflections={reflections.map((r) => ({
-            id: r.id,
-            text: r.reflectionText,
-            version: r.version,
-            updatedAt: r.updatedAt,
-            status: r.status,
-          }))}
-          labels={memorySummaryLabels($t)}
-          formatNumber={num}
-          formatTime={when}
-          locale={$locale}
-          onEdit={startEditReflection}
-          onDelete={askDeleteReflection}
-          showPrevious={query.status === 'all'}
-          loading={loadingReflections}
-          testid="memory-reflections"
-        />
+        {#if reflectionsFailed}
+          <Card title={memorySummaryLabels($t).title} padding="none" testid="memory-reflections">
+            {@render failure(
+              'reflections-error',
+              $t('The summary could not be loaded.'),
+              () => void loadReflections(),
+            )}
+          </Card>
+        {:else}
+          <MemorySummaryCard
+            reflections={reflections.map((r) => ({
+              id: r.id,
+              text: r.reflectionText,
+              version: r.version,
+              updatedAt: r.updatedAt,
+              status: r.status,
+            }))}
+            labels={memorySummaryLabels($t)}
+            formatNumber={num}
+            formatTime={when}
+            locale={$locale}
+            onEdit={startEditReflection}
+            onDelete={askDeleteReflection}
+            showPrevious={query.status === 'all'}
+            loading={loadingReflections || !recordReady}
+            testid="memory-reflections"
+          />
+        {/if}
 
         <!-- The facts (the atomic detail): ONE toolbar row, then a table that loads as you scroll. -->
         <Card title={$t('Remembered facts')} meta={factsMeta} padding="none" testid="memory-facts">

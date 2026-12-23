@@ -39,7 +39,8 @@
     formatTime,
     testid,
   }: {
-    stats: MemoryStatsInput;
+    /** `null` while the numbers load: the same four cells are drawn as grey bars. */
+    stats: MemoryStatsInput | null;
     labels: MemoryStatsLabels;
     formatNumber: (value: number) => string;
     formatTime: (iso: string) => string;
@@ -47,6 +48,7 @@
   } = $props();
 
   const lastLearned = $derived.by(() => {
+    if (stats === null) return null;
     const times = [stats.activity.lastFactUpdatedAt, stats.activity.lastReflectionUpdatedAt].filter(
       (value): value is string => value !== null,
     );
@@ -55,6 +57,7 @@
   });
 
   const items = $derived.by(() => {
+    if (stats === null) return [];
     const cells: Array<{
       key: string;
       label: string;
@@ -108,4 +111,6 @@
   });
 </script>
 
-<StatStrip {items} density="compact" min="8.5rem" {testid} />
+<!-- While the numbers load, the strip draws its four cells as grey bars in its own grid and
+     text sizes, so the card keeps its height when the numbers arrive. -->
+<StatStrip {items} placeholders={stats === null ? 4 : 0} density="compact" min="8.5rem" {testid} />
