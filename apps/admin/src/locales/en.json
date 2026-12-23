@@ -1388,7 +1388,7 @@
   "Subscription": "Subscription",
   "Subscription account usage": "Subscription account usage",
   "per minute": "per minute",
-  "{n}% left": "{n}% left",
+  "{n}% used": "{n}% used",
   "Token expires": "Token expires",
   "min": "min",
   "Quota and balance": "Quota and balance",

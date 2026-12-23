@@ -1,6 +1,6 @@
 // How a quota window is drawn, in the main account list and in the upstream-usage card alike:
-// the bar is what is LEFT (the number beside it says the same), and it changes colour as that
-// runs low. One place for the thresholds, so the two tables can never disagree.
+// the coloured part is what is USED (the number beside it says the same), and it changes colour
+// as the window fills up. One place for the thresholds, so the two tables can never disagree.
 
 export type QuotaTone = 'ok' | 'warn' | 'danger';
 
@@ -14,14 +14,13 @@ export interface QuotaWindowRow {
 
 const clamp = (value: number): number => Math.min(100, Math.max(0, value));
 
-/** The share still available, rounded to whole percent. */
-export const leftPercent = (used: number): number => Math.round(100 - clamp(used));
+/** The share already used, rounded to whole percent. */
+export const wholePercent = (used: number): number => Math.round(clamp(used));
 
-/** Calm until a quarter is left, warning from there, danger when a tenth or less is left. */
+/** Calm to three quarters used, warning from there, danger from nine tenths. */
 export function quotaTone(used: number): QuotaTone {
-  const left = 100 - clamp(used);
-  if (left <= 10) return 'danger';
-  if (left <= 25) return 'warn';
+  if (used >= 90) return 'danger';
+  if (used >= 75) return 'warn';
   return 'ok';
 }
 
@@ -33,8 +32,8 @@ export const QUOTA_BAR_CLASS: Record<QuotaTone, string> = {
   danger: 'bg-danger',
 };
 
-/** The drawn width: what is left, with a thin sliver at zero so the bar still reads as a bar. */
-export const barWidth = (used: number): number => Math.max(2, 100 - clamp(used));
+/** The drawn width: what is used. Untouched is an empty track; a little use is still visible. */
+export const barWidth = (used: number): number => (used > 0 ? Math.max(2, clamp(used)) : 0);
 
 /** At most this many bars per row; the rest become a "+N". */
 export const MAX_BARS = 2;

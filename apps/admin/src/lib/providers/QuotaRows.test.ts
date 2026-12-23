@@ -10,24 +10,24 @@ const windows = [
 ];
 
 describe('QuotaRows', () => {
-  it('draws one flat row per window: label, bar, what is left, and when it resets', () => {
+  it('draws one flat row per window: label, bar, what is used, and when it resets', () => {
     render(QuotaRows, { windows });
     const rows = screen.getAllByTestId('account-quota-row');
     expect(rows).toHaveLength(4);
     const first = within(rows[0]!);
     expect(first.getByText('7d')).toBeInTheDocument();
-    expect(first.getByText('18% left')).toBeInTheDocument();
+    expect(first.getByText('82% used')).toBeInTheDocument();
     expect(first.getByText('resets in 5h 56m')).toBeInTheDocument();
     const bar = first.getByRole('progressbar', { name: '7d' });
-    // One number and one bar: the bar's value is what is left, like the text beside it.
-    expect(bar).toHaveAttribute('aria-valuenow', '18');
-    expect(bar).toHaveAttribute('aria-valuetext', '18% left');
+    // One number and one bar: the bar's value is what is used, like the text beside it.
+    expect(bar).toHaveAttribute('aria-valuenow', '82');
+    expect(bar).toHaveAttribute('aria-valuetext', '82% used');
   });
 
-  it('leaves the reset out when it is unknown and still shows what is left', () => {
+  it('leaves the reset out when it is unknown and still shows what is used', () => {
     render(QuotaRows, { windows });
     const row = within(screen.getAllByTestId('account-quota-row')[1]!);
-    expect(row.getByText('100% left')).toBeInTheDocument();
+    expect(row.getByText('0% used')).toBeInTheDocument();
     expect(row.queryByText(/resets in/)).toBeNull();
   });
 
@@ -45,15 +45,15 @@ describe('QuotaRows', () => {
     }
   });
 
-  it('sizes each bar to the share that is left, with a thin sliver when nothing is', () => {
+  it('sizes each bar to the share that is used: empty when untouched, full when gone', () => {
     render(QuotaRows, {
       windows: [...windows, { key: 'a/gone', label: 'Gone', used: 100, resetText: '' }],
     });
     const bars = screen
       .getAllByRole('progressbar')
       .map((bar) => bar.querySelector('.progress-bar') as HTMLElement);
-    expect(bars[0]!.style.width).toBe('18%');
-    expect(bars[1]!.style.width).toBe('100%');
-    expect(bars[4]!.style.width).toBe('2%');
+    expect(bars[0]!.style.width).toBe('82%');
+    expect(bars[1]!.style.width).toBe('0%');
+    expect(bars[4]!.style.width).toBe('100%');
   });
 });
