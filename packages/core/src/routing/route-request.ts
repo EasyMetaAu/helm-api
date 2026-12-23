@@ -13,6 +13,7 @@ import {
 import { expandLaneChain, lanePriorityMembers } from "../lanes/expand-chain.js";
 import type { LanesConfig } from "../lanes/schema.js";
 import { type BlockedModelMatcher, createBlockedModelMatcher } from "../model-blocking.js";
+import { isRetiredOpusModel } from "../provider/oauth/models.js";
 import { correlationTraceId } from "../telemetry/decision.js";
 import { type Classification as ResolverClassification, resolveLane } from "./lane-resolver.js";
 import { type ModelAliasMap, resolveModelAlias } from "./model-alias.js";
@@ -700,6 +701,16 @@ async function plan(
   deps: RouteDeps,
   opts: RouteOptions,
 ): Promise<PlanDecision | PlanRejection> {
+  if (isRetiredOpusModel(req.requested_model)) {
+    return {
+      reject: makeHelmError({
+        error_class: "invalid_request",
+        message: "Claude Opus 5.5 is retired. Use claude-opus or claude-opus-5-6.",
+        trace_id: correlationTraceId(req),
+      }),
+      selectedLane: req.requested_model,
+    };
+  }
   if (req.requested_model === JEV_DECISION_LANE) {
     return {
       reject: makeHelmError({

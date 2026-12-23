@@ -505,6 +505,22 @@ describe("routeRequest — orchestration", () => {
     expect(seen).toEqual(["data: a\n\n", "data: b\n\n", "data: [DONE]\n\n"]);
   });
 
+  it.each([
+    "claude-opus-5-5",
+    "claude-opus-5-5-20261101",
+    "anthropic/claude-opus-5-5",
+    "zenmux-anthropic/claude-opus-5.5",
+  ])("rejects retired Opus 5.5 %s before custom or glob routing", async (requested_model) => {
+    const d = {
+      ...deps(),
+      modelAliases: { "claude-opus-*": "claude-opus" },
+      isKnownModel: () => true,
+    };
+    const result = await routeRequest(req({ requested_model }), d, { allowCustomModel: true });
+    expect(result.final.status).toBe("error");
+    expect(d.execute).not.toHaveBeenCalled();
+  });
+
   it("explicit passthrough bypasses classify/policy/resolver when allow_custom_model is true", async () => {
     const d = deps();
     const result = await routeRequest(req({ requested_model: "gpt-4o" }), d, {

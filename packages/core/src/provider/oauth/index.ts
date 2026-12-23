@@ -61,6 +61,7 @@ export {
   hasLiveModelDiscovery,
   isRetiredOpenAICodexLimit,
   isRetiredOpenAICodexModel,
+  isRetiredOpusModel,
   isRoutableXaiOAuthModel,
   listOpenAICodexModels,
   listXaiOAuthModels,

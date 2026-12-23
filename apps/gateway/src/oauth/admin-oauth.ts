@@ -742,6 +742,8 @@ export function createOAuthAdmin(deps: OAuthAdminDeps): OAuthAdminAccess {
     discovered: { available: string[]; entitled: string[] },
   ): string[] {
     if (providerId === CODEX) return selectAccountModels(CODEX, settings, discovered.entitled);
+    if (providerId === ANTHROPIC)
+      return selectAccountModels(providerId, settings, discovered.available);
     const mode = resolveAccountModelsMode(providerId, settings);
     const enabled = mode === "auto" ? discovered.available : (settings.enabledModels ?? []);
     return mode === "auto" ? withXaiMediaModels(providerId, enabled) : enabled;
@@ -1260,7 +1262,10 @@ export function createOAuthAdmin(deps: OAuthAdminDeps): OAuthAdminAccess {
       const enabled = enabledAccountModels(providerId, settings, discovered);
       // `canPull` tells the UI whether account-scoped model refresh is meaningful.
       return {
-        available: withXaiMediaModels(providerId, discovered.available),
+        available:
+          providerId === ANTHROPIC || providerId === CODEX
+            ? selectAccountModels(providerId, {}, discovered.available)
+            : withXaiMediaModels(providerId, discovered.available),
         enabled,
         modelsMode,
         canPull: hasLiveModelDiscovery(providerId),

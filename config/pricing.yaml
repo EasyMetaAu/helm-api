@@ -103,20 +103,22 @@ openai-codex/codex-auto-review:
   outputPerMTokUsd: null
   cacheReadPerMTokUsd: null
   cacheWritePerMTokUsd: null
-# GPT-6.3 and GPT-6.2: https://developers.openai.com/api/docs/pricing (2026-12-12).
+# GPT-6.3 and GPT-6.2: https://developers.openai.com/api/docs/pricing (2026-12-23).
 # GPT-6.3 supports Standard, Batch, Fast, and Priority pricing. It has no
-# Ultrafast rate card. Cache writes use 30-minute retention.
+# Ultrafast rate card. Cache writes default to 30m. Codex uses API-equivalent USD estimates.
 openai/gpt-6.3-astra: &gpt63_astra_prices
   inputPerMTokUsd: 8
   outputPerMTokUsd: 40
   cacheReadPerMTokUsd: 0.4
   cacheWritePerMTokUsd: 10
+  cacheWrite12hPerMTokUsd: 20
   contextTiers:
     - minPromptTokens: 272001
       inputPerMTokUsd: 16
       outputPerMTokUsd: 60
       cacheReadPerMTokUsd: 0.8
       cacheWritePerMTokUsd: 20
+      cacheWrite12hPerMTokUsd: 40
   inferenceGeoMultipliers: { global: 1, us: 1.1, eu: 1.1 }
   serviceTiers:
     batch:
@@ -124,23 +126,27 @@ openai/gpt-6.3-astra: &gpt63_astra_prices
       outputPerMTokUsd: 20
       cacheReadPerMTokUsd: 0.2
       cacheWritePerMTokUsd: 5
+      cacheWrite12hPerMTokUsd: 10
       contextTiers:
         - minPromptTokens: 272001
           inputPerMTokUsd: 8
           outputPerMTokUsd: 30
           cacheReadPerMTokUsd: 0.4
           cacheWritePerMTokUsd: 10
+          cacheWrite12hPerMTokUsd: 20
     fast: &gpt63_astra_fast
       inputPerMTokUsd: 16
       outputPerMTokUsd: 80
       cacheReadPerMTokUsd: 0.8
       cacheWritePerMTokUsd: 20
+      cacheWrite12hPerMTokUsd: 40
       contextTiers:
         - minPromptTokens: 272001
           inputPerMTokUsd: 32
           outputPerMTokUsd: 120
           cacheReadPerMTokUsd: 1.6
           cacheWritePerMTokUsd: 40
+          cacheWrite12hPerMTokUsd: 80
     priority: *gpt63_astra_fast
 openai-codex/gpt-6.3-astra: *gpt63_astra_prices
 # GPT-6.2: https://developers.openai.com/api/docs/pricing (2026-11-18).
@@ -964,25 +970,23 @@ zenmux-anthropic/claude-haiku-4.5:
 # output, $1/M cache hit, $12.50/M 5-min cache write). Load-bearing: Claude Code
 # caches heavily, and without these computeCostUsd bills cached tokens at full
 # input rate (large over-estimate). MUST stay in sync with the capabilities.yaml caps.
-# Official Opus 5.5 pricing, checked 2026-09-23. Cache reads are 0.05x input;
-# fast mode is 2x standard pricing, including cache writes/reads.
+# Claude API, 2026-12-23. Standard rates cover the full 1M window.
+# Opus 5.6 Fast on Google Cloud does not apply to the direct Anthropic API.
 # https://platform.claude.com/docs/en/about-claude/pricing
-anthropic/claude-opus-5-5: &anthropic_api_claude_opus_5_5
-  inputPerMTokUsd: 4.0
-  outputPerMTokUsd: 20.0
+anthropic/claude-opus-5-6: &anthropic_api_claude_opus_5_6
+  inputPerMTokUsd: 4
+  outputPerMTokUsd: 20
   cacheReadPerMTokUsd: 0.2
-  cacheWritePerMTokUsd: 5.0
-  cacheWrite1hPerMTokUsd: 8.0
-  inferenceGeoMultipliers:
-    global: 1.0
-    us: 1.1
+  cacheWritePerMTokUsd: 5
+  cacheWrite1hPerMTokUsd: 8
+  inferenceGeoMultipliers: { global: 1, us: 1.1 }
   serviceTiers:
-    fast:
-      inputPerMTokUsd: 8.0
-      outputPerMTokUsd: 40.0
-      cacheReadPerMTokUsd: 0.4
-      cacheWritePerMTokUsd: 10.0
-      cacheWrite1hPerMTokUsd: 16.0
+    batch:
+      inputPerMTokUsd: 2
+      outputPerMTokUsd: 10
+      cacheReadPerMTokUsd: 0.1
+      cacheWritePerMTokUsd: 2.5
+      cacheWrite1hPerMTokUsd: 4
 # Claude Opus 5: a drop-in upgrade at Opus 4.8's pricing — $5/M input, $25/M output,
 # $0.50/M cache read, $6.25/M 5-min cache write, $10/M 1h cache write, and the same
 # $10/$50 fast-mode tier. Verified 2026-07-25 against the ZenMux catalog
@@ -1727,7 +1731,7 @@ minimax/speech-2.8-turbo:
       - "If using externally created cloned/designed voice, first-use voice fee may apply."
 
 # Paid API aliases use the same model capabilities and public API prices.
-anthropic-api/claude-opus-5-5: *anthropic_api_claude_opus_5_5
+anthropic-api/claude-opus-5-6: *anthropic_api_claude_opus_5_6
 anthropic-api/claude-sonnet-5-5: *anthropic_api_claude_sonnet_5_5
 anthropic-api/claude-fable-5-1: *anthropic_api_claude_fable_5_1
 anthropic-api/claude-fable-5-2: *anthropic_api_claude_fable_5_2
@@ -1757,7 +1761,7 @@ zenmux-anthropic/claude-sonnet-5.5:
   cacheWritePerMTokUsd: 2.5
   cacheWrite1hPerMTokUsd: 4
   inferenceGeoMultipliers: { global: 1 }
-zenmux-anthropic/claude-opus-5.5:
+zenmux-anthropic/claude-opus-5.6:
   inputPerMTokUsd: 4
   outputPerMTokUsd: 20
   cacheReadPerMTokUsd: 0.2

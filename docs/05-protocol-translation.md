@@ -127,19 +127,17 @@ breaker to skip unavailable candidates before a write. Once a paid write starts,
 errors never advance to another provider or replay the request. A lane must not mix OpenAI-Images and Gemini member
 kinds because their verbatim parameter surfaces differ.
 
-The `gpt-image` lane targets `openai-codex/gpt-image-2`. A schedulable ChatGPT OAuth
-account must explicitly include `gpt-image-2` in its manual model list when the
-official catalog omits it. Preserve the account's existing text models when switching
-to manual mode; that account will no longer automatically include new catalog models.
-Auto mode follows the official catalog and never adds a hidden image alias. The
-upstream call determines actual account support. Generation and editing keep the public
-Images routes above; the provider adapter converts both operations to one Responses
-tool call (`action: generate|edit`) and maps the completed base64 result back to
-`data[].b64_json`. Set `HELM_CODEX_IMAGE_CONTROLLER_MODEL` to the account's supported
-text model that drives this tool (default `gpt-6-luna`); this does not change the
-requested image model, `gpt-image-2`. Invalid controller configuration fails startup.
-This paid POST is sent once: transport errors, overload responses,
-and 401s are not replayed or moved to a sibling OAuth account.
+The `gpt-image` lane targets `openai-codex/gpt-image-2`. Auto mode adds this
+standalone capability once to each ChatGPT account with a nonempty model catalog.
+Manual lists remain authoritative. Scheduling, account health and quota checks still
+apply. The upstream request determines whether the account can actually generate images.
+
+For `gpt-image-2`, Helm uses Codex `images/generations` and `images/edits` with
+the subscription identity. It omits `n=1`, converts multipart files to inline image
+references and returns the public image data and usage without private edit state.
+Masked edits retain the Responses tool path using `HELM_CODEX_IMAGE_CONTROLLER_MODEL`
+(default `gpt-6-luna`). Transport selection happens before sending. Never replay an
+image POST or switch accounts after dispatch, including on a 401, timeout or overload.
 
 Helm-to-Helm image generation and editing preserve the inbound User-Agent for the
 upstream key's client policy. This request-scoped forwarding never changes upstream

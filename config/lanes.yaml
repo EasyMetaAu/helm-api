@@ -180,8 +180,8 @@ claude-haiku:
 # OPEN (skip to the next fallback), never a 5xx. Opus and Fable degrade through
 # `premium`; Sonnet and Haiku degrade through `balanced` and `economy` respectively.
 claude-opus:
-  purpose: Anthropic Claude Opus tier — strongest Claude
-  primary: anthropic/claude-opus-5-5
+  purpose: Claude Opus 5.6 via Anthropic subscription
+  primary: anthropic/claude-opus-5-6
   fallback:
     - anthropic/claude-opus-5
     - anthropic/claude-opus-4-8
@@ -302,20 +302,10 @@ gpt-astra:
     require_json: false
     require_vision: false
 
-# Image gen (POST /v1/images/generations, POST /v1beta/interactions, and Gemini
-# :generateContent on image models) is model-pinned per provider; group those
-# per-provider aliases into a LANE and the dedicated image endpoints fail over across
-# them exactly like a text lane (same circuit breaker + primary→fallback chain), for
-# ANY key. Members MUST be image models (capabilities.outputImage) and SHOULD be a
-# single kind — all OpenAI-Images (gpt-image-*) OR all Gemini (gemini-*-image) — so
-# the verbatim request params are uniform across providers (a 4xx param-shape error is
-# terminal and would mask a healthy fallback). Request the LANE NAME as `model`.
-#
-# `gpt-image` uses a ChatGPT subscription account with gpt-image-2 explicitly enabled
-# in its manual model list when absent from the official catalog. `gemini-image` leads with Google direct
-# and falls over to ZenMux. See docs/05 (image generation) + README.
+# Only skip unavailable image providers before dispatch. Never repeat a paid POST.
+# Auto-mode ChatGPT accounts keep their text catalog and gain standalone Images.
 gpt-image:
-  purpose: ChatGPT gpt-image-2 — requires an account with the image model enabled
+  purpose: GPT Image 2 via ChatGPT subscription
   primary: openai-codex/gpt-image-2
   fallback: []
   constraints:

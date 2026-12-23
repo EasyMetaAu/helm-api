@@ -109,6 +109,7 @@ import {
   type OAuthTokenStore,
   type ObserveDeps,
   type ObserverDeps,
+  OPENAI_CODEX_IMAGE_MODEL,
   type OpenAICodexIdentity,
   OpenAICodexModelsError,
   type OpenAICodexModelsResult,
@@ -741,7 +742,8 @@ export async function loadCodexCatalogForClientVersion(input: {
         .map((model) => model.slug),
     );
     for (const model of selectAccountModels(binding.providerId, settings, discovered)) {
-      models.add(model);
+      // Images are not Responses text models in a version-specific Codex catalog.
+      if (model !== OPENAI_CODEX_IMAGE_MODEL) models.add(model);
     }
   }
 
@@ -1355,7 +1357,7 @@ export async function synthesizeOAuthProviders(
       }
       // Auto follows the authenticated account catalog. Manual is authoritative,
       // including custom ids that a newly released upstream catalog does not report yet.
-      if (providerId === "openai-codex") {
+      if (providerId === "openai-codex" || providerId === "anthropic") {
         discovered = selectAccountModels(providerId, s, discovered);
       }
       if (discovered.length === 0) {

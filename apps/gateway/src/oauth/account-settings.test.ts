@@ -11,6 +11,7 @@ import {
   resolveAccountModelsMode,
   saveAccountDiscoveredModels,
   saveAccountXaiDiscoveredModels,
+  selectAccountModels,
   setAccountSettings,
   setGlobalOAuthSettings,
 } from "./account-settings.js";
@@ -94,6 +95,22 @@ describe("account-settings", () => {
       saveAccountDiscoveredModels(config, KEY, "anthropic", "default", ["claude-fable-5"]),
     ).resolves.toBe(false);
     expect(writes).toBe(0);
+  });
+
+  it("keeps Codex auto discovery and adds the independent image endpoint once", () => {
+    const provider = "openai-codex";
+    for (const text of ["gpt-6-luna", "gpt-6.3-astra"]) {
+      expect(selectAccountModels(provider, {}, [text])).toEqual([text, "gpt-image-2"]);
+      expect(selectAccountModels(provider, {}, [text, "gpt-image-2"])).toEqual([
+        text,
+        "gpt-image-2",
+      ]);
+      expect(selectAccountModels(provider, { enabledModels: [text] }, [text])).toEqual([text]);
+    }
+    expect(selectAccountModels(provider, {}, [])).toEqual([]);
+    const ids = ["claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5-5"];
+    for (const settings of [{}, { enabledModels: ids }])
+      expect(selectAccountModels("anthropic", settings, ids)).toEqual(ids.slice(1));
   });
 
   it("preserves a legacy Codex enabledModels allowlist as manual mode", () => {

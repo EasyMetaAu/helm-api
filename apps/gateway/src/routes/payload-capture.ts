@@ -940,6 +940,7 @@ function normalizeResponsesUsage(u: Record<string, unknown>, serviceTier?: strin
     count(details.cache_write_tokens) ??
     count(details.cache_creation_tokens) ??
     count(details.cache_creation_input_tokens);
+  const ttl = details.cache_write_tokens_details;
   const cacheCreation5m = count(details.ephemeral_5m_input_tokens);
   const cacheCreation1h = count(details.ephemeral_1h_input_tokens);
   const audioPrompt = count(details.audio_tokens);
@@ -972,6 +973,7 @@ function normalizeResponsesUsage(u: Record<string, unknown>, serviceTier?: strin
     normalized.prompt_tokens_details = {
       cached_tokens: cacheRead ?? 0,
       ...(cacheCreation !== undefined ? { cache_creation_tokens: cacheCreation } : {}),
+      ...(ttl && typeof ttl === "object" ? { cache_write_tokens_details: ttl } : {}),
       ...(cacheCreation5m !== undefined ? { ephemeral_5m_input_tokens: cacheCreation5m } : {}),
       ...(cacheCreation1h !== undefined ? { ephemeral_1h_input_tokens: cacheCreation1h } : {}),
       ...(audioPrompt !== undefined ? { audio_tokens: audioPrompt } : {}),
