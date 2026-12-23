@@ -64,12 +64,23 @@ describe("CI workflow", () => {
     const run = 'pnpm test:ci:fast --shard="$SHARD" --maxWorkers="$(nproc)"';
     expect(fast).toContain(run);
     for (const command of [
-      "pnpm --filter @helm/admin... build",
+      "pnpm --filter '@helm/admin^...' build",
+      "pnpm --filter @helm/admin exec svelte-kit sync",
       "pnpm --filter @helm/portal exec svelte-kit sync",
     ]) {
       expect(fast).toContain(command);
       expect(fast.indexOf(command)).toBeLessThan(fast.indexOf(run));
     }
+    const suite = "apps/gateway/src/routes/admin-static.test.ts";
+    const staticStep = stepBlock(verify, "Test the built Admin SPA");
+    expect(staticStep).toContain(`run: pnpm exec vitest run ${suite}`);
+    expect(verify.indexOf(staticStep)).toBeGreaterThan(verify.indexOf("pnpm build"));
+    expect(stepBlock(fast, "Run fast tests")).toContain('HELM_CI_ADMIN_STATIC_IN_VERIFY: "1"');
+    expect(verify).not.toContain("HELM_CI_ADMIN_STATIC_IN_VERIFY");
+    expect(vitestConfigRaw).toContain(
+      'excludeStoreTests && process.env.HELM_CI_ADMIN_STATIC_IN_VERIFY === "1"',
+    );
+    expect(vitestConfigRaw).toContain(`["${suite}"]`);
     expect(jobBlock(raw, "store")).toContain('pnpm test:ci:store --maxWorkers="$(nproc)"');
   });
 
@@ -158,7 +169,15 @@ describe("CI workflow", () => {
     expect(verify).toContain(
       '[[ "${VERIFY_RESULT}" == "success" && "${FAST_1_RESULT}" == "success" && "${FAST_2_RESULT}" == "success" && "${STORE_RESULT}" == "success" ]]',
     );
-    expect(jobBlock(raw, "e2e")).toContain("name: PR / e2e");
+    const e2e = jobBlock(raw, "e2e");
+    expect(e2e).toContain("name: PR / e2e");
+    const prepare = stepBlock(e2e, "Build and install Playwright Chromium in parallel");
+    expect(prepare).toContain(
+      "pnpm --filter '@helm/gateway^...' --filter '@helm/admin...' --filter '@helm/portal...' build || build_status=$?",
+    );
+    expect(prepare).toContain('wait "$chromium" || browser_status=$?');
+    expect(prepare).toContain("if (( build_status || browser_status )); then");
+    expect(e2e.indexOf("pnpm test:e2e")).toBeGreaterThan(e2e.indexOf(prepare));
     expect(jobBlock(raw, "docker")).toContain("name: PR / docker");
     expect(raw).not.toContain("/check-runs");
   });
