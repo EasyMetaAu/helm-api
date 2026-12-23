@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The bars and balance line of a quota cell: at most two compact bars (name, what is left, the
+  // The bars and balance line of a quota cell: at most two compact bars (name, what is used, the
   // bar, the reset time under it), a "+N" for the rest with every window one hover away, and the
   // balance facts (credits, resets, limits) as one muted line. Used by the main account list and
   // by the upstream-usage card. The page owns the labels and the reset wording (they depend on
@@ -9,9 +9,9 @@
   import {
     QUOTA_BAR_CLASS,
     barWidth,
-    leftPercent,
     quotaTone,
     shownWindows,
+    wholePercent,
     type QuotaWindowRow,
   } from './quota-bar';
 
@@ -34,7 +34,7 @@
         <div class="flex items-baseline justify-between gap-2 text-caption">
           <span class="truncate text-ink-muted">{w.label}</span>
           <span class="shrink-0 font-medium tabular-nums text-ink-body"
-            >{$t('{n}% left', { n: leftPercent(w.used) })}</span
+            >{$t('{n}% used', { n: wholePercent(w.used) })}</span
           >
         </div>
         <div
@@ -43,8 +43,8 @@
           aria-label={w.label}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-valuenow={leftPercent(w.used)}
-          aria-valuetext={$t('{n}% left', { n: leftPercent(w.used) })}
+          aria-valuenow={wholePercent(w.used)}
+          aria-valuetext={$t('{n}% used', { n: wholePercent(w.used) })}
         >
           <div
             class="progress-bar {QUOTA_BAR_CLASS[tone]}"
@@ -62,7 +62,7 @@
         class="self-center text-caption text-ink-muted"
         data-testid="provider-quota-more"
         use:tooltip={bars.hidden
-          .map((w) => `${w.label}: ${$t('{n}% left', { n: leftPercent(w.used) })}`)
+          .map((w) => `${w.label}: ${$t('{n}% used', { n: wholePercent(w.used) })}`)
           .join('\n')}>+{bars.hidden.length}</span
       >
     {/if}

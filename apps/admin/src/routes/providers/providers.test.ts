@@ -515,7 +515,7 @@ describe('providers page', () => {
     );
     expect(within(row).getByTestId('provider-used-cell')).toHaveTextContent('1.5K');
     expect(within(row).getByTestId('provider-used-cell')).toHaveTextContent('$0.034');
-    expect(within(row).getByText('26% left')).toBeInTheDocument();
+    expect(within(row).getByText('74% used')).toBeInTheDocument();
     // The row keeps the on/off switch; priority and the options live on the account page.
     expect(within(row).getByRole('switch', { name: 'Schedulable' })).toBeChecked();
     expect(within(row).queryByRole('spinbutton', { name: 'Priority' })).not.toBeInTheDocument();
@@ -1027,7 +1027,7 @@ describe('providers page', () => {
     const row = screen.getByTestId('provider-account-row');
     const quotaCell = within(row).getByTestId('provider-quota-cell');
     expect(within(quotaCell).getByText('7d · Fable')).toBeInTheDocument();
-    expect(within(quotaCell).getByText('75% left')).toBeInTheDocument();
+    expect(within(quotaCell).getByText('25% used')).toBeInTheDocument();
   });
 
   it('uses the saturated quota window as the rate-limit recovery source', () => {
@@ -1135,7 +1135,7 @@ describe('providers page', () => {
 
     const row = screen.getByTestId('provider-account-row');
     expect(within(row).getByText('7d · Fable')).toBeInTheDocument();
-    expect(within(row).getAllByText('0% left')).toHaveLength(2);
+    expect(within(row).getAllByText('100% used')).toHaveLength(2);
     expect(within(row).queryByText('Rate limited')).not.toBeInTheDocument();
   });
 
@@ -1162,7 +1162,7 @@ describe('providers page', () => {
     });
 
     const row = screen.getByTestId('provider-account-row');
-    expect(within(row).getByText('2% left')).toBeInTheDocument();
+    expect(within(row).getByText('98% used')).toBeInTheDocument();
     expect(within(row).queryByText('Rate limited')).not.toBeInTheDocument();
   });
 
@@ -2481,7 +2481,7 @@ describe('providers page', () => {
       const more = within(cell).getByTestId('provider-quota-more');
       expect(more).toHaveTextContent('+1');
       await fireEvent.mouseEnter(more);
-      expect(await screen.findByRole('tooltip')).toHaveTextContent('7d · Fable: 95% left');
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('7d · Fable: 5% used');
     });
 
     it('explains an API key that stopped in plain words and keeps the provider text', async () => {

@@ -213,14 +213,14 @@ describe('upstream provider usage', () => {
     ).toBe(true);
   });
 
-  it('draws the quota as bars of what is left, with the reset time under them', async () => {
+  it('draws the quota as bars of what is used, with the reset time under them', async () => {
     respondWith(fixture());
     const { container } = render(UpstreamProviderUsage);
     await screen.findByText('remote-account');
-    expect(screen.getByText('26% left')).toBeInTheDocument();
+    expect(screen.getByText('74% used')).toBeInTheDocument();
     const bar = screen.getByRole('progressbar', { name: /5h/ });
-    expect(bar).toHaveAttribute('aria-valuenow', '26');
-    expect(container.querySelector('.progress-bar')).toHaveStyle({ width: '26%' });
+    expect(bar).toHaveAttribute('aria-valuenow', '74');
+    expect(container.querySelector('.progress-bar')).toHaveStyle({ width: '74%' });
     expect(screen.getByText(/resets in 0?\d?h? ?\d*m?/)).toBeInTheDocument();
   });
 
@@ -236,14 +236,14 @@ describe('upstream provider usage', () => {
     ];
     respondWith(data);
     const { container } = render(UpstreamProviderUsage);
-    await screen.findByText('0% left');
+    await screen.findByText('100% used');
     expect(screen.getByText('Weekly')).toBeVisible();
     expect(screen.getByText(/resets in 5d 4h/)).toBeInTheDocument();
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
     expect(container.querySelector('.progress-bar.bg-danger')).toBeInTheDocument();
   });
 
-  it('uses the main list’s colours: calm until 25% is left, warning to 10%, danger below', async () => {
+  it('uses the main list’s colours: calm to 75% used, warning to 90%, danger above', async () => {
     const data = fixture();
     data.snapshot.quota[0]!.windows = [
       { key: 'a', usedPercent: 60, resetsAtMs: null, windowMinutes: 300 },
@@ -251,7 +251,7 @@ describe('upstream provider usage', () => {
     ];
     respondWith(data);
     const { container } = render(UpstreamProviderUsage);
-    await screen.findByText('40% left');
+    await screen.findByText('60% used');
     const bars = [...container.querySelectorAll('.progress-bar')];
     expect(bars[0]).toHaveClass('bg-ink-muted');
     expect(bars[1]).toHaveClass('bg-warning');
@@ -423,7 +423,7 @@ describe('upstream provider usage', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Refresh upstream usage' }));
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('unavailable'));
     expect(screen.getByText('remote-account')).toBeInTheDocument();
-    expect(screen.getByText('26% left')).toBeInTheDocument();
+    expect(screen.getByText('74% used')).toBeInTheDocument();
   });
 
   it('shows a callout, and no table, when the first read fails', async () => {

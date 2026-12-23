@@ -24,9 +24,9 @@ describe('QuotaDetails', () => {
     const text = grid?.textContent ?? '';
     expect(text).toContain('Quota captured at');
     expect(text).toContain('5-hour window');
-    // What is LEFT, like the bar and the number in the list (42% used is 58% left).
-    expect(text).toContain('58% left');
-    expect(text).not.toContain('42%');
+    // What is USED, like the bar and the number in the list.
+    expect(text).toContain('42% used');
+    expect(text).not.toContain('58%');
     expect(text).toContain('Credits');
     expect(text).toContain('12.5');
     expect(text).toContain('Reset credits');
@@ -77,7 +77,7 @@ describe('QuotaDetails', () => {
       'title',
       '87008.6848637500',
     );
-    expect(screen.getByText('13%')).toBeInTheDocument();
+    expect(screen.getByText('87%')).toBeInTheDocument();
   });
 
   it('omits a fact that has no value', () => {

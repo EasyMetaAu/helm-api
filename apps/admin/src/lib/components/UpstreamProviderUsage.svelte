@@ -32,8 +32,8 @@
   import { locale, t } from '$lib/i18n';
 
   // The read-only snapshot of another Helm, as one table in the main list's design: accounts
-  // grouped by vendor, each with its name and status, what it used, and what is left of its
-  // quota. What has nothing to show is not shown (see ./providers/upstream-list).
+  // grouped by vendor, each with its name and status, what it used, and how much of its
+  // quota is gone. What has nothing to show is not shown (see ./providers/upstream-list).
   let {
     showIdle = false,
     onShowIdle,

@@ -157,8 +157,8 @@ test("upstream usage renders quota and history without account mutations", async
   await expect(local).toBeVisible();
   // The local Providers list comes first; the read-only upstream snapshot follows it.
   await expect(local.locator("~ section").and(section)).toHaveCount(1);
-  // The bars show what is left: 74% used is 26% left, a used-up window is 0% left.
-  await expect(section.getByText("26% left", { exact: true })).toBeVisible();
+  // The bars show what is used, and so does the number beside them.
+  await expect(section.getByText("74% used", { exact: true })).toBeVisible();
   await expect(section.getByText("upstream.example")).toBeVisible();
   await expect(section).not.toContainText("https://");
   // The refresh icon, and a ⋯ menu only on the account that has something in it (its quota);
@@ -204,7 +204,7 @@ test("upstream usage renders quota and history without account mutations", async
   offline = true;
   await section.getByRole("button", { name: "Refresh upstream usage" }).click();
   await expect(section.getByRole("alert")).toBeVisible();
-  await expect(section.getByText("26% left", { exact: true })).toBeVisible();
+  await expect(section.getByText("74% used", { exact: true })).toBeVisible();
   offline = false;
   // Keyboard only: Tab from the row reaches the ⋯ menu, Enter opens it, the quota details open
   // from it, and Escape closes them and puts the focus back where it was.

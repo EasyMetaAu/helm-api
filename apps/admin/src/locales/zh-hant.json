@@ -1388,7 +1388,7 @@
   "Subscription": "訂閱",
   "Subscription account usage": "訂閱帳號分配",
   "per minute": "次/分鐘",
-  "{n}% left": "剩 {n}%",
+  "{n}% used": "已用 {n}%",
   "Token expires": "登入憑證到期",
   "min": "分鐘",
   "Quota and balance": "額度與餘額",
