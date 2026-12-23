@@ -17,4 +17,4 @@ concurrency:
 jobs:
   checks:
     name: PR
-    uses: EasyMetaAu/helm-api/.github/workflows/ci-execute.yml@fd916bf4237db0fd2ffff91c3a08afd081cc8009
+    uses: EasyMetaAu/helm-api/.github/workflows/ci-execute.yml@22f1f75a1b6bc22a918c041a4cfc638efd024b0c

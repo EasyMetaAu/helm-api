@@ -38,7 +38,7 @@ describe("CI workflow", () => {
 
   it("calls only the approved worker and preserves the required check prefix", () => {
     expect(caller.slice(caller.indexOf("jobs:")).trim()).toBe(
-      "jobs:\n  checks:\n    name: PR\n    uses: EasyMetaAu/helm-api/.github/workflows/ci-execute.yml@fd916bf4237db0fd2ffff91c3a08afd081cc8009",
+      "jobs:\n  checks:\n    name: PR\n    uses: EasyMetaAu/helm-api/.github/workflows/ci-execute.yml@22f1f75a1b6bc22a918c041a4cfc638efd024b0c",
     );
     expect(raw).toContain("on:\n  workflow_call:");
     expect(raw).toContain("name: quality");
@@ -135,6 +135,19 @@ describe("CI workflow", () => {
     expect(raw).toContain("docker stop");
   });
 
+  it("keeps first-run tokens out of job logs and checks all build fields", () => {
+    const docker = jobBlock(raw, "docker");
+    expect(docker).toContain("--log-driver none");
+    expect(docker).toContain("-p 127.0.0.1:8080:8080");
+    expect(docker).not.toContain("docker logs");
+    expect(docker).not.toContain('echo "$body"');
+    expect(docker).toContain('h.status !== "setup_required"');
+    expect(docker).toContain("h.ready !== true");
+    expect(docker).toContain("v.version !== process.argv[1]");
+    expect(docker).toContain("v.gitSha !== process.argv[2]");
+    expect(docker).toContain("v.builtAt !== process.env.CI_BUILT_AT");
+  });
+
   it("keeps the docker job independent so the unit gates run on their own", () => {
     // The docker job must NOT block the four quality gates: no `needs: verify`
     // (or any needs) chaining it onto the unit-gate job.
@@ -173,7 +186,7 @@ describe("CI workflow", () => {
       const target = [
         "    runs-on:",
         "      group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow_ref == 'EasyMetaAu/helm-api/.github/workflows/ci.yml@refs/heads/main' && 'ci-helm-main' || 'ci-helm-pr' }}",
-        `      labels: [self-hosted, Linux, X64, helm-noble${extra}]`,
+        `      labels: [self-hosted, Linux, X64, helm-noble${extra}, "helm-\${{ github.run_id }}-\${{ github.run_attempt }}-${name}"]`,
       ].join("\n");
       expect(job).toContain(`${target}\n`);
     }
@@ -234,7 +247,7 @@ describe("release workflow policy", () => {
     const expectedPins = new Map([
       [
         "EasyMetaAu/helm-api/.github/workflows/ci-execute.yml",
-        "fd916bf4237db0fd2ffff91c3a08afd081cc8009",
+        "22f1f75a1b6bc22a918c041a4cfc638efd024b0c",
       ],
       ["actions/checkout", "9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"],
       ["actions/setup-node", "820762786026740c76f36085b0efc47a31fe5020"],
