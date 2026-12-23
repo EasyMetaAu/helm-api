@@ -30,6 +30,7 @@
     items,
     min = '9rem',
     variant = 'band',
+    density = 'default',
     testid,
   }: {
     items: Stat[];
@@ -41,6 +42,11 @@
      * muted sub-line, divided by 1px lines, and the cells follow the CARD's width.
      */
     variant?: 'band' | 'cells';
+    /**
+     * `compact` (band only) is the strip INSIDE a card that has no title: no hairlines (the
+     * card is the frame), values at section size so a number and a time are one size.
+     */
+    density?: 'default' | 'compact';
     testid?: string;
   } = $props();
 
@@ -99,7 +105,14 @@
     {/each}
   </dl>
 {:else if shown.length > 0}
-  <dl data-ui="stat-strip" data-testid={testid} class="stat-strip" style:--stat-min={min}>
+  <dl
+    data-ui="stat-strip"
+    data-density={density}
+    data-count={shown.length}
+    data-testid={testid}
+    class="stat-strip"
+    style:--stat-min={min}
+  >
     {#each shown as item (item.key)}
       <div data-testid={item.testid} data-tone={item.tone} class="flex min-w-0 flex-col gap-1">
         <dt class="text-caption text-ink-muted" title={item.title}>{item.label}</dt>

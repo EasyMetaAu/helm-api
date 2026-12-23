@@ -44,6 +44,7 @@
     empty,
     stackBelow = 'default',
     phoneLines = false,
+    valign = 'center',
     loading = false,
     testid,
   }: {
@@ -81,6 +82,8 @@
     stackBelow?: 'default' | 'mid' | 'compact';
     /** Below table width, render each row as two lines (primary cell, then the rest inline) instead of captioned cards. */
     phoneLines?: boolean;
+    /** `top` starts every cell on the row's first line (rows of text with a ⋯ menu); `center` is the default. */
+    valign?: 'center' | 'top';
     loading?: boolean;
     testid?: string;
   } = $props();
@@ -155,6 +158,7 @@
   <div
     data-ui="data-table"
     data-testid={testid}
+    data-valign={valign === 'top' ? 'top' : undefined}
     aria-busy={loading ? 'true' : undefined}
     class="cards-table-frame ui-data-table {stackBelow === 'default' ? '' : stackBelow} {phoneLines
       ? 'phone-lines'
@@ -207,6 +211,7 @@
               <td
                 data-label={column.header}
                 data-hide-below={column.hideBelow}
+                data-wide={column.wide ? 'true' : undefined}
                 style={widthStyle(column)}
                 class="{alignClass(column)} {widthClass(column)}"
               >

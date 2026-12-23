@@ -27,10 +27,11 @@
   import StatStrip from './StatStrip.svelte';
   import { stuckOrBusy } from './memory.js';
 
-  // The memory numbers as ONE strip, the same on the admin list, a memory space, a key page
-  // and the key holder's portal. Every number carries its unit and is written in full (no
-  // 10.4K). The background-work cell exists only while there is work, so a healthy gateway
-  // shows four cells and nothing about queues.
+  // The memory numbers as ONE flat strip (label above, value under it, a number and a time in
+  // the same size), the same on the admin list, a memory space, a key page and the key
+  // holder's portal. Put it in a card with no title. Every number carries its unit and is
+  // written in full (no 10.4K). The background-work cell exists only while there is work, so
+  // a healthy gateway shows four cells and nothing about queues.
   let {
     stats,
     labels,
@@ -61,7 +62,6 @@
       unit?: string;
       hint?: string;
       tone?: 'warn';
-      text?: boolean;
       testid?: string;
     }> = [
       {
@@ -89,7 +89,6 @@
         key: 'last',
         label: labels.lastLearned,
         value: lastLearned === null ? labels.nothingYet : formatTime(lastLearned),
-        text: true,
         testid: 'memory-stat-last',
       },
     ];
@@ -109,4 +108,4 @@
   });
 </script>
 
-<StatStrip {items} variant="cells" {testid} />
+<StatStrip {items} density="compact" min="8.5rem" {testid} />

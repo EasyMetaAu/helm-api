@@ -332,6 +332,13 @@
   .field-help {
     @apply text-xs text-slate-500;
   }
+  /* What is wrong with ONE field, right under it. The control itself turns red too. */
+  .field-error {
+    @apply text-xs text-danger-fg;
+  }
+  .input[aria-invalid='true'] {
+    @apply border-red-400 focus:border-red-400 focus:ring-red-100;
+  }
   /* — Collapsible form section (optional cap groups in the key dialogs) —
      A native <details> styled as a bordered fold: clickable header row (title +
      "Optional" badge + one-line state summary) and an indented field body.
@@ -1288,6 +1295,18 @@
     grid-template-columns: repeat(auto-fit, minmax(var(--stat-min, 9rem), 1fr));
     gap: 1.25rem 2rem;
   }
+  /* In an untitled card (MemoryStats): the card is the frame, so no hairlines; the value is
+     section-sized so a number and a time share one size, and a unit stays on the value's line. */
+  .stat-strip[data-density='compact'] {
+    @apply border-y-0 py-0;
+    gap: 0.875rem 1.5rem;
+  }
+  .stat-strip[data-density='compact'] .stat-value {
+    @apply text-section;
+  }
+  .stat-strip[data-density='compact'] .stat-unit {
+    @apply ml-1.5;
+  }
   .stat-strip [data-tone='warn'] .stat-value {
     @apply text-warning-fg;
   }
@@ -1513,6 +1532,23 @@
   .ui-card[data-padding='none'] .cards-table-frame .cards-table thead th {
     @apply rounded-none;
   }
+  /* A table that stands edge to edge in a card lines up with the card's own title and toolbar
+     (24px, `--space-card`), not with the 12px cell padding: the first column starts and the
+     last column ends where the heading does. Stacked rows get the same inset through the row;
+     table cells through their first and last cell. */
+  .ui-card[data-padding='none'] .ui-data-table .cards-table tr {
+    padding-inline: calc(var(--space-card) - 0.75rem);
+  }
+  .ui-card[data-padding='none'] .ui-data-table .cards-table :is(th, td):first-child {
+    @apply table-mode:pl-[var(--space-card)];
+  }
+  .ui-card[data-padding='none'] .ui-data-table .cards-table :is(th, td):last-child {
+    @apply table-mode:pr-[var(--space-card)];
+  }
+  /* Nothing to list yet: the same inset, and room to breathe. */
+  .ui-card[data-padding='none'] [data-ui='empty-state'] {
+    padding: 2.5rem var(--space-card);
+  }
   /* A column marked `hideBelow` disappears while the FRAME is narrower than that. Same
      specificity as `.cards-table td`, declared later, so it wins. */
   @container ui-table (width < 40rem) {
@@ -1543,7 +1579,8 @@
     .ui-data-table.phone-lines .cards-table td::before {
       @apply hidden;
     }
-    .ui-data-table.phone-lines .cards-table td:first-child {
+    .ui-data-table.phone-lines .cards-table td:first-child,
+    .ui-data-table.phone-lines .cards-table td[data-wide='true'] {
       @apply basis-full;
     }
     .ui-data-table.phone-lines .cards-table td:empty,
@@ -1553,6 +1590,27 @@
     .ui-data-table.phone-lines .cards-table td:not([data-label]) {
       @apply ml-auto self-center;
     }
+  }
+  @container ui-table (width < 60rem) {
+    .ui-card[data-padding='none'] .ui-data-table.phone-lines .cards-table tr {
+      padding-inline: var(--space-card);
+    }
+  }
+  /* Rows of text (the facts list): every cell starts on the row's first line, and the ⋯ button
+     is centred on that line instead of hanging below it. */
+  .ui-data-table[data-valign='top'] .cards-table td {
+    @apply table-mode:align-top;
+  }
+  .ui-data-table[data-valign='top'] .cards-table td .menu-trigger {
+    @apply table-mode:-my-3 table-mode:fine:-my-2;
+  }
+  /* Skeleton rows: the loading shape of a table inside a card that owns its edges. */
+  .skeleton-rows {
+    @apply flex flex-col;
+  }
+  .skeleton-row {
+    @apply flex flex-col gap-2 border-t border-border-hair py-4 first:border-t-0;
+    padding-inline: var(--space-card);
   }
   /* A row can be marked as the answer (the shared selected surface) or as ruled out (muted text). */
   .ui-data-table tr[data-tone='selected'] {

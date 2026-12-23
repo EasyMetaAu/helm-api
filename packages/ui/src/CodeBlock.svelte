@@ -18,10 +18,11 @@
     copyLabel,
     copiedLabel,
     copyText,
+    copyTone = 'primary',
     oncopy,
   }: {
     code: string;
-    /** Mono caption on the left of the header row. */
+    /** Caption on the left of the header row (what the snippet is: "Terminal command"). */
     label?: string;
     /** Test id of the <pre>. */
     testid?: string;
@@ -29,6 +30,8 @@
     copiedLabel: string;
     /** Clipboard text when it must differ from the shown code. */
     copyText?: string;
+    /** `secondary` is the quiet outlined button, for a dialog whose primary action is elsewhere. */
+    copyTone?: 'primary' | 'secondary';
     /** Called after every copy try: true when the clipboard took it. */
     oncopy?: (ok: boolean) => void;
   } = $props();
@@ -68,8 +71,11 @@
   <div
     class="flex items-center justify-between gap-2 border-b border-border-frame bg-canvas px-3 py-1.5"
   >
-    <span class="min-w-0 truncate font-mono text-caption text-ink-muted">{label ?? ''}</span>
-    <button type="button" class="btn-primary-sm shrink-0" onclick={copy}
+    <span class="min-w-0 truncate text-caption text-ink-muted">{label ?? ''}</span>
+    <button
+      type="button"
+      class="{copyTone === 'secondary' ? 'btn-secondary' : 'btn-primary-sm'} shrink-0"
+      onclick={copy}
       >{copied ? copiedLabel : copyLabel}</button
     >
   </div>

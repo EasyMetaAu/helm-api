@@ -10,7 +10,7 @@
     pinned?: boolean;
     /** The key holder turned this subject off. */
     disabled?: boolean;
-    /** How the fact was made: `saved`, `correction`, anything else is "learned"; null/absent = unknown. */
+    /** How the fact was made: `saved` or `correction` get a caption; anything else (learned from a conversation, unknown) none. */
     source?: string | null;
     /** When it was learned (or last changed). */
     at: string | null;
@@ -21,11 +21,14 @@
     content: string;
     importance: string;
     status: string;
+    /** Header of the time column ("Updated"). */
+    time: string;
     menu: string;
     pinned: string;
     importanceWords: { low: string; normal: string; high: string };
     statusWords: { active: string; superseded: string; archived: string; pruned: string };
-    sourceWords: { saved: string; correction: string; learned: string; disabled: string };
+    /** Said only when it tells something; a fact learned from a conversation (the usual case) has no word. */
+    sourceWords: { saved: string; correction: string; disabled: string };
   };
 </script>
 
@@ -35,33 +38,35 @@
   import DataTable from './DataTable.svelte';
   import { hasUniformImportance, importanceLevel } from './memory.js';
 
-  // The remembered facts of one memory space. Subject (a chip that wraps, never cut off),
-  // the fact (3 lines) with a muted "where from · when" line, then Importance and Status ONLY
-  // when they tell the rows apart: a column where every row says the same thing is noise.
-  // The whole row opens the fact. Rows load as you scroll (the page passes `onMore`).
+  // The remembered facts of one memory space. Subject (plain medium text that wraps, never
+  // cut off), the fact (3 lines) with a caption only when its source says something (added by
+  // hand, corrected, topic turned off), then Importance and Status ONLY when they tell the
+  // rows apart, then the time as its own muted right-hand column. All cells start on the row's
+  // first line. The whole row opens the fact. Rows load as you scroll (the page passes `onMore`).
   let {
     rows,
     statusFilter,
     labels,
     formatTime,
+    formatTimeFull,
     onOpen,
     rowMenu,
     onMore,
     loading = false,
     empty,
-    phoneLines = false,
     testid = 'fact-list',
   }: {
     rows: MemoryFactRow[];
     statusFilter: MemoryFactStatusFilter;
     labels: MemoryFactsLabels;
     formatTime: (iso: string) => string;
+    /** The exact time, shown as the hover text of the short one. */
+    formatTimeFull?: (iso: string) => string;
     onOpen?: (row: MemoryFactRow) => void;
     rowMenu?: Snippet<[MemoryFactRow]>;
     onMore?: () => void;
     loading?: boolean;
     empty?: Snippet;
-    phoneLines?: boolean;
     testid?: string;
   } = $props();
 
@@ -69,12 +74,13 @@
   const showStatus = $derived(statusFilter !== 'active');
 
   const columns = $derived<DataColumn[]>([
-    { id: 'subject', header: labels.subject, primary: true, width: '16rem' },
-    { id: 'text', header: labels.content },
+    { id: 'subject', header: labels.subject, primary: true, width: '18rem' },
+    { id: 'text', header: labels.content, wide: true },
     ...(showImportance
       ? [{ id: 'importance', header: labels.importance, width: 'fit' as const }]
       : []),
     ...(showStatus ? [{ id: 'status', header: labels.status, width: 'fit' as const }] : []),
+    { id: 'time', header: labels.time, width: 'fit' as const },
   ]);
 
   function statusOf(row: MemoryFactRow): keyof MemoryFactsLabels['statusWords'] {
@@ -83,23 +89,18 @@
 
   function sourceWord(row: MemoryFactRow): string | null {
     if (row.disabled) return labels.sourceWords.disabled;
-    if (!row.source) return null;
     if (row.source === 'saved') return labels.sourceWords.saved;
     if (row.source === 'correction') return labels.sourceWords.correction;
-    return labels.sourceWords.learned;
-  }
-
-  function metaLine(row: MemoryFactRow): string {
-    return [sourceWord(row), row.at ? formatTime(row.at) : null].filter(Boolean).join(' · ');
+    return null;
   }
 </script>
 
 {#snippet cell(row: MemoryFactRow, column: DataColumn)}
   {#if column.id === 'subject'}
-    <span class="inline-flex max-w-full items-start gap-1.5">
+    <span class="flex max-w-full items-start gap-1.5">
       {#if row.pinned}
         <svg
-          class="mt-1 h-3.5 w-3.5 shrink-0 text-ink-muted"
+          class="mt-0.5 h-4 w-4 shrink-0 text-ink-muted"
           viewBox="0 0 24 24"
           fill="currentColor"
           role="img"
@@ -111,18 +112,22 @@
           />
         </svg>
       {/if}
-      <span class="subject-chip" data-testid="fact-subject">{row.subject || '—'}</span>
+      <span
+        class="min-w-0 whitespace-normal font-medium text-ink [overflow-wrap:anywhere]"
+        data-testid="fact-subject">{row.subject || '—'}</span
+      >
     </span>
   {:else if column.id === 'text'}
-    <span class="flex min-w-[14rem] flex-col gap-1 whitespace-normal">
+    {@const word = sourceWord(row)}
+    <span class="flex min-w-0 flex-col gap-0.5 whitespace-normal">
       <span class="line-clamp-3 break-words text-ink-body" data-testid="fact-text">{row.text}</span>
-      {#if metaLine(row)}
-        <span class="text-caption text-ink-muted" data-testid="fact-meta">{metaLine(row)}</span>
+      {#if word}
+        <span class="text-caption text-ink-muted" data-testid="fact-meta">{word}</span>
       {/if}
     </span>
   {:else if column.id === 'importance'}
     <span class="text-ink-muted">{labels.importanceWords[importanceLevel(row.importance)]}</span>
-  {:else}
+  {:else if column.id === 'status'}
     {@const status = statusOf(row)}
     {#if status === 'active'}
       <span class="status-dot status-dot-success" data-testid="fact-status"
@@ -131,6 +136,12 @@
     {:else}
       <span class="badge-neutral" data-testid="fact-status">{labels.statusWords[status]}</span>
     {/if}
+  {:else if row.at}
+    <span
+      class="whitespace-nowrap text-ink-muted"
+      data-testid="fact-time"
+      title={formatTimeFull?.(row.at) ?? formatTime(row.at)}>{formatTime(row.at)}</span
+    >
   {/if}
 {/snippet}
 
@@ -148,6 +159,7 @@
   {loading}
   {empty}
   stackBelow="mid"
-  {phoneLines}
+  phoneLines
+  valign="top"
   {testid}
 />

@@ -14,6 +14,8 @@ export interface DataColumn {
    * scroll. One of the three supported widths.
    */
   hideBelow?: '40rem' | '64rem' | '96rem';
+  /** `phoneLines` only: the cell takes a whole line of its own when the row stacks. */
+  wide?: boolean;
   /** The column that carries the row link and the row's name. Defaults to the first. */
   primary?: boolean;
 }

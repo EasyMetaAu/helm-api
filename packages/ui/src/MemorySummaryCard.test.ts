@@ -35,20 +35,40 @@ describe('MemorySummaryCard', () => {
     expect(card.textContent?.toLowerCase()).not.toContain('version');
   });
 
-  it('splits the text into paragraphs; a short summary stays one column, not a 46rem box', () => {
+  it('keeps the text own paragraphs as paragraphs, with no 46rem box', () => {
     render(MemorySummaryCard, { reflections: [current], labels, ...format, testid: 'sum' });
     const body = screen.getByTestId('memory-summary-body');
     expect(within(body).getAllByText(/paragraph\./)).toHaveLength(3);
-    expect(body.className).not.toContain('columns-2');
+    expect(body.querySelector('ul')).toBeNull();
     expect(screen.getByTestId('sum').innerHTML).not.toContain('max-w-[46rem]');
   });
 
-  it('flows a long summary into two columns on a wide card, even when it is one paragraph', () => {
-    const long = { ...current, text: 'Long sentence about the project. '.repeat(40).trim() };
-    render(MemorySummaryCard, { reflections: [long], labels, ...format, testid: 'sum' });
+  it('turns one long block of three or more sentences into a list, one sentence per item', () => {
+    const wall = {
+      ...current,
+      text: 'The project uses Hono. Tests run with Vitest. Releases need a green CI. Never push to main.',
+    };
+    render(MemorySummaryCard, { reflections: [wall], labels, ...format, locale: 'en', testid: 'sum' });
     const body = screen.getByTestId('memory-summary-body');
-    expect(body.className).toContain('@min-[64rem]:columns-2');
-    expect(body.innerHTML).not.toContain('break-inside-avoid');
+    const items = within(body).getAllByRole('listitem');
+    expect(items.map((li) => li.textContent?.trim())).toEqual([
+      'The project uses Hono.',
+      'Tests run with Vitest.',
+      'Releases need a green CI.',
+      'Never push to main.',
+    ]);
+    const list = body.querySelector('ul') as HTMLElement;
+    expect(list.className).toContain('@min-[60rem]:columns-2');
+    expect(list.className).toContain('@min-[110rem]:columns-3');
+    expect(items[0]?.className).toContain('break-inside-avoid');
+  });
+
+  it('keeps one or two sentences as a paragraph', () => {
+    const short = { ...current, text: 'Only one thing. And another.' };
+    render(MemorySummaryCard, { reflections: [short], labels, ...format, locale: 'en', testid: 'sum' });
+    const body = screen.getByTestId('memory-summary-body');
+    expect(body.querySelector('ul')).toBeNull();
+    expect(within(body).getAllByText('Only one thing. And another.')).toHaveLength(1);
   });
 
   it('puts Edit and Delete in the card header as shared buttons that report the current summary', async () => {
@@ -96,6 +116,24 @@ describe('MemorySummaryCard', () => {
     });
     expect(screen.getByText('Earlier versions')).toBeInTheDocument();
     expect(screen.getByText('Old text.')).toBeInTheDocument();
+  });
+
+  it('lists an older version of three sentences the same way', () => {
+    const old = {
+      ...current,
+      id: 'r0',
+      status: 'archived' as const,
+      text: 'Old one. Old two. Old three.',
+    };
+    render(MemorySummaryCard, {
+      reflections: [current, old],
+      showPrevious: true,
+      labels,
+      ...format,
+      locale: 'en',
+    });
+    const previous = screen.getByTestId('memory-summary-previous');
+    expect(within(previous).getAllByRole('listitem')).toHaveLength(3);
   });
 
   it('shows an empty state with one helpful sentence', () => {

@@ -76,6 +76,68 @@ export function memoryParagraphs(text: string): string[] {
     .filter((part) => part.length > 0);
 }
 
+export type SummaryBlock = { type: 'paragraph'; text: string } | { type: 'list'; items: string[] };
+
+const LIST_LINE = /^\s*(?:[-*•]|\d+[.)])\s+(.*\S)\s*$/;
+// ICU breaks after "e.g. Foo": glue these back to the sentence they belong to.
+const ABBREVIATION_END = /\b(?:e\.g|i\.e|vs|cf|Mr|Mrs|Ms|Dr|Prof)\.$/i;
+
+/** One text split into sentences (language aware: 。 and . both end one; v0.1.2 does not). */
+export function memorySentences(text: string, locale: string): string[] {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  if (flat === '') return [];
+  const out: string[] = [];
+  const parts = Array.from(
+    new Intl.Segmenter(locale, { granularity: 'sentence' }).segment(flat),
+    (part) => part.segment.trim(),
+  ).filter((part) => part !== '');
+  for (const part of parts) {
+    const last = out[out.length - 1];
+    if (last !== undefined && ABBREVIATION_END.test(last)) out[out.length - 1] = `${last} ${part}`;
+    else out.push(part);
+  }
+  return out;
+}
+
+/**
+ * The summary text as what a person reads: the text's own blank-line paragraphs and list
+ * lines are kept as they are; one plain block of three or more sentences becomes a list of
+ * sentences (a wall of text is unreadable); one or two sentences stay a paragraph.
+ */
+export function memorySummaryBlocks(text: string, locale: string): SummaryBlock[] {
+  const blocks: SummaryBlock[] = [];
+  for (const paragraph of memoryParagraphs(text)) {
+    let plain: string[] = [];
+    let items: string[] = [];
+    const flushPlain = (): void => {
+      if (plain.length > 0) blocks.push({ type: 'paragraph', text: plain.join('\n') });
+      plain = [];
+    };
+    const flushItems = (): void => {
+      if (items.length > 0) blocks.push({ type: 'list', items });
+      items = [];
+    };
+    for (const line of paragraph.split('\n')) {
+      const marker = LIST_LINE.exec(line);
+      if (marker?.[1]) {
+        flushPlain();
+        items.push(marker[1]);
+      } else if (line.trim() !== '') {
+        flushItems();
+        plain.push(line.trim());
+      }
+    }
+    flushPlain();
+    flushItems();
+  }
+  const [only] = blocks;
+  if (blocks.length === 1 && only?.type === 'paragraph') {
+    const sentences = memorySentences(only.text, locale);
+    if (sentences.length >= 3) return [{ type: 'list', items: sentences }];
+  }
+  return blocks;
+}
+
 /** The state of the background tidy-up: idle, working (n items), or stuck (n items). */
 export function stuckOrBusy(queue: { pending: number; running: number; staleRunning: number }): {
   state: 'idle' | 'busy' | 'stuck';

@@ -28,14 +28,15 @@ const labels = {
     archived: 'Archived',
     pruned: 'Deleted',
   },
+  time: 'Updated',
   sourceWords: {
     saved: 'Added by hand',
     correction: 'Corrected',
-    learned: 'Learned from a conversation',
     disabled: 'Topic turned off',
   },
 };
 const formatTime = (iso: string) => `at ${iso.slice(0, 10)}`;
+const formatTimeFull = (iso: string) => `full ${iso.slice(0, 19)}`;
 
 function row(id: string, over: Record<string, unknown> = {}) {
   return {
@@ -55,14 +56,14 @@ function headers(): string[] {
 }
 
 describe('MemoryFactsTable', () => {
-  it('has Subject and Fact columns only when every row looks alike', () => {
+  it('has Subject, Fact and Updated columns only when every row looks alike', () => {
     render(MemoryFactsTable, {
       rows: [row('a'), row('b')],
       statusFilter: 'active',
       labels,
       formatTime,
     });
-    expect(headers()).toEqual(['Subject', 'Fact']);
+    expect(headers()).toEqual(['Subject', 'Fact', 'Updated']);
   });
 
   it('adds Importance (as a word, never 0.50) only when the loaded rows differ', () => {
@@ -72,7 +73,7 @@ describe('MemoryFactsTable', () => {
       labels,
       formatTime,
     });
-    expect(headers()).toEqual(['Subject', 'Fact', 'Importance']);
+    expect(headers()).toEqual(['Subject', 'Fact', 'Importance', 'Updated']);
     expect(screen.getByText('High')).toBeInTheDocument();
     expect(screen.getByText('Low')).toBeInTheDocument();
     expect(screen.getByText('Normal')).toBeInTheDocument();
@@ -91,20 +92,37 @@ describe('MemoryFactsTable', () => {
     expect(status).toEqual(['Active', 'Replaced', 'Deleted']);
   });
 
-  it('shows the subject as a wrapping chip with no ellipsis, - and _ untouched', () => {
+  it('shows the subject as plain medium text that wraps: no pill, no ellipsis, - and _ untouched', () => {
     render(MemoryFactsTable, {
       rows: [row('a', { subject: 'user_favorite-programming-language-for-backend-work' })],
       statusFilter: 'active',
       labels,
       formatTime,
     });
-    const chip = screen.getByTestId('fact-subject');
-    expect(chip).toHaveTextContent('user_favorite-programming-language-for-backend-work');
-    expect(chip).toHaveClass('subject-chip');
-    expect(chip.className).not.toMatch(/truncate|text-ellipsis/);
+    const subject = screen.getByTestId('fact-subject');
+    expect(subject).toHaveTextContent('user_favorite-programming-language-for-backend-work');
+    expect(subject).toHaveClass('font-medium', 'text-ink');
+    expect(subject).not.toHaveClass('subject-chip');
+    expect(subject.className).not.toMatch(/truncate|text-ellipsis|bg-/);
   });
 
-  it('puts "source word · time" under the fact, and no source word when the source is unknown', () => {
+  it('puts the time in its own right-hand column: muted, one line, the full time in the title', () => {
+    render(MemoryFactsTable, {
+      rows: [row('a')],
+      statusFilter: 'active',
+      labels,
+      formatTime,
+      formatTimeFull,
+    });
+    const time = screen.getByTestId('fact-time');
+    expect(time).toHaveTextContent('at 2026-12-22');
+    expect(time).toHaveAttribute('title', 'full 2026-12-22T12:50:00');
+    expect(time).toHaveClass('whitespace-nowrap', 'text-ink-muted');
+    expect(headers().at(-1)).toBe('Updated');
+    expect(screen.getByTestId('fact-row').querySelector('td:last-child')).toBeTruthy();
+  });
+
+  it('writes a source caption under the fact only when it says something', () => {
     render(MemoryFactsTable, {
       rows: [
         row('a', { source: 'message' }),
@@ -117,15 +135,19 @@ describe('MemoryFactsTable', () => {
       labels,
       formatTime,
     });
-    const lines = screen.getAllByTestId('fact-meta').map((el) => el.textContent?.trim());
-    expect(lines).toEqual([
-      'Learned from a conversation · at 2026-12-22',
-      'Added by hand · at 2026-12-22',
-      'Corrected · at 2026-12-22',
-      'at 2026-12-22',
-      'Topic turned off · at 2026-12-22',
-    ]);
-    expect(document.body.textContent).not.toMatch(/unavailable|unknown/i);
+    const rows = screen.getAllByTestId('fact-row');
+    const captions = rows.map(
+      (r) => within(r).queryByTestId('fact-meta')?.textContent?.trim() ?? null,
+    );
+    expect(captions).toEqual([null, 'Added by hand', 'Corrected', null, 'Topic turned off']);
+    expect(document.body.textContent).not.toMatch(/Learned from|unavailable|unknown/i);
+    // the time is never repeated inside the caption
+    expect(document.body.querySelectorAll('[data-testid="fact-meta"]')).toHaveLength(3);
+  });
+
+  it('top-aligns every cell so subject, fact and time start on one line', () => {
+    render(MemoryFactsTable, { rows: [row('a')], statusFilter: 'active', labels, formatTime });
+    expect(screen.getByTestId('fact-list')).toHaveAttribute('data-valign', 'top');
   });
 
   it('clamps the fact to three lines', () => {
