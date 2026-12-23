@@ -1905,3 +1905,24 @@ bailian/qwen3-asr-flash-realtime:
     notes: ["Estimate from PCM seconds only after session.finished."]
     rates:
       - {direction: input_audio, unit: second, price: 0.00033, conditions: {}}
+
+# Kimi Code estimates in USD per million tokens. https://platform.kimi.ai/docs/pricing/chat
+kimi/k3.2-flash[1m]:
+  inputPerMTokUsd: 0.30
+  outputPerMTokUsd: 1.20
+  cacheReadPerMTokUsd: 0.006
+  cacheWritePerMTokUsd: 0.30
+  cacheWrite1hPerMTokUsd: 0.60
+kimi/k3.1-pro[1m]:
+  inputPerMTokUsd: 2
+  outputPerMTokUsd: 10
+  cacheReadPerMTokUsd: 0.20
+  cacheWritePerMTokUsd: 2
+  cacheWrite1hPerMTokUsd: 4
+  serviceTiers:
+    batch:
+      inputPerMTokUsd: 1.2
+      outputPerMTokUsd: 6
+      cacheReadPerMTokUsd: 0.12
+      cacheWritePerMTokUsd: 1.2
+      cacheWrite1hPerMTokUsd: 2.4

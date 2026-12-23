@@ -406,6 +406,16 @@ grok-imagine-video-1.5-preview:
     require_json: false
     require_vision: false
 
+kimi:
+  purpose: Kimi K3.2 Flash with K3.1 Pro fallback (1M context)
+  primary: kimi/k3.2-flash[1m]
+  fallback:
+    - kimi/k3.1-pro[1m]
+  constraints:
+    require_tools: false
+    require_json: false
+    require_vision: false
+
 minimax-text:
   primary: minimax/MiniMax-M4
   fallback: []

@@ -164,6 +164,7 @@
   {$t('Gemini image — Nano Banana 3 via Google and ZenMux Vertex')}
   {$t('Google Gemini Pro tier — strong multimodal reasoning')}
   {$t('OpenAI GPT-6.3 Astra — flagship reasoning/coding')}
+  {$t('Kimi K3.2 Flash with K3.1 Pro fallback (1M context)')}
   {$t('GPT Image 2 via ChatGPT subscription')}
   {$t('OpenAI gpt-6-luna — efficient high-volume tasks')}
   {$t('OpenAI GPT-6.1 Sol — complex coding and agentic workflows')}

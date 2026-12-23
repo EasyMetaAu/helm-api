@@ -40,6 +40,16 @@ native_endpoints:
     path: /anthropic
     models: [deepseek-v4-pro, deepseek-flash]
     supports_json_schema: false
+  - provider: kimi
+    base_url: https://api.kimi.ai/coding/v1
+    type: anthropic
+    path: /coding
+    models: [k3.2-flash, k3.1-pro]
+  - provider: kimi
+    base_url: https://api.kimi.ai/coding/v1
+    type: openai-responses-generic
+    path: /coding/v1
+    models: [k3.2-flash, k3.1-pro]
   - provider: openrouter
     base_url: https://openrouter.ai/api/v1
     type: anthropic
@@ -605,3 +615,14 @@ providers:
     models:
       - alias: doubao-voice/seed-tts-3.0
         provider_model: doubao-seed-tts-3.0
+
+  # Kimi Code subscriptions use different IDs from the metered API.
+  - name: kimi
+    type: openai
+    base_url: https://api.kimi.ai/coding/v1
+    api_key_env: KIMI_API_KEY
+    models:
+      - alias: kimi/k3.2-flash[1m]
+        provider_model: k3.2-flash
+      - alias: kimi/k3.1-pro[1m]
+        provider_model: k3.1-pro
