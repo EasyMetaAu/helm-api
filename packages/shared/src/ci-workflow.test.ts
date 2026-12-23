@@ -169,7 +169,15 @@ describe("CI workflow", () => {
     expect(verify).toContain(
       '[[ "${VERIFY_RESULT}" == "success" && "${FAST_1_RESULT}" == "success" && "${FAST_2_RESULT}" == "success" && "${STORE_RESULT}" == "success" ]]',
     );
-    expect(jobBlock(raw, "e2e")).toContain("name: PR / e2e");
+    const e2e = jobBlock(raw, "e2e");
+    expect(e2e).toContain("name: PR / e2e");
+    const prepare = stepBlock(e2e, "Build and install Playwright Chromium in parallel");
+    expect(prepare).toContain(
+      "pnpm --filter '@helm/gateway^...' --filter '@helm/admin...' --filter '@helm/portal...' build || build_status=$?",
+    );
+    expect(prepare).toContain('wait "$chromium" || browser_status=$?');
+    expect(prepare).toContain("if (( build_status || browser_status )); then");
+    expect(e2e.indexOf("pnpm test:e2e")).toBeGreaterThan(e2e.indexOf(prepare));
     expect(jobBlock(raw, "docker")).toContain("name: PR / docker");
     expect(raw).not.toContain("/check-runs");
   });

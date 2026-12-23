@@ -186,14 +186,15 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # The e2e webServer runs the gateway via tsx, which resolves @helm/core and
       # @helm/shared to their built dist (not src) — a fresh checkout has none, so
-      # build first. admin.spec also serves apps/admin/build.
+      # build both dependencies and both browser apps. Only the separate
+      # coverage script uses gateway/dist. verify still builds the full workspace.
       - name: Build and install Playwright Chromium in parallel
         shell: bash
         run: |
           PLAYWRIGHT_BROWSERS_PATH="${RUNNER_TEMP}/helm-playwright" pnpm --filter @helm/gateway exec playwright install chromium &
           chromium=$!
           build_status=0
-          pnpm build || build_status=$?
+          pnpm --filter '@helm/gateway^...' --filter '@helm/admin...' --filter '@helm/portal...' build || build_status=$?
           browser_status=0
           wait "$chromium" || browser_status=$?
           if (( build_status || browser_status )); then
