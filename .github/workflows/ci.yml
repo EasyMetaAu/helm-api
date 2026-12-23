@@ -13,10 +13,14 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Each job gets a clean Ubuntu 24.04 VM. Both pools are unprivileged.
+# The main group accepts only this workflow from refs/heads/main.
 jobs:
   verify:
     timeout-minutes: 10
-    runs-on: ubuntu-24.04
+    runs-on:
+      group: ${{ github.event_name == 'pull_request' && 'ci-helm-pr' || 'ci-helm-main' }}
+      labels: [self-hosted, Linux, X64, helm-noble]
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
@@ -38,9 +42,9 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
-      - name: Use persistent pnpm store on runner
+      - name: Use a job-local pnpm store on main
         if: github.event_name == 'push'
-        run: pnpm config set store-dir /home/runner/_work/.pnpm-store
+        run: pnpm config set store-dir "$RUNNER_TEMP/helm-pnpm"
       - run: pnpm install --frozen-lockfile
       # Tag-aware on EVERY commit: a follow-up main commit can become the release
       # SHA after the version-bump commit's publisher was skipped as stale.
@@ -59,7 +63,9 @@ jobs:
   # Keep separate results so the gate can require success from each shard.
   fast_1:
     timeout-minutes: 8
-    runs-on: ubuntu-24.04
+    runs-on:
+      group: ${{ github.event_name == 'pull_request' && 'ci-helm-pr' || 'ci-helm-main' }}
+      labels: [self-hosted, Linux, X64, helm-noble]
     env:
       SHARD: 1/2
     steps: &fast_steps
@@ -83,9 +89,9 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
-      - name: Use persistent pnpm store on runner
+      - name: Use a job-local pnpm store on main
         if: github.event_name == 'push'
-        run: pnpm config set store-dir /home/runner/_work/.pnpm-store
+        run: pnpm config set store-dir "$RUNNER_TEMP/helm-pnpm"
       - run: pnpm install --frozen-lockfile
       # The shard containing admin-static.test.ts can change as files are added.
       # Build its real SPA on both runners. Portal helpers need SvelteKit's tsconfig.
@@ -102,14 +108,18 @@ jobs:
 
   fast_2:
     timeout-minutes: 8
-    runs-on: ubuntu-24.04
+    runs-on:
+      group: ${{ github.event_name == 'pull_request' && 'ci-helm-pr' || 'ci-helm-main' }}
+      labels: [self-hosted, Linux, X64, helm-noble]
     env:
       SHARD: 2/2
     steps: *fast_steps
 
   store:
     timeout-minutes: 8
-    runs-on: ubuntu-24.04
+    runs-on:
+      group: ${{ github.event_name == 'pull_request' && 'ci-helm-pr' || 'ci-helm-main' }}
+      labels: [self-hosted, Linux, X64, helm-noble]
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
@@ -131,9 +141,9 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
-      - name: Use persistent pnpm store on runner
+      - name: Use a job-local pnpm store on main
         if: github.event_name == 'push'
-        run: pnpm config set store-dir /home/runner/_work/.pnpm-store
+        run: pnpm config set store-dir "$RUNNER_TEMP/helm-pnpm"
       - run: pnpm install --frozen-lockfile
       - name: Run Store tests
         timeout-minutes: 5
@@ -146,13 +156,15 @@ jobs:
   # the gateway via tsx against SOURCE + a fully offline deterministic mock
   # upstream (no network, fixed worker interval), so the suite is hermetic. Only
   # admin.spec drives a real browser; the rest use Playwright's HTTP request
-  # context. Keep PR and main on the same disposable runner: shared runners
+  # context. Use separate disposable PR and main pools: shared runners
   # have exhausted browser-install budgets and timing-sensitive queue/worker tests.
-  # GitHub-hosted runners already provide Chromium's system libraries.
+  # The disposable browser image must include Chromium's system libraries.
   e2e:
     name: PR / e2e
     timeout-minutes: 10
-    runs-on: ubuntu-24.04
+    runs-on:
+      group: ${{ github.event_name == 'pull_request' && 'ci-helm-pr' || 'ci-helm-main' }}
+      labels: [self-hosted, Linux, X64, helm-noble, helm-browser]
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
@@ -174,9 +186,9 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
-      - name: Use persistent pnpm store on runner
+      - name: Use a job-local pnpm store on main
         if: github.event_name == 'push'
-        run: pnpm config set store-dir /home/runner/_work/.pnpm-store
+        run: pnpm config set store-dir "$RUNNER_TEMP/helm-pnpm"
       - run: pnpm install --frozen-lockfile
       # The e2e webServer runs the gateway via tsx, which resolves @helm/core and
       # @helm/shared to their built dist (not src) — a fresh checkout has none, so
@@ -194,7 +206,9 @@ jobs:
     # Cold self-hosted builds have twice spent ~8 minutes inside pnpm's bounded
     # npm-registry retries before the image could reach its smoke-test steps.
     timeout-minutes: 12
-    runs-on: ${{ fromJSON(github.event_name == 'push' && '["self-hosted","Linux","X64","docker"]' || '["ubuntu-24.04"]') }}
+    runs-on:
+      group: ${{ github.event_name == 'pull_request' && 'ci-helm-pr' || 'ci-helm-main' }}
+      labels: [self-hosted, Linux, X64, helm-noble, helm-rootless]
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
@@ -263,7 +277,9 @@ jobs:
     name: PR / verify
     if: always()
     needs: [verify, fast_1, fast_2, store]
-    runs-on: ubuntu-24.04
+    runs-on:
+      group: ${{ github.event_name == 'pull_request' && 'ci-helm-pr' || 'ci-helm-main' }}
+      labels: [self-hosted, Linux, X64, helm-noble]
     steps:
       - name: Require verification, both fast shards and Store tests
         env:
@@ -277,7 +293,9 @@ jobs:
     name: Core CI
     if: always()
     needs: [verify_gate, e2e, docker]
-    runs-on: ubuntu-24.04
+    runs-on:
+      group: ${{ github.event_name == 'pull_request' && 'ci-helm-pr' || 'ci-helm-main' }}
+      labels: [self-hosted, Linux, X64, helm-noble]
     steps:
       - name: Require every essential CI boundary
         env:

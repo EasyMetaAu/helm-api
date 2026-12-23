@@ -143,9 +143,25 @@ describe("CI workflow", () => {
       expect(checkout).not.toContain("allow-unsafe-pr-checkout");
       expect(checkout).not.toMatch(/^\s+ref:/m);
       expect(checkout).toContain("github.event.pull_request.head.sha");
-      if (name === "docker") expect(job).toContain("github.event_name == 'push' &&");
-      else expect(job).toContain("runs-on: ubuntu-24.04");
+      expect(checkout).toContain("persist-credentials: false");
     }
+  });
+
+  it("routes all eight checks to dedicated disposable PR or main groups", () => {
+    const jobs = ["verify", "fast_1", "fast_2", "store", "e2e", "docker", "verify_gate", "core_ci"];
+    expect(raw.match(/^ {4}runs-on:/gm)).toHaveLength(jobs.length);
+    for (const name of jobs) {
+      const job = jobBlock(raw, name);
+      const extra = name === "docker" ? ", helm-rootless" : name === "e2e" ? ", helm-browser" : "";
+      const target = [
+        "    runs-on:",
+        "      group: ${{ github.event_name == 'pull_request' && 'ci-helm-pr' || 'ci-helm-main' }}",
+        `      labels: [self-hosted, Linux, X64, helm-noble${extra}]`,
+      ].join("\n");
+      expect(job).toContain(`${target}\n`);
+    }
+    expect(raw).not.toContain("/home/runner/_work/.pnpm-store");
+    expect(raw).not.toContain("ubuntu-24.04");
   });
 
   it("uses native GitHub checks and requires both fast and Store suites for PR / verify", () => {
