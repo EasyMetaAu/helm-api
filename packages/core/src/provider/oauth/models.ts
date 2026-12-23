@@ -23,7 +23,7 @@ import { XAI_GROK_OAUTH_BASE_URL, xaiGrokCatalogHeaders } from "./xai.js";
 // Anthropic and Codex are normally live; these are only their safety net.
 export const CURATED_OAUTH_MODELS: Record<string, string[]> = {
   anthropic: [
-    "claude-opus-5-5",
+    "claude-opus-5-6",
     "claude-opus-5",
     "claude-fable-5-1",
     "claude-sonnet-5-5",
@@ -61,6 +61,10 @@ export const GROK_OAUTH_MEDIA_MODELS = [
 const OPENAI_CODEX_MODEL_ALIASES: Readonly<Record<string, string>> = {
   "gpt-5.6": "gpt-5.6-sol",
 };
+
+export function isRetiredOpusModel(model: string): boolean {
+  return /(?:^|[/.])claude-opus-5[-.]5(?:$|[-:@[])/i.test(model.trim());
+}
 
 export const OPENAI_CODEX_IMAGE_MODEL = "gpt-image-2";
 
@@ -286,7 +290,7 @@ export async function listAnthropicModels(
   const body = await readUpstreamJsonWithinBudget<{ data?: Array<{ id?: unknown }> }>(res);
   const ids = (body.data ?? [])
     .map((m) => (typeof m.id === "string" ? m.id.trim() : ""))
-    .filter((id) => id.length > 0);
+    .filter((id) => id.length > 0 && !isRetiredOpusModel(id));
   return [...new Set(ids)].sort();
 }
 

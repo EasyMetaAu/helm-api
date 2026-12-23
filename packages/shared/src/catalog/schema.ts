@@ -107,6 +107,7 @@ export const CapabilitiesSchema = z.object({
             .array(z.enum(["temperature", "top_p", "top_k"]))
             .optional(),
           unsupportedThinkingTypes: z.array(z.enum(["enabled", "disabled"])).optional(),
+          supportsFastMode: z.boolean().optional(),
         })
         .optional(),
       openaiResponses: z.strictObject({ history: z.literal("vllm") }).optional(),
@@ -140,6 +141,7 @@ export const ContextPricingTierSchema = z
     cacheReadPerMTokUsd: NullablePriceSchema.optional(),
     cacheWritePerMTokUsd: NullablePriceSchema.optional(),
     cacheWrite1hPerMTokUsd: NullablePriceSchema.optional(),
+    cacheWrite12hPerMTokUsd: NullablePriceSchema.optional(),
     imageOutputPerMTokUsd: NullablePriceSchema.optional(),
     audioInputPerMTokUsd: NullablePriceSchema.optional(),
     audioCacheReadPerMTokUsd: NullablePriceSchema.optional(),
@@ -176,6 +178,7 @@ export const ServicePricingTierSchema = z
     cacheReadPerMTokUsd: NullablePriceSchema.optional(),
     cacheWritePerMTokUsd: NullablePriceSchema.optional(),
     cacheWrite1hPerMTokUsd: NullablePriceSchema.optional(),
+    cacheWrite12hPerMTokUsd: NullablePriceSchema.optional(),
     imageOutputPerMTokUsd: NullablePriceSchema.optional(),
     audioInputPerMTokUsd: NullablePriceSchema.optional(),
     audioCacheReadPerMTokUsd: NullablePriceSchema.optional(),
@@ -199,6 +202,7 @@ export const PricingSchema = z.object({
   // Anthropic cache writes have two official TTL rates: 5m (the legacy field
   // above) and 1h. Optional keeps old generated artifacts source-compatible.
   cacheWrite1hPerMTokUsd: NullablePriceSchema.optional(),
+  cacheWrite12hPerMTokUsd: NullablePriceSchema.optional(),
   // Image models can return text/thinking and image tokens in one response at
   // different rates. outputPerMTokUsd prices non-image output; this prices IMAGE.
   imageOutputPerMTokUsd: NullablePriceSchema.optional(),
@@ -269,6 +273,7 @@ export const PricingOverrideEntrySchema = z
     cacheReadPerMTokUsd: z.number().nonnegative().nullable().optional(),
     cacheWritePerMTokUsd: z.number().nonnegative().nullable().optional(),
     cacheWrite1hPerMTokUsd: NullablePriceSchema.optional(),
+    cacheWrite12hPerMTokUsd: NullablePriceSchema.optional(),
     imageOutputPerMTokUsd: NullablePriceSchema.optional(),
     imageInputPerMTokUsd: NullablePriceSchema.optional(),
     imageCacheReadPerMTokUsd: NullablePriceSchema.optional(),

@@ -927,13 +927,14 @@ zenmux-anthropic/claude-haiku-4.5:
 # (maxContextTokens: 0) and the filter would prune EVERY request as context_too_small
 # (catalog/index.ts). So caps + pricing must be added together. Limits are the real
 # per-model Anthropic figures (Opus/Sonnet/Fable 1M; Haiku 200K).
-# Official Opus 5.5 (2026-09-23): adaptive thinking is always on; effort is the
+# Official Opus 5.6 (2026-12-23): adaptive thinking is always on; effort is the
 # control. The provider adapter removes legacy thinking modes while preserving
 # adaptive display settings, so no manual-budget policy is installed here.
-# https://platform.claude.com/docs/en/models/opus-5-5/overview
-anthropic/claude-opus-5-5: &anthropic_api_claude_opus_5_5
+# https://platform.claude.com/docs/en/models/opus-5-6/overview
+anthropic/claude-opus-5-6: &anthropic_api_claude_opus_5_6
   requestCompatibility:
     anthropic:
+      supportsFastMode: false
       unsupportedSamplingParameters: [temperature, top_p, top_k]
       unsupportedThinkingTypes: [enabled, disabled]
   supportsTools: true
@@ -1472,7 +1473,7 @@ minimax/speech-2.8-turbo:
   outputAudio: true
 
 # Paid API aliases use the same model capabilities and public API prices.
-anthropic-api/claude-opus-5-5: *anthropic_api_claude_opus_5_5
+anthropic-api/claude-opus-5-6: *anthropic_api_claude_opus_5_6
 anthropic-api/claude-sonnet-5-5: *anthropic_api_claude_sonnet_5_5
 anthropic-api/claude-fable-5-1: *anthropic_api_claude_fable_5_1
 anthropic-api/claude-fable-5-2: *anthropic_api_claude_fable_5_2
@@ -1490,7 +1491,7 @@ zenmux-anthropic/claude-haiku-5.5:
   maxContextTokens: 1000000
   maxOutputTokens: 128000
 zenmux-anthropic/claude-sonnet-5.5: *anthropic_api_claude_sonnet_5_5
-zenmux-anthropic/claude-opus-5.5: *anthropic_api_claude_opus_5_5
+zenmux-anthropic/claude-opus-5.6: *anthropic_api_claude_opus_5_6
 
 doubao-voice/seed-tts-3.0:
   supportsTools: false

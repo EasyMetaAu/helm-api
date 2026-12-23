@@ -600,33 +600,26 @@ serves on the `object` tier.
 
 ### Image-generation lanes
 
-The same file ships two image-only chains used by
-`POST /v1/images/generations` and `POST /v1beta/interactions`:
+The default `gpt-image` lane uses a ChatGPT subscription for
+`POST /v1/images/generations` and `POST /v1/images/edits`.
 
 ```yaml
 gpt-image:
-  primary: gpt-image-2
+  primary: openai-codex/gpt-image-2
   fallback: []
-
-gpt-image-2:
-  primary: zenmux/gpt-image-2
-  fallback: [openai/gpt-image-2]
-
-gemini-image:
-  primary: google/gemini-3.1-flash-image
-  fallback: [gemini-3.1-flash-image, gemini-3-pro-image]
 ```
 
-These dedicated endpoints accept an exact image model or image-lane name for any
-valid API key, without `allow_custom_model` and without text classification. The
-normal per-key budget gate, `blocked_models` filter, provider resolution,
-capability checks, breaker, and in-chain failover still apply. OpenAI-compatible
-image requests and Gemini-native Interactions requests are adapted separately;
-the members of one lane should therefore use compatible request semantics.
+Request `gpt-image` for this lane. The bare `gpt-image-2` alias belongs to
+ZenMux in the default provider configuration. Auto-mode Codex accounts with a
+nonempty catalog gain the image capability independently of the text model
+list. Manual allowlists remain authoritative.
 
-The client-facing `gpt-image-2` chain keeps ZenMux first for generation, while
-official OpenAI provides an operation fallback for image edits that the relay may
-reject even when it advertises the model in `/models`.
+Dedicated image endpoints accept an exact image model or image-lane name
+without text classification or `allow_custom_model`. Authentication, budgets,
+`blocked_models`, capability checks and circuit breakers still apply. Keep
+image-lane members on compatible protocols. Unavailable candidates can be
+skipped before dispatch. Once a write starts, the gateway never retries it
+on another provider or account. See [Image protocols](05-protocol-translation.md).
 
 ### OAuth subscription account selection
 

@@ -2249,10 +2249,9 @@ function codexImageInput(
 
 function buildCodexImageRequest(
   action: "generate" | "edit",
-  req: Record<string, unknown> | ImageEditInput,
+  input: ReturnType<typeof codexImageInput>,
   controllerModel: string,
-): { body: Record<string, unknown>; responseFormat: string } {
-  const input = codexImageInput(req, action === "edit");
+): { body: Record<string, unknown>; responseFormat: string; native: boolean } {
   const prompt = imageString(input.body.prompt) ?? "";
   const tool: Record<string, unknown> = {
     type: "image_generation",
@@ -2266,13 +2265,28 @@ function buildCodexImageRequest(
   for (const field of CODEX_IMAGE_NUMBER_TOOL_FIELDS) {
     const raw = input.body[field];
     const value = typeof raw === "number" ? raw : typeof raw === "string" ? Number(raw) : NaN;
+    if (field === "n" && value === 1) continue;
     if (Number.isFinite(value)) tool[field] = value;
+  }
+  // Select the transport before sending. The standalone Images API takes the
+  // image model directly and accepts inline/file references without input_image.
+  // Preserve Responses-only mask support without ever replaying an image write.
+  if (!input.mask && tool.model === "gpt-image-2") {
+    const { type: _type, action: _action, ...options } = tool;
+    const body: Record<string, unknown> = { ...options, prompt };
+    if (action === "edit") body.images = input.images.map(({ type: _type, ...image }) => image);
+    return {
+      native: true,
+      body,
+      responseFormat: imageString(input.body.response_format) ?? "b64_json",
+    };
   }
   if (input.mask) {
     const { type: _type, ...mask } = input.mask;
     tool.input_image_mask = mask;
   }
   return {
+    native: false,
     responseFormat: imageString(input.body.response_format) ?? "b64_json",
     body: {
       model: controllerModel,
@@ -2595,6 +2609,7 @@ export function createCodexResponsesClient(deps: CodexResponsesClientDeps): Prov
     modelInfo: CodexModelInfo | undefined,
     init: {
       endpoint: string;
+      imageEndpoint?: "images/generations" | "images/edits";
       accept: "application/json" | "text/event-stream";
       signal?: AbortSignal;
       overloadRetry?: ProviderCallOptions["overloadRetry"];
@@ -2606,13 +2621,21 @@ export function createCodexResponsesClient(deps: CodexResponsesClientDeps): Prov
       resetCodexTurnState?: boolean;
     },
   ): Promise<CodexHttpResponse> {
-    const { prepared, turnKey } = await prepareRequest(
-      input,
-      modelInfo,
-      init.accept,
-      init.endpoint !== compactUrl,
-      init.resetCodexTurnState,
-    );
+    const { prepared, turnKey } = init.imageEndpoint
+      ? {
+          prepared: {
+            headers: await headers(false, "application/json"),
+            bodyText: JSON.stringify(input),
+          },
+          turnKey: undefined,
+        }
+      : await prepareRequest(
+          input,
+          modelInfo,
+          init.accept,
+          init.endpoint !== compactUrl,
+          init.resetCodexTurnState,
+        );
     // The exact Responses-native bytes POSTed upstream (translate path: OpenAI→Responses
     // re-serialization; native passthrough: verbatim, model patched) — surfaced for capture.
     init.capture?.(prepared.bodyText);
@@ -2631,7 +2654,7 @@ export function createCodexResponsesClient(deps: CodexResponsesClientDeps): Prov
             outboundAudit(
               prepared.headers,
               "http",
-              init.endpoint === compactUrl ? "compact" : "responses",
+              init.imageEndpoint ?? (init.endpoint === compactUrl ? "compact" : "responses"),
               init.resetCodexTurnState,
             ),
           );
@@ -2952,12 +2975,54 @@ export function createCodexResponsesClient(deps: CodexResponsesClientDeps): Prov
     }
   }
 
-  async function runCodexImageTool(
+  async function runCodexImageRequest(
     action: "generate" | "edit",
     input: Record<string, unknown> | ImageEditInput,
     opts?: ProviderCallOptions,
   ): Promise<Record<string, unknown>> {
-    const requestBody = buildCodexImageRequest(action, input, imageControllerModel);
+    const requestBody = buildCodexImageRequest(
+      action,
+      codexImageInput(input, action === "edit"),
+      imageControllerModel,
+    );
+    if (requestBody.native) {
+      const imageEndpoint = action === "edit" ? "images/edits" : "images/generations";
+      const result = await request(requestBody.body, undefined, {
+        endpoint: url.replace(/responses$/, imageEndpoint),
+        imageEndpoint,
+        accept: "application/json",
+        signal: opts?.signal,
+        capture: opts?.captureUpstream,
+        onOutboundRequest: opts?.onOutboundRequest,
+        retry: false,
+        timeoutThroughBody: true,
+        outcomeUnknownOnTransport: true,
+      });
+      fireResponseMeta(result.response, opts?.onResponseMeta);
+      if (!result.response.ok) throw await errorFromResponse(result);
+      const response = await readUnaryJson(result);
+      if (!isRecord(response) || !Array.isArray(response.data) || !response.data.length)
+        throw new UpstreamError("upstream_error", "empty Codex image response");
+      // Project only public Images fields. Do not expose account or edit state.
+      const data = response.data.map((item) => {
+        if (!isRecord(item)) throw new UpstreamError("upstream_error", "invalid Codex image item");
+        const image = codexImageData(
+          {
+            result: item.b64_json,
+            output_format: response.output_format,
+            revised_prompt: item.revised_prompt,
+          },
+          requestBody.responseFormat,
+        );
+        if (!image) throw new UpstreamError("upstream_error", "missing Codex image bytes");
+        return image;
+      });
+      return {
+        created: response.created ?? Math.floor(Date.now() / 1000),
+        data,
+        ...(isRecord(response.usage) ? { usage: response.usage } : {}),
+      };
+    }
     const catalogModelInfo = await resolveModelInfo(imageControllerModel);
     // Hosted image tools require top-level tools + tool_choice. The catalog's
     // text-only Lite dialect moves tools into additional_tools, which the image
@@ -3464,11 +3529,11 @@ export function createCodexResponsesClient(deps: CodexResponsesClientDeps): Prov
     nativeProtocolProfile: "codex_responses",
 
     async imageGeneration(req, opts) {
-      return await runCodexImageTool("generate", req, opts);
+      return await runCodexImageRequest("generate", req, opts);
     },
 
     async imageEdit(req, opts) {
-      return await runCodexImageTool("edit", req, opts);
+      return await runCodexImageRequest("edit", req, opts);
     },
 
     async chatCompletion(req, opts) {
@@ -5165,17 +5230,31 @@ function openaiChunk(model: string, delta: Record<string, unknown>, finish: stri
   return `data: ${JSON.stringify(chunk)}\n\n`;
 }
 
+function responseCacheDetails(usage: Record<string, unknown>) {
+  const details = (usage.input_tokens_details ?? {}) as Record<string, unknown>;
+  const cached = typeof details.cached_tokens === "number" ? details.cached_tokens : 0;
+  const written =
+    details.cache_write_tokens ??
+    details.cache_creation_input_tokens ??
+    details.cache_creation_tokens;
+  const writes = typeof written === "number" ? written : 0;
+  if (!cached && !writes) return {};
+  const ttl = details.cache_write_tokens_details;
+  return {
+    prompt_tokens_details: {
+      cached_tokens: cached,
+      ...(writes > 0 ? { cache_creation_tokens: writes } : {}),
+      ...(isRecord(ttl) ? { cache_write_tokens_details: ttl } : {}),
+    },
+  };
+}
+
 // include_usage terminal chunk (OpenAI convention: empty choices + usage). The
 // Responses API reports usage as input_tokens/output_tokens on response.completed.
 function openaiUsageChunk(model: string, usage: Record<string, unknown>): string {
   const input = typeof usage.input_tokens === "number" ? usage.input_tokens : 0;
   const output = typeof usage.output_tokens === "number" ? usage.output_tokens : 0;
-  const details = (usage.input_tokens_details ?? {}) as Record<string, unknown>;
-  const cached = typeof details.cached_tokens === "number" ? details.cached_tokens : 0;
-  const cacheCreation =
-    typeof details.cache_creation_input_tokens === "number"
-      ? details.cache_creation_input_tokens
-      : 0;
+  const promptDetails = responseCacheDetails(usage);
   const outDetails = (usage.output_tokens_details ?? {}) as Record<string, unknown>;
   const reasoning =
     typeof outDetails.reasoning_tokens === "number" ? outDetails.reasoning_tokens : undefined;
@@ -5189,14 +5268,7 @@ function openaiUsageChunk(model: string, usage: Record<string, unknown>): string
       prompt_tokens: input,
       completion_tokens: output,
       total_tokens: input + output,
-      ...(cached > 0 || cacheCreation > 0
-        ? {
-            prompt_tokens_details: {
-              cached_tokens: cached,
-              ...(cacheCreation > 0 ? { cache_creation_tokens: cacheCreation } : {}),
-            },
-          }
-        : {}),
+      ...promptDetails,
       ...(reasoning !== undefined
         ? { completion_tokens_details: { reasoning_tokens: reasoning } }
         : {}),
@@ -5520,8 +5592,7 @@ export async function aggregateResponsesStream(
     let status: unknown = "completed";
     let inTok = 0;
     let outTok = 0;
-    let cacheRead = 0;
-    let cacheCreation = 0;
+    let promptDetails: ReturnType<typeof responseCacheDetails> = {};
     let reasoning = "";
     let completed = false;
     let outputObserved = false;
@@ -5655,10 +5726,7 @@ export async function aggregateResponsesStream(
         const usage = (response.usage ?? {}) as Record<string, unknown>;
         if (typeof usage.input_tokens === "number") inTok = usage.input_tokens;
         if (typeof usage.output_tokens === "number") outTok = usage.output_tokens;
-        const details = (usage.input_tokens_details ?? {}) as Record<string, unknown>;
-        if (typeof details.cached_tokens === "number") cacheRead = details.cached_tokens;
-        if (typeof details.cache_creation_input_tokens === "number")
-          cacheCreation = details.cache_creation_input_tokens;
+        promptDetails = responseCacheDetails(usage);
         // Terminal event: stop reading NOW so the idle guard cannot turn a completed
         // aggregation into a timeout if the upstream delays closing the body.
         completed = true;
@@ -5691,14 +5759,7 @@ export async function aggregateResponsesStream(
         prompt_tokens: inTok,
         completion_tokens: outTok,
         total_tokens: inTok + outTok,
-        ...(cacheRead > 0 || cacheCreation > 0
-          ? {
-              prompt_tokens_details: {
-                cached_tokens: cacheRead,
-                ...(cacheCreation > 0 ? { cache_creation_tokens: cacheCreation } : {}),
-              },
-            }
-          : {}),
+        ...promptDetails,
       },
     } as ChatCompletionResponse;
   } finally {

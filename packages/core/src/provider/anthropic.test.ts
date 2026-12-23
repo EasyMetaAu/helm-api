@@ -19,7 +19,7 @@ const sonnetCompatibility = loadRuntimeCatalog({ configDir: "config" }).get(
 
 describe("openaiToAnthropicRequest", () => {
   it.each([
-    "claude-opus-5-5",
+    "claude-opus-5-6",
     "claude-sonnet-5-5",
   ])("uses %s effort without manual thinking budgets or sampling parameters", (model) => {
     const body = openaiToAnthropicRequest(
@@ -559,7 +559,7 @@ describe("openaiToAnthropicRequest", () => {
 
   it("keeps client tool-call cache controls on compatibility output", () => {
     const body = openaiToAnthropicRequest({
-      model: "claude-opus-5-5",
+      model: "claude-opus-5-6",
       messages: [
         {
           role: "assistant",
@@ -583,7 +583,7 @@ describe("openaiToAnthropicRequest", () => {
 
   it("does not mistake a tool schema property named cache_control for a cache marker", () => {
     const body = openaiToAnthropicRequest({
-      model: "claude-opus-5-5",
+      model: "claude-opus-5-6",
       messages: [{ role: "user", content: "hi" }],
       tools: [
         {
@@ -1450,7 +1450,7 @@ describe("unconfigured Anthropic native parameters", () => {
 
   it("preserves known model fields and the native upstream rejection", async () => {
     const body = {
-      model: "claude-opus-5-5",
+      model: "claude-opus-5-6",
       temperature: 0.4,
       top_p: 0.9,
       thinking: { type: "enabled", budget_tokens: 2048 },
@@ -1472,7 +1472,7 @@ describe("unconfigured Anthropic native parameters", () => {
   });
 });
 
-describe.each(["claude-opus-5-5", "claude-sonnet-5-5"])("%s wire compatibility", (model) => {
+describe.each(["claude-opus-5-6", "claude-sonnet-5-5"])("%s wire compatibility", (model) => {
   const compatibility = loadRuntimeCatalog({ configDir: "config" }).get(`anthropic/${model}`)
     ?.capabilities.requestCompatibility;
   it.each([
@@ -1834,6 +1834,26 @@ describe("createAnthropicClient", () => {
       ((resp.choices as Array<Record<string, unknown>>)[0]?.message as Record<string, unknown>)
         .content,
     ).toBe("ok");
+  });
+
+  it("does not inject unsupported Fast speed on direct Opus 5.6", async () => {
+    let sent: Record<string, unknown> = {};
+    const client = createAnthropicClient({
+      config: { baseUrl: "https://api.anthropic.com", apiKey: "sk-static", fastMode: true },
+      fetch: async (_url, init) => {
+        sent = JSON.parse(String(init?.body));
+        return jsonResponse({ content: [], stop_reason: "end_turn" });
+      },
+    });
+    const compatibility = loadRuntimeCatalog({ configDir: "config" }).get(
+      "anthropic-api/claude-opus-5-6",
+    )?.capabilities.requestCompatibility;
+    await client.nativePassthrough?.(
+      { model: "claude-opus-5-6", max_tokens: 10, messages: [{ role: "user", content: "ok" }] },
+      { requestCompatibility: compatibility },
+    );
+    expect(sent.model).toBe("claude-opus-5-6");
+    expect(sent).not.toHaveProperty("speed");
   });
 
   it("forces speed=fast when per-account Fast mode is enabled", async () => {
@@ -2674,7 +2694,7 @@ describe("createAnthropicClient", () => {
     });
     await expect(
       client.nativePassthrough?.({
-        model: "claude-opus-5-5",
+        model: "claude-opus-5-6",
         messages: [{ role: "user", content: "hello" }],
         max_tokens: 16,
       }),

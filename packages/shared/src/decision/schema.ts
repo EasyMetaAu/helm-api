@@ -96,7 +96,7 @@ export const AttemptErrorDetailSchema = z.object({
 
 export const OutboundRequestAuditSchema = z.object({
   transport: z.enum(["http", "websocket_handshake", "websocket_reuse"]),
-  endpoint: z.enum(["responses", "compact"]),
+  endpoint: z.enum(["responses", "compact", "images/generations", "images/edits"]),
   observed_at_ms: z.number().int().nonnegative(),
   sequence: z.number().int().positive().optional(),
   user_agent: z.string().max(512).nullable(),
