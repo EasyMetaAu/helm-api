@@ -89,11 +89,16 @@ export async function loadOverviewSources(opts: {
       .filter((pool) => rows(pool.accounts).length > 0)
       .map((pool) => pool.id),
   );
+  // Connections that share one key are one account, as on the Providers page.
   const readyConnections: number | null = connections
-    ? rows((connections as Row).providers).filter(
-        (p) =>
-          (p.keyless === true || p.legacyCredentialAvailable === true) && !pooled.has(p.poolId),
-      ).length
+    ? new Set(
+        rows((connections as Row).providers)
+          .filter(
+            (p) =>
+              (p.keyless === true || p.legacyCredentialAvailable === true) && !pooled.has(p.poolId),
+          )
+          .map((p) => (p.keyless === true ? `keyless:${p.id}` : `key:${p.poolId}`)),
+      ).size
     : null;
 
   const counts = [oauthAccounts?.length ?? null, keyAccounts?.length ?? null, readyConnections];

@@ -109,13 +109,14 @@ describe('loadOverviewSources', () => {
       },
       '/admin/api/providers': connections([
         conn('env', { legacyCredentialAvailable: true }),
+        conn('env-fast', { legacyCredentialAvailable: true, poolId: 'env' }),
         conn('free', { keyless: true }),
         conn('backed', { legacyCredentialAvailable: true }),
         conn('none', {}),
       ]),
     });
     const s = await loadOverviewSources({ requestsInWindow: 5 });
-    // env + free; "backed" already counts through its pool account; "none" has no key.
+    // env (its two connections share one key, one account) + free; "backed" already counts through its pool account; "none" has no key.
     expect(s.readyConnections).toBe(2);
   });
 
