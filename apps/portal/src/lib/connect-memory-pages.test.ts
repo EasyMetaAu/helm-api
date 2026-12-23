@@ -230,7 +230,9 @@ describe("Memory page: the same record layout as the admin, scope fixed to the k
       markup.indexOf('testid="memory-status-card"'),
       markup.indexOf("{#if loading}"),
     );
-    expect(numbers).toContain("stats={statsLoading ? null : stats}");
+    // Grey bars only before the first numbers (stats = null); a refresh keeps the old ones.
+    expect(numbers).toContain("{#if stats || statsLoading}");
+    expect(numbers).toMatch(/<MemoryStats\s+\{stats\}/);
     expect(numbers).toContain('testid="memory-stats-error"');
     expect(numbers).toContain('$t("Try again")');
     expect(numbers).toContain("void loadStats()");

@@ -7,6 +7,7 @@
     Card,
     CardGrid,
     createPagedLoader,
+    readPageWindow,
     DataTable,
     type DataColumn,
     Disclosure,
@@ -137,6 +138,9 @@
 
   // ── Memory spaces (level 1) ──────────────────────────────────────────────────
   const SCOPE_PAGE_SIZE = 50;
+  // The most rows one read may ask for (the server's cap): a refresh re-reads what is on
+  // screen in as few requests as possible.
+  const MAX_PAGE_SIZE = 200;
   let scopes = $state<MemoryScope[]>(initialScopePage.rows);
   let scopesTotal = $state(initialScopePage.total);
   let loadingScopes = $state(false);
@@ -161,10 +165,21 @@
 
   // Counts change when facts are added or removed; the list and the record's counts re-read.
   async function refreshScopes(): Promise<void> {
+    const before = scopes;
     try {
-      const first = await listScopes({ limit: SCOPE_PAGE_SIZE, offset: 0 });
-      scopes = first.rows;
-      scopesTotal = first.total;
+      const { items, total } = await readPageWindow(
+        Math.max(SCOPE_PAGE_SIZE, before.length),
+        MAX_PAGE_SIZE,
+        async (page, limit) => {
+          const result = await listScopes({ limit, offset: (page - 1) * limit });
+          return { items: result.rows, total: result.total };
+        },
+        scopeRowKey,
+      );
+      // Scrolling appended another batch meanwhile: keep it, the next refresh catches up.
+      if (scopes !== before) return;
+      scopes = items;
+      scopesTotal = total;
     } catch (e) {
       error = errorText(e, $t('Failed to load memory spaces'));
     }
@@ -301,11 +316,16 @@
   });
 
   async function loadStats(scope: SelectedScope | null = selected): Promise<void> {
-    statsFailed = false;
+    const token = recordToken;
+    // Numbers already on screen stay there until the new ones arrive.
+    if (stats === null) statsFailed = false;
     try {
-      stats = await getMemoryStats(scope === null ? {} : scopeQuery(scope));
+      const next = await getMemoryStats(scope === null ? {} : scopeQuery(scope));
+      if (token !== recordToken) return;
+      stats = next;
+      statsFailed = false;
     } catch {
-      statsFailed = true;
+      if (token === recordToken) statsFailed = true;
     }
   }
 
@@ -370,17 +390,26 @@
 
   async function loadReflections(scope: SelectedScope | null = selected): Promise<void> {
     if (scope === null) return;
-    loadingReflections = true;
-    reflectionsFailed = false;
+    const token = recordToken;
+    const failedText = $t('The summary could not be loaded.');
+    // Only a card with nothing to show yet draws the grey shapes; a refresh keeps the summary.
+    const firstLoad = !recordReady || reflectionsFailed;
+    if (firstLoad) {
+      loadingReflections = true;
+      reflectionsFailed = false;
+    }
     try {
       const result = await listReflections({ ...scopeQuery(scope), status: 'all' });
-      if (selected !== null && !sameScope(selected, scope)) return;
+      if (token !== recordToken) return;
       reflections = result.rows;
+      if (error === failedText) error = null;
     } catch {
+      if (token !== recordToken) return;
       // "No summary yet" would be a claim about data that did not load.
-      reflectionsFailed = true;
+      if (firstLoad) reflectionsFailed = true;
+      else error = failedText;
     } finally {
-      loadingReflections = false;
+      if (token === recordToken) loadingReflections = false;
     }
   }
 
@@ -400,7 +429,10 @@
   const factsLoader = createPagedLoader<Fact>({
     pageSize: FACT_BATCH_SIZE,
     key: (f) => f.id,
-    onChange: (s) => (factsState = s),
+    // A read that ends after its record was closed has nothing to update.
+    onChange: (s) => {
+      if (activeFactQuery !== null) factsState = s;
+    },
     fetchPage: async (pageNumber, pageSize) => {
       const q = activeFactQuery;
       if (q === null) return { items: [], total: 0 };
@@ -449,6 +481,8 @@
     recordReady = false;
     keyUnknown = false;
     reflections = [];
+    reflectionsFailed = false;
+    activeFactQuery = null;
     // The numbers on screen are the whole account's; this page shows its own, once they arrive.
     stats = null;
     factsState = { items: [], total: null, loading: true, error: false, done: false };
@@ -491,6 +525,7 @@
     activeFactQuery = null;
     factsState = { items: [], total: null, loading: false, error: false, done: false };
     stats = null;
+    statsFailed = false;
     void loadStats(null);
     void refreshScopes();
   }
@@ -515,12 +550,15 @@
     });
   });
 
-  // The refresh control in the header: everything on the current page reloads.
+  // The refresh control in the header: the data on the current page is read again and swapped
+  // in place. Nothing on screen is cleared first: no grey shapes, no lost scroll position.
   async function refreshAll(): Promise<void> {
     if (recordId === null) {
       await Promise.all([loadStats(null), refreshScopes(), loadKeyList(true)]);
-    } else {
-      await Promise.all([loadStats(), reloadFacts(), loadReflections()]);
+    } else if (selected !== null && recordReady) {
+      // An open fact is edited from its loaded row: leave the rows alone until it is closed.
+      const facts = query.fact === null ? factsLoader.refresh(MAX_PAGE_SIZE) : null;
+      await Promise.all([loadStats(), facts, loadReflections()]);
     }
   }
 

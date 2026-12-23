@@ -680,7 +680,8 @@
           </p>
         {/if}
         {#if stats || statsLoading}
-          <!-- While the numbers load, the same strip is drawn as grey bars (stats = null). -->
+          <!-- Before the first numbers, the same strip is drawn as grey bars (stats = null). A
+               refresh keeps the numbers on screen until the new ones arrive. -->
           <div
             class="px-[var(--space-card)] py-4 {me && !disabled
               ? 'border-t border-border-hair'
@@ -689,7 +690,7 @@
             aria-label={stats ? undefined : $t("Loading…")}
           >
             <MemoryStats
-              stats={statsLoading ? null : stats}
+              {stats}
               labels={memoryStatsLabels($t)}
               formatNumber={num}
               formatTime={when}

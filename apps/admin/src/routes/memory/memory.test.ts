@@ -459,6 +459,20 @@ describe('memory page', () => {
       await waitFor(() => expect(screen.getByText('proj-b')).toBeInTheDocument());
     });
 
+    it('keeps the spaces already scrolled in when it refreshes', async () => {
+      const all = Array.from({ length: 60 }, (_, i) => scope({ projectId: `space-${i}` }));
+      listScopes.mockImplementation(async (q: { limit: number; offset: number }) => ({
+        rows: all.slice(q.offset, q.offset + q.limit),
+        total: 60,
+      }));
+      render(MemoryPage, { data: { scopePage: { rows: all, total: 60 }, initialStats: stats() } });
+      listScopes.mockClear();
+      await fireEvent.click(screen.getByTestId('refresh-now'));
+      await waitFor(() => expect(listScopes).toHaveBeenCalled());
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(screen.getByText('space-59')).toBeInTheDocument();
+    });
+
     it('keeps Connect via MCP as a secondary button in the header', async () => {
       renderPage([scope()]);
       const button = screen.getByRole('button', { name: /connect via mcp/i });
@@ -891,6 +905,90 @@ describe('memory page', () => {
         expect(listFacts).toHaveBeenCalledWith(expect.objectContaining({ offset: 25, limit: 25 })),
       );
       await waitFor(() => expect(screen.getAllByTestId('fact-row')).toHaveLength(3));
+    });
+
+    describe('refresh', () => {
+      /** Every read stays open until `release()`, so the page can be looked at mid-refresh. */
+      function holdReads() {
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => (release = resolve));
+        listFacts.mockImplementation(async () => {
+          await gate;
+          return { rows: [fact('f1', { factText: 'Fresh fact' }), fact('f2')], total: 2 };
+        });
+        listReflections.mockImplementation(async () => {
+          await gate;
+          return { rows: [reflection('r1', { reflectionText: 'Fresh summary' })], total: 1 };
+        });
+        return release;
+      }
+      async function openSpace() {
+        renderPage([scope()]);
+        await waitFor(() => expect(screen.getAllByTestId('fact-row')).toHaveLength(2));
+        await screen.findByText('The user is a backend engineer working on a gateway.');
+      }
+
+      it('keeps the summary and the facts on screen while it reads, then shows the new data', async () => {
+        await openSpace();
+        const row = screen.getAllByTestId('fact-row')[0];
+        const release = holdReads();
+        listFacts.mockClear();
+        await fireEvent.click(screen.getByTestId('refresh-now'));
+        await waitFor(() => expect(listFacts).toHaveBeenCalled());
+        expect(row.isConnected).toBe(true);
+        expect(screen.queryByTestId('facts-skeleton')).toBeNull();
+        expect(
+          screen.getByText('The user is a backend engineer working on a gateway.'),
+        ).toBeInTheDocument();
+        release();
+        await screen.findByText('Fresh fact');
+        await screen.findByText('Fresh summary');
+        expect(row.isConnected).toBe(true);
+      });
+
+      it('re-reads every batch already scrolled in, not only the first', async () => {
+        listFacts.mockImplementation(async (q: { limit: number; offset: number }) => ({
+          rows: Array.from({ length: Math.min(q.limit, 60 - q.offset) }, (_, i) =>
+            fact(`f${q.offset + i}`),
+          ),
+          total: 60,
+        }));
+        renderPage([scope()]);
+        await waitFor(() => expect(screen.getAllByTestId('fact-row')).toHaveLength(25));
+        scrollToEnd();
+        await waitFor(() => expect(screen.getAllByTestId('fact-row')).toHaveLength(50));
+        listFacts.mockClear();
+        await fireEvent.click(screen.getByTestId('refresh-now'));
+        await waitFor(() =>
+          expect(listFacts).toHaveBeenCalledWith(expect.objectContaining({ offset: 0, limit: 50 })),
+        );
+        expect(screen.getAllByTestId('fact-row')).toHaveLength(50);
+      });
+
+      it('never closes an open fact or drops what was typed in it', async () => {
+        setMockPage({ path: `${SCOPE_URL}&fact=f1` });
+        await openSpace();
+        const dialog = await screen.findByRole('dialog');
+        const text = within(dialog).getByDisplayValue('User prefers blue');
+        await fireEvent.input(text, { target: { value: 'Half-typed' } });
+        listFacts.mockResolvedValue({ rows: [fact('f9')], total: 1 });
+        getMemoryStats.mockClear();
+        await fireEvent.click(screen.getByTestId('refresh-now'));
+        await waitFor(() => expect(getMemoryStats).toHaveBeenCalled());
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(text.isConnected).toBe(true);
+        expect(text).toHaveValue('Half-typed');
+      });
+
+      it('keeps the last summary when a refresh fails, and says so', async () => {
+        await openSpace();
+        listReflections.mockRejectedValue(new Error('boom'));
+        await fireEvent.click(screen.getByTestId('refresh-now'));
+        await screen.findByText('The summary could not be loaded.');
+        expect(
+          screen.getByText('The user is a backend engineer working on a gateway.'),
+        ).toBeInTheDocument();
+      });
     });
 
     it('searches as you type, puts the text in the URL (replace) and restores it from the URL', async () => {

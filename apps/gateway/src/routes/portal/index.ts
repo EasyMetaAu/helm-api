@@ -1,4 +1,10 @@
-import type { BudgetStore, KeyStore, MemoryStore, TelemetryStore } from "@helm/core";
+import type {
+  BudgetStore,
+  KeyStore,
+  MemoryAdminStats,
+  MemoryStore,
+  TelemetryStore,
+} from "@helm/core";
 import { readWeeklyBudget, runtimeResponseWorkAdmission } from "@helm/core";
 import {
   PortalMemorySettingsRequestSchema,
@@ -72,7 +78,16 @@ export interface PortalApiDeps {
 export function registerPortalApi(app: Hono<AppEnv>, deps: PortalApiDeps): void {
   const projectDecision =
     deps.pseudonymSecret === null ? null : createPortalDecisionProjection(deps.pseudonymSecret);
-  const memoryStatsNext = new Map<string, number>();
+  const memoryStats = new Map<
+    string,
+    {
+      accountId: string;
+      projectId: string;
+      shared: boolean;
+      expires: number;
+      scan?: Promise<MemoryAdminStats>;
+    }
+  >();
   const blobResponses = new Map<string, number>();
   const notFound = { error: "request not found", code: "request_not_found" } as const;
   app.use("/portal/api/requests/*", async (c, next) => {
@@ -82,31 +97,58 @@ export function registerPortalApi(app: Hono<AppEnv>, deps: PortalApiDeps): void 
   });
 
   app.get("/portal/api/memory/stats", async (c) => {
-    const identity = c.get("identity");
-    if (!identity.keyId || !identity.accountId) throw new Error("missing memory scope");
+    const { keyId, accountId, caps } = c.get("identity");
+    if (!keyId || !accountId) throw new Error("missing memory scope");
     if (!deps.memoryStore?.getMemoryAdminStats)
       return c.json({ error: "memory stats unavailable", code: "memory_unavailable" }, 503);
+    const projectId = caps.memory.projectId ?? keyId;
+    const shared = caps.memory.projectName != null;
     const now = (deps.now ?? Date.now)();
-    if (memoryStatsNext.size >= 5000)
-      for (const [key, expires] of memoryStatsNext) if (expires <= now) memoryStatsNext.delete(key);
-    if ((memoryStatsNext.get(identity.keyId) ?? 0) > now || memoryStatsNext.size >= 5000) {
+    const rateLimited = () => {
       c.header("retry-after", "10");
       return c.json(
         { error: "memory stats rate limit exceeded", code: "memory_stats_rate_limited" },
         429,
       );
+    };
+    let entry = memoryStats.get(keyId);
+    let stats: MemoryAdminStats;
+    if (entry && entry.expires > now) {
+      if (
+        !entry.scan ||
+        entry.accountId !== accountId ||
+        entry.projectId !== projectId ||
+        entry.shared !== shared
+      )
+        return rateLimited();
+      stats = await entry.scan;
+    } else {
+      if (memoryStats.size >= 5000)
+        for (const [key, value] of memoryStats) if (value.expires <= now) memoryStats.delete(key);
+      if (memoryStats.size >= 5000) return rateLimited();
+
+      // Keep in-flight scans joinable even if the scan outlasts its ten-second window.
+      entry = { accountId, projectId, shared, expires: Infinity };
+      memoryStats.set(keyId, entry);
+      try {
+        entry.scan = deps.memoryStore.getMemoryAdminStats({
+          accountId,
+          projectId,
+          now: new Date(now),
+        });
+        stats = await entry.scan;
+      } catch (error) {
+        entry.scan = undefined;
+        throw error;
+      } finally {
+        entry.expires = now + 10_000;
+      }
     }
-    memoryStatsNext.set(identity.keyId, now + 10_000);
-    const stats = await deps.memoryStore.getMemoryAdminStats({
-      accountId: identity.accountId,
-      projectId: identity.caps.memory.projectId ?? identity.keyId,
-      now: new Date((deps.now ?? Date.now)()),
-    });
     c.header("cache-control", "no-store");
     return c.json({
       generated_at: stats.generatedAt,
-      project_id: identity.caps.memory.projectId ?? identity.keyId,
-      shared: identity.caps.memory.projectName != null,
+      project_id: projectId,
+      shared,
       storage: stats.storage,
       queue: stats.queue,
       leases: { running: stats.queue.running, stale: stats.queue.staleRunning },
