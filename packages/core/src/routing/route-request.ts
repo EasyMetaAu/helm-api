@@ -13,10 +13,9 @@ import {
 import { expandLaneChain, lanePriorityMembers } from "../lanes/expand-chain.js";
 import type { LanesConfig } from "../lanes/schema.js";
 import { type BlockedModelMatcher, createBlockedModelMatcher } from "../model-blocking.js";
-import { isRetiredOpusModel } from "../provider/oauth/models.js";
 import { correlationTraceId } from "../telemetry/decision.js";
 import { type Classification as ResolverClassification, resolveLane } from "./lane-resolver.js";
-import { type ModelAliasMap, resolveModelAlias } from "./model-alias.js";
+import { type ModelAliasMap, resolveLegacyOpusAlias, resolveModelAlias } from "./model-alias.js";
 import {
   applyCaps,
   evaluatePolicies,
@@ -701,16 +700,6 @@ async function plan(
   deps: RouteDeps,
   opts: RouteOptions,
 ): Promise<PlanDecision | PlanRejection> {
-  if (isRetiredOpusModel(req.requested_model)) {
-    return {
-      reject: makeHelmError({
-        error_class: "invalid_request",
-        message: "Claude Opus 5.5 is retired. Use claude-opus or claude-opus-5-6.",
-        trace_id: correlationTraceId(req),
-      }),
-      selectedLane: req.requested_model,
-    };
-  }
   if (req.requested_model === JEV_DECISION_LANE) {
     return {
       reject: makeHelmError({
@@ -843,7 +832,13 @@ async function plan(
   if ((explicitEligible || allowedLaneRequested) && hasLane(deps.lanes, req.requested_model)) {
     return explicitLaneDecision(req, deps, opts);
   }
-  const exactModelKnown = explicitEligible ? deps.isKnownModel?.(req.requested_model) : undefined;
+  // A provider prefix can make even an unlisted model look directly routable.
+  // A configured compatibility route keeps the original ID for per-key blocks and audit.
+  const compatTarget = resolveLegacyOpusAlias(req.requested_model, deps.modelAliases);
+  const exactModelKnown =
+    explicitEligible && compatTarget === null
+      ? deps.isKnownModel?.(req.requested_model)
+      : undefined;
   if (exactModelKnown === true) {
     return explicitModelDecision(req.requested_model);
   }
@@ -852,7 +847,7 @@ async function plan(
   //     exact lanes/models have had priority, an operator map rewrites an inbound
   //     vendor model id (e.g. Claude Code's "claude-opus-4-8") onto a LANE name
   //     or the "auto" sentinel. Boot-validated to a lane or "auto".
-  const aliasTarget = resolveModelAlias(req.requested_model, deps.modelAliases);
+  const aliasTarget = compatTarget ?? resolveModelAlias(req.requested_model, deps.modelAliases);
   const aliasToAuto = aliasTarget === "auto";
 
   // 0c) Alias -> LANE: a CAP-BOUNDED lane selection, GATED on allow_custom_model.

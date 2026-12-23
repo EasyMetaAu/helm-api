@@ -47,6 +47,12 @@ forced to a degrade lane, so image requests cannot bypass budget enforcement. Th
 two dedicated image endpoints use the same image-chain semantics outside the text
 router.
 
+For older Claude Code clients, a configured Opus compatibility mapping for
+Opus 5.5 takes precedence over structural provider/model passthrough. This also
+covers provider-qualified and dated forms. With no matching alias, normal
+model resolution applies. Keep the original model ID for per-key checks
+and audit. The operator's configured candidates determine the served model.
+
 A direct request that matches the key's `blocked_models` list is rejected before
 the image/explicit/classified branches above. Expanded lane chains are filtered by
 the same list later; see [Per-key model blocking](#per-key-model-blocking).
@@ -597,6 +603,16 @@ request additionally prunes `object`-only backends (official DeepSeek →
 `no_response_schema_support`) and lands on a `schema`-capable one (e.g. the cheap
 `openrouter/deepseek-v4-flash` mirror), while a bare `json_object` request still
 serves on the `object` tier.
+
+### Kimi Code
+
+Configure a Kimi Code subscription with `KIMI_API_KEY` or the managed provider
+and request `kimi`. The default chain starts with `kimi/k3.2-flash[1m]` and
+falls back to `kimi/k3.1-pro[1m]` for eligible requests. The upstream IDs are
+`k3.2-flash` and `k3.1-pro`. The [subscription catalog](https://www.kimi.com/code/docs/kimi-code/models.html)
+supports low, high and max reasoning effort with high as the default.
+The [public API rates](https://platform.kimi.ai/docs/pricing/chat) estimate
+token value in USD. Subscription usage is subject to the account plan.
 
 ### Image-generation lanes
 

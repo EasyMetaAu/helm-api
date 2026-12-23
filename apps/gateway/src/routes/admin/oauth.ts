@@ -1,5 +1,4 @@
 import {
-  filterRetiredOpenAICodexLimits,
   GROK_OAUTH_MEDIA_MODELS,
   UpstreamError,
   windowsToActiveUsageRecovery,
@@ -9,6 +8,7 @@ import {
   AccountTimezoneInputSchema,
   AnthropicResetRequestSchema,
   type OAuthQuotaWindow,
+  selectCodexAccountWeeklyQuotaWindows,
 } from "@helm/shared";
 import type { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
@@ -392,12 +392,7 @@ export function registerOAuthRoutes(app: Hono<AppEnv>, deps: AdminApiDeps): void
             tasks.push({
               label: `openai-codex/${a.account}`,
               run: async () => {
-                const persistCodexQuota = async (fresh: NonNullable<CodexQuotaResult>) => {
-                  const activeResult = {
-                    ...fresh,
-                    windows: filterRetiredOpenAICodexLimits(fresh.windows),
-                    additionalLimits: filterRetiredOpenAICodexLimits(fresh.additionalLimits),
-                  };
+                const persistCodexQuota = async (activeResult: NonNullable<CodexQuotaResult>) => {
                   const capturedAt = Date.now();
                   await recordResetBoundaries("openai-codex", a.account, activeResult.windows);
                   signal.throwIfAborted();
@@ -633,8 +628,8 @@ export function registerOAuthRoutes(app: Hono<AppEnv>, deps: AdminApiDeps): void
     }
     const snapshot = await deps.oauthQuota?.get(providerId, account).catch(() => null);
     const liveQuota = await s.fetchCodexQuota?.({ account }).catch(() => null);
-    const snapshotWindows = filterRetiredOpenAICodexLimits(snapshot?.windows);
-    const liveWindows = filterRetiredOpenAICodexLimits(liveQuota?.windows);
+    const snapshotWindows = selectCodexAccountWeeklyQuotaWindows(snapshot?.windows ?? []);
+    const liveWindows = selectCodexAccountWeeklyQuotaWindows(liveQuota?.windows ?? []);
     const windows = snapshotWindows.length > 0 ? snapshotWindows : liveWindows;
     if (windows.length === 0) {
       return c.json(

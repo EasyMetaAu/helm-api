@@ -36,6 +36,17 @@ export function resolveModelAlias(model: string, map: ModelAliasMap | undefined)
   return best?.target ?? null;
 }
 
+// Older Claude Code clients can pin Opus 5.5 under a provider-qualified ID.
+// Prefer the configured compatibility destination even if the provider recognizes
+// that ID. Without a mapping, normal exact-model resolution remains available.
+export function resolveLegacyOpusAlias(
+  model: string,
+  map: ModelAliasMap | undefined,
+): string | null {
+  if (!/(?:^|[/.])claude-opus-5[-.]5(?:$|[-:@[])/i.test(model.trim())) return null;
+  return resolveModelAlias(model, map) ?? resolveModelAlias("claude-opus-5-5", map);
+}
+
 // Boot-time, fail-closed (principle 2): every alias target must be a configured
 // lane or the "auto" sentinel. Returns a list of human-readable error lines (empty
 // = valid). The caller throws on a non-empty list so a typo'd lane never boots.

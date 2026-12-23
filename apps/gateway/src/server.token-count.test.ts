@@ -47,7 +47,10 @@ it("routes native counters by alias or unique wire model, never by provider orde
             type: "anthropic",
             base_url: "https://anthropic-a.test",
             api_key_env: "COUNTER_TEST_KEY",
-            models: [{ alias: "first/claude", provider_model: "claude-a" }],
+            models: [
+              { alias: "first/claude", provider_model: "claude-a" },
+              { alias: "first/legacy", provider_model: "claude-opus-5-5" },
+            ],
           },
           {
             name: "anthropic-b",
@@ -146,6 +149,16 @@ it("routes native counters by alias or unique wire model, never by provider orde
         counter_url: "https://anthropic-b.test/v1/messages/count_tokens",
         wire_model: "claude-b",
       });
+    }
+
+    for (const model of ["first/legacy", "claude-opus-5-5"]) {
+      const res = await server.app.request("/v1/messages/count_tokens", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ model, messages: [{ role: "user", content: "hi" }] }),
+      });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ wire_model: "claude-opus-5-5" });
     }
     const calls = fetcher.mock.calls.length;
     const blocked = await server.app.request("/v1beta/models/second%2Fblocked:countTokens", {

@@ -1839,7 +1839,7 @@ describe('providers page', () => {
     const row = screen.getByTestId('provider-account-row');
     const quotaCell = within(row).getByTestId('provider-quota-cell');
     expect(within(quotaCell).getByText('GPT-5.6-Codex-Luna · 30m')).toBeInTheDocument();
-    expect(quotaCell).not.toHaveTextContent('GPT-5.6-Codex-Spark');
+    expect(quotaCell).toHaveTextContent('GPT-5.6-Codex-Spark');
     expect(within(row).getByTestId('codex-individual-limit')).toHaveTextContent(
       '8,000 of 25,000 credits used',
     );
@@ -1888,8 +1888,8 @@ describe('providers page', () => {
     const quotaCell = within(screen.getByTestId('provider-account-row')).getByTestId(
       'provider-quota-cell',
     );
-    expect(quotaCell).toHaveTextContent(/Additional limits\s*GPT-5.6-Codex-Terra/);
-    expect(quotaCell).not.toHaveTextContent('GPT-5.6-Codex-Spark');
+    expect(quotaCell).toHaveTextContent(/Additional limits.*GPT-5.6-Codex-Terra/);
+    expect(quotaCell).toHaveTextContent('GPT-5.6-Codex-Spark');
     expect(quotaCell.querySelector('.progress-track')).toBeNull();
     expect(within(quotaCell).queryByText('—')).not.toBeInTheDocument();
   });
