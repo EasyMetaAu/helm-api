@@ -3,7 +3,6 @@
   import { errorText } from '$lib/errors';
   import {
     RefreshControl,
-    BrandIcon,
     Callout,
     Card,
     CardGrid,
@@ -30,6 +29,12 @@
   import StrategyLine from '$lib/providers/StrategyLine.svelte';
   import { friendlyUpstreamError } from '$lib/providers/friendly-error';
   import { resetInLabel } from '$lib/providers/relative-time';
+  import AccountIdentity from '$lib/providers/AccountIdentity.svelte';
+  import AccountUsage from '$lib/providers/AccountUsage.svelte';
+  import ProviderGroupHeader from '$lib/providers/ProviderGroupHeader.svelte';
+  import QuotaBars from '$lib/providers/QuotaBars.svelte';
+  import { keyAccountStatus, subscriptionStatus } from '$lib/providers/account-status';
+  import { planLabel, quotaLabels, titleFromSlug } from '$lib/providers/quota-labels';
   import {
     activeCodexQuota,
     usageLimitStatus as computeUsageLimitStatus,
@@ -42,11 +47,15 @@
   import {
     type AccountKind,
     type AccountListRow,
+    type ProviderFamily,
     type ProviderListFilters,
     type SortKey,
+    everyGroupIsSingle,
     familyOf,
+    keyFamily,
     filterAndSortRows,
     mostConstrainedWindow,
+    DEFAULT_PROVIDER_LIST_FILTERS,
     parseProviderListFilters,
     providerListFiltersToSearch,
     statusCounts,
@@ -73,15 +82,11 @@
   import {
     durationParts,
     formatClock,
-    formatCount,
     formatDate,
     formatDurationMs,
     formatTimestamp,
-    formatTokens,
-    formatUsd,
   } from '$lib/format';
   import { locale, t } from '$lib/i18n';
-  import { tooltip } from '$lib/tooltip';
   import type { ResetKind } from '$lib/anthropic-reset-kinds';
 
   let providerEditor = $state<ReturnType<typeof ManagedProviders>>();
@@ -89,6 +94,8 @@
   let dialogs = $state<ReturnType<typeof OAuthAccountDialogs>>();
   let connections = $state<ManagedProviderView[]>([]);
   let keyPools = $state<ApiKeyPoolView[]>([]);
+  let connectionsLoaded = $state(false);
+  let poolsLoaded = $state(false);
 
   // Subscription OAuth login (issue #38). Pure consumer (Principle 1): the gateway
   // owns the flow + encrypted token storage; this page lists connected accounts and
@@ -184,14 +191,6 @@
     other: 'Other Claude resets',
   };
 
-  function planLabel(plan: string): string {
-    return plan
-      .split(/[-_\s]+/)
-      .filter(Boolean)
-      .map((part) => `${part.slice(0, 1).toUpperCase()}${part.slice(1).toLowerCase()}`)
-      .join(' ');
-  }
-
   // Fuller proxy detail for the hover tooltip — adds the auth shape (username +
   // whether a password is set) WITHOUT the secret itself.
   function proxyTitle(p: OAuthAccount['proxy']): string {
@@ -218,63 +217,11 @@
     return $t('in {m}m', { m: p.m });
   }
 
-  function titleFromSlug(slug: string): string {
-    return slug
-      .split(/[-_]+/)
-      .filter(Boolean)
-      .map((part) =>
-        part.length <= 3 ? part.toUpperCase() : `${part.slice(0, 1).toUpperCase()}${part.slice(1)}`,
-      )
-      .join(' ');
-  }
-
-  // Friendly window labels (provider-specific keys → display).
-  function durationWindowLabel(windowMinutes: number | null): string | null {
-    if (windowMinutes == null || !Number.isFinite(windowMinutes) || windowMinutes <= 0) return null;
-    if (windowMinutes === 300) return '5h';
-    if (windowMinutes === 10_080) return $t('Weekly');
-    if (windowMinutes % 1_440 === 0) return `${windowMinutes / 1_440}d`;
-    if (windowMinutes % 60 === 0) return `${windowMinutes / 60}h`;
-    return `${windowMinutes}m`;
-  }
-
-  function windowLabel(key: string, windowMinutes: number | null = null): string {
-    // Codex plan shapes are not stable: some accounts now expose their weekly
-    // allowance as `primary` instead of `secondary`. The duration is authoritative;
-    // the primary/secondary key is only a neutral fallback when duration is absent.
-    const durationLabel = durationWindowLabel(windowMinutes);
-    if (
-      durationLabel &&
-      (key === 'primary' ||
-        key === 'secondary' ||
-        key.endsWith('-primary') ||
-        key.endsWith('-secondary'))
-    ) {
-      return durationLabel;
-    }
-    const map: Record<string, string> = {
-      '5h': '5h',
-      '7d': '7d',
-      '7d-opus': '7d · Opus',
-      '7d-sonnet': '7d · Sonnet',
-      '7d-fable': '7d · Fable',
-      primary: $t('Primary'),
-      secondary: $t('Secondary'),
-    };
-    if (map[key]) return map[key];
-    if (key.endsWith('-primary')) return $t('Primary');
-    if (key.endsWith('-secondary')) return $t('Secondary');
-    if (key.startsWith('7d-')) return `7d · ${titleFromSlug(key.slice(3))}`;
-    return key;
-  }
-
-  function quotaWindowLabel(window: OAuthQuotaWindow): string {
-    const base = windowLabel(window.key, window.windowMinutes);
-    const scope =
-      window.limitName?.trim() ||
-      (window.limitId && window.limitId !== 'codex' ? titleFromSlug(window.limitId) : null);
-    return scope ? `${scope} · ${base}` : base;
-  }
+  // Window and limit names are shared with the upstream-usage card (see quota-labels).
+  const quotaWindowLabel = (window: OAuthQuotaWindow): string =>
+    quotaLabels($t).quotaWindowLabel(window);
+  const rateLimitReachedLabel = (type: OAuthQuotaSnapshot['rateLimitReachedType']): string | null =>
+    quotaLabels($t).rateLimitReachedLabel(type);
 
   function usageLimitStatus(
     q: OAuthQuotaSnapshot | undefined,
@@ -283,30 +230,8 @@
     return computeUsageLimitStatus(q, allowLocalRetry, quotaWindowLabel);
   }
 
-  // Color ramp mirrors claude-relay: calm under 75%, warning to 90%, danger beyond.
-  function barColor(pct: number): string {
-    if (pct >= 90) return 'bg-danger';
-    if (pct >= 75) return 'bg-warning';
-    return 'bg-ink';
-  }
-
   // "resets in 4d 16h" countdown; the account home uses the same formatter.
   const resetIn = (ms: number | null): string => resetInLabel(ms, $t);
-
-  function rateLimitReachedLabel(type: OAuthQuotaSnapshot['rateLimitReachedType']): string | null {
-    switch (type) {
-      case 'rate_limit_reached':
-        return $t('Rate limit reached');
-      case 'workspace_owner_credits_depleted':
-      case 'workspace_member_credits_depleted':
-        return $t('Workspace credits depleted');
-      case 'workspace_owner_usage_limit_reached':
-      case 'workspace_member_usage_limit_reached':
-        return $t('Workspace usage limit reached');
-      default:
-        return null;
-    }
-  }
 
   function individualLimitUsedPercent(q: OAuthQuotaSnapshot | undefined): number | null {
     const remaining = q?.individualLimit?.remainingPercent;
@@ -641,13 +566,6 @@
     connection?: ManagedProviderView;
   };
 
-  const toneClass: Record<Tone, string> = {
-    ok: 'badge-ok',
-    warning: 'badge-warning',
-    error: 'badge-error',
-    neutral: 'badge-neutral',
-  };
-
   const PLAN_LABELS: Record<string, string> = {
     pro: 'Pro',
     max: 'Max',
@@ -744,67 +662,70 @@
     title: string;
     group: AccountListRow['statusGroup'];
   } {
-    if (!account.healthy) {
-      return {
-        tone: 'error',
-        label: $t('Needs sign-in'),
-        detail: '',
-        title: '',
-        group: 'attention',
-      };
-    }
-    if (limit) {
+    // The words, colour and group are shared with the upstream-usage card (see account-status).
+    const { tone, label, group } = subscriptionStatus($t, {
+      healthy: account.healthy,
+      schedulable: account.schedulable,
+      limited: account.healthy && limit !== null,
+      spendsCreditsWhenLimited: account.allowSpendRemainingCredits,
+    });
+    if (account.healthy && limit) {
       const recovery = autoRecoverIn(limit.untilMs);
       return {
-        tone: account.allowSpendRemainingCredits ? 'warning' : 'error',
-        label: account.allowSpendRemainingCredits
-          ? $t('Limited · using credits')
-          : $t('Rate limited'),
+        tone,
+        label,
         detail: limit.label && recovery ? `${limit.label} · ${recovery}` : recovery,
         title: limit.label ?? '',
-        group: 'attention',
+        group,
       };
     }
-    if (!account.schedulable) {
-      return { tone: 'neutral', label: $t('Paused'), detail: '', title: '', group: 'paused' };
-    }
-    return { tone: 'ok', label: $t('Normal'), detail: '', title: '', group: 'ok' };
+    return { tone, label, detail: '', title: '', group };
   }
 
-  function keyStatus(account: ApiKeyAccountView | null): {
+  const environmentKeyLabel = (): string => `${$t('API Key')} · ${$t('Environment variable')}`;
+
+  // A connection with no key account of its own. Its key either comes from the environment
+  // (a normal, working connection) or it has none at all (left out of the default list).
+  function keylessKeyStatus(
+    fromEnvironment: boolean,
+    canStoreKeys: boolean,
+  ): {
     tone: Tone;
     label: string;
     detail: string;
     title: string;
     group: AccountListRow['statusGroup'];
   } {
-    if (!account) {
-      return {
-        tone: 'warning',
-        label: $t('No saved keys'),
-        detail: '',
-        title: '',
-        group: 'attention',
-      };
+    if (fromEnvironment) {
+      return { tone: 'ok', label: $t('Normal'), detail: '', title: '', group: 'ok' };
     }
+    return {
+      tone: 'neutral',
+      label: $t('Not configured'),
+      // Where keys can be stored here, the row's own button adds one; otherwise say what to do.
+      detail: canStoreKeys
+        ? ''
+        : $t('Set its key in the environment, or turn on encrypted storage.'),
+      title: '',
+      group: 'unset',
+    };
+  }
+
+  function keyStatus(account: ApiKeyAccountView): {
+    tone: Tone;
+    label: string;
+    detail: string;
+    title: string;
+    group: AccountListRow['statusGroup'];
+  } {
     const title = [account.reason, account.reasonMessage].filter(Boolean).join('\n');
     const detail = account.nextRetryAt
       ? $t('Next retry {time}', {
           time: formatTimestamp(account.nextRetryAt, $locale, { seconds: false }),
         })
       : '';
-    if (!account.enabled)
-      return { tone: 'neutral', label: $t('Paused'), detail: '', title, group: 'paused' };
-    switch (account.state) {
-      case 'ready':
-        return { tone: 'ok', label: $t('Normal'), detail: '', title, group: 'ok' };
-      case 'cooldown':
-        return { tone: 'warning', label: $t('Rate limited'), detail, title, group: 'attention' };
-      case 'quota_exhausted':
-        return { tone: 'warning', label: $t('Quota exhausted'), detail, title, group: 'attention' };
-      case 'invalid':
-        return { tone: 'error', label: $t('Key not working'), detail, title, group: 'attention' };
-    }
+    const status = keyAccountStatus($t, account);
+    return { ...status, detail: status.group === 'attention' ? detail : '', title };
   }
 
   const keyEntries = $derived(
@@ -885,12 +806,15 @@
     for (const entry of keyEntries) {
       const { pool, account, label } = entry;
       const usage = account ? pool.usage.find((u) => u.account === account.id) : undefined;
-      const status = keyStatus(account);
+      const fromEnvironment = !account && entry.linked.some((p) => p.legacyCredentialAvailable);
+      const status = account
+        ? keyStatus(account)
+        : keylessKeyStatus(fromEnvironment, pool.configured);
       const reasonRaw =
         status.tone !== 'ok' && account ? (account.reasonMessage ?? account.reason ?? '') : '';
       out.push({
         id: `key:${pool.id}/${account?.id ?? 'empty'}`,
-        family: familyOf(`${pool.id} ${pool.type}`, label),
+        family: keyFamily(pool.id, pool.type, label),
         kind: 'key',
         name: account?.name ?? label,
         accountLabel: account?.name ?? label,
@@ -905,8 +829,13 @@
         ]
           .filter(Boolean)
           .join('\n'),
-        providerLabel: account ? `${label} · ${account.mask}` : label,
-        typeLabel: $t('API Key'),
+        // The connection's name is left out where the account name or the group already says it.
+        providerLabel: account
+          ? label === account.name || label === keyFamily(pool.id, pool.type, label).label
+            ? account.mask
+            : `${label} · ${account.mask}`
+          : label,
+        typeLabel: fromEnvironment ? environmentKeyLabel() : $t('API Key'),
         priority: account?.priority ?? null,
         statusGroup: status.group,
         status,
@@ -924,9 +853,11 @@
         href: null,
         open: account
           ? () => keyManager?.edit(pool.id, account)
-          : pool.configured
+          : pool.configured && !fromEnvironment
             ? () => keyManager?.addKeys(pool.id)
-            : null,
+            : entry.linked[0]
+              ? () => providerEditor?.start(entry.linked[0])
+              : null,
         searchText: `${label} ${account?.name ?? ''} ${entry.linked.map((p) => `${p.label} ${p.base_url}`).join(' ')} ${(account?.models ?? pool.models).join(' ')}`,
         key: entry,
       });
@@ -934,9 +865,12 @@
     for (const connection of connections) {
       if (keyPools.some((pool) => pool.id === connection.poolId)) continue;
       const kind: AccountKind = connection.keyless ? 'keyless' : 'key';
+      const status = connection.keyless
+        ? null
+        : keylessKeyStatus(connection.legacyCredentialAvailable, false);
       out.push({
         id: `conn:${connection.id}`,
-        family: familyOf(`${connection.id} ${connection.type}`, connection.label),
+        family: keyFamily(connection.id, connection.type, connection.label),
         kind,
         name: connection.label,
         accountLabel: connection.label,
@@ -944,10 +878,14 @@
           ? `${$t('Models')}: ${connection.models.map((m) => m.alias).join(', ')}`
           : '',
         providerLabel: connection.base_url,
-        typeLabel: connection.keyless ? $t('No key required') : $t('API Key'),
+        typeLabel: connection.keyless
+          ? $t('No key required')
+          : connection.legacyCredentialAvailable
+            ? environmentKeyLabel()
+            : $t('API Key'),
         priority: null,
-        statusGroup: 'ok',
-        status: null,
+        statusGroup: status?.group ?? 'ok',
+        status,
         reasonRaw: '',
         reason: null,
         remainingPercent: null,
@@ -1000,14 +938,53 @@
   // The filter the page really applies: in privacy mode the search text never reaches the URL.
   const activeFilters = $derived($accountPrivacy ? { ...filters, q: privateQuery } : filters);
   const counts = $derived(statusCounts(allRows, activeFilters));
+  // Subscription accounts and everything about them (strategy, refresh status, the encryption
+  // key they need) exist on the page only when there are any.
   const hasSubscriptions = $derived(rows.length > 0);
 
-  const typeTabs = $derived([
-    { id: 'all', label: $t('All'), testid: 'provider-type-all' },
-    { id: 'subscription', label: $t('Subscription'), testid: 'provider-type-subscription' },
-    { id: 'key', label: $t('API Key'), testid: 'provider-type-key' },
-    { id: 'keyless', label: $t('No key required'), testid: 'provider-type-keyless' },
-  ]);
+  // Only what exists is offered. The kind tabs list the kinds in the view being looked at
+  // (the default list, or the not-configured ones), and a lone kind needs no tab at all.
+  const kindsInView = $derived(
+    new Set(
+      allRows
+        .filter((row) => (filters.status === 'unset') === (row.statusGroup === 'unset'))
+        .map((row) => row.kind),
+    ),
+  );
+  const typeTabs = $derived(
+    [
+      { id: 'all', label: $t('All'), testid: 'provider-type-all' },
+      { id: 'subscription', label: $t('Subscription'), testid: 'provider-type-subscription' },
+      { id: 'key', label: $t('API Key'), testid: 'provider-type-key' },
+      { id: 'keyless', label: $t('No key required'), testid: 'provider-type-keyless' },
+    ].filter(
+      (tab) =>
+        tab.id === 'all' || kindsInView.has(tab.id as AccountKind) || filters.type === tab.id,
+    ),
+  );
+  const showTypeTabs = $derived(kindsInView.size > 1 || filters.type !== 'all');
+  // What the whole list holds, whatever the search or kind narrowing: the controls must not
+  // appear and vanish while someone types.
+  const overallCounts = $derived(statusCounts(allRows, DEFAULT_PROVIDER_LIST_FILTERS));
+  // The "Not configured" view is a to-do list: once the last key is set (or the link is old),
+  // there is nothing to show in it, so the page goes back to the whole list instead of
+  // an empty one.
+  $effect(() => {
+    if (
+      filters.status === 'unset' &&
+      connectionsLoaded &&
+      poolsLoaded &&
+      overallCounts.unset === 0
+    ) {
+      untrack(() => setFilters({ status: 'all' }));
+    }
+  });
+  const showStatusSelect = $derived(
+    [overallCounts.ok, overallCounts.attention, overallCounts.paused, overallCounts.unset].filter(
+      (n) => n > 0,
+    ).length > 1 || filters.status !== 'all',
+  );
+  const showSortSelect = $derived(overallCounts.all > 1 || filters.sort !== 'group');
   // The status counts live in the option labels ("Needs attention 5"), so the number is
   // visible on the closed select and no summary card is needed above the list.
   const statusOptions = $derived([
@@ -1015,6 +992,10 @@
     { value: 'ok', label: `${$t('Normal')} ${counts.ok}` },
     { value: 'attention', label: `${$t('Needs attention')} ${counts.attention}` },
     { value: 'paused', label: `${$t('Paused')} ${counts.paused}` },
+    // Connections without a key are left out of "All"; this is the way to them.
+    ...(counts.unset > 0 || filters.status === 'unset'
+      ? [{ value: 'unset', label: `${$t('Not configured')} ${counts.unset}` }]
+      : []),
   ]);
   const sortOptions = $derived([
     { value: 'group', label: $t('Group by vendor') },
@@ -1039,26 +1020,31 @@
   const toggleDirection = (): void => setFilters({ dir: filters.dir === 'asc' ? 'desc' : 'asc' });
 
   // ── The table ───────────────────────────────────────────────────────────────────
-  const columns = $derived<DataColumn[]>([
-    { id: 'account', header: $t('Account'), primary: true, width: '20rem' },
-    { id: 'usage', header: $t('Usage'), width: 'fit' },
-    { id: 'quota', header: $t('Quota and balance') },
-    { id: 'priority', header: $t('Priority'), width: 'fit', hideBelow: '96rem' },
-    { id: 'enabled', header: $t('Enabled'), width: 'fit' },
-  ]);
-
-  // At most two compact bars per row; the tightest windows win, shown in their own order.
-  // The rest is a "+N" in the cell, with every window one hover or one click away on the
-  // account page.
-  const MAX_BARS = 2;
-  function shownWindows(row: ListRow): { shown: ListRow['windows']; hidden: ListRow['windows'] } {
-    if (row.windows.length <= MAX_BARS) return { shown: row.windows, hidden: [] };
-    const tightest = new Set([...row.windows].sort((a, b) => b.used - a.used).slice(0, MAX_BARS));
-    return {
-      shown: row.windows.filter((w) => tightest.has(w)),
-      hidden: row.windows.filter((w) => !tightest.has(w)),
-    };
+  // The one call to action a row may show: an account that cannot work until someone acts, and
+  // only when that action can be taken here.
+  function rowAction(row: ListRow): 'reconnect' | 'add-keys' | null {
+    if (row.oauth && !row.oauth.account.healthy) return overview.configured ? 'reconnect' : null;
+    if (row.key && !row.key.account && row.statusGroup === 'unset' && row.key.pool.configured)
+      return 'add-keys';
+    return null;
   }
+
+  // A column that would read "—" in every listed row is not drawn.
+  const columns = $derived.by<DataColumn[]>(() => {
+    const some = (test: (row: ListRow) => boolean): boolean => visibleRows.some(test);
+    const out: DataColumn[] = [
+      { id: 'account', header: $t('Account'), primary: true, width: '20rem' },
+    ];
+    if (some((row) => row.tokens > 0 || row.requests > 0 || (row.costUsd ?? 0) > 0))
+      out.push({ id: 'usage', header: $t('Usage'), width: 'fit' });
+    if (some((row) => row.windows.length > 0 || row.balances.length > 0 || rowAction(row) !== null))
+      out.push({ id: 'quota', header: $t('Quota and balance') });
+    if (some((row) => row.priority !== null))
+      out.push({ id: 'priority', header: $t('Priority'), width: 'fit', hideBelow: '96rem' });
+    if (some((row) => Boolean(row.oauth || row.key?.account)))
+      out.push({ id: 'enabled', header: $t('Enabled'), width: 'fit' });
+    return out;
+  });
 
   const hasMenu = (row: ListRow): boolean =>
     Boolean(row.oauth || row.key || (row.connection && !row.connection.keyless));
@@ -1077,163 +1063,61 @@
 </script>
 
 {#snippet accountCell(row: ListRow)}
-  <span
-    class="relative inline-block max-w-full min-w-0 align-top"
-    data-testid="provider-account-cell"
-  >
-    <span
-      class="block max-w-72 truncate pl-7 font-medium text-ink-body @min-[96rem]/ui-table:max-w-[32rem]"
-      title={row.accountTitle || row.accountLabel}>{row.accountLabel}</span
-    >
-    <!-- The vendor's logo sits in the gutter the name leaves (the name stays the first child). -->
-    <span class="absolute top-px left-0">
-      <BrandIcon
-        kind="provider"
-        name={$accountPrivacy
-          ? row.family.label
-          : (row.oauth?.provider.id ?? row.key?.pool.id ?? row.connection?.id ?? row.family.label)}
-        size="sm"
-      />
-    </span>
-    <span class="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 pl-7 text-caption">
-      {#if row.status}
-        {#if row.status.tone === 'ok'}
-          <span
-            class="inline-flex items-center gap-1.5 whitespace-nowrap text-ink-muted"
-            data-testid="provider-status-cell"
-            use:tooltip={row.status.title || row.status.label}
-            ><span class="h-1.5 w-1.5 rounded-full bg-success" aria-hidden="true"></span>{row.status
-              .label}</span
-          >
-        {:else}
-          <span
-            class="whitespace-nowrap {toneClass[row.status.tone]}"
-            data-testid="provider-status-cell"
-            use:tooltip={row.status.title || row.status.label}>{row.status.label}</span
-          >
-        {/if}
-      {/if}
-      <span class="shrink-0 whitespace-nowrap text-ink-muted" data-testid="provider-type-cell"
-        >{row.typeLabel}</span
-      >
-      <span class="min-w-0 truncate text-ink-muted" title={row.providerLabel}
-        >{row.providerLabel}</span
-      >
-    </span>
-    {#if row.status && row.status.tone !== 'ok' && (row.reason || row.reasonRaw || row.status.detail)}
-      <!-- Third line, always in this order: why it stopped, in plain words, then when it is
-           tried again. The provider's own words are in the tooltip, and in the account's
-           editor for an API key. -->
-      <span
-        class="mt-0.5 block pl-7 text-caption text-ink-muted [overflow-wrap:anywhere]"
-        data-testid="provider-reason"
-        use:tooltip={row.reasonRaw}
-      >
-        {[row.reason ? $t(row.reason) : row.reasonRaw.split('\n').at(-1), row.status.detail]
+  <!-- Why it stopped, in plain words, then when it is tried again; the provider's own words are
+       in the tooltip, and in the account's editor for an API key. -->
+  <AccountIdentity
+    label={row.accountLabel}
+    title={row.accountTitle}
+    brand={$accountPrivacy
+      ? row.family.label
+      : (row.oauth?.provider.id ?? row.key?.pool.id ?? row.connection?.id ?? row.family.label)}
+    status={row.status}
+    typeLabel={row.typeLabel}
+    detail={row.providerLabel === row.accountLabel || row.providerLabel === row.family.label
+      ? ''
+      : row.providerLabel}
+    note={row.status && row.status.tone !== 'ok'
+      ? [row.reason ? $t(row.reason) : row.reasonRaw.split('\n').at(-1), row.status.detail]
           .filter(Boolean)
-          .join(' · ')}
-      </span>
-    {/if}
-    {#if row.connection?.keyless}
-      <span class="mt-0.5 block pl-7 text-caption text-ink-muted">{$t('Configuration file')}</span>
-    {/if}
-  </span>
+          .join(' · ')
+      : ''}
+    noteTitle={row.reasonRaw}
+    extra={row.connection?.keyless ? $t('Configuration file') : ''}
+  />
 {/snippet}
 
 {#snippet usageCell(row: ListRow)}
-  <div data-testid="provider-used-cell" class="tabular-nums">
-    {#if row.tokens > 0 || row.requests > 0 || (row.costUsd ?? 0) > 0}
-      <div class="text-ink-body">
-        {formatTokens(row.tokens)}
-        <span class="text-ink-muted">· {formatUsd(row.costUsd)}</span>
-      </div>
-      <div
-        class="text-caption text-ink-muted"
-        data-testid="provider-calls-cell"
-        title={row.rpm != null ? `${row.rpm} ${$t('per minute')}` : undefined}
-      >
-        {$t('{n} calls', {
-          n: formatCount(row.requests),
-        })}{#if row.rpm != null}{` · ${row.rpm}/${$t('min')}`}{/if}
-        · {row.usagePeriod === 'day' ? $t('Last 24 hours') : $t('Today')}
-      </div>
-    {:else}
-      <span class="text-ink-muted" data-testid="provider-calls-cell" data-empty>—</span>
-    {/if}
-  </div>
+  <AccountUsage
+    tokens={row.tokens}
+    requests={row.requests}
+    costUsd={row.costUsd}
+    rpm={row.rpm}
+    period={row.usagePeriod}
+  />
 {/snippet}
 
 {#snippet quotaCell(row: ListRow)}
-  {@const bars = shownWindows(row)}
   <div data-testid="provider-quota-cell" class="flex min-w-0 flex-col gap-1.5 whitespace-normal">
     {#if row.windows.length === 0 && row.balances.length === 0}
-      <span class="text-ink-muted" data-empty>—</span>
+      {#if rowAction(row) === null}<span class="text-ink-muted" data-empty>—</span>{/if}
     {:else}
-      {#if row.windows.length > 0}
-        <div
-          data-testid="provider-quota-windows"
-          class="flex flex-wrap items-start gap-x-6 gap-y-2"
-        >
-          {#each bars.shown as w (w.key)}
-            <div class="w-44 min-w-0">
-              <div class="flex items-baseline justify-between gap-2 text-caption">
-                <span class="truncate text-ink-muted">{w.label}</span>
-                <span class="shrink-0 font-medium tabular-nums text-ink-body"
-                  >{$t('{n}% left', { n: Math.round(100 - w.used) })}</span
-                >
-              </div>
-              <div class="progress-track mt-0.5">
-                <div
-                  class="progress-bar {barColor(w.used)}"
-                  style="width:{Math.min(100, Math.max(2, w.used))}%"
-                ></div>
-              </div>
-              {#if w.resetText}
-                <div class="text-caption text-ink-muted">{w.resetText}</div>
-              {/if}
-            </div>
-          {/each}
-          {#if bars.hidden.length > 0}
-            <span
-              class="self-center text-caption text-ink-muted"
-              data-testid="provider-quota-more"
-              use:tooltip={bars.hidden
-                .map((w) => `${w.label}: ${$t('{n}% left', { n: Math.round(100 - w.used) })}`)
-                .join('\n')}>+{bars.hidden.length}</span
-            >
-          {/if}
-        </div>
-      {/if}
-      {#if row.balances.length > 0}
-        <p class="flex flex-wrap gap-x-4 gap-y-0.5 text-caption text-ink-muted">
-          {#each row.balances as b (b.label)}
-            <span
-              >{b.label}
-              <span class="tabular-nums text-ink-body" data-testid={b.testid}>{b.value}</span></span
-            >
-          {/each}
-        </p>
-      {/if}
+      <QuotaBars windows={row.windows} balances={row.balances} />
     {/if}
     <!-- The one call to action a row may show: an account that cannot work until someone acts. -->
-    {#if row.oauth && !row.oauth.account.healthy}
+    {#if rowAction(row) === 'reconnect' && row.oauth}
       {@const { provider, account } = row.oauth}
       <div>
         <button
           type="button"
           class="btn-secondary"
-          disabled={!overview.configured}
           onclick={() => dialogs?.reconnect(provider.id, account.account)}>{$t('Reconnect')}</button
         >
       </div>
-    {:else if row.key && !row.key.account}
+    {:else if rowAction(row) === 'add-keys' && row.key}
       {@const { pool } = row.key}
       <div>
-        <button
-          type="button"
-          class="btn-secondary"
-          disabled={!pool.configured}
-          onclick={() => keyManager?.addKeys(pool.id)}>{$t('Add API keys')}</button
+        <button type="button" class="btn-secondary" onclick={() => keyManager?.addKeys(pool.id)}
+          >{$t('Add API keys')}</button
         >
       </div>
     {/if}
@@ -1297,29 +1181,27 @@
     />
   {:else if row.key}
     {@const { pool, account, linked } = row.key}
+    <!-- Only what can be done: a menu item that could never be pressed is left out. -->
     {#if account}
-      <button
-        type="button"
-        class="menu-item"
-        disabled={!keyManager?.canTest(pool, account)}
-        onclick={() => keyManager?.openTest(pool, account)}>{$t('Test')}</button
-      >
+      {#if keyManager?.canTest(pool, account)}
+        <button type="button" class="menu-item" onclick={() => keyManager?.openTest(pool, account)}
+          >{$t('Test')}</button
+        >
+      {/if}
       <button type="button" class="menu-item" onclick={() => keyManager?.edit(pool.id, account)}
         >{$t('Manage')}</button
       >
     {/if}
-    <button
-      type="button"
-      class="menu-item"
-      disabled={!pool.configured}
-      onclick={() => keyManager?.addKeys(pool.id)}>{$t('Add API keys')}</button
-    >
-    <button
-      type="button"
-      class="menu-item"
-      disabled={!keyManager?.canRecover(pool)}
-      onclick={() => keyManager?.batchTest(pool)}>{$t('Batch test and recover')}</button
-    >
+    {#if pool.configured}
+      <button type="button" class="menu-item" onclick={() => keyManager?.addKeys(pool.id)}
+        >{$t('Add API keys')}</button
+      >
+    {/if}
+    {#if keyManager?.canRecover(pool)}
+      <button type="button" class="menu-item" onclick={() => keyManager?.batchTest(pool)}
+        >{$t('Batch test and recover')}</button
+      >
+    {/if}
     {#if account}<button
         type="button"
         class="menu-item"
@@ -1370,11 +1252,7 @@
 {/snippet}
 
 {#snippet groupHeader(label: string, count: number)}
-  <span class="inline-flex items-center gap-2" data-testid="provider-family-name">
-    <BrandIcon kind="provider" name={label} size="sm" />
-    <span class="text-body font-semibold text-ink">{label}</span>
-    <span class="font-normal">· {$t('{n} accounts', { n: count })}</span>
-  </span>
+  <ProviderGroupHeader {label} {count} />
 {/snippet}
 
 <Page
@@ -1405,7 +1283,8 @@
     {/if}
   {/snippet}
   {#snippet secondary()}
-    <RefreshControl {...REFRESH_STORAGE}
+    <RefreshControl
+      {...REFRESH_STORAGE}
       onRefresh={async () => {
         await Promise.all([refresh(), keyManager?.refreshView(), providerEditor?.load()]);
       }}
@@ -1428,7 +1307,11 @@
   <ManagedProviders
     bind:this={providerEditor}
     headless
-    onloaded={(value) => (connections = value)}
+    oauthAvailable={overview.configured}
+    onloaded={(value) => {
+      connections = value;
+      connectionsLoaded = true;
+    }}
     onOAuth={() => dialogs?.connect()}
     onchange={() => {
       void keyManager?.refreshView();
@@ -1438,7 +1321,10 @@
     bind:this={keyManager}
     headless
     providers={connections}
-    onloaded={(value) => (keyPools = value)}
+    onloaded={(value) => {
+      keyPools = value;
+      poolsLoaded = true;
+    }}
     onconfigure={(provider) => providerEditor?.start(provider)}
   />
   <!-- Dialogs of subscription accounts live out here: a fixed dialog nested in the table's
@@ -1474,46 +1360,53 @@
             closeLabel={$t('Close')}
           >
             {#snippet start()}
-              <Segmented
-                label={$t('Account type')}
-                value={filters.type}
-                options={typeTabs.map((tab) => ({
-                  value: tab.id as ProviderListFilters['type'],
-                  label: tab.label,
-                  testid: tab.testid,
-                }))}
-                onchange={(value) => setFilters({ type: value })}
-              />
-              <Select
-                class="w-36"
-                aria-label={$t('Status')}
-                value={filters.status}
-                options={statusOptions}
-                onchange={(value) => setFilters({ status: value as ProviderListFilters['status'] })}
-              />
-              <div class="flex items-center gap-1">
+              {#if showTypeTabs}
+                <Segmented
+                  label={$t('Account type')}
+                  value={filters.type}
+                  options={typeTabs.map((tab) => ({
+                    value: tab.id as ProviderListFilters['type'],
+                    label: tab.label,
+                    testid: tab.testid,
+                  }))}
+                  onchange={(value) => setFilters({ type: value })}
+                />
+              {/if}
+              {#if showStatusSelect}
                 <Select
                   class="w-40"
-                  aria-label={$t('Sort by')}
-                  value={filters.sort}
-                  options={sortOptions}
-                  onchange={setSort}
+                  aria-label={$t('Status')}
+                  value={filters.status}
+                  options={statusOptions}
+                  onchange={(value) =>
+                    setFilters({ status: value as ProviderListFilters['status'] })}
                 />
-                {#if filters.sort !== 'group'}
-                  <button
-                    type="button"
-                    class="btn-icon"
-                    data-testid="provider-sort-dir"
-                    aria-label={filters.dir === 'asc'
-                      ? $t('Sort ascending')
-                      : $t('Sort descending')}
-                    title={sortLabelOf(filters.sort)}
-                    onclick={toggleDirection}
-                  >
-                    <span aria-hidden="true">{filters.dir === 'asc' ? '↑' : '↓'}</span>
-                  </button>
-                {/if}
-              </div>
+              {/if}
+              {#if showSortSelect}
+                <div class="flex items-center gap-1">
+                  <Select
+                    class="w-40"
+                    aria-label={$t('Sort by')}
+                    value={filters.sort}
+                    options={sortOptions}
+                    onchange={setSort}
+                  />
+                  {#if filters.sort !== 'group'}
+                    <button
+                      type="button"
+                      class="btn-icon"
+                      data-testid="provider-sort-dir"
+                      aria-label={filters.dir === 'asc'
+                        ? $t('Sort ascending')
+                        : $t('Sort descending')}
+                      title={sortLabelOf(filters.sort)}
+                      onclick={toggleDirection}
+                    >
+                      <span aria-hidden="true">{filters.dir === 'asc' ? '↑' : '↓'}</span>
+                    </button>
+                  {/if}
+                </div>
+              {/if}
             {/snippet}
             {#snippet end()}
               <input
@@ -1568,9 +1461,9 @@
           </div>
         {/if}
 
-        {#if refreshStatusLabel(overview.refresh) || refreshProblem || error || resetNotice || !overview.configured}
+        {#if (hasSubscriptions && (refreshStatusLabel(overview.refresh) || refreshProblem)) || error || resetNotice || (hasSubscriptions && !overview.configured)}
           <div class="flex flex-col gap-2 border-b border-border-hair px-[var(--space-card)] py-3">
-            {#if refreshStatusLabel(overview.refresh)}
+            {#if hasSubscriptions && refreshStatusLabel(overview.refresh)}
               <p
                 data-testid="provider-refresh-status"
                 class={overview.refresh.state === 'failed'
@@ -1582,7 +1475,7 @@
                 {refreshStatusLabel(overview.refresh)}
               </p>
             {/if}
-            {#if refreshProblem}
+            {#if hasSubscriptions && refreshProblem}
               <p data-testid="provider-refresh-problem" class="text-caption text-ink-muted">
                 {$accountPrivacy
                   ? $t('Failed')
@@ -1595,7 +1488,7 @@
             {#if resetNotice}
               <Callout tone="success">{resetNotice}</Callout>
             {/if}
-            {#if !overview.configured}
+            {#if hasSubscriptions && !overview.configured}
               <Callout tone="warn">
                 {$t(
                   'OAuth login is disabled. Set HELM_OAUTH_ENC_KEY (32 bytes) and restart to enable it.',
@@ -1623,7 +1516,9 @@
               : row.key
                 ? 'key-provider-row'
                 : 'unpooled-provider-row'}
-          groupBy={filters.sort === 'group' ? (row) => row.family.label : undefined}
+          groupBy={filters.sort === 'group' && !everyGroupIsSingle(visibleRows)
+            ? (row) => row.family.label
+            : undefined}
           {groupHeader}
           groupTestid="provider-family-row"
           stackBelow="mid"
@@ -1642,6 +1537,9 @@
     </Card>
 
     <!-- The read-only snapshot of the upstream Helm sits below the list it does not drive. -->
-    <UpstreamProviderUsage />
+    <UpstreamProviderUsage
+      showIdle={filters.upstreamAll}
+      onShowIdle={(show) => setFilters({ upstreamAll: show })}
+    />
   </CardGrid>
 </Page>

@@ -158,6 +158,42 @@ describe("evaluateLayout on a card-grid page", () => {
   });
 });
 
+describe("evaluateLayout with a KPI stat strip", () => {
+  const noHeading: LayoutSnapshot = {
+    sections: [{ id: "later", top: 700, bottom: 900, left: 0, right: 800 }],
+    boxes: [],
+    cards: [],
+    cardGrid: false,
+    tileGrids: [],
+    overflowing: [],
+    smallText: [],
+    headingTops: [720],
+  };
+
+  it("counts a stat strip inside the limit as first-fold content", () => {
+    expect(evaluateLayout({ ...noHeading, statStripTops: [180] })).toEqual([]);
+  });
+
+  it("still fails when the strip starts below the limit", () => {
+    expect(evaluateLayout({ ...noHeading, statStripTops: [640] })).toEqual([
+      "no section heading in the first 600px",
+    ]);
+  });
+
+  it("still fails with no strip and no heading, and ignores a strip above the page start", () => {
+    expect(evaluateLayout(noHeading)).toEqual(["no section heading in the first 600px"]);
+    expect(evaluateLayout({ ...noHeading, statStripTops: [-30] })).toEqual([
+      "no section heading in the first 600px",
+    ]);
+  });
+
+  it("keeps the limit when a custom one is passed", () => {
+    expect(evaluateLayout({ ...noHeading, statStripTops: [180] }, { headingLimit: 100 })).toEqual([
+      "no section heading in the first 100px",
+    ]);
+  });
+});
+
 describe("headingInFold", () => {
   it("passes when a section heading is in the first 600px", () => {
     expect(headingInFold([720, 480], 600)).toBe(true);

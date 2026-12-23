@@ -1,20 +1,56 @@
 <script lang="ts">
-  import { Card } from '@helm/ui';
+  import { Callout, Card, type DataColumn, DataTable } from '@helm/ui';
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
+  import AccountIdentity from '$lib/providers/AccountIdentity.svelte';
+  import AccountUsage from '$lib/providers/AccountUsage.svelte';
+  import ProviderGroupHeader from '$lib/providers/ProviderGroupHeader.svelte';
+  import QuotaBars from '$lib/providers/QuotaBars.svelte';
   import QuotaDetails from '$lib/providers/QuotaDetails.svelte';
-  import { onMount } from 'svelte';
+  import { keyAccountStatus, subscriptionStatus, type Tone } from '$lib/providers/account-status';
+  import { planLabel, quotaLabels } from '$lib/providers/quota-labels';
+  import type { QuotaWindowRow } from '$lib/providers/quota-bar';
+  import { resetInLabel } from '$lib/providers/relative-time';
+  import {
+    splitIdleRows,
+    upstreamColumnsInUse,
+    type UpstreamListRow,
+  } from '$lib/providers/upstream-list';
+  import {
+    type AccountListRow,
+    DEFAULT_PROVIDER_LIST_FILTERS,
+    everyGroupIsSingle,
+    familyOf,
+    filterAndSortRows,
+    keyFamily,
+  } from '../../routes/providers/account-list';
+  import { onMount, untrack } from 'svelte';
   import { base } from '$app/paths';
-  import type { OAuthQuotaWindow, UpstreamProviderUsage } from '@helm/shared';
+  import type { OAuthQuotaSnapshot, UpstreamProviderUsage } from '@helm/shared';
   import { getUpstreamUsage } from '$lib/api/upstream-usage.js';
   import { accountDetailHref } from '$lib/oauth-account-id.js';
-  import {
-    durationParts,
-    formatCount,
-    formatTimestamp,
-    formatTokens,
-    formatUsd,
-  } from '$lib/format';
+  import { durationParts, formatTimestamp } from '$lib/format';
   import { locale, t } from '$lib/i18n';
+
+  // The read-only snapshot of another Helm, as one table in the main list's design: accounts
+  // grouped by vendor, each with its name and status, what it used, and what is left of its
+  // quota. What has nothing to show is not shown (see ./providers/upstream-list).
+  let {
+    showIdle = false,
+    onShowIdle,
+  }: {
+    /** List the accounts that have no usage too (the address carries `upstream=all`). */
+    showIdle?: boolean;
+    onShowIdle?: (show: boolean) => void;
+  } = $props();
+
+  let showAll = $state(untrack(() => showIdle));
+  $effect(() => {
+    showAll = showIdle;
+  });
+  function setShowAll(show: boolean): void {
+    showAll = show;
+    onShowIdle?.(show);
+  }
 
   let result = $state<UpstreamProviderUsage | null>(null);
   let error = $state(false);
@@ -51,103 +87,30 @@
     };
   });
 
-  const STALE_QUOTA_MS = 300_000;
-  const numberFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+  const STALE_MS = 300_000;
+  const time = (ms: number): string => formatTimestamp(ms, $locale, { seconds: false });
+  const labels = $derived(quotaLabels($t));
 
-  const timestamp = (ms: number | null | undefined) =>
-    ms == null ? $t('Unknown') : formatTimestamp(ms, $locale);
-
-  function planLabel(plan: string): string {
-    return plan
-      .split(/[-_\s]+/)
-      .filter(Boolean)
-      .map((part) => `${part.slice(0, 1).toUpperCase()}${part.slice(1).toLowerCase()}`)
-      .join(' ');
-  }
-
-  function titleFromSlug(slug: string): string {
-    return slug
-      .split(/[-_]+/)
-      .filter(Boolean)
-      .map((part) =>
-        part.length <= 3 ? part.toUpperCase() : `${part.slice(0, 1).toUpperCase()}${part.slice(1)}`,
-      )
-      .join(' ');
-  }
-
-  // Window labels mirror the Providers page: the quota duration is authoritative, the
-  // primary/secondary key is only a neutral fallback when no duration is reported.
-  function durationWindowLabel(windowMinutes: number | null | undefined): string | null {
-    if (windowMinutes == null || !Number.isFinite(windowMinutes) || windowMinutes <= 0) return null;
-    if (windowMinutes === 300) return '5h';
-    if (windowMinutes === 10_080) return $t('Weekly');
-    if (windowMinutes % 1_440 === 0) return `${windowMinutes / 1_440}d`;
-    if (windowMinutes % 60 === 0) return `${windowMinutes / 60}h`;
-    return `${windowMinutes}m`;
-  }
-
-  function windowLabel(key: string, windowMinutes: number | null | undefined): string {
-    const durationLabel = durationWindowLabel(windowMinutes);
-    if (
-      durationLabel &&
-      (key === 'primary' ||
-        key === 'secondary' ||
-        key.endsWith('-primary') ||
-        key.endsWith('-secondary'))
-    ) {
-      return durationLabel;
-    }
-    const map: Record<string, string> = {
-      '5h': '5h',
-      '7d': '7d',
-      '7d-opus': '7d · Opus',
-      '7d-sonnet': '7d · Sonnet',
-      '7d-fable': '7d · Fable',
-      primary: $t('Primary'),
-      secondary: $t('Secondary'),
+  type UpstreamRow = AccountListRow &
+    UpstreamListRow & {
+      /** The name shown (masked in privacy mode). */
+      label: string;
+      title: string;
+      brand: string;
+      status: { tone: Tone; label: string };
+      typeLabel: string;
+      /** Why it needs attention or when it is tried again. */
+      note: string;
+      period: 'today' | 'day';
+      rpm: number | null;
+      bars: QuotaWindowRow[];
+      /** The quota snapshot behind the bars, for the details dialog. */
+      quota: OAuthQuotaSnapshot | null;
+      href: string | null;
     };
-    if (map[key]) return map[key];
-    if (key.endsWith('-primary')) return $t('Primary');
-    if (key.endsWith('-secondary')) return $t('Secondary');
-    if (key.startsWith('7d-')) return `7d · ${titleFromSlug(key.slice(3))}`;
-    return key;
-  }
 
-  function quotaWindowLabel(window: OAuthQuotaWindow): string {
-    const label = windowLabel(window.key, window.windowMinutes);
-    const scope =
-      window.limitName?.trim() ||
-      (window.limitId && window.limitId !== 'codex' ? titleFromSlug(window.limitId) : null);
-    return scope ? `${scope} · ${label}` : label;
-  }
-
-  // Same ramp as the Providers page: calm under 75%, warning to 90%, danger beyond.
-  function barColor(pct: number): string {
-    if (pct >= 90) return 'bg-danger';
-    if (pct >= 75) return 'bg-warning';
-    return 'bg-indigo-500';
-  }
-
-  // ARIA keeps the clamped value; the drawn bar keeps the Providers page's 2% sliver so
-  // a measured 0% still reads as a track with data rather than an empty one.
-  const barWidth = (pct: number) => (Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : 0);
-  const percentText = (pct: number) =>
-    Number.isFinite(pct) ? `${numberFormat.format(pct)}%` : '—';
-  const roundedPercent = (pct: number) => (Number.isFinite(pct) ? `${Math.round(pct)}%` : '—');
-
-  // Countdown from an absolute reset timestamp; elapsed/absent ⇒ "". Shares
-  // `durationParts` with the Providers page so a weekly window reads "4d 16h".
-  function resetIn(ms: number | null | undefined): string {
-    if (ms == null) return '';
-    const left = ms - now;
-    if (left <= 0) return '';
-    const p = durationParts(left);
-    if (p.unit === 'dh') return $t('resets in {d}d {h}h', { d: p.d, h: p.h });
-    if (p.unit === 'hm') return $t('resets in {h}h {m}m', { h: p.h, m: p.m });
-    return $t('resets in {m}m', { m: p.m });
-  }
-
-  function autoRecoverIn(ms: number): string {
+  // Countdown to automatic recovery for a limited account, in the same words as the main list.
+  function recoverIn(ms: number): string {
     const left = ms - now;
     if (left <= 0) return '';
     const p = durationParts(left);
@@ -156,358 +119,318 @@
     return $t('auto-recovers in {m}m', { m: p.m });
   }
 
-  function rateLimitLabel(type: string): string {
-    switch (type) {
-      case 'rate_limit_reached':
-        return $t('Rate limit reached');
-      case 'workspace_owner_credits_depleted':
-      case 'workspace_member_credits_depleted':
-        return $t('Workspace credits depleted');
-      case 'workspace_owner_usage_limit_reached':
-      case 'workspace_member_usage_limit_reached':
-        return $t('Workspace usage limit reached');
-      default:
-        return type;
+  const allRows = $derived.by((): UpstreamRow[] => {
+    if (!result?.configured) return [];
+    const snapshot = result.snapshot;
+    const usageOf = new Map(snapshot.usage.map((u) => [`${u.providerId}/${u.account}`, u]));
+    const quotaOf = new Map(snapshot.quota.map((q) => [`${q.providerId}/${q.account}`, q]));
+    const out: UpstreamRow[] = [];
+    for (const provider of snapshot.providers) {
+      for (const account of provider.accounts) {
+        const key = `${provider.id}/${account.account}`;
+        const usage = usageOf.get(key);
+        const quota = quotaOf.get(key) ?? null;
+        const family = familyOf(provider.id, provider.name);
+        const plan = quota?.planType ?? account.anthropicPlanType ?? account.chatgptPlanType;
+        const limitedUntil =
+          quota?.usageLimitedUntilMs && quota.usageLimitedUntilMs > now
+            ? quota.usageLimitedUntilMs
+            : null;
+        const status = subscriptionStatus($t, {
+          healthy: account.healthy,
+          schedulable: account.schedulable,
+          limited: limitedUntil !== null,
+        });
+        const bars: QuotaWindowRow[] = (quota?.windows ?? []).map((w) => ({
+          key: `${w.limitId ?? ''}/${w.key}`,
+          label: labels.quotaWindowLabel(w),
+          used: w.usedPercent,
+          resetText: resetInLabel(w.resetsAtMs, $t, now),
+        }));
+        const spend = quota?.individualLimit;
+        if (spend && Number.isFinite(spend.remainingPercent)) {
+          bars.push({
+            key: 'individual-limit',
+            label: $t('Monthly credit limit'),
+            used: 100 - spend.remainingPercent,
+            resetText: resetInLabel(spend.resetsAtMs, $t, now),
+          });
+        }
+        const name = displayAccount($accountPrivacy, provider.id, account.account);
+        out.push({
+          id: `oauth:${key}`,
+          family,
+          kind: 'subscription',
+          name,
+          label: name,
+          title: $accountPrivacy
+            ? name
+            : [account.email && account.email !== account.account ? account.email : '']
+                .filter(Boolean)
+                .join('\n'),
+          brand: $accountPrivacy ? family.label : provider.id,
+          priority: null,
+          statusGroup: status.group,
+          status,
+          remainingPercent: null,
+          tokens: usage?.tokens ?? 0,
+          requests: usage?.requests ?? 0,
+          costUsd: usage?.costUsd,
+          rpm: usage?.rpm ?? null,
+          period: 'today',
+          typeLabel: plan ? planLabel(plan) : $t('Subscription'),
+          note: limitedUntil ? recoverIn(limitedUntil) : '',
+          bars,
+          windows: bars.length,
+          quota,
+          href: `${accountDetailHref(base, provider.id, account.account, $accountPrivacy)}?source=upstream`,
+          searchText: '',
+        });
+      }
     }
-  }
-
-  function apiKeyStateLabel(state: string): string {
-    switch (state) {
-      case 'ready':
-        return $t('Ready');
-      case 'quota_exhausted':
-        return $t('Quota exhausted');
-      case 'invalid':
-        return $t('Invalid');
-      case 'cooldown':
-        return $t('Cooldown');
-      default:
-        return state;
+    for (const pool of snapshot.apiKeyPools) {
+      for (const account of pool.accounts) {
+        const usage = pool.usage.find((u) => u.account === account.id);
+        const status = keyAccountStatus($t, account);
+        const family = keyFamily(pool.id, pool.type, pool.id);
+        const name = displayAccount($accountPrivacy, pool.id, account.id, account.name);
+        out.push({
+          id: `key:${pool.id}/${account.id}`,
+          family,
+          kind: 'key',
+          name,
+          label: name,
+          title: name,
+          brand: $accountPrivacy ? family.label : pool.id,
+          priority: null,
+          statusGroup: status.group,
+          status,
+          remainingPercent: null,
+          tokens: usage?.tokens ?? 0,
+          requests: usage?.requests ?? 0,
+          costUsd: usage?.costUsd,
+          rpm: null,
+          period: 'day',
+          typeLabel: $t('API Key'),
+          note: account.nextRetryAt
+            ? $t('Next retry {time}', { time: time(account.nextRetryAt) })
+            : '',
+          bars: [],
+          windows: 0,
+          quota: null,
+          href: null,
+          searchText: '',
+        });
+      }
     }
-  }
+    return filterAndSortRows(out, DEFAULT_PROVIDER_LIST_FILTERS);
+  });
 
-  const apiKeyStateBadge = (state: string) =>
-    state === 'ready' ? 'badge-ok' : state === 'invalid' ? 'badge-error' : 'badge-warning';
+  const split = $derived(splitIdleRows(allRows, showAll));
+  const listed = $derived(split.listed);
+  const idleCount = $derived(split.idle.length);
+  const used = $derived(upstreamColumnsInUse(listed));
+  const columns = $derived.by<DataColumn[]>(() => {
+    const out: DataColumn[] = [
+      { id: 'account', header: $t('Account'), primary: true, width: '20rem' },
+    ];
+    if (used.usage) out.push({ id: 'usage', header: $t('Usage'), width: 'fit' });
+    if (used.quota) out.push({ id: 'quota', header: $t('Quota') });
+    return out;
+  });
 
-  function spendUsedPercent(remainingPercent: number | null | undefined): number | null {
-    return typeof remainingPercent === 'number' && Number.isFinite(remainingPercent)
-      ? Math.min(100, Math.max(0, 100 - remainingPercent))
-      : null;
+  // One quiet line when the figures are old, instead of a badge on every row.
+  const oldestFigure = $derived.by((): number | null => {
+    if (!result?.configured) return null;
+    let oldest = result.snapshot.generatedAt;
+    for (const row of listed) if (row.quota) oldest = Math.min(oldest, row.quota.capturedAt);
+    return oldest;
+  });
+  const stale = $derived(oldestFigure !== null && now - oldestFigure > STALE_MS);
+
+  const source = $derived.by((): string => {
+    if (!result?.configured || $accountPrivacy) return '';
+    try {
+      return new URL(result.source).host || result.source;
+    } catch {
+      return result.source;
+    }
+  });
+  const meta = $derived(
+    result?.configured
+      ? [source, $t('Updated {time}', { time: time(result.snapshot.generatedAt) })]
+          .filter(Boolean)
+          .join(' · ')
+      : undefined,
+  );
+
+  let detailsOf = $state<UpstreamRow | null>(null);
+  // The row menu closes when its item is chosen, so the button that opened it is the place the
+  // keyboard should come back to when the details close.
+  let detailsOpener: HTMLElement | null = null;
+  function openDetails(row: UpstreamRow): void {
+    detailsOpener = document.querySelector<HTMLElement>(
+      '[aria-haspopup="dialog"][aria-expanded="true"]',
+    );
+    detailsOf = row;
   }
+  function closeDetails(): void {
+    detailsOf = null;
+    const opener = detailsOpener;
+    detailsOpener = null;
+    if (opener?.isConnected) queueMicrotask(() => opener.focus());
+  }
+  const hasMenu = (row: UpstreamRow): boolean => Boolean(row.href || row.quota);
 </script>
-
-{#snippet quotaTrack(pct: number, label: string, resetsAtMs: number | null | undefined)}
-  {@const countdown = resetIn(resetsAtMs)}
-  <!-- Same block sizing as the main providers list: stacked when narrow, side by side when wide. -->
-  <div class="w-full table-mode:w-52">
-    <div class="flex items-center justify-between gap-1 text-caption text-ink-muted">
-      <span>{label}</span>
-      <span class="shrink-0 tabular-nums" title={Number.isFinite(pct) ? `${pct}%` : undefined}
-        >{roundedPercent(pct)}</span
-      >
-    </div>
-    <div
-      class="progress-track"
-      role="progressbar"
-      aria-label={`${label} ${$t('Used')}`}
-      aria-valuemin="0"
-      aria-valuemax="100"
-      aria-valuenow={Number.isFinite(pct) ? barWidth(pct) : undefined}
-      aria-valuetext={percentText(pct)}
-    >
-      <div
-        class={`progress-bar ${barColor(pct)}`}
-        style={`width:${Math.max(2, barWidth(pct))}%`}
-      ></div>
-    </div>
-    {#if countdown}
-      <div
-        class="text-[10px] text-ink-muted"
-        title={`${$t('Resets at')}: ${timestamp(resetsAtMs)}`}
-      >
-        {countdown}
-      </div>
-    {/if}
-  </div>
-{/snippet}
 
 {#snippet refreshAction()}
   <button
     type="button"
-    class="btn-secondary shrink-0"
+    class="btn-icon"
     disabled={busy}
     aria-busy={busy}
-    onclick={refresh}>{$t('Refresh upstream usage')}</button
+    aria-label={$t('Refresh upstream usage')}
+    title={$t('Refresh upstream usage')}
+    onclick={refresh}
   >
+    <svg
+      class="h-4 w-4 {busy ? 'animate-spin' : ''}"
+      fill="none"
+      viewBox="0 0 24 24"
+      stroke-width="1.8"
+      stroke="currentColor"
+      aria-hidden="true"
+    >
+      <path
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M16.023 9.348h4.992V4.356M3.86 14.652H8.85m11.297-5.304a8.25 8.25 0 0 0-15.357-2.244M3.86 14.652a8.25 8.25 0 0 0 15.357 2.244"
+      />
+    </svg>
+  </button>
 {/snippet}
 
-{#if result?.configured || error}
-  <!-- One card on the Providers page's grid; it owns its edges, so the tables run to them. -->
+{#snippet cell(row: UpstreamRow, column: DataColumn)}
+  {#if column.id === 'account'}
+    <AccountIdentity
+      label={row.label}
+      title={row.title}
+      brand={row.brand}
+      status={row.status}
+      typeLabel={row.typeLabel}
+      note={row.status.tone === 'ok' ? '' : row.note}
+    />
+  {:else if column.id === 'usage'}
+    <AccountUsage
+      tokens={row.tokens}
+      requests={row.requests}
+      costUsd={row.costUsd}
+      rpm={row.rpm}
+      period={row.period}
+    />
+  {:else if column.id === 'quota'}
+    <div data-testid="upstream-quota-cell" class="flex min-w-0 flex-col gap-1.5 whitespace-normal">
+      {#if row.bars.length === 0}
+        <span class="text-ink-muted" data-empty>—</span>
+      {:else}
+        <QuotaBars windows={row.bars} />
+      {/if}
+    </div>
+  {/if}
+{/snippet}
+
+{#snippet rowMenu(row: UpstreamRow)}
+  {#if row.href}
+    <a class="menu-item" href={row.href}>{$t('Details')}</a>
+  {/if}
+  {#if row.quota}
+    <button type="button" class="menu-item" onclick={() => openDetails(row)}
+      >{$t('Quota details')}</button
+    >
+  {/if}
+{/snippet}
+
+{#snippet groupHeader(label: string, count: number)}
+  <ProviderGroupHeader {label} {count} testid="upstream-family-name" />
+{/snippet}
+
+{#if (result?.configured && allRows.length > 0) || error}
+  <!-- One card on the Providers page's grid; it owns its edges, so the table runs to them. -->
   <Card
     region={$t('Upstream usage')}
     title={$t('Upstream usage')}
+    {meta}
     actions={refreshAction}
     padding="none"
     testid="upstream-usage"
   >
-    <div class="flex flex-col gap-2 px-[var(--space-card)] pb-[var(--space-card)]">
+    <div class="flex flex-col gap-2 px-[var(--space-card)] pb-3">
       {#if result?.configured}
-        <p class="field-help tabular-nums">
-          {#if !$accountPrivacy}<span class="break-words">{result.source}</span> ·{/if}
-          {$t('Snapshot read at')}: {timestamp(result.snapshot.generatedAt)}
+        <p class="text-caption text-ink-muted">
+          {$t(
+            'Quota is the account’s whole allowance; requests and tokens count only traffic through the upstream Helm.',
+          )}
         </p>
+        {#if stale && oldestFigure !== null}
+          <p class="text-caption text-ink-muted" data-testid="upstream-stale">
+            {$t('Quota figures are from {time} and may be out of date.', {
+              time: time(oldestFigure),
+            })}
+          </p>
+        {/if}
       {/if}
-      <p class="field-help">
-        {$t(
-          'Read-only. Subscription quotas cover the provider account; request and token totals cover traffic through the upstream Helm, not this instance.',
-        )}
-      </p>
-      {#if error}<p role="alert" class="alert-error">
-          {$t('Upstream usage is unavailable. Any values below are from the last successful read.')}
-        </p>{/if}
+      {#if error}
+        <Callout tone="danger"
+          >{$t(
+            'Upstream usage is unavailable. Any values below are from the last successful read.',
+          )}</Callout
+        >
+      {/if}
     </div>
-    {#if result?.configured}
-      {@const snapshot = result.snapshot}
-      {@const rows = snapshot.providers.flatMap((provider) =>
-        provider.accounts.map((account) => ({ provider, account })),
-      )}
-      {@const keyRows = snapshot.apiKeyPools.flatMap((pool) =>
-        pool.accounts.map((account) => ({ pool, account })),
-      )}
-      {#if rows.length > 0}
-        <div class="cards-table-frame overflow-visible">
-          <table class="cards-table">
-            <caption class="sr-only">{$t('Upstream usage')}</caption>
-            <thead class="table-head">
-              <tr>
-                <th class="px-3 py-2">{$t('Provider')}</th>
-                <th class="px-3 py-2">{$t('Today')}</th>
-                <th class="px-3 py-2">{$t('Quota')}</th>
-                <th class="px-3 py-2 table-mode:text-right">{$t('Details')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {#each rows as { provider, account } (`${provider.id}/${account.account}`)}
-                {@const usage = snapshot.usage.find(
-                  (r) => r.providerId === provider.id && r.account === account.account,
-                )}
-                {@const quota = snapshot.quota.find(
-                  (r) => r.providerId === provider.id && r.account === account.account,
-                )}
-                {@const plan =
-                  quota?.planType ?? account.anthropicPlanType ?? account.chatgptPlanType}
-                {@const limitedUntil =
-                  quota?.usageLimitedUntilMs && quota.usageLimitedUntilMs > now
-                    ? quota.usageLimitedUntilMs
-                    : null}
-                {@const recovery = limitedUntil ? autoRecoverIn(limitedUntil) : ''}
-                {@const stale = quota ? now - quota.capturedAt > STALE_QUOTA_MS : false}
-                {@const spend = quota?.individualLimit}
-                {@const spendUsed = spend ? spendUsedPercent(spend.remainingPercent) : null}
-                <tr class="align-top">
-                  <!-- Provider / account + health, mirroring the subscription table. The
-                     account links to its usage detail, read from the upstream source. -->
-                  <td
-                    data-label={$t('Provider')}
-                    class="table-mode:w-56 table-mode:whitespace-normal"
-                  >
-                    <a
-                      class="group block"
-                      href={`${accountDetailHref(base, provider.id, account.account, $accountPrivacy)}?source=upstream`}
-                      title={$t('View token usage per reset period')}
-                    >
-                      <div
-                        class="font-medium text-ink-body group-hover:text-indigo-600 group-hover:underline"
-                      >
-                        {provider.name}
-                      </div>
-                      <code
-                        class="block truncate font-mono text-caption text-ink-strong group-hover:text-indigo-600"
-                        title={displayAccount($accountPrivacy, provider.id, account.account)}
-                      >
-                        {displayAccount($accountPrivacy, provider.id, account.account)}
-                      </code>
-                    </a>
-                    {#if (!$accountPrivacy && account.email && account.email !== account.account) || plan}
-                      <div class="mt-1 flex max-w-52 flex-col items-start gap-1 text-caption">
-                        {#if !$accountPrivacy && account.email && account.email !== account.account}
-                          <span
-                            class="block max-w-full truncate text-ink-body"
-                            title={account.email}>{account.email}</span
-                          >
-                        {/if}
-                        {#if plan}<span class="badge-neutral">{planLabel(plan)}</span>{/if}
-                      </div>
-                    {/if}
-                    <!-- Health (+ parked / rate-limit pill and its recovery time) -->
-                    <div class="mt-1.5 flex flex-wrap items-center gap-1">
-                      {#if account.healthy}
-                        <span class="badge-ok">{$t('connected')}</span>
-                      {:else}
-                        <span class="badge-error">{$t('needs reconnect')}</span>
-                      {/if}
-                      {#if !account.schedulable}
-                        <span class="badge-neutral">{$t('parked')}</span>
-                      {/if}
-                      {#if limitedUntil}
-                        <span class="badge-error">{$t('Rate limited')}</span>
-                        {#if recovery}
-                          <span
-                            class="basis-full text-[10px] text-ink-muted"
-                            title={`${$t('Limited until')}: ${timestamp(limitedUntil)}`}
-                            >{recovery}</span
-                          >
-                        {/if}
-                      {/if}
-                    </div>
-                  </td>
-
-                  <!-- Today's usage; an absent row is unavailable, a zero row is measured. -->
-                  <td data-label={$t('Today')} class="text-caption tabular-nums">
-                    {#if usage}
-                      <div class="text-ink-body">
-                        <span>{$t('{n} req', { n: formatCount(usage.requests) })}</span>
-                        <span class="text-ink-muted">
-                          · {usage.rpm == null ? '—' : numberFormat.format(usage.rpm)} RPM</span
-                        >
-                      </div>
-                      <div class="text-ink-muted">
-                        <span>{formatTokens(usage.tokens)} {$t('tok')}</span> ·
-                        <span>{formatUsd(usage.costUsd)}</span>
-                      </div>
-                    {:else}
-                      <span class="text-ink-muted">—</span>
-                    {/if}
-                  </td>
-
-                  <!-- Quota windows (+ monthly credit limit), countdowns only; exact
-                     timestamps and amounts live in Details. -->
-                  <td data-label={$t('Quota')}>
-                    {#if quota && (quota.windows.length > 0 || spendUsed != null)}
-                      <div class="flex w-full flex-wrap gap-x-6 gap-y-2">
-                        {#each quota.windows as window (`${window.limitId ?? ''}/${window.key}`)}
-                          {@render quotaTrack(
-                            window.usedPercent,
-                            quotaWindowLabel(window),
-                            window.resetsAtMs,
-                          )}
-                        {/each}
-                        {#if spend && spendUsed != null}
-                          {@render quotaTrack(
-                            spendUsed,
-                            $t('Monthly credit limit'),
-                            spend.resetsAtMs,
-                          )}
-                        {/if}
-                      </div>
-                    {:else}
-                      <span class="text-caption text-ink-muted" title={$t('Quota unavailable')}
-                        >—</span
-                      >
-                    {/if}
-                    {#if quota?.rateLimitReachedType}
-                      <div class="mt-1 text-[10px] text-ink-muted">
-                        {rateLimitLabel(quota.rateLimitReachedType)}
-                      </div>
-                    {/if}
-                    {#if stale && quota}
-                      <div class="mt-1.5">
-                        <span
-                          class="badge-warning"
-                          title={`${$t('Quota captured at')}: ${timestamp(quota.capturedAt)}`}
-                          >{$t('Stale quota snapshot')}</span
-                        >
-                      </div>
-                    {/if}
-                  </td>
-
-                  <!-- Details: exact timestamps, credits and limits for this snapshot. -->
-                  <td data-label={$t('Details')} class="table-mode:text-right">
-                    {#if quota}
-                      <!-- The same quota details popover the providers page uses. -->
-                      <QuotaDetails
-                        {quota}
-                        {stale}
-                        label={$t('Details')}
-                        labelOf={quotaWindowLabel}
-                      />
-                    {:else}
-                      <span class="text-caption text-ink-muted">—</span>
-                    {/if}
-                  </td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-      {/if}
-
-      {#if keyRows.length > 0}
-        <h3 class="mt-2 px-[var(--space-card)] pb-2 text-body font-semibold text-ink-strong">
-          {$t('API key accounts')}
-        </h3>
-        <div class="cards-table-frame">
-          <table class="cards-table">
-            <caption class="sr-only">{$t('API key accounts')}</caption>
-            <thead class="table-head">
-              <tr>
-                <th class="px-3 py-2">{$t('Provider')}</th>
-                <th class="px-3 py-2">{$t('Last 24 hours')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {#each keyRows as { pool, account } (`${pool.id}/${account.id}`)}
-                {@const usage = pool.usage.find((row) => row.account === account.id)}
-                <tr class="align-top">
-                  <td
-                    data-label={$t('Provider')}
-                    class="table-mode:w-56 table-mode:whitespace-normal"
-                  >
-                    <div class="font-medium text-ink-body">
-                      {$accountPrivacy ? $t('API key') : pool.id}
-                    </div>
-                    <code
-                      class="block truncate font-mono text-caption text-ink-strong"
-                      title={displayAccount($accountPrivacy, pool.id, account.id, account.name)}
-                      >{displayAccount($accountPrivacy, pool.id, account.id, account.name)}</code
-                    >
-                    <div class="mt-1.5 flex flex-wrap items-center gap-1">
-                      <span class={apiKeyStateBadge(account.state)}
-                        >{apiKeyStateLabel(account.state)}</span
-                      >
-                      {#if !account.enabled}
-                        <span class="badge-neutral">{$t('Paused')}</span>
-                      {/if}
-                      {#if account.nextRetryAt}
-                        <span class="basis-full text-[10px] tabular-nums text-ink-muted"
-                          >{$t('Retry at')}: {timestamp(account.nextRetryAt)}</span
-                        >
-                      {/if}
-                    </div>
-                  </td>
-                  <td data-label={$t('Last 24 hours')} class="text-caption tabular-nums">
-                    {#if usage}
-                      <div class="text-ink-body">
-                        {$t('{n} req', { n: formatCount(usage.requests) })}
-                      </div>
-                      <div class="text-ink-muted">
-                        <span>{formatTokens(usage.tokens)} {$t('tok')}</span> ·
-                        <span>{formatUsd(usage.costUsd)}</span>
-                      </div>
-                    {:else}
-                      <span class="text-ink-muted">—</span>
-                    {/if}
-                  </td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-      {/if}
-
-      {#if rows.length === 0 && keyRows.length === 0}
-        <p class="empty-state m-[var(--space-card)]">{$t('No upstream accounts')}</p>
-      {/if}
+    {#if result?.configured && listed.length > 0}
+      <DataTable
+        {columns}
+        rows={listed}
+        rowKey={(row) => row.id}
+        rowHref={(row) => row.href ?? undefined}
+        {cell}
+        {rowMenu}
+        rowMenuLabel={$t('More actions')}
+        rowMenuTestid={() => 'provider-actions'}
+        rowMenuClass="w-56"
+        rowHasMenu={hasMenu}
+        rowTestid={() => 'upstream-account-row'}
+        groupBy={everyGroupIsSingle(listed) ? undefined : (row) => row.family.label}
+        {groupHeader}
+        groupTestid="upstream-family-row"
+        stackBelow="mid"
+        phoneLines
+        testid="upstream-table"
+      />
+    {/if}
+    {#if result?.configured && idleCount > 0}
+      <div class="border-t border-border-hair px-[var(--space-card)] py-2.5">
+        <button
+          type="button"
+          class="text-caption text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+          data-testid="upstream-idle-toggle"
+          onclick={() => setShowAll(!showAll)}
+        >
+          {showAll
+            ? $t('Hide {n} accounts without usage', { n: idleCount })
+            : $t('{n} more accounts have no usage today', { n: idleCount })}
+        </button>
+      </div>
     {/if}
   </Card>
+  {#if detailsOf?.quota}
+    {@const quota = detailsOf.quota}
+    <QuotaDetails
+      {quota}
+      account={detailsOf.label}
+      stale={now - quota.capturedAt > STALE_MS}
+      labelOf={labels.quotaWindowLabel}
+      onclose={closeDetails}
+    />
+  {/if}
 {/if}

@@ -9,7 +9,8 @@ import type { Page } from "@playwright/test";
 //   3. every child of a `[data-ui=tile-grid]` has the same width (equal tiles);
 //   4. no horizontal overflow;
 //   5. no rendered text under 12px;
-//   6. a section heading is visible in the first 600px (the page answers something at once).
+//   6. a section heading, or a KPI stat strip, is visible in the first 600px (the page answers
+//      something at once).
 //
 // The decision functions are pure (rects in, verdict out) and unit-tested in
 // layout-budget.test.ts; `collectLayout` reads the rects from the browser and `checkLayout`
@@ -98,6 +99,11 @@ export interface LayoutSnapshot {
   overflowing: string[];
   smallText: string[];
   headingTops: number[];
+  /**
+   * Tops of the visible KPI stat strips (`[data-ui=stat-strip]`). A strip of numbers answers the
+   * page at once, so one inside the heading limit counts like a section heading.
+   */
+  statStripTops?: number[];
 }
 
 /** Reads the measurements from the page. Self-contained: it is serialised into the browser. */
@@ -203,6 +209,10 @@ export async function collectLayout(page: Page): Promise<LayoutSnapshot> {
       .filter(visible)
       .map((el) => el.getBoundingClientRect().top);
 
+    const statStripTops = [...document.querySelectorAll("[data-ui=stat-strip]")]
+      .filter(visible)
+      .map((el) => el.getBoundingClientRect().top);
+
     const cards = [...document.querySelectorAll("[data-ui=card]")]
       .filter(visible)
       .map((el, index) => {
@@ -226,6 +236,7 @@ export async function collectLayout(page: Page): Promise<LayoutSnapshot> {
       overflowing,
       smallText: smallText.slice(0, 10),
       headingTops,
+      statStripTops,
     };
   });
 }
@@ -269,7 +280,10 @@ export function evaluateLayout(snapshot: LayoutSnapshot, options: BudgetOptions 
   for (const item of snapshot.overflowing) violations.push(`horizontal overflow: ${item}`);
   for (const item of snapshot.smallText) violations.push(`text under 12px: ${item}`);
   const hasHeadings = snapshot.sections.length > 0 || snapshot.cards.length > 0;
-  if (hasHeadings && !headingInFold(snapshot.headingTops, headingLimit)) {
+  const answered =
+    headingInFold(snapshot.headingTops, headingLimit) ||
+    headingInFold(snapshot.statStripTops ?? [], headingLimit);
+  if (hasHeadings && !answered) {
     violations.push(`no section heading in the first ${headingLimit}px`);
   }
   return violations;

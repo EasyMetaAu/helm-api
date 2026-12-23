@@ -6,6 +6,7 @@ import pageSource from '../../routes/providers/+page.svelte?raw';
 import dialogsSource from '../providers/OAuthAccountDialogs.svelte?raw';
 import menuSource from '../providers/OAuthAccountMenuItems.svelte?raw';
 import quotaDetailsSource from '../providers/QuotaDetails.svelte?raw';
+import accountPageSource from '../../routes/providers/[accountId]/+page.svelte?raw';
 import en from '../../locales/en.json';
 import es from '../../locales/es.json';
 import ja from '../../locales/ja.json';
@@ -14,7 +15,13 @@ import pt from '../../locales/pt.json';
 import zhHans from '../../locales/zh-hans.json';
 import zhHant from '../../locales/zh-hant.json';
 
-const providersPageSource = [pageSource, dialogsSource, menuSource, quotaDetailsSource].join('\n');
+const providersPageSource = [
+  pageSource,
+  dialogsSource,
+  menuSource,
+  quotaDetailsSource,
+  accountPageSource,
+].join('\n');
 
 const providerPageKeys = [
   'A previous Claude reset is still unconfirmed',

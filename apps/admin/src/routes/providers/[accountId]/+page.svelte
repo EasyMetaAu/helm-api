@@ -34,6 +34,7 @@
   import OAuthAccountMenu from '$lib/providers/OAuthAccountMenu.svelte';
   import QuotaDetails from '$lib/providers/QuotaDetails.svelte';
   import QuotaRows from '$lib/providers/QuotaRows.svelte';
+  import { QUOTA_BAR_CLASS, barWidth, leftPercent, quotaTone } from '$lib/providers/quota-bar';
   import {
     type AccountSection,
     accountSectionIds,
@@ -127,6 +128,7 @@
   });
 
   let granularity = $state<'period' | 'day' | 'week'>('period');
+  let quotaDetailsOpen = $state(false);
   const history = $derived.by(() =>
     granularity === 'period'
       ? [...data.periods.current, ...data.periods.periods].filter((p) => p.windowKey === activeKey)
@@ -156,7 +158,7 @@
   function periodLabel(p: OAuthUsagePeriod): string {
     const start = new Date(p.periodStartMs);
     if (granularity === 'period') {
-      return `${formatTimestamp(start, $locale)} – ${formatTimestamp(p.periodEndMs, $locale)}`;
+      return `${formatTimestamp(start, $locale, { seconds: false })} – ${formatTimestamp(p.periodEndMs, $locale, { seconds: false })}`;
     }
     if (granularity === 'day') return formatDate(start, $locale);
     const endMs = Math.min(p.periodEndMs, Date.now());
@@ -430,11 +432,21 @@
 
 {#snippet quotaActions()}
   {#if listQuota}
-    <QuotaDetails
-      quota={listQuota}
-      labelOf={(w) => windowLabel(w.key, w.windowMinutes)}
-      stale={Date.now() - listQuota.capturedAt > 300_000}
-    />
+    <button
+      type="button"
+      class="btn-secondary px-2.5"
+      data-testid="quota-details"
+      onclick={() => (quotaDetailsOpen = true)}>{$t('Details')}</button
+    >
+    {#if quotaDetailsOpen}
+      <QuotaDetails
+        quota={listQuota}
+        account={displayAccount($accountPrivacy, data.providerId, data.account)}
+        labelOf={(w) => windowLabel(w.key, w.windowMinutes)}
+        stale={Date.now() - listQuota.capturedAt > 300_000}
+        onclose={() => (quotaDetailsOpen = false)}
+      />
+    {/if}
   {/if}
 {/snippet}
 
@@ -592,9 +604,10 @@
                quota neighbour makes tall, with something worth reading. -->
           <div class="flex flex-col gap-3 border-t border-border-hair p-[var(--space-card)]">
             <p class="text-body text-ink-muted" data-testid="account-period-range">
-              {formatTimestamp(currentPeriod.periodStartMs, $locale)} – {formatTimestamp(
+              {formatTimestamp(currentPeriod.periodStartMs, $locale, { seconds: false })} – {formatTimestamp(
                 currentPeriod.periodEndMs,
                 $locale,
+                { seconds: false },
               )}
               {#if currentPeriod.approximate}<span>≈</span>{/if}
               {#if currentPeriod.partial}<span class="text-ink-faint">{$t('(partial)')}</span>{/if}
@@ -602,22 +615,23 @@
             {#if currentPeriod.usedPercent != null}
               <div class="flex flex-col gap-1.5">
                 <div class="flex items-baseline justify-between gap-3">
-                  <span class="text-body text-ink-muted">{$t('Used')}</span>
+                  <span class="text-body text-ink-muted">{$t('Remaining')}</span>
                   <span class="text-title font-semibold tabular-nums text-ink"
-                    >{Math.round(currentPeriod.usedPercent)}%</span
+                    >{$t('{n}% left', { n: leftPercent(currentPeriod.usedPercent) })}</span
                   >
                 </div>
                 <div
                   class="progress-track"
                   role="progressbar"
-                  aria-label={$t('Used')}
+                  aria-label={$t('Remaining')}
                   aria-valuemin={0}
                   aria-valuemax={100}
-                  aria-valuenow={Math.round(currentPeriod.usedPercent)}
+                  aria-valuenow={leftPercent(currentPeriod.usedPercent)}
+                  aria-valuetext={$t('{n}% left', { n: leftPercent(currentPeriod.usedPercent) })}
                 >
                   <div
-                    class="progress-bar bg-ink"
-                    style:width="{Math.min(100, Math.max(0, currentPeriod.usedPercent))}%"
+                    class="progress-bar {QUOTA_BAR_CLASS[quotaTone(currentPeriod.usedPercent)]}"
+                    style:width="{barWidth(currentPeriod.usedPercent)}%"
                   ></div>
                 </div>
               </div>
@@ -714,9 +728,7 @@
       <Card
         id="models"
         title={$t('Models')}
-        meta={models.length === 1
-          ? $t('1 model')
-          : $t('{count} models', { count: models.length })}
+        meta={models.length === 1 ? $t('1 model') : $t('{count} models', { count: models.length })}
         span={{ base: 12, lg: 6 }}
         testid="account-models"
       >

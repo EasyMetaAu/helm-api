@@ -12,11 +12,14 @@
   import { t } from '$lib/i18n';
   let {
     onOAuth,
+    oauthAvailable = true,
     onchange = () => {},
     onloaded = () => {},
     headless = false,
   }: {
     onOAuth: () => void;
+    /** False when the server has no encryption key: subscription login cannot be turned on yet. */
+    oauthAvailable?: boolean;
     onchange?: () => void;
     onloaded?: (providers: ManagedProviderView[]) => void;
     headless?: boolean;
@@ -249,16 +252,25 @@
     </p>
     <div class="mt-5 grid gap-3 sm:grid-cols-2">
       <button
-        class="cursor-pointer rounded-lg border border-border bg-surface p-4 text-left transition-colors hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-control"
+        class="rounded-lg border border-border bg-surface p-4 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-control enabled:cursor-pointer enabled:hover:bg-canvas disabled:cursor-not-allowed"
         aria-label={$t('OAuth login')}
+        aria-describedby={oauthAvailable ? undefined : 'oauth-unavailable'}
+        disabled={!oauthAvailable}
         onclick={() => {
           close();
           onOAuth();
         }}
-        ><strong class="block text-heading">{$t('OAuth login')}</strong><span
-          class="mt-2 block text-body text-ink-muted"
+        ><strong class="block text-heading {oauthAvailable ? '' : 'text-ink-muted'}"
+          >{$t('OAuth login')}</strong
+        ><span class="mt-2 block text-body text-ink-muted"
           >{$t('Authorize a supported subscription account in your browser.')}</span
-        ></button
+        >{#if !oauthAvailable}<span
+            id="oauth-unavailable"
+            class="mt-2 block text-body text-warning-fg"
+            >{$t(
+              'OAuth login is disabled. Set HELM_OAUTH_ENC_KEY (32 bytes) and restart to enable it.',
+            )}</span
+          >{/if}</button
       >
       <button
         class="cursor-pointer rounded-lg border border-border bg-surface p-4 text-left transition-colors hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-control"
@@ -274,7 +286,8 @@
     </div>
   </Modal>
 {:else if open === 'api'}
-  <Modal closeLabel={$t('Close')}
+  <Modal
+    closeLabel={$t('Close')}
     label={editing ? $t('Configure provider') : $t('Add API provider')}
     wide
     fit
@@ -459,7 +472,8 @@
     </form>
   </Modal>
 {/if}
-{#if deleting}<Modal closeLabel={$t('Close')}
+{#if deleting}<Modal
+    closeLabel={$t('Close')}
     label={$t('Delete provider')}
     onclose={() => (deleting = null)}
     dismissible={!busy}

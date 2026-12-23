@@ -46,7 +46,7 @@
           <a
             data-testid="onboarding-{step.id}"
             data-done={step.done}
-            class="flex h-full min-h-11 items-start gap-3 rounded py-3 transition-colors hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+            class="-mx-3 flex h-full min-h-11 items-start gap-3 rounded px-3 py-3 transition-colors hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
             href={attentionHref(base, step.href)}
             onclick={() => step.id === 'lanes' && onlanes?.()}
           >
@@ -57,11 +57,7 @@
               aria-hidden="true">{step.done ? '✓' : i + 1}</span
             >
             <span class="min-w-0">
-              <span
-                class="block text-body font-medium text-ink {step.done
-                  ? 'line-through decoration-slate-300'
-                  : ''}">{$t(LABEL[step.id].title)}</span
-              >
+              <span class="block text-body font-medium text-ink">{$t(LABEL[step.id].title)}</span>
               <span class="block text-caption text-ink-muted">{$t(LABEL[step.id].hint)}</span>
             </span>
           </a>

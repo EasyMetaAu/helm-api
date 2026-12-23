@@ -1928,5 +1928,12 @@
   "Why memory was not used": "メモリが使われなかった理由",
   "x-thread-id request header": "x-thread-id リクエストヘッダー",
   "{count} tokens": "{count} トークン",
-  "Some archived images could not be loaded. Their references are still visible in the request or response.": "Some archived images could not be loaded. Their references are still visible in the request or response."
+  "Some archived images could not be loaded. Their references are still visible in the request or response.": "Some archived images could not be loaded. Their references are still visible in the request or response.",
+  "Not configured": "未設定",
+  "Environment variable": "環境変数",
+  "Set its key in the environment, or turn on encrypted storage.": "環境変数にキーを設定するか、暗号化ストレージを有効にしてください。",
+  "Quota is the account’s whole allowance; requests and tokens count only traffic through the upstream Helm.": "クォータはアカウント全体の上限です。リクエストとトークンは、上流の Helm を通った分だけを集計しています。",
+  "Quota figures are from {time} and may be out of date.": "クォータの数値は {time} 時点のもので、古い可能性があります。",
+  "{n} more accounts have no usage today": "ほかに今日の利用がないアカウントが {n} 件あります",
+  "Hide {n} accounts without usage": "利用のない {n} 件のアカウントを隠す"
 }

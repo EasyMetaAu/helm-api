@@ -21,32 +21,26 @@ test("providers: a type tab and a status filter apply, stay applied, and live in
   await page.goto(`${BASE}/admin/providers`);
 
   const all = page.getByTestId("provider-type-all");
-  const subscription = page.getByTestId("provider-type-subscription");
   const apiKey = page.getByTestId("provider-type-key");
   const accounts = page.getByTestId("provider-account-cell");
+  const status = page.getByRole("combobox", { name: "Status" });
 
-  // The mock gateway keys a few API-key providers, so "All" has rows.
-  await expect(all).toHaveAttribute("aria-checked", "true");
+  // The mock gateway keys a few API-key providers and has no subscription: one kind. A tab row
+  // with nothing to choose is not drawn.
   await expect.poll(() => accounts.count()).toBeGreaterThan(0);
+  await expect(all).toHaveCount(0);
 
-  // Subscription option: selected, in the URL, and the API-key-only rows are gone.
-  await subscription.click();
-  await expect(page).toHaveURL(/[?&]type=subscription\b/);
-  await expect(subscription).toHaveAttribute("aria-checked", "true");
-  await expect(all).toHaveAttribute("aria-checked", "false");
-  await expect(accounts).toHaveCount(0);
-  // It must still be selected a moment later: the revert happened one tick after the click.
-  await page.waitForTimeout(300);
-  await expect(subscription).toHaveAttribute("aria-checked", "true");
-
-  // API-key option brings the rows back.
-  await apiKey.click();
-  await expect(page).toHaveURL(/[?&]type=key\b/);
+  // A link that carries a type still shows its tab, selected; picking "All" clears the address.
+  await page.goto(`${BASE}/admin/providers?type=key`);
   await expect(apiKey).toHaveAttribute("aria-checked", "true");
   await expect.poll(() => accounts.count()).toBeGreaterThan(0);
+  await all.click();
+  await expect(page).not.toHaveURL(/[?&]type=/);
+  await expect.poll(() => accounts.count()).toBeGreaterThan(0);
 
-  // Status select: the value sticks and reaches the URL.
-  const status = page.getByRole("combobox", { name: "Status" });
+  // A link that carries a status shows the select with that value; it sticks and reaches the URL.
+  await page.goto(`${BASE}/admin/providers?type=key&status=ok`);
+  await expect(status).toHaveAttribute("data-value", "ok");
   await chooseOption(status, "paused");
   await expect(page).toHaveURL(/[?&]status=paused\b/);
   await expect(status).toHaveAttribute("data-value", "paused");
@@ -71,19 +65,20 @@ test("providers: coming back from another page keeps the filters in the address"
   page,
 }) => {
   await page.goto(`${BASE}/admin/providers`);
-  await page.getByTestId("provider-type-key").click();
-  await expect(page).toHaveURL(/[?&]type=key\b/);
+  const sort = page.getByRole("combobox", { name: "Sort by" });
+  await chooseOption(sort, "used");
+  await expect(page).toHaveURL(/[?&]sort=used\b/);
   // A client-side move to another page and back (the same history the browser back button uses).
   await page.getByRole("link", { name: "Lanes" }).first().click();
   await expect(page).toHaveURL(/\/admin\/lanes/);
   await page.goBack();
-  await expect(page).toHaveURL(/[?&]type=key\b/);
-  await expect(page.getByTestId("provider-type-key")).toHaveAttribute("aria-checked", "true");
+  await expect(page).toHaveURL(/[?&]sort=used\b/);
+  await expect(sort).toHaveAttribute("data-value", "used");
 
   // The sidebar entry returns to the module's entry page: filters cleared, not kept.
   await page.getByRole("link", { name: "Providers" }).first().click();
-  await expect(page).not.toHaveURL(/[?&]type=/);
-  await expect(page.getByTestId("provider-type-all")).toHaveAttribute("aria-checked", "true");
+  await expect(page).not.toHaveURL(/[?&]sort=/);
+  await expect(sort).toHaveAttribute("data-value", "group");
 });
 
 test("providers: a copied filter link restores the filters on load", async ({ page }) => {
@@ -93,6 +88,16 @@ test("providers: a copied filter link restores the filters on load", async ({ pa
     "true",
   );
   await expect(page.getByRole("combobox", { name: "Status" })).toHaveAttribute("data-value", "ok");
+});
+
+test("providers: the upstream usage card keeps its “show all accounts” choice in the address", async ({
+  page,
+}) => {
+  await page.goto(`${BASE}/admin/providers?upstream=all`);
+  // The mock gateway has no upstream configured: no card, and the address is left as it was.
+  await expect(page.getByRole("region", { name: "Providers", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Upstream usage" })).toHaveCount(0);
+  await expect(page).toHaveURL(/[?&]upstream=all\b/);
 });
 
 // The phone toolbar is "Filters" + search + the needs-attention link. A long language (the

@@ -157,22 +157,31 @@ test("upstream usage renders quota and history without account mutations", async
   await expect(local).toBeVisible();
   // The local Providers list comes first; the read-only upstream snapshot follows it.
   await expect(local.locator("~ section").and(section)).toHaveCount(1);
-  await expect(section.getByText("74%", { exact: true })).toBeVisible();
-  await expect(section.getByText("https://upstream.example", { exact: true })).toBeVisible();
-  // Refresh, plus the Details popover trigger of the quota snapshot.
-  await expect(section.getByRole("button")).toHaveCount(2);
+  // The bars show what is left: 74% used is 26% left, a used-up window is 0% left.
+  await expect(section.getByText("26% left", { exact: true })).toBeVisible();
+  await expect(section.getByText("upstream.example")).toBeVisible();
+  await expect(section).not.toContainText("https://");
+  // The refresh icon, and a ⋯ menu only on the account that has something in it (its quota);
+  // the full quota is in the menu, not in the row.
   await expect(section.getByRole("button", { name: "Refresh upstream usage" })).toHaveCount(1);
+  await expect(section.getByTestId("provider-actions")).toHaveCount(1);
   await expect(section.getByRole("progressbar")).toHaveCount(2);
   await expect(section.locator(".progress-bar.bg-danger")).toHaveCount(1);
-  await expect(section.getByText("Ready", { exact: true })).toHaveClass("badge-ok");
-  const details = section.getByRole("button", { name: "Details", exact: true });
-  const detailsPanel = page.getByRole("dialog", { name: "Details", exact: true });
-  await details.click();
+  await expect(section.getByTestId("upstream-account-row").last()).toContainText("Normal");
+  const remoteRow = section.getByTestId("upstream-account-row").filter({ hasText: "remote-team" });
+  // The title names the account: "Quota details · remote-team".
+  const detailsPanel = page.getByRole("dialog", { name: /^Quota details · remote-team/ });
+  async function openQuotaDetails() {
+    await remoteRow.getByTestId("provider-actions").click();
+    await page.getByRole("button", { name: "Quota details", exact: true }).click();
+  }
+  await openQuotaDetails();
   await expect(detailsPanel.getByText("87,008.68", { exact: true })).toHaveAttribute(
     "title",
     "87008.6848637500",
   );
-  await details.click();
+  await page.keyboard.press("Escape");
+  await expect(detailsPanel).not.toBeVisible();
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     await section.scrollIntoViewIfNeeded();
@@ -182,7 +191,7 @@ test("upstream usage renders quota and history without account mutations", async
     ).toBe(true);
     expect((await section.locator("header").boundingBox())?.height).toBeLessThan(130);
     await page.screenshot({ path: `/tmp/helm-opus-${width}.png` });
-    await details.click();
+    await openQuotaDetails();
     const panel = detailsPanel;
     await expect(panel).toBeVisible();
     const box = await panel.boundingBox();
@@ -195,9 +204,27 @@ test("upstream usage renders quota and history without account mutations", async
   offline = true;
   await section.getByRole("button", { name: "Refresh upstream usage" }).click();
   await expect(section.getByRole("alert")).toBeVisible();
-  await expect(section.getByText("74%", { exact: true })).toBeVisible();
+  await expect(section.getByText("26% left", { exact: true })).toBeVisible();
   offline = false;
-  await section.getByRole("link", { name: /remote-team/ }).click();
+  // Keyboard only: Tab from the row reaches the ⋯ menu, Enter opens it, the quota details open
+  // from it, and Escape closes them and puts the focus back where it was.
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const actions = remoteRow.getByTestId("provider-actions");
+  await remoteRow.focus();
+  await page.keyboard.press("Tab");
+  await expect(actions).toBeFocused();
+  await page.keyboard.press("Enter");
+  const quotaItem = page.getByRole("button", { name: "Quota details", exact: true });
+  await expect(quotaItem).toBeVisible();
+  await quotaItem.focus();
+  await page.keyboard.press("Enter");
+  await expect(detailsPanel).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(detailsPanel).not.toBeVisible();
+  await expect(actions).toBeFocused();
+  // Enter on the row itself opens the account page.
+  await remoteRow.focus();
+  await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/source=upstream/);
   await expect(page.getByRole("heading", { name: /remote-team/ })).toBeVisible();
   await expect(page.getByText(/https:\/\/upstream.example/)).toBeVisible();

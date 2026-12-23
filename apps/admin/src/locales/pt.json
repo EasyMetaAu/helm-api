@@ -1928,5 +1928,12 @@
   "Why memory was not used": "Por que a memória não foi usada",
   "x-thread-id request header": "Cabeçalho de requisição x-thread-id",
   "{count} tokens": "{count} tokens",
-  "Some archived images could not be loaded. Their references are still visible in the request or response.": "Some archived images could not be loaded. Their references are still visible in the request or response."
+  "Some archived images could not be loaded. Their references are still visible in the request or response.": "Some archived images could not be loaded. Their references are still visible in the request or response.",
+  "Not configured": "Não configurado",
+  "Environment variable": "Variável de ambiente",
+  "Set its key in the environment, or turn on encrypted storage.": "Defina a chave em uma variável de ambiente ou ative o armazenamento criptografado.",
+  "Quota is the account’s whole allowance; requests and tokens count only traffic through the upstream Helm.": "A cota é o limite total da conta; as solicitações e os tokens contam apenas o tráfego que passa pelo Helm de origem.",
+  "Quota figures are from {time} and may be out of date.": "Os números de cota são de {time} e podem estar desatualizados.",
+  "{n} more accounts have no usage today": "Mais {n} contas não têm uso hoje",
+  "Hide {n} accounts without usage": "Ocultar {n} contas sem uso"
 }

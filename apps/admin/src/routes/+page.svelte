@@ -1,7 +1,10 @@
 <script lang="ts">
   import { REFRESH_STORAGE } from '$lib/refresh';
   import {
-    ModelDonut, RangeBar, RefreshControl, TokenTrendChart,
+    ModelDonut,
+    RangeBar,
+    RefreshControl,
+    TokenTrendChart,
     Card,
     CardGrid,
     EmptyState,
@@ -170,6 +173,7 @@
         nowMs: Date.now(),
         oauthAccounts: sources.oauthAccounts,
         keyAccounts: sources.keyAccounts,
+        readyConnections: sources.readyConnections,
         keys: sources.keys,
         requests: stats.total,
         errors: stats.errors,
@@ -389,7 +393,11 @@
       {#snippet trailing()}
         <!-- Refresh now + auto-refresh cadence; icon-only on phones. Re-runs the loader,
              covering stats, comparisons, charts, and the recent requests in one pass. -->
-        <RefreshControl {...REFRESH_STORAGE} onRefresh={() => invalidateAll()} onAutoRefresh={autoRefresh} />
+        <RefreshControl
+          {...REFRESH_STORAGE}
+          onRefresh={() => invalidateAll()}
+          onAutoRefresh={autoRefresh}
+        />
       {/snippet}
     </RangeBar>
   {/snippet}
