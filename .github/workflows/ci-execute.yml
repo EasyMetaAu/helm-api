@@ -1,0 +1,360 @@
+name: Helm isolated checks
+on:
+  workflow_call:
+permissions:
+  contents: read
+
+# Only the pinned worker may use the pools. There are no caller-supplied inputs.
+# GitHub composes the caller's PR name with verify, docker and e2e.
+jobs:
+  verify:
+    name: quality
+    timeout-minutes: 10
+    runs-on:
+      group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow_ref == 'EasyMetaAu/helm-api/.github/workflows/ci.yml@refs/heads/main' && 'ci-helm-main' || 'ci-helm-pr' }}
+      labels: [self-hosted, Linux, X64, helm-noble, "helm-${{ github.run_id }}-${{ github.run_attempt }}-verify"]
+    steps:
+      - &check_context
+        name: Require the canonical CI caller and event
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = EasyMetaAu/helm-api
+          test "$GITHUB_WORKFLOW_REF" = "EasyMetaAu/helm-api/.github/workflows/ci.yml@$GITHUB_REF"
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) [[ "$GITHUB_REF" =~ ^refs/pull/[0-9]+/merge$ ]] ;;
+            push) test "$GITHUB_REF" = refs/heads/main ;;
+            *) exit 1 ;;
+          esac
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify PR merge ref matches event head
+        if: github.event_name == 'pull_request'
+        env:
+          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" =~ ^refs/pull/[0-9]+/merge$ ]] || exit 1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          read -r base_sha actual_head_sha extra_parent <<<"$(git show -s --format='%P' HEAD)"
+          if [[ -z "${base_sha}" || -z "${actual_head_sha}" || -n "${extra_parent}" || "${actual_head_sha}" != "${EXPECTED_HEAD_SHA}" ]]; then
+            echo "::error::PR merge ref does not match the event head SHA"
+            exit 1
+          fi
+      - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Use a job-local pnpm store on main
+        if: github.event_name == 'push'
+        run: pnpm config set store-dir "$RUNNER_TEMP/helm-pnpm"
+      - name: Restore verified downloads in this PR guest
+        if: github.event_name == 'pull_request'
+        run: |
+          if [ -x /opt/restore-helm ]; then
+            /opt/restore-helm
+          fi
+      - run: pnpm install --frozen-lockfile
+        env:
+          npm_config_better_sqlite3_local_prebuilds: /home/runner/helm-native
+      # Tag-aware on EVERY commit: a follow-up main commit can become the release
+      # SHA after the version-bump commit's publisher was skipped as stale.
+      - name: Verify release client versions
+        timeout-minutes: 2
+        run: pnpm check:release-clients
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - run: pnpm typecheck
+        timeout-minutes: 2
+      - run: pnpm lint
+        timeout-minutes: 1
+      - run: pnpm build
+        timeout-minutes: 2
+
+  # Keep separate results so the gate can require success from each shard.
+  fast_1:
+    timeout-minutes: 8
+    runs-on:
+      group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow_ref == 'EasyMetaAu/helm-api/.github/workflows/ci.yml@refs/heads/main' && 'ci-helm-main' || 'ci-helm-pr' }}
+      labels: [self-hosted, Linux, X64, helm-noble, "helm-${{ github.run_id }}-${{ github.run_attempt }}-fast_1"]
+    env:
+      SHARD: 1/2
+    steps: &fast_steps
+      - *check_context
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify PR merge ref matches event head
+        if: github.event_name == 'pull_request'
+        env:
+          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" =~ ^refs/pull/[0-9]+/merge$ ]] || exit 1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          read -r base_sha actual_head_sha extra_parent <<<"$(git show -s --format='%P' HEAD)"
+          if [[ -z "${base_sha}" || -z "${actual_head_sha}" || -n "${extra_parent}" || "${actual_head_sha}" != "${EXPECTED_HEAD_SHA}" ]]; then
+            echo "::error::PR merge ref does not match the event head SHA"
+            exit 1
+          fi
+      - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Use a job-local pnpm store on main
+        if: github.event_name == 'push'
+        run: pnpm config set store-dir "$RUNNER_TEMP/helm-pnpm"
+      - name: Restore verified downloads in this PR guest
+        if: github.event_name == 'pull_request'
+        run: |
+          if [ -x /opt/restore-helm ]; then
+            /opt/restore-helm
+          fi
+      - run: pnpm install --frozen-lockfile
+        env:
+          npm_config_better_sqlite3_local_prebuilds: /home/runner/helm-native
+      # The shard containing admin-static.test.ts can change as files are added.
+      # Build its real SPA on both runners. Portal helpers need SvelteKit's tsconfig.
+      - name: Prepare Admin assets and Portal types
+        timeout-minutes: 2
+        run: |
+          pnpm --filter @helm/admin... build
+          pnpm --filter @helm/portal exec svelte-kit sync
+      - name: Run fast tests
+        timeout-minutes: 4
+        run: |
+          echo "Available CPUs: $(nproc)"
+          pnpm test:ci:fast --shard="$SHARD" --maxWorkers="$(nproc)"
+
+  fast_2:
+    timeout-minutes: 8
+    runs-on:
+      group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow_ref == 'EasyMetaAu/helm-api/.github/workflows/ci.yml@refs/heads/main' && 'ci-helm-main' || 'ci-helm-pr' }}
+      labels: [self-hosted, Linux, X64, helm-noble, "helm-${{ github.run_id }}-${{ github.run_attempt }}-fast_2"]
+    env:
+      SHARD: 2/2
+    steps: *fast_steps
+
+  store:
+    timeout-minutes: 8
+    runs-on:
+      group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow_ref == 'EasyMetaAu/helm-api/.github/workflows/ci.yml@refs/heads/main' && 'ci-helm-main' || 'ci-helm-pr' }}
+      labels: [self-hosted, Linux, X64, helm-noble, "helm-${{ github.run_id }}-${{ github.run_attempt }}-store"]
+    steps:
+      - *check_context
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify PR merge ref matches event head
+        if: github.event_name == 'pull_request'
+        env:
+          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" =~ ^refs/pull/[0-9]+/merge$ ]] || exit 1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          read -r base_sha actual_head_sha extra_parent <<<"$(git show -s --format='%P' HEAD)"
+          if [[ -z "${base_sha}" || -z "${actual_head_sha}" || -n "${extra_parent}" || "${actual_head_sha}" != "${EXPECTED_HEAD_SHA}" ]]; then
+            echo "::error::PR merge ref does not match the event head SHA"
+            exit 1
+          fi
+      - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Use a job-local pnpm store on main
+        if: github.event_name == 'push'
+        run: pnpm config set store-dir "$RUNNER_TEMP/helm-pnpm"
+      - name: Restore verified downloads in this PR guest
+        if: github.event_name == 'pull_request'
+        run: |
+          if [ -x /opt/restore-helm ]; then
+            /opt/restore-helm
+          fi
+      - run: pnpm install --frozen-lockfile
+        env:
+          npm_config_better_sqlite3_local_prebuilds: /home/runner/helm-native
+      - name: Run Store tests
+        timeout-minutes: 5
+        run: |
+          echo "Available CPUs: $(nproc)"
+          pnpm test:ci:store --maxWorkers="$(nproc)"
+
+  # End-to-end (Playwright) gate. Independent of `verify`/`docker` (no `needs`) so
+  # the jobs run in parallel and don't block one another. The e2e webServers run
+  # the gateway via tsx against SOURCE + a fully offline deterministic mock
+  # upstream (no network, fixed worker interval), so the suite is hermetic. Only
+  # admin.spec drives a real browser; the rest use Playwright's HTTP request
+  # context. Use separate disposable PR and main pools: shared runners
+  # have exhausted browser-install budgets and timing-sensitive queue/worker tests.
+  # The disposable browser image must include Chromium's system libraries.
+  e2e:
+    name: e2e
+    timeout-minutes: 10
+    runs-on:
+      group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow_ref == 'EasyMetaAu/helm-api/.github/workflows/ci.yml@refs/heads/main' && 'ci-helm-main' || 'ci-helm-pr' }}
+      labels: [self-hosted, Linux, X64, helm-noble, helm-browser, "helm-${{ github.run_id }}-${{ github.run_attempt }}-e2e"]
+    steps:
+      - *check_context
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify PR merge ref matches event head
+        if: github.event_name == 'pull_request'
+        env:
+          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" =~ ^refs/pull/[0-9]+/merge$ ]] || exit 1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          read -r base_sha actual_head_sha extra_parent <<<"$(git show -s --format='%P' HEAD)"
+          if [[ -z "${base_sha}" || -z "${actual_head_sha}" || -n "${extra_parent}" || "${actual_head_sha}" != "${EXPECTED_HEAD_SHA}" ]]; then
+            echo "::error::PR merge ref does not match the event head SHA"
+            exit 1
+          fi
+      - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Use a job-local pnpm store on main
+        if: github.event_name == 'push'
+        run: pnpm config set store-dir "$RUNNER_TEMP/helm-pnpm"
+      - name: Restore verified downloads in this PR guest
+        if: github.event_name == 'pull_request'
+        run: |
+          if [ -x /opt/restore-helm ]; then
+            /opt/restore-helm
+          fi
+      - run: pnpm install --frozen-lockfile
+        env:
+          npm_config_better_sqlite3_local_prebuilds: /home/runner/helm-native
+      # The e2e webServer runs the gateway via tsx, which resolves @helm/core and
+      # @helm/shared to their built dist (not src) — a fresh checkout has none, so
+      # build first. admin.spec also serves apps/admin/build.
+      - run: pnpm build
+      - name: Install Playwright Chromium (admin.spec drives a real browser)
+        run: PLAYWRIGHT_BROWSERS_PATH="${RUNNER_TEMP}/helm-playwright" pnpm --filter @helm/gateway exec playwright install chromium
+      - run: PLAYWRIGHT_BROWSERS_PATH="${RUNNER_TEMP}/helm-playwright" pnpm test:e2e
+
+  # Builds and smoke-tests the real gateway Docker image (docs/10). Kept fully
+  # independent of `verify` (no `needs`) so the unit gates run on their own and
+  # neither job blocks the other.
+  docker:
+    name: docker
+    # Cold self-hosted builds have twice spent ~8 minutes inside pnpm's bounded
+    # npm-registry retries before the image could reach its smoke-test steps.
+    timeout-minutes: 12
+    runs-on:
+      group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow_ref == 'EasyMetaAu/helm-api/.github/workflows/ci.yml@refs/heads/main' && 'ci-helm-main' || 'ci-helm-pr' }}
+      labels: [self-hosted, Linux, X64, helm-noble, helm-rootless, "helm-${{ github.run_id }}-${{ github.run_attempt }}-docker"]
+    steps:
+      - *check_context
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify PR merge ref matches event head
+        if: github.event_name == 'pull_request'
+        env:
+          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" =~ ^refs/pull/[0-9]+/merge$ ]] || exit 1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          read -r base_sha actual_head_sha extra_parent <<<"$(git show -s --format='%P' HEAD)"
+          if [[ -z "${base_sha}" || -z "${actual_head_sha}" || -n "${extra_parent}" || "${actual_head_sha}" != "${EXPECTED_HEAD_SHA}" ]]; then
+            echo "::error::PR merge ref does not match the event head SHA"
+            exit 1
+          fi
+      - name: Build gateway image
+        # Inject build info (docs/10) so GET /version reports real values instead
+        # of "unknown": app version from package.json, the commit, and a UTC stamp.
+        run: |
+          built=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          echo "CI_BUILT_AT=$built" >> "$GITHUB_ENV"
+          # The guest forwards npm TLS unchanged. BuildKit proxy arguments stay out of the runtime image.
+          docker build -t helm-api:ci \
+            --add-host registry.npmjs.org:10.0.2.15 \
+            --build-arg HTTP_PROXY=http://10.0.2.2:3128 \
+            --build-arg HTTPS_PROXY=http://10.0.2.2:3128 \
+            --build-arg HELM_VERSION="$(node -p "require('./package.json').version")" \
+            --build-arg HELM_GIT_SHA="$(git rev-parse --short HEAD)" \
+            --build-arg HELM_BUILT_AT="$built" \
+            .
+      - name: Run container with required env
+        # The first-run setup link contains a private token. Never capture container logs.
+        run: |
+          docker run -d --name helm-ci --pull=never --log-driver none \
+            -p 127.0.0.1:8080:8080 \
+            -e DEEPSEEK_API_KEY=sk-ci-smoke-test \
+            helm-api:ci
+      - name: Wait for /healthz to report first-run readiness
+        run: |
+          set -o pipefail
+          for i in $(seq 1 30); do
+            if curl --max-time 1 -fs http://127.0.0.1:8080/healthz | node -e '
+              const h = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+              if (h.status !== "setup_required" || h.ready !== true || h.checks?.setup !== "required") process.exit(1);
+            ' 2>/dev/null; then
+              echo "setup ready after ${i}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::gateway setup did not become ready"
+          docker inspect -f 'status={{.State.Status}} exit={{.State.ExitCode}}' helm-ci
+          exit 1
+      - name: Verify /version reports injected build info
+        run: |
+          set -eo pipefail
+          expected=$(node -p "require('./package.json').version")
+          curl --max-time 5 -fsS http://127.0.0.1:8080/version | node -e '
+            const v = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            if (v.version !== process.argv[1] || v.gitSha !== process.argv[2] || v.builtAt !== process.env.CI_BUILT_AT) process.exit(1);
+          ' "$expected" "$(git rev-parse --short HEAD)" 2>/dev/null
+      - name: Stop container
+        if: always()
+        continue-on-error: true
+        run: docker stop helm-ci && docker rm helm-ci
+
+  verify_gate:
+    name: verify
+    if: always()
+    needs: [verify, fast_1, fast_2, store]
+    runs-on:
+      group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow_ref == 'EasyMetaAu/helm-api/.github/workflows/ci.yml@refs/heads/main' && 'ci-helm-main' || 'ci-helm-pr' }}
+      labels: [self-hosted, Linux, X64, helm-noble, "helm-${{ github.run_id }}-${{ github.run_attempt }}-verify_gate"]
+    steps:
+      - *check_context
+      - name: Require verification, both fast shards and Store tests
+        env:
+          VERIFY_RESULT: ${{ needs.verify.result }}
+          FAST_1_RESULT: ${{ needs.fast_1.result }}
+          FAST_2_RESULT: ${{ needs.fast_2.result }}
+          STORE_RESULT: ${{ needs.store.result }}
+        run: '[[ "${VERIFY_RESULT}" == "success" && "${FAST_1_RESULT}" == "success" && "${FAST_2_RESULT}" == "success" && "${STORE_RESULT}" == "success" ]]'
+
+  core_ci:
+    name: Core CI
+    if: always()
+    needs: [verify_gate, e2e, docker]
+    runs-on:
+      group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow_ref == 'EasyMetaAu/helm-api/.github/workflows/ci.yml@refs/heads/main' && 'ci-helm-main' || 'ci-helm-pr' }}
+      labels: [self-hosted, Linux, X64, helm-noble, "helm-${{ github.run_id }}-${{ github.run_attempt }}-core_ci"]
+    steps:
+      - *check_context
+      - name: Require every essential CI boundary
+        env:
+          VERIFY_RESULT: ${{ needs.verify_gate.result }}
+          E2E_RESULT: ${{ needs.e2e.result }}
+          DOCKER_RESULT: ${{ needs.docker.result }}
+        run: '[[ "${VERIFY_RESULT}" == "success" && "${E2E_RESULT}" == "success" && "${DOCKER_RESULT}" == "success" ]]'

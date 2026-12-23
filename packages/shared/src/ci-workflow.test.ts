@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, "../../..");
 const ciPath = resolve(repoRoot, ".github/workflows/ci.yml");
+const workerPath = resolve(repoRoot, ".github/workflows/ci-execute.yml");
 const publishPath = resolve(repoRoot, ".github/workflows/publish.yml");
 const vitestConfigRaw = readFileSync(resolve(repoRoot, "vitest.config.ts"), "utf8");
 const packageJson = JSON.parse(readFileSync(resolve(repoRoot, "package.json"), "utf8")) as {
@@ -32,7 +33,23 @@ function stepBlock(raw: string, name: string): string {
 }
 
 describe("CI workflow", () => {
-  const raw = readFileSync(ciPath, "utf8");
+  const caller = readFileSync(ciPath, "utf8");
+  const raw = readFileSync(workerPath, "utf8");
+
+  it("calls only the approved worker and preserves the required check prefix", () => {
+    expect(caller.slice(caller.indexOf("jobs:")).trim()).toBe(
+      "jobs:\n  checks:\n    name: PR\n    uses: EasyMetaAu/helm-api/.github/workflows/ci-execute.yml@22f1f75a1b6bc22a918c041a4cfc638efd024b0c",
+    );
+    expect(raw).toContain("on:\n  workflow_call:");
+    expect(raw).toContain("name: quality");
+    expect(raw).toContain(
+      'test "$GITHUB_WORKFLOW_REF" = "EasyMetaAu/helm-api/.github/workflows/ci.yml@$GITHUB_REF"',
+    );
+    expect(raw.match(/^ {6}- [*&]check_context$/gm)).toHaveLength(7);
+    expect(raw.match(/test "\$\(git rev-parse HEAD\)" = "\$GITHUB_SHA"/g)).toHaveLength(5);
+    expect(caller).toContain("contents: read");
+    expect(caller).not.toMatch(/^\s+[a-z-]+:\s*write$/m);
+  });
 
   it("runs the four quality gates: typecheck, lint, test, build", () => {
     for (const gate of ["pnpm typecheck", "pnpm lint", "pnpm test", "pnpm build"]) {
@@ -74,9 +91,9 @@ describe("CI workflow", () => {
   });
 
   it("runs read-only pull request checks and still tests main pushes", () => {
-    expect(raw).toMatch(/^ {2}pull_request:/m);
-    expect(raw).not.toContain("pull_request_target");
-    expect(raw).toMatch(/branches:\s*\[main\]/);
+    expect(caller).toMatch(/^ {2}pull_request:/m);
+    expect(caller).not.toContain("pull_request_target");
+    expect(caller).toMatch(/branches:\s*\[main\]/);
   });
 
   it("keeps CI permissions explicitly read-only", () => {
@@ -118,6 +135,19 @@ describe("CI workflow", () => {
     expect(raw).toContain("docker stop");
   });
 
+  it("keeps first-run tokens out of job logs and checks all build fields", () => {
+    const docker = jobBlock(raw, "docker");
+    expect(docker).toContain("--log-driver none");
+    expect(docker).toContain("-p 127.0.0.1:8080:8080");
+    expect(docker).not.toContain("docker logs");
+    expect(docker).not.toContain('echo "$body"');
+    expect(docker).toContain('h.status !== "setup_required"');
+    expect(docker).toContain("h.ready !== true");
+    expect(docker).toContain("v.version !== process.argv[1]");
+    expect(docker).toContain("v.gitSha !== process.argv[2]");
+    expect(docker).toContain("v.builtAt !== process.env.CI_BUILT_AT");
+  });
+
   it("keeps the docker job independent so the unit gates run on their own", () => {
     // The docker job must NOT block the four quality gates: no `needs: verify`
     // (or any needs) chaining it onto the unit-gate job.
@@ -143,14 +173,30 @@ describe("CI workflow", () => {
       expect(checkout).not.toContain("allow-unsafe-pr-checkout");
       expect(checkout).not.toMatch(/^\s+ref:/m);
       expect(checkout).toContain("github.event.pull_request.head.sha");
-      if (name === "docker") expect(job).toContain("github.event_name == 'push' &&");
-      else expect(job).toContain("runs-on: ubuntu-24.04");
+      expect(checkout).toContain("persist-credentials: false");
     }
+  });
+
+  it("routes all eight checks to dedicated disposable PR or main groups", () => {
+    const jobs = ["verify", "fast_1", "fast_2", "store", "e2e", "docker", "verify_gate", "core_ci"];
+    expect(raw.match(/^ {4}runs-on:/gm)).toHaveLength(jobs.length);
+    for (const name of jobs) {
+      const job = jobBlock(raw, name);
+      const extra = name === "docker" ? ", helm-rootless" : name === "e2e" ? ", helm-browser" : "";
+      const target = [
+        "    runs-on:",
+        "      group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow_ref == 'EasyMetaAu/helm-api/.github/workflows/ci.yml@refs/heads/main' && 'ci-helm-main' || 'ci-helm-pr' }}",
+        `      labels: [self-hosted, Linux, X64, helm-noble${extra}, "helm-\${{ github.run_id }}-\${{ github.run_attempt }}-${name}"]`,
+      ].join("\n");
+      expect(job).toContain(`${target}\n`);
+    }
+    expect(raw).not.toContain("/home/runner/_work/.pnpm-store");
+    expect(raw).not.toContain("ubuntu-24.04");
   });
 
   it("uses native GitHub checks and requires both fast and Store suites for PR / verify", () => {
     const verify = jobBlock(raw, "verify_gate");
-    expect(verify).toContain("name: PR / verify");
+    expect(verify).toContain("name: verify");
     expect(verify).toContain("needs: [verify, fast_1, fast_2, store]");
     expect(verify).toContain("if: always()");
     for (const name of ["verify", "fast_1", "fast_2", "store"])
@@ -158,8 +204,8 @@ describe("CI workflow", () => {
     expect(verify).toContain(
       '[[ "${VERIFY_RESULT}" == "success" && "${FAST_1_RESULT}" == "success" && "${FAST_2_RESULT}" == "success" && "${STORE_RESULT}" == "success" ]]',
     );
-    expect(jobBlock(raw, "e2e")).toContain("name: PR / e2e");
-    expect(jobBlock(raw, "docker")).toContain("name: PR / docker");
+    expect(jobBlock(raw, "e2e")).toContain("name: e2e");
+    expect(jobBlock(raw, "docker")).toContain("name: docker");
     expect(raw).not.toContain("/check-runs");
   });
 
@@ -173,6 +219,20 @@ describe("CI workflow", () => {
     expect(core).not.toContain("actions/checkout@");
   });
 
+  it("keeps the local seed PR-only and always installs with the frozen lock", () => {
+    expect(
+      raw.match(
+        /if: github.event_name == 'pull_request'\n +run: \|\n +if \[ -x \/opt\/restore-helm \]; then/g,
+      ),
+    ).toHaveLength(4);
+    expect(
+      raw.match(/\n +\/opt\/restore-helm\n +fi\n +- run: pnpm install --frozen-lockfile\n/g),
+    ).toHaveLength(4);
+    expect(
+      raw.match(/npm_config_better_sqlite3_local_prebuilds: \/home\/runner\/helm-native/g),
+    ).toHaveLength(4);
+  });
+
   it("disables package-manager caching explicitly without enabling pnpm cache", () => {
     expect(raw.match(/package-manager-cache:\s*false/g)).toHaveLength(4);
     expect(raw).not.toMatch(/^\s+cache:\s*(?:pnpm|true)\s*$/m);
@@ -180,11 +240,15 @@ describe("CI workflow", () => {
 });
 
 describe("release workflow policy", () => {
-  const ciRaw = readFileSync(ciPath, "utf8");
+  const ciRaw = [ciPath, workerPath].map((path) => readFileSync(path, "utf8")).join("\n");
   const publishRaw = readFileSync(publishPath, "utf8");
 
   it("pins every external action and reusable workflow to an approved full commit SHA", () => {
     const expectedPins = new Map([
+      [
+        "EasyMetaAu/helm-api/.github/workflows/ci-execute.yml",
+        "22f1f75a1b6bc22a918c041a4cfc638efd024b0c",
+      ],
       ["actions/checkout", "9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"],
       ["actions/setup-node", "820762786026740c76f36085b0efc47a31fe5020"],
       ["pnpm/action-setup", "0ebf47130e4866e96fce0953f49152a61190b271"],
