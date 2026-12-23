@@ -1,7 +1,9 @@
 // The admin Memory page's view state, kept in the URL so a refresh, back/forward and a
 // copied link restore the same view. Two levels:
 //
-//   /memory                      the list, on the Scope tab or (?tab=key) the Key tab
+//   /memory                      the list: spaces, then the keys (?keys=all shows every key,
+//                                the default only those with memory on)
+//        &mcp=<tab>              the "Connect via MCP" guide, open on that tab
 //   /memory?scope=<scopeId>      one scope's page   (or ?key=<keyId> for one key's page)
 //        &q=<text>&status=<s>    its facts filter (search text, status; Active is the default)
 //
@@ -9,6 +11,10 @@
 import type { FactStatusFilter } from '$lib/api/memory.js';
 
 export type MemoryTab = 'scope' | 'key';
+/** Which keys the list shows: the ones with memory on (default) or every key. */
+export type KeysFilter = 'on' | 'all';
+export const MCP_TABS = ['chatgpt', 'claude', 'codex', 'json', 'curl'] as const;
+export type McpTab = (typeof MCP_TABS)[number];
 
 /** One memory scope: the account plus the optional project / resource / thread levels. */
 export interface SelectedScope {
@@ -33,6 +39,10 @@ export interface MemoryQuery {
   add: boolean;
   /** The id of the fact whose edit dialog is open on a record page (`?fact=<id>`). */
   fact: string | null;
+  /** The keys list filter (`?keys=all`); the default is the keys with memory on. */
+  keys: KeysFilter;
+  /** The MCP guide is open on this tab (`?mcp=claude`); the list page only. */
+  mcp: McpTab | null;
 }
 
 const SEPARATOR = '|';
@@ -84,7 +94,16 @@ export function parseMemoryQuery(sp: URLSearchParams): MemoryQuery {
   const record = key !== null || scope !== null;
   const fact = record ? sp.get('fact')?.trim() || null : null;
   const add = record && fact === null && sp.get('add') === '1';
-  return { tab, scope, key, search: sp.get('q')?.trim() ?? '', status, add, fact };
+  const keys: KeysFilter = sp.get('keys') === 'all' ? 'all' : 'on';
+  const mcpParam = sp.get('mcp');
+  // A link with `?mcp=` always opens the guide. A tab name that is not known (an old or
+  // mistyped link) opens it on the first tab, never silently on nothing.
+  const mcp = record
+    ? null
+    : mcpParam === null
+      ? null
+      : (MCP_TABS.find((value) => value === mcpParam) ?? MCP_TABS[0]);
+  return { tab, scope, key, search: sp.get('q')?.trim() ?? '', status, add, fact, keys, mcp };
 }
 
 export function memorySearch(query: MemoryQuery): string {
@@ -98,6 +117,9 @@ export function memorySearch(query: MemoryQuery): string {
     if (query.status !== 'active') qs.set('status', query.status);
     if (query.fact) qs.set('fact', query.fact);
     else if (query.add) qs.set('add', '1');
+  } else {
+    if (query.keys === 'all') qs.set('keys', 'all');
+    if (query.mcp) qs.set('mcp', query.mcp);
   }
   return qs.toString();
 }

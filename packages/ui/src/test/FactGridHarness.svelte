@@ -4,10 +4,12 @@
   let {
     layout = 'grid',
     min,
+    alignLabels,
     items,
   }: {
     layout?: 'grid' | 'rows';
     min?: string;
+    alignLabels?: boolean;
     items?: Array<{
       label: string;
       value?: string | number | null;
@@ -38,6 +40,7 @@
 <FactGrid
   {layout}
   {min}
+  {alignLabels}
   copyLabel="Copy"
   testid="facts-under-test"
   items={(items ?? defaults).map(({ withContent, ...item }) =>

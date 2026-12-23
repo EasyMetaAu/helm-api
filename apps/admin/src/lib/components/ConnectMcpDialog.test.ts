@@ -53,7 +53,61 @@ describe('ConnectMcpDialog', () => {
     // ChatGPT uses OAuth, not a bearer key — the copy block is the bare URL, and
     // the prose explains the login flow rather than a header.
     expect(url).not.toContain('Bearer');
-    expect(screen.getByText(/Authentication: choose OAuth/i)).toBeInTheDocument();
+    // The steps are a numbered list, one action each.
+    const steps = within(screen.getByTestId('mcp-steps')).getAllByRole('listitem');
+    expect(steps).toHaveLength(5);
+    expect(steps[2]).toHaveTextContent(/choose OAuth/i);
+  });
+
+  it('says in one line what the guide is for, without the developer words', () => {
+    setup();
+    expect(
+      screen.getByText(
+        'Let ChatGPT, Claude Code and other tools look up and save the memory kept here.',
+      ),
+    ).toBeInTheDocument();
+    const text = screen.getByRole('dialog').textContent ?? '';
+    expect(text).not.toMatch(/reflection|bare origin|streamable|transport|memory_add|remembered/i);
+  });
+
+  it('names what each code block is: server address, terminal command, config file', async () => {
+    setup();
+    expect(screen.getByText('Server address')).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole('tab', { name: /claude code/i }));
+    expect(screen.getByText('Terminal command')).toBeInTheDocument();
+    expect(screen.queryByText('mcp-chatgpt')).toBeNull();
+    await fireEvent.click(screen.getByRole('tab', { name: /^json$/i }));
+    expect(screen.getByText('Config file')).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole('tab', { name: /^curl$/i }));
+    expect(screen.getByText('Terminal command')).toBeInTheDocument();
+  });
+
+  it('copies with the shared secondary button', () => {
+    setup();
+    expect(screen.getAllByRole('button', { name: /^copy$/i })[0].className).toContain(
+      'btn-secondary',
+    );
+  });
+
+  it('keeps the protocol notes and the two gateway settings in ONE folded "Can’t connect?"', async () => {
+    setup();
+    const toggle = screen.getByRole('button', { name: /can.t connect/i });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText(/memory\.mcp\.enabled/)).toBeNull();
+    await fireEvent.click(toggle);
+    expect(screen.getByText(/memory\.mcp\.enabled/)).toBeInTheDocument();
+    expect(screen.getByText(/memory\.mcp\.oauth\.enabled/)).toBeInTheDocument();
+    expect(screen.getByText(/no \/v1/i)).toBeInTheDocument();
+  });
+
+  it('starts on the tab it is given, and reports a tab change so the page can put it in the URL', async () => {
+    const onclose = vi.fn();
+    const ontabchange = vi.fn();
+    render(ConnectMcpDialog, { onclose, tab: 'codex', ontabchange });
+    expect(screen.getByRole('tab', { name: /codex/i })).toHaveAttribute('aria-selected', 'true');
+    await fireEvent.click(screen.getByRole('tab', { name: /^curl$/i }));
+    expect(ontabchange).toHaveBeenCalledWith('curl');
+    expect(screen.getByRole('tab', { name: /^curl$/i })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('registers /mcp on the BARE origin via the Claude Code tab (no /v1)', async () => {
@@ -68,7 +122,7 @@ describe('ConnectMcpDialog', () => {
 
   it('renders the JSON config tab with type "http" and the bearer header', async () => {
     setup();
-    await fireEvent.click(screen.getByRole('tab', { name: /json config/i }));
+    await fireEvent.click(screen.getByRole('tab', { name: /^json$/i }));
     const snippet = screen.getByTestId('snippet-mcp-json').textContent ?? '';
     expect(snippet).toContain('"mcpServers"');
     expect(snippet).toContain('"type": "http"');
@@ -112,7 +166,7 @@ describe('ConnectMcpDialog', () => {
     expect(screen.getByTestId('snippet-mcp-claude').textContent ?? '').not.toContain(
       '<your-helm-key>',
     );
-    await fireEvent.click(screen.getByRole('tab', { name: /json config/i }));
+    await fireEvent.click(screen.getByRole('tab', { name: /^json$/i }));
     expect(screen.getByTestId('snippet-mcp-json').textContent ?? '').toContain(KEY);
     expect(screen.getByTestId('connect-secret-note')).toBeInTheDocument();
   });
@@ -137,25 +191,26 @@ describe('ConnectMcpDialog', () => {
     const header = within(dialog).getByTestId('modal-header');
     const body = within(dialog).getByTestId('modal-body');
     const footer = within(dialog).getByTestId('modal-footer');
-    expect(dialog.className).toMatch(/h-\[min\(46rem/);
+    // One height for every tab, lower than the default so the ChatGPT tab (the longest, with
+    // the notes closed) just fits; the opened notes scroll inside the body.
+    expect(dialog.className).toMatch(/\bh-\[min\(\d+rem,calc\(100dvh-2rem\)\)\]/);
+    expect(dialog.className).not.toMatch(/h-\[min\(46rem/);
     expect(header).toContainElement(screen.getByRole('tablist'));
     expect(within(footer).getByRole('button', { name: 'Close' })).toBeInTheDocument();
     expect(body).toContainElement(screen.getByTestId('snippet-mcp-chatgpt'));
     expect(body.className).toContain('overflow-y-auto');
-    // Switching tabs never adds a second scrollbar.
+    // Switching tabs, or opening the notes, never adds a second scrollbar.
     await fireEvent.click(screen.getByRole('tab', { name: /^curl$/i }));
-    expect(body.querySelectorAll('.overflow-auto, .overflow-y-auto, [class*="max-h-"]')).toHaveLength(
-      0,
-    );
+    await fireEvent.click(screen.getByRole('button', { name: /can.t connect/i }));
+    expect(
+      body.querySelectorAll('.overflow-auto, .overflow-y-auto, [class*="max-h-"]'),
+    ).toHaveLength(0);
   });
 
-  it('exposes ChatGPT, Claude Code, JSON config, Codex and curl tabs', () => {
+  it('shows the tabs by the tool name only, in the order ChatGPT, Claude Code, Codex, JSON, curl', () => {
     setup();
-    expect(screen.getByRole('tab', { name: /chatgpt/i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /claude code/i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /json config/i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /codex/i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /^curl$/i })).toBeInTheDocument();
+    const names = screen.getAllByRole('tab').map((tab) => tab.textContent?.trim());
+    expect(names).toEqual(['ChatGPT', 'Claude Code', 'Codex', 'JSON', 'curl']);
   });
 
   it('does not falsely flip to "Copied" when the Clipboard API is unavailable', async () => {

@@ -274,6 +274,13 @@ describe("ui layout guard: hard zero", () => {
     expect(hits, "Mark a selected item with bg-neutral-soft (see helm.css), never an ink border.").toEqual([]);
   });
 
+  it("hides the browser's own clear control on every search input (the blue ×)", () => {
+    const css = readFileSync(join(root, "packages/ui/src/styles/helm.css"), "utf8");
+    const rule = /input\[type=['"]search['"]\]::-webkit-search-cancel-button\s*\{([^}]*)\}/.exec(css);
+    expect(rule, "helm.css must hide ::-webkit-search-cancel-button for input[type='search']").not.toBeNull();
+    expect(rule?.[1]).toMatch(/display:\s*none|appearance:\s*none/);
+  });
+
   it("scans admin, portal and the shared ui package, never a test file", () => {
     const files = scannedFiles();
     expect(files.some((f) => f.startsWith("apps/admin/src/"))).toBe(true);

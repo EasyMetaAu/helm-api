@@ -9,7 +9,7 @@
 // or raw enum values in anything a person reads.
 
 import type {
-  MemoryFactFormLabels,
+  MemoryFactDialogLabels,
   MemoryFactsLabels,
   MemoryStatsLabels,
   MemorySummaryLabels,
@@ -27,8 +27,8 @@ export function memoryStatsLabels($t: Tr): MemoryStatsLabels {
     factsUnit: $t("facts"),
     summary: $t("Summary updated"),
     summaryUnit: $t("times"),
-    conversations: $t("Recorded"),
-    conversationsUnit: $t("conversations"),
+    conversations: $t("Conversations"),
+    conversationsUnit: $t("recorded"),
     lastLearned: $t("Last learned"),
     nothingYet: $t("Nothing yet"),
     background: $t("Background work"),
@@ -41,12 +41,15 @@ export function memoryStatsLabels($t: Tr): MemoryStatsLabels {
 export function memorySummaryLabels($t: Tr): MemorySummaryLabels {
   return {
     title: $t("Project summary"),
-    meta: $t("Last updated {time} · updated {count} times"),
+    // Only the time: how many times it was rewritten is already in the numbers above.
+    meta: $t("Last updated {time}"),
     edit: $t("Edit"),
     delete: $t("Delete"),
     previous: $t("Earlier versions"),
     empty: $t("No summary yet"),
-    emptyHelp: $t("Helm writes one after a few conversations."),
+    emptyHelp: $t(
+      "Once enough conversation has been recorded, Helm writes one automatically.",
+    ),
     archived: $t("Archived"),
     loading: $t("Loading…"),
   };
@@ -58,11 +61,12 @@ export function memoryFactsLabels($t: Tr): MemoryFactsLabels {
     content: $t("Fact"),
     importance: $t("Importance"),
     status: $t("Status"),
+    time: $t("Updated"),
     menu: $t("More actions"),
     pinned: $t("Pinned"),
     importanceWords: {
       low: $t("Low"),
-      normal: $t("Moderate"),
+      normal: $t("Normal"),
       high: $t("High"),
     },
     statusWords: {
@@ -74,28 +78,31 @@ export function memoryFactsLabels($t: Tr): MemoryFactsLabels {
     sourceWords: {
       saved: $t("Added by hand"),
       correction: $t("Corrected"),
-      learned: $t("Learned from a conversation"),
       disabled: $t("Topic turned off"),
     },
   };
 }
 
-export function memoryFactFormLabels($t: Tr): MemoryFactFormLabels {
+export function memoryFactDialogLabels($t: Tr): MemoryFactDialogLabels {
   return {
+    addTitle: $t("Add fact"),
+    editTitle: $t("Edit fact"),
     subject: $t("Subject"),
     subjectPlaceholder: $t("e.g. favorite number"),
     subjectHelp: $t(
-      "A one-line topic. A newer fact on the same topic replaces this one.",
+      "A one-line subject. A newer fact on the same subject replaces this one.",
     ),
     subjectFixedHelp: $t(
-      "The topic decides whether a new fact replaces this one, so it cannot be changed.",
+      "The subject decides whether a new fact replaces this one, so it cannot be changed.",
     ),
+    subjectRequired: $t("Enter a subject."),
     text: $t("Fact"),
     textPlaceholder: $t("e.g. The user's favorite number is 42."),
+    textRequired: $t("Write the fact."),
     importance: $t("Importance"),
     importanceWords: {
       low: $t("Low"),
-      normal: $t("Moderate"),
+      normal: $t("Normal"),
       high: $t("High"),
     },
     status: $t("Status"),
@@ -107,6 +114,38 @@ export function memoryFactFormLabels($t: Tr): MemoryFactFormLabels {
     cancel: $t("Cancel"),
     add: $t("Add fact"),
     save: $t("Save changes"),
+    delete: $t("Delete fact"),
+    close: $t("Close"),
+  };
+}
+
+export function memoryDeleteLabels($t: Tr): {
+  cancel: string;
+  confirm: string;
+  close: string;
+} {
+  return {
+    cancel: $t("Cancel"),
+    confirm: $t("Delete"),
+    close: $t("Close"),
+  };
+}
+
+export function memorySummaryDialogLabels($t: Tr): {
+  title: string;
+  field: string;
+  help: string;
+  cancel: string;
+  save: string;
+  close: string;
+} {
+  return {
+    title: $t("Edit summary"),
+    field: $t("Summary text"),
+    help: $t("Separate paragraphs with a blank line."),
+    cancel: $t("Cancel"),
+    save: $t("Save changes"),
+    close: $t("Close"),
   };
 }
 
@@ -161,12 +200,13 @@ export function memoryTraceLabels($t: Tr): MemoryTraceLabels {
       skipped: $t("Skipped"),
       failed: $t("Failed"),
     },
-    rowThread: $t("How the conversation was recognized"),
+    rowThread: $t("Conversation"),
     rowFacts: $t("Facts"),
+    rowUsedFacts: $t("Facts used"),
     factsValue: $t("{candidates} considered, {used} used"),
-    rowTokens: $t("Extra input tokens"),
+    rowTokens: $t("Extra tokens"),
     tokensValue: $t("{tokens} tokens"),
-    rowInbound: $t("This conversation's text"),
+    rowInbound: $t("Conversation record"),
     rowWriteback: $t("Background tidy-up"),
     rowDegraded: $t("Note"),
     degraded: $t("Memory worked in a reduced way"),

@@ -269,6 +269,13 @@
   .input {
     @apply min-h-11 w-full rounded border border-slate-300 bg-surface px-2 py-1.5 text-base text-slate-900 transition-colors placeholder:text-slate-400 focus:border-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200 fine:min-h-0 fine:text-sm;
   }
+  /* A search box has no browser-drawn blue "×": it is off-style and only some browsers draw it.
+     Deleting the text clears the box; Escape clears it in the browsers that support it. */
+  input[type='search']::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+    appearance: none;
+    display: none;
+  }
   /* Compact variant of .input for inline/table use (per-key rate limits, the
      latency cap). Same border + focus ring as .input — ONLY the padding is
      tighter — so every text/number field shares one height + one focus state.
@@ -331,6 +338,13 @@
   }
   .field-help {
     @apply text-xs text-slate-500;
+  }
+  /* What is wrong with ONE field, right under it. The control itself turns red too. */
+  .field-error {
+    @apply text-xs text-danger-fg;
+  }
+  .input[aria-invalid='true'] {
+    @apply border-red-400 focus:border-red-400 focus:ring-red-100;
   }
   /* — Collapsible form section (optional cap groups in the key dialogs) —
      A native <details> styled as a bordered fold: clickable header row (title +
@@ -1297,6 +1311,18 @@
     grid-template-columns: repeat(auto-fit, minmax(var(--stat-min, 9rem), 1fr));
     gap: 1.25rem 2rem;
   }
+  /* In an untitled card (MemoryStats): the card is the frame, so no hairlines; the value is
+     section-sized so a number and a time share one size, and a unit stays on the value's line. */
+  .stat-strip[data-density='compact'] {
+    @apply border-y-0 py-0;
+    gap: 0.875rem 1rem;
+  }
+  .stat-strip[data-density='compact'] .stat-value {
+    @apply text-section;
+  }
+  .stat-strip[data-density='compact'] .stat-unit {
+    @apply ml-1.5;
+  }
   .stat-strip [data-tone='warn'] .stat-value {
     @apply text-warning-fg;
   }
@@ -1324,6 +1350,10 @@
   .fact-row[data-emphasis='true'] > .fact-value {
     @apply font-semibold text-ink;
   }
+  /* One label column for every row: the values start at one x even when a label is long. */
+  .fact-grid[data-labels='aligned'] .fact-row {
+    grid-template-columns: minmax(6rem, 10rem) minmax(0, 1fr);
+  }
   .fact-grid[data-layout='rows'] {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1333,15 +1363,11 @@
   }
 
   /* — Memory (admin + portal): the small shared pieces of the memory screens. —
-     `.subject-chip` is a fact's subject: a quiet neutral chip that WRAPS (a long subject
-     is never cut off with "…"). `.evidence-chip` is one source a request used ("fact · 1a2b3c4d
+     `.evidence-chip` is one source a request used ("fact · 1a2b3c4d
      · 3"); as a button it opens the source. `.card-link` is the one link of a whole card: its
      ::after covers the card, so the entire card is clickable while the title stays a real <a>
      (middle-click and copy-link work). The card must be positioned for that, which
      `.ui-card:has(.card-link)` does. */
-  .subject-chip {
-    @apply inline-block max-w-full rounded bg-neutral-soft px-2 py-0.5 text-body font-medium whitespace-normal text-ink-strong [overflow-wrap:anywhere];
-  }
   .evidence-chip {
     @apply inline-flex max-w-full items-center rounded border border-border-frame bg-surface px-2 py-1 text-caption text-ink-body [overflow-wrap:anywhere];
   }
@@ -1522,6 +1548,28 @@
   .ui-card[data-padding='none'] .cards-table-frame .cards-table thead th {
     @apply rounded-none;
   }
+  /* A table that stands edge to edge in a card lines up with the card's own title and toolbar
+     (24px, `--space-card`), not with the 12px cell padding: the first column starts and the
+     last column ends where the heading does. Stacked rows get the same inset through the row;
+     table cells through their first and last cell. */
+  .ui-card[data-padding='none'] .ui-data-table .cards-table tr {
+    padding-inline: calc(var(--space-card) - 0.75rem);
+  }
+  /* Header cells take their side padding here, not from a utility class, so the inset rules
+     below can win over it. */
+  .ui-data-table .cards-table thead th {
+    @apply px-3;
+  }
+  .ui-card[data-padding='none'] .ui-data-table .cards-table :is(th, td):first-child {
+    @apply table-mode:pl-[var(--space-card)];
+  }
+  .ui-card[data-padding='none'] .ui-data-table .cards-table :is(th, td):last-child {
+    @apply table-mode:pr-[var(--space-card)];
+  }
+  /* Nothing to list yet: the same inset, and room to breathe. */
+  .ui-card[data-padding='none'] [data-ui='empty-state'] {
+    padding: 2.5rem var(--space-card);
+  }
   /* A column marked `hideBelow` disappears while the FRAME is narrower than that. Same
      specificity as `.cards-table td`, declared later, so it wins. */
   @container ui-table (width < 40rem) {
@@ -1543,6 +1591,11 @@
      The primary cell is line one; every other cell flows inline on line two, the
      row menu last. Captions are dropped (the values explain themselves). */
   @container ui-table (width < 60rem) {
+    /* A block, not a table box: a table grows to its longest unbreakable name and the frame
+       would then scroll sideways by a few pixels. */
+    .ui-data-table.phone-lines .cards-table {
+      @apply block;
+    }
     .ui-data-table.phone-lines .cards-table tr {
       @apply flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2;
     }
@@ -1552,7 +1605,8 @@
     .ui-data-table.phone-lines .cards-table td::before {
       @apply hidden;
     }
-    .ui-data-table.phone-lines .cards-table td:first-child {
+    .ui-data-table.phone-lines .cards-table td:first-child,
+    .ui-data-table.phone-lines .cards-table td[data-wide='true'] {
       @apply basis-full;
     }
     .ui-data-table.phone-lines .cards-table td:empty,
@@ -1584,8 +1638,31 @@
       .cards-table
       tr:has(> td:first-child [data-row-identity])
       > td:not([data-label]) {
-      @apply absolute top-0 right-1 m-0;
+      @apply absolute top-0 m-0 fine:top-1;
+      right: var(--space-card);
     }
+  }
+  @container ui-table (width < 60rem) {
+    .ui-card[data-padding='none'] .ui-data-table.phone-lines .cards-table tr {
+      padding-inline: var(--space-card);
+      padding-block: 0.75rem;
+    }
+  }
+  /* Rows of text (the facts list): every cell starts on the row's first line, and the ⋯ button
+     is centred on that line instead of hanging below it. */
+  .ui-data-table[data-valign='top'] .cards-table td {
+    @apply table-mode:align-top;
+  }
+  .ui-data-table[data-valign='top'] .cards-table td .menu-trigger {
+    @apply table-mode:-my-3 table-mode:fine:-my-2;
+  }
+  /* Skeleton rows: the loading shape of a table inside a card that owns its edges. */
+  .skeleton-rows {
+    @apply flex flex-col;
+  }
+  .skeleton-row {
+    @apply flex flex-col gap-2 border-t border-border-hair py-4 first:border-t-0;
+    padding-inline: var(--space-card);
   }
   /* A row can be marked as the answer (the shared selected surface) or as ruled out (muted text). */
   .ui-data-table tr[data-tone='selected'] {

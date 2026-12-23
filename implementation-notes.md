@@ -5,6 +5,29 @@
 >
 > **体积控制规则（必须遵守）**：本文件只保留**最近 10 条**可追踪记录。完整原文可经 git history 回溯。
 
+## 2026-12-23 · 记忆界面第二轮打磨（docs/08、Portal，纯 UI）
+
+在记忆重做之后逐项消除对齐、重复和文案问题（评审列的 D1–D14）。没有改任何 API、网关或存储行为。
+
+- **卡片内边缘一致**：`padding="none"` 的卡片里，表格第一列/最后一列的内边距等于 `--space-card`。`DataTable` 表头的 `px-3` 从类名移到 helm.css，否则 Tailwind 工具类的优先级压过这条规则，表头和单元格对不齐。
+- **`wide` 列真正生效**：带 `wide: true` 的列（空间摘要、事实内容）显式 `whitespace-normal`；此前 td 的 `table-mode:whitespace-nowrap` 会把整行撑到约 5000px。事实内容改用 `overflow-wrap:anywhere`，长主题在 390px 下不再把行撑出卡片。
+- **统计带**：`MemoryStats`（`StatStrip density="compact"`）在卡片里由调用方给出 `--space-card` 内边距，列间距收到 1rem，数字和时间同一字号，单位不折行（D3）；Admin 列表/空间页、密钥页、Portal 记忆页、Portal 我的密钥五处共用同一组件。
+- **Portal 记忆页页眉说明**换成一句话「Read, correct or delete what Helm remembered.」；原句（谁能看到这些事实）与开关卡里的共用说明重复（D13）。
+- **运行详情**：在卡片里去掉 `Disclosure` 自带的上下边线（外层卡片就是边框），四个分组的列改用容器查询（`@3xl:` / `@7xl:`），零值行不显示；补齐了从未进入语言文件的 5 个键（`Could use memory`、`Actually used memory`、`Memory use`、`No waiting or stuck jobs`、`Times`），此前中英混排（D7）。
+- **总结编辑框**：`MemorySummaryDialog` 没有标签页或筛选，改用 `Modal fit` 按内容定高，文本区固定 `h-[min(22rem,50dvh)]`，不再满屏高下坠一大块空白；单测同步改为断言 fit。
+- **证据搜索命中行**：来源、时间、「已替换」之间统一用「·」，被替换的决定显示「开始 → 结束」，无时间的行没有多余的点。
+- **布局预算 e2e**：「memory scope page」此前打开一个不存在的空间，新加的 not-found 态让该用例失败；用例现在先 POST 一条事实造出真实空间（临时库），不再依赖 404 页面恰好满足布局预算。
+- **删除** 已无人使用的 `.subject-chip` 样式。
+- **i18n**：所有新增和修改的文案由人手逐语言写入（脚本只追加键、替换值），没有跑 `pnpm i18n:sync`（它依赖外部翻译服务）；中文之外的五种语言建议请母语者过一遍。
+
+**第二轮（评审 15 项）**：
+- **没加载出来就不下结论**：Portal 记忆页、Admin 列表页和空间页里，数字、总结、密钥、事实任何一块读取失败，都显示一句翻译好的话加「再试一次」，不再显示「还没有总结」「还没有记住事实」或空的密钥表。英文残留的根因：失败发生在语言文件还没载入时，`$t()` 在抛错那一刻就求值，得到的是英文键。现在失败只保存键（`problem()`），画到屏幕上时才翻译（`problemText()`）。
+- **请求详情的记忆块**：`inbound_status`、`memory_writeback_status`、`mode`、证据类型的值域直接取自 `MemoryDecisionSchema` 并由测试逐个核对；`thread_source` 和跳过原因的值域来自网关代码（`memory-scope.ts`、`inject.ts`），测试里按同一份清单核对。
+- **运行详情「没有来源的事实」**：这组数字数的是库里所有事实（含已替换、已删除），所以比页面上的「已记住」多。分组标题改成「全部事实（包括已替换和已删除的）」。没有改后端查询。
+- **MCP 对话框**：`?mcp=` 带了未知值时打开第一个标签页（以前静默什么也不显示）。标签只写工具名、顺序 ChatGPT、Claude Code、Codex、JSON、curl；`Modal` 新增 `height` 参数，这个对话框用 `34rem`，仍是固定高度、内容在里面滚动。
+- **取舍**：加载占位用 `StatStrip` 的 `placeholders` 画同样的栅格，而不是另做一套骨架，数字到达时卡片不会变高。搜索框的浏览器自带「×」在 helm.css 里对所有 `input[type=search]` 隐藏；清空靠删除文字或 Escape，没有另做清除按钮。
+- **配色规则**：进度条有颜色的部分永远表示「已用」（#1210 已把供应商额度条改回已用）；本轮没有新增进度条。
+
 ## 2026-12-23 · Sonnet 5.6 默认路由与计价（docs/04、05、07）
 
 Sonnet 5.5 请求沿用配置的家族别名。自动发现继续展示上游返回的型号，密钥限制仍按原始请求和出站候选执行。5.6 只支持自适应思考，移除请求顶层不兼容的 `between_tools`，保留历史签名和显式推理强度。未指定强度时沿用上游默认 medium。
@@ -38,6 +61,8 @@ ChatGPT 图片接口独立于文本目录。自动模式为已取得模型目录
 **评审后的修改**：额度详情显示已用百分比、不带秒、标题带账号名、底部有「关闭」；用量写「22 Token」，费用未知时连分隔点一起省略；账号详情不重复厂商名，每个厂商都只有一个账号时不画分组头；账号、厂商名与服务商名相同的细节行不重复；所有提供商相关文案统一「账号」（繁体「帳號」，记忆范围、登录用户自己的「账户」菜单和「整个账户」保留原义）；账号名按自然顺序排（Key 7 在 Key 10 前）；Card 头部只有一个图标按钮时不换行（`.ui-card-head:has(> .ui-card-actions > .btn-icon:only-child)`，有文字按钮的卡片行为不变）；手机行里用量和额度与账号名左对齐，⋯ 在名字那一行（只用 CSS 和账号单元上的 `data-row-identity`，未改 `DataTable`）；关闭额度详情后焦点回到行的 ⋯ 按钮。**总览**：环境变量密钥/免密钥且没有池账号的连接算正常账号（`readyConnections`，池里已有账号的连接不重复计），数量为 0 时不再显示「0 个账号正常」。**布局预算**：首屏有 KPI 统计条（`[data-ui=stat-strip]`，顶部在 600px 内）算作首屏内容，上限不变；新增「总览带清单」用例（提供商读取返回空配置）。
 
 **已知限制**：窄屏（390）手机行是靠 CSS 在不改 `DataTable` 的前提下排版的；若以后 `DataTable` 改了单元结构，需要同步 `helm.css` 里 `[data-row-identity]` 的规则。「{n} calls」在 n=1 时仍写作「1 calls」（原有文案键，未改复数）。
+
+---
 
 ## 2026-12-23 · 缩短 CI 等待时间，避免慢机器误报超时（docs/10、12）
 
@@ -80,15 +105,11 @@ PR 1 之后两个应用里还各有一份的组件，现在都只剩 `packages/u
 
 ---
 
-## 2026-12-23 · Portal 与 Admin 界面一致（PR 1：外壳、请求行、详情面包屑、我的密钥、总览、登录；docs/Portal）
-
-外壳、请求行、对话框框架、提示行现在各只有一份，放在 `@helm/ui`：`AppShell`（侧栏、顶栏、手机底栏、更多面板、进度条、骨架、面包屑）、`RequestRows`（Admin 的 `.recent-*` 行，Portal 变体不带密钥列、不带上游账号、不带会话）、`Modal`、`AttentionLine`。两个应用只保留适配层：Admin 的 `RecentRequests`、`Modal` 和 Portal 的 `PortalRequestRows`、`Modal` 只负责映射数据和注入已翻译的文案。`apps/portal/src/lib/shared-components.test.ts` 会在任一应用里再出现旧组件副本时失败。
-
-决定与偏离：(1) 登录页：admin 的登录页是网关渲染的 HTML（`admin-login.ts`），不是 SvelteKit 路由，所以 Portal 登录页复刻它的布局和文案；admin 登录页没有语言控件，Portal 把语言选择放在卡片下方。(2) Portal 请求行不再显示会话；会话在详情页里，`portal-requests.spec.ts` 的断言已改。(3) 请求详情页的返回链接改为顶栏面包屑「请求 › 请求详情」，`from` 参数保留；详情页各段落仍是 Portal 自己的组件（`RequestDetailView`），本 PR 只统一了外壳、对话框和面包屑，段落级共享（能力参数）留待后续。(4) 我的密钥页改成 Admin 密钥页的只读版（`?section=` 四段），Portal 接口不返回密钥名，标题固定为「我的密钥」；限速和并发未设置时写「跟随系统默认（不限）」，因为 Portal 看不到系统默认值本身。(5) 总览：不设预算时去掉底部「不限」条，预算用到 80% 起在标题下出现共享提示行，链接到「我的密钥」。(6) Admin 里没有被引用的旧 `RequestsTable.svelte` 仍保留（`cards-table.test.ts` 在引用它）。
 ---
 
 ## 更早历史总览
 
+2026-12-23 · Portal 与 Admin 界面一致（PR 1）：外壳、请求行、对话框和提示行只在 `@helm/ui` 留一份，应用只做数据映射和文案；Portal 登录页复刻网关渲染的 Admin 登录页；我的密钥是 Admin 密钥页的只读版；`shared-components.test.ts` 防止旧副本回流。
 2026-12-23 · 会话分段滚动保留，按磁盘余量和写入压力清理，临时接流沿用内部权限。
 2026-12-22 · 可追溯记忆保留写入来源和版本，SQLite v63、PostgreSQL v62 的升级与恢复见 [操作说明](docs/memory-evidence-guide.zh-CN.md)。请求列表和详情按脱敏的客户端枚举展示来源，旧记录保留 unknown。此前将 Admin 总览、供应商用量和请求详情改为画布与卡片布局，Portal 同步调整。
 2026-12-22 · 总览恢复「按模型的 Token」环形图（Admin + Portal）：列表兼作图例，环形图画列表折叠后的同一批行（前五名加「其他」），颜色由 `rankModels` 统一分配；共用 `ModelShare` 在 `@helm/ui`，环形图因依赖 LayerChart 仍由各应用的 `ModelDonut.svelte` 提供。宽屏（页面容器 ≥ 103rem）与趋势图并成显式的 `SectionRow`（约 3:2），layout-budget 只对它放行同行章节。没有做「悬停列表行高亮扇区」。

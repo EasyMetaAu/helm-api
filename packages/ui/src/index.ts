@@ -137,8 +137,11 @@ export type {
   MemoryFactsLabels,
   MemoryFactStatusFilter,
 } from './MemoryFactsTable.svelte';
-export { default as MemoryFactForm } from './MemoryFactForm.svelte';
-export type { MemoryFactFormLabels, MemoryFactValues } from './MemoryFactForm.svelte';
+export { default as MemoryFactDialog } from './MemoryFactDialog.svelte';
+export type { MemoryFactDialogLabels, MemoryFactValues } from './MemoryFactDialog.svelte';
+export { default as MemoryConfirmDelete } from './MemoryConfirmDelete.svelte';
+export { default as MemorySummaryDialog } from './MemorySummaryDialog.svelte';
+export { default as SkeletonRows } from './SkeletonRows.svelte';
 export { default as MemoryTrace } from './MemoryTrace.svelte';
 export type {
   MemoryEvidenceRef,

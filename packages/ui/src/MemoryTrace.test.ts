@@ -22,6 +22,7 @@ const labels = {
   writeback: { queued: 'Queued', skipped: 'Skipped' },
   rowThread: 'How the conversation was recognized',
   rowFacts: 'Facts',
+  rowUsedFacts: 'Facts used',
   factsValue: '{candidates} considered, {used} used',
   rowTokens: 'Extra input tokens',
   tokensValue: '{tokens} tokens',
@@ -111,6 +112,12 @@ describe('MemoryTrace', () => {
     expect(trace.textContent).not.toMatch(/\bstored\b|\bqueued\b|thread-id\b(?! request)/);
   });
 
+  it('starts every value at one x: the rows share one label column, however long a label is', async () => {
+    render(MemoryTrace, { memory: base, labels, formatNumber });
+    await userEvent.click(screen.getByRole('button', { name: /Memory/ }));
+    expect(screen.getByTestId('memory-trace-rows')).toHaveAttribute('data-labels', 'aligned');
+  });
+
   it('shows evidence as short chips with the first 8 characters of the id', async () => {
     render(MemoryTrace, { memory: base, labels, formatNumber });
     await userEvent.click(screen.getByRole('button', { name: /Memory/ }));
@@ -138,6 +145,50 @@ describe('MemoryTrace', () => {
     expect(
       await screen.findByText('The source expired, changed or is no longer available.'),
     ).toBeInTheDocument();
+  });
+
+  it('lays the rows out like the other blocks of the page: a grid, no extra inset', async () => {
+    render(MemoryTrace, { memory: base, labels, formatNumber });
+    await userEvent.click(screen.getByRole('button', { name: /Memory/ }));
+    const body = screen.getByTestId('memory-trace-body');
+    expect(body.className).toContain('-mx-1');
+    const grid = body.querySelector('[data-ui="fact-grid"]') as HTMLElement;
+    expect(grid).toHaveAttribute('data-layout', 'grid');
+  });
+
+  it('puts the fact chips under their own label, not loose below the rows', async () => {
+    render(MemoryTrace, { memory: base, labels, formatNumber });
+    await userEvent.click(screen.getByRole('button', { name: /Memory/ }));
+    const chips = screen.getByTestId('memory-evidence');
+    const row = chips.closest('.fact-row') as HTMLElement;
+    expect(row).not.toBeNull();
+    expect(within(row).getByText('Facts used')).toBeInTheDocument();
+  });
+
+  it('shows only the rows that carry information for a skipped request', async () => {
+    render(MemoryTrace, {
+      memory: {
+        ...base,
+        mode: 'observe',
+        memory_hydrated: false,
+        skip_reason: 'observe_only',
+        candidates: 0,
+        facts_injected: 0,
+        memory_tokens_injected: 0,
+        evidence_refs: [],
+      },
+      labels,
+      formatNumber,
+    });
+    await userEvent.click(screen.getByRole('button', { name: /Memory/ }));
+    const trace = screen.getByTestId('memory-trace');
+    expect(trace).toHaveTextContent('Record only · Not used: Record-only mode never adds facts to a request');
+    expect(trace).toHaveTextContent('How the conversation was recognized');
+    expect(trace).toHaveTextContent('Recorded');
+    expect(trace.textContent).not.toContain('Extra input tokens');
+    expect(trace.textContent).not.toContain('0 considered');
+    expect(trace.textContent).not.toContain('Facts used');
+    expect(trace.textContent).not.toContain('does not prove');
   });
 
   it('notes a reduced-quality run', async () => {

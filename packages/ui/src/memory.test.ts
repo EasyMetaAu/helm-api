@@ -8,6 +8,7 @@ import {
   hasUniformImportance,
   importanceLevel,
   memoryParagraphs,
+  memorySummaryBlocks,
   stuckOrBusy,
 } from './memory.js';
 
@@ -85,6 +86,72 @@ describe('memoryParagraphs', () => {
   it('splits on blank lines and drops empty pieces', () => {
     expect(memoryParagraphs('One.\n\nTwo.\n\n\nThree.\n')).toEqual(['One.', 'Two.', 'Three.']);
     expect(memoryParagraphs('   ')).toEqual([]);
+  });
+});
+
+describe('memorySummaryBlocks', () => {
+  it('splits one Chinese block into one sentence per item', () => {
+    const text = '用户重视可审计。不得推断为成功。仅在授权范围内操作。不得自行联系客户。';
+    expect(memorySummaryBlocks(text, 'zh-CN')).toEqual([
+      {
+        type: 'list',
+        items: ['用户重视可审计。', '不得推断为成功。', '仅在授权范围内操作。', '不得自行联系客户。'],
+      },
+    ]);
+  });
+
+  it('does not split inside a version number or after e.g.', () => {
+    const text =
+      'The candidate is v0.1.2 and it is pinned. Use a stable id, e.g. the commit hash. Report unknowns clearly.';
+    const blocks = memorySummaryBlocks(text, 'en');
+    expect(blocks).toEqual([
+      {
+        type: 'list',
+        items: [
+          'The candidate is v0.1.2 and it is pinned.',
+          'Use a stable id, e.g. the commit hash.',
+          'Report unknowns clearly.',
+        ],
+      },
+    ]);
+  });
+
+  it('handles mixed Chinese and English sentences', () => {
+    const text = '项目使用 Hono 作为网关。Tests run with Vitest. 发布前必须通过 CI。';
+    const blocks = memorySummaryBlocks(text, 'zh-CN');
+    expect(blocks).toHaveLength(1);
+    expect(blocks[0]).toMatchObject({ type: 'list' });
+    expect((blocks[0] as { items: string[] }).items).toHaveLength(3);
+  });
+
+  it('keeps one or two sentences as a paragraph', () => {
+    expect(memorySummaryBlocks('One sentence only.', 'en')).toEqual([
+      { type: 'paragraph', text: 'One sentence only.' },
+    ]);
+    expect(memorySummaryBlocks('First one. Second one.', 'en')).toEqual([
+      { type: 'paragraph', text: 'First one. Second one.' },
+    ]);
+  });
+
+  it('respects the text own blank-line paragraphs and does not split them further', () => {
+    const text = 'First para. With two. And three.\n\nSecond para. Also long. Really long.';
+    expect(memorySummaryBlocks(text, 'en')).toEqual([
+      { type: 'paragraph', text: 'First para. With two. And three.' },
+      { type: 'paragraph', text: 'Second para. Also long. Really long.' },
+    ]);
+  });
+
+  it('respects the text own list lines and strips the markers', () => {
+    const text = 'Rules:\n- keep it short\n- name the owner\n* ask first\n1. last one';
+    expect(memorySummaryBlocks(text, 'en')).toEqual([
+      { type: 'paragraph', text: 'Rules:' },
+      { type: 'list', items: ['keep it short', 'name the owner', 'ask first', 'last one'] },
+    ]);
+  });
+
+  it('returns nothing for empty text', () => {
+    expect(memorySummaryBlocks('', 'en')).toEqual([]);
+    expect(memorySummaryBlocks('  \n\n ', 'zh-CN')).toEqual([]);
   });
 });
 

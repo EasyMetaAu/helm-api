@@ -36,8 +36,8 @@
   });
 
   const words = $derived(memoryModeWords($t));
-  // One line per mode, in a block that always reserves two lines, so picking another mode
-  // never changes the height of the dialog.
+  // One sentence per mode. All three are laid out together (see the template), so picking
+  // another mode never changes the height of the dialog.
   const modeHelp = $derived<Record<Mode, string>>({
     off: $t("Helm records nothing and adds nothing to your requests."),
     observe: $t("Helm notes facts but never adds them to your requests."),
@@ -67,24 +67,51 @@
   }
 </script>
 
-<Modal closeLabel={$t("Close")} label={$t("Memory settings")} {onclose}>
+{#snippet header()}
+  <h2 class="section-header">{$t("Memory settings")}</h2>
+  <p class="field-help mt-1">
+    {$t(
+      "Choose whether Helm remembers conversations from this key, and whether it uses them in later requests.",
+    )}
+  </p>
+  {#if error}<p class="alert-error mt-2" role="alert">{error}</p>{/if}
+{/snippet}
+
+{#snippet footer()}
+  <div class="flex justify-end gap-2">
+    <button type="button" class="btn-secondary" onclick={onclose}>
+      {$t("Cancel")}
+    </button>
+    {#if me.role !== "root"}
+      <button
+        type="submit"
+        form="memory-settings-form"
+        class="btn-primary"
+        disabled={saving}
+      >
+        {saving ? $t("Saving…") : $t("Save settings")}
+      </button>
+    {/if}
+  </div>
+{/snippet}
+
+<Modal
+  closeLabel={$t("Close")}
+  label={$t("Memory settings")}
+  {onclose}
+  fit
+  {header}
+  {footer}
+>
   <form
-    class="flex flex-col gap-4"
+    id="memory-settings-form"
+    class="flex flex-col gap-4 py-1"
     data-testid="memory-settings"
     onsubmit={(event) => {
       event.preventDefault();
       void save();
     }}
   >
-    <div>
-      <h2 class="section-header">{$t("Memory settings")}</h2>
-      <p class="field-help mt-1">
-        {$t(
-          "Requests can ask for less memory, or none. Only a project you are allowed to use can be shared.",
-        )}
-      </p>
-    </div>
-
     <div class="flex flex-col gap-1 text-body">
       <label class="field-label" for="memory-mode">{$t("Memory")}</label>
       <Select
@@ -98,9 +125,21 @@
         ]}
         disabled={me.role === "root"}
       />
-      <p class="field-help min-h-[2.5rem]" data-testid="memory-mode-help">
-        {modeHelp[mode]}
-      </p>
+      <!-- All three helps share one grid cell and only the chosen one shows: the block is as
+           tall as the tallest, so picking another mode never changes the dialog's height and
+           the gap under this field has no blank reserved line. -->
+      <div class="grid">
+        {#each ["off", "observe", "inject"] as const as option (option)}
+          <p
+            class="field-help col-start-1 row-start-1"
+            class:invisible={option !== mode}
+            aria-hidden={option !== mode}
+            data-testid={option === mode ? "memory-mode-help" : undefined}
+          >
+            {modeHelp[option]}
+          </p>
+        {/each}
+      </div>
     </div>
 
     <div class="flex flex-col gap-1 text-body">
@@ -120,33 +159,17 @@
     </div>
 
     <div class="flex flex-col gap-1 text-body">
-      <label class="field-label" for="memory-project"
-        >{$t("Shared with project")}</label
+      <span class="field-label">{$t("Shared with project")}</span>
+      <!-- Only an administrator can change it, so it reads as text, not as a field. -->
+      <p
+        class="font-medium text-ink [overflow-wrap:anywhere]"
+        data-testid="memory-project"
       >
-      <input
-        id="memory-project"
-        class="input"
-        maxlength="100"
-        placeholder={$t("Only this key uses it")}
-        value={projectName}
-        readonly
-      />
+        {projectName || $t("Only this key uses it")}
+      </p>
       <p class="field-help">
         {$t("Only an administrator can assign a shared project.")}
       </p>
-    </div>
-
-    {#if error}<p class="alert-error" role="alert">{error}</p>{/if}
-
-    <div class="flex justify-end gap-2 pt-1">
-      <button type="button" class="btn-secondary" onclick={onclose}>
-        {$t("Cancel")}
-      </button>
-      {#if me.role !== "root"}
-        <button type="submit" class="btn-primary" disabled={saving}>
-          {saving ? $t("Saving…") : $t("Save settings")}
-        </button>
-      {/if}
     </div>
   </form>
 </Modal>

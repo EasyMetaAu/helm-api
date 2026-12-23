@@ -1,3 +1,9 @@
+<script lang="ts" module>
+  // Open dialogs, oldest first. A dialog that stands on another one (a delete confirmation over
+  // an edit form) is the only one that answers Escape.
+  const openDialogs: symbol[] = [];
+</script>
+
 <script lang="ts">
   import type { Snippet } from 'svelte';
 
@@ -24,6 +30,7 @@
     dismissible = true,
     wide = false,
     fit = false,
+    height = 'h-[min(46rem,calc(100dvh-2rem))]',
     header,
     footer,
     children,
@@ -35,6 +42,8 @@
     dismissible?: boolean;
     wide?: boolean;
     fit?: boolean;
+    /** The fixed height of a header + footer dialog, as one whole `h-[min(…,calc(100dvh-2rem))]` class (whole so Tailwind finds it). Unused with `fit`. */
+    height?: string;
     header?: Snippet;
     footer?: Snippet;
     children: Snippet;
@@ -43,21 +52,28 @@
   let panel = $state<HTMLDivElement | null>(null);
   const fixed = $derived(header !== undefined || footer !== undefined);
 
+  const self = Symbol('modal');
+
   function onKeydown(e: KeyboardEvent): void {
-    if (dismissible && e.key === 'Escape') {
+    if (dismissible && e.key === 'Escape' && openDialogs[openDialogs.length - 1] === self) {
       e.stopPropagation();
       onclose();
     }
   }
 
-  // Lock background scroll and move focus into the panel while the modal is open;
-  // both are restored when it unmounts.
+  // Lock background scroll and move focus into the panel while the modal is open; the scroll
+  // lock is restored and focus goes back to whatever opened it when it unmounts.
   $effect(() => {
     const previousOverflow = document.body.style.overflow;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     document.body.style.overflow = 'hidden';
+    openDialogs.push(self);
     panel?.focus();
     return () => {
       document.body.style.overflow = previousOverflow;
+      const at = openDialogs.indexOf(self);
+      if (at >= 0) openDialogs.splice(at, 1);
+      if (opener?.isConnected) opener.focus();
     };
   });
 </script>
@@ -81,7 +97,7 @@
     class={`modal-panel${wide ? ' max-w-3xl' : ''}${
       fixed
         ? ` flex ${
-            fit ? 'max-h-[min(46rem,calc(100dvh-2rem))]' : 'h-[min(46rem,calc(100dvh-2rem))]'
+            fit ? 'max-h-[min(46rem,calc(100dvh-2rem))]' : height
           } flex-col overflow-hidden p-0`
         : ''
     }`}

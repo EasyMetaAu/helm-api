@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MemoryStats } from '$lib/api/memory.js';
-import { memoryOpsRows, type OpsDeps } from './memory-ops.js';
+import { memoryOpsGroups, type OpsDeps } from './memory-ops.js';
 
 const deps: OpsDeps = {
   tr: (key, vars) =>
@@ -47,124 +47,153 @@ function stats(over: Partial<MemoryStats> = {}): MemoryStats {
   } as MemoryStats;
 }
 
+const group = (groups: ReturnType<typeof memoryOpsGroups>, id: string) =>
+  groups.find((g) => g.id === id);
 const flat = (rows: Array<{ label: string; value?: string | null }>) =>
   Object.fromEntries(rows.map((row) => [row.label, row.value]));
 
-describe('memoryOpsRows', () => {
-  it('splits "with / without a source" into two rows, each with a unit', () => {
-    const { facts } = memoryOpsRows(
+const sample = {
+  hydratedRequestUsd: 0.012345,
+  requests: 100,
+  opportunities: 40,
+  hydrated: 12,
+  queued: 0,
+  stored: 90,
+  failed: 0,
+  tokens: 1234,
+  reasons: { disabled: 100, brand_new: 2 },
+};
+
+describe('memoryOpsGroups', () => {
+  it('makes four titled groups in a fixed order', () => {
+    const groups = memoryOpsGroups(
       stats({
-        coverage: { withSource: 0, withoutSource: 34662, disabled: 2, pending: 5 },
+        coverage: { withSource: 5, withoutSource: 1, disabled: 0, pending: 0 },
+        sample,
       }),
       deps,
     );
-    const rows = flat(facts);
-    expect(rows['Facts with a source']).toBe('0 facts');
-    expect(rows['Facts without a source']).toBe('34,662 facts');
-    expect(rows['Facts waiting for a check']).toBe('5 facts');
-    expect(rows['Facts on turned-off topics']).toBe('2 facts');
+    expect(groups.map((g) => g.id)).toEqual(['facts', 'requests', 'jobs', 'times']);
+    // The counts come from every fact ever stored (replaced, archived and deleted ones too),
+    // not from the "Remembered" total above, so the title says so.
+    expect(groups.map((g) => g.title)).toEqual([
+      'All facts, including replaced and deleted ones',
+      'Last 100 requests',
+      'Background jobs',
+      'Times',
+    ]);
   });
 
-  it('says what the recent requests did in one sentence, and no slash pairs anywhere', () => {
-    const { facts, reasons } = memoryOpsRows(
-      stats({
-        sample: {
-          hydratedRequestUsd: 0.012345,
-          requests: 100,
-          opportunities: 40,
-          hydrated: 12,
-          queued: 3,
-          stored: 90,
-          failed: 1,
-          tokens: 1234,
-          reasons: { disabled: 100, brand_new: 2 },
-        },
-      }),
+  it('leaves out fact rows that are zero and mean nothing is wrong, but always says how many have a source', () => {
+    const groups = memoryOpsGroups(
+      stats({ coverage: { withSource: 0, withoutSource: 0, disabled: 0, pending: 0 } }),
       deps,
     );
-    const rows = flat(facts);
-    expect(rows['Last 100 requests']).toBe('Could use memory 40 times, did 12 times');
-    expect(rows['Conversation text recorded']).toBe('90 times');
-    expect(rows['Conversation text waiting']).toBe('3 times');
-    expect(rows['Conversation text failed']).toBe('1 times');
-    expect(rows['Known cost of requests that used memory']).toBe('$0.012345');
-    expect(rows['Extra input tokens']).toBe('1,234 tokens');
-    expect(flat(reasons)).toEqual({
-      'Memory is not turned on for this key': '100 times',
-      brand_new: '2 times',
+    expect(flat(group(groups, 'facts')?.rows ?? [])).toEqual({ 'Facts with a source': '0 facts' });
+  });
+
+  it('shows the fact rows that carry a number, each with its unit', () => {
+    const groups = memoryOpsGroups(
+      stats({ coverage: { withSource: 0, withoutSource: 34662, disabled: 2, pending: 5 } }),
+      deps,
+    );
+    expect(flat(group(groups, 'facts')?.rows ?? [])).toEqual({
+      'Facts with a source': '0 facts',
+      'Facts without a source': '34,662 facts',
+      'Facts waiting for a check': '5 facts',
+      'Facts on turned-off topics': '2 facts',
     });
-    for (const row of [...facts, ...reasons]) {
-      expect(`${row.label} ${row.value ?? ''}`).not.toMatch(/ \/ /);
+  });
+
+  it('says what the recent requests did, then why memory was not used, with no slash pairs', () => {
+    const groups = memoryOpsGroups(stats({ sample }), deps);
+    const rows = group(groups, 'requests')?.rows ?? [];
+    const values = flat(rows);
+    expect(values['Could use memory']).toBe('40 times');
+    expect(values['Actually used memory']).toBe('12 times');
+    expect(values['Extra input tokens']).toBe('1,234 tokens');
+    expect(values['Memory is not turned on for this key']).toBe('100 times');
+    expect(values.brand_new).toBe('2 times');
+    expect(values['Known cost of requests that used memory']).toBe('$0.012345');
+    // The three summary rows come before the reasons.
+    expect(rows.slice(0, 3).map((r) => r.label)).toEqual([
+      'Could use memory',
+      'Actually used memory',
+      'Extra input tokens',
+    ]);
+    for (const row of rows) expect(`${row.label} ${row.value ?? ''}`).not.toMatch(/ \/ /);
+  });
+
+  it('leaves out recorded, waiting and failed conversation text while they are zero', () => {
+    const quiet = memoryOpsGroups(stats({ sample: { ...sample, queued: 0, failed: 0 } }), deps);
+    const labels = (group(quiet, 'requests')?.rows ?? []).map((r) => r.label);
+    expect(labels).not.toContain('Conversation text recorded');
+    expect(labels).not.toContain('Conversation text waiting');
+    expect(labels).not.toContain('Conversation text failed');
+    const noisy = memoryOpsGroups(stats({ sample: { ...sample, queued: 3, failed: 1 } }), deps);
+    const values = flat(group(noisy, 'requests')?.rows ?? []);
+    expect(values['Conversation text waiting']).toBe('3 times');
+    expect(values['Conversation text failed']).toBe('1 times');
+  });
+
+  it('shows the cost only when the gateway knows it and it is above zero', () => {
+    for (const usd of [null, 0]) {
+      const groups = memoryOpsGroups(
+        stats({ sample: { ...sample, hydratedRequestUsd: usd } }),
+        deps,
+      );
+      expect(flat(group(groups, 'requests')?.rows ?? [])['Known cost of requests that used memory']).toBeUndefined();
     }
   });
 
-  it('shows the cost only when the gateway knows it', () => {
-    const { facts } = memoryOpsRows(
-      stats({
-        sample: {
-          hydratedRequestUsd: null,
-          requests: 1,
-          opportunities: 0,
-          hydrated: 0,
-          queued: 0,
-          stored: 0,
-          failed: 0,
-          tokens: 0,
-          reasons: {},
-        },
-      }),
-      deps,
-    );
-    expect(flat(facts)['Known cost of requests that used memory']).toBeUndefined();
-  });
-
   it('marks the recent-request sample as unavailable when the gateway could not read it', () => {
-    const { facts } = memoryOpsRows(stats({ sampleUnavailable: true }), deps);
-    expect(flat(facts)['Recent requests']).toBe('Unavailable');
+    const groups = memoryOpsGroups(stats({ sampleUnavailable: true }), deps);
+    expect(flat(group(groups, 'requests')?.rows ?? [])['Memory use']).toBe('Unavailable');
   });
 
-  it('puts the waiting, running and stuck jobs on separate rows with the longest wait as a time', () => {
-    const { facts } = memoryOpsRows(
-      stats({
-        queue: {
-          ...stats().queue,
-          pending: 4,
-          running: 2,
-          staleRunning: 1,
-          open: 6,
-          oldestPendingAt: '2026-12-22T08:00:00.000Z',
-        },
-      }),
-      deps,
+  it('says in one line that no job is waiting or stuck instead of listing zeros', () => {
+    const jobs = group(memoryOpsGroups(stats(), deps), 'jobs');
+    expect(jobs?.rows).toEqual([]);
+    expect(jobs?.note).toBe('No waiting or stuck jobs');
+  });
+
+  it('lists only the job types that wait, run, fail or are stuck, with the longest wait', () => {
+    const jobs = group(
+      memoryOpsGroups(
+        stats({
+          queue: {
+            ...stats().queue,
+            pending: 4,
+            running: 2,
+            staleRunning: 1,
+            open: 6,
+            oldestPendingAt: '2026-12-22T08:00:00.000Z',
+            byType: [
+              { type: 'observer', status: 'pending', count: 4 },
+              { type: 'observer', status: 'running', count: 2 },
+              { type: 'observer', status: 'done', count: 90 },
+              { type: 'reflector', status: 'failed', count: 0 },
+            ],
+          },
+        }),
+        deps,
+      ),
+      'jobs',
     );
-    const rows = flat(facts);
-    expect(rows['Jobs waiting']).toBe('4 items');
-    expect(rows['Jobs running']).toBe('2 items');
-    expect(rows['Jobs stuck']).toBe('1 items');
-    expect(rows['Longest wait']).toBe('2h');
+    expect(jobs?.note).toBeUndefined();
+    expect(jobs?.rows).toEqual([
+      { label: 'observer/pending', value: '4 items', testid: 'memory-job-row' },
+      { label: 'observer/running', value: '2 items', testid: 'memory-job-row' },
+      { label: 'Jobs stuck', value: '1 items' },
+      { label: 'Longest wait', value: '2h' },
+    ]);
   });
 
-  it('counts the raw input with units and gives each time its own row', () => {
-    const { facts } = memoryOpsRows(stats(), deps);
-    const rows = flat(facts);
-    expect(rows['Messages recorded']).toBe('1,200 messages');
-    expect(rows['Conversations recorded']).toBe('691 conversations');
-    expect(rows['Observations']).toBe('400 notes');
-    expect(rows['Last message']).toBe('at 2026-12-22');
-    expect(rows['Last finished job']).toBe('at 2026-12-22');
-    expect(rows['Last refreshed']).toBe('at 2026-12-22');
-  });
-
-  it('words each job type and status with the page words', () => {
-    const { jobs } = memoryOpsRows(
-      stats({
-        queue: {
-          ...stats().queue,
-          byType: [{ type: 'observer', status: 'done', count: 9 }],
-        },
-      }),
-      deps,
-    );
-    expect(jobs).toEqual([{ label: 'observer/done', value: '9 items', testid: 'memory-job-row' }]);
+  it('gives each time its own row and leaves out the ones it does not have', () => {
+    const times = group(memoryOpsGroups(stats(), deps), 'times');
+    expect(flat(times?.rows ?? [])).toEqual({
+      'Last message': 'at 2026-12-22',
+      'Last finished job': 'at 2026-12-22',
+    });
   });
 });

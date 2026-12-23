@@ -22,6 +22,28 @@ export function isNetworkFailure(error: unknown): boolean {
   return error instanceof TypeError && BROWSER_NETWORK_TEXT.test(error.message);
 }
 
+/**
+ * A failure kept for later drawing: `key` is an English source sentence that the page
+ * translates WHEN IT DRAWS it (so a failure that happens before the language file has
+ * loaded still shows in the person's language); `raw` is a message the server wrote for the
+ * person, shown as it is.
+ */
+export type Problem = { key: string; raw?: string };
+
+export function problem(error: unknown, fallbackKey: string): Problem {
+  if (isNetworkFailure(error)) return { key: NETWORK_ERROR_MESSAGE };
+  if (!(error instanceof Error) || STATUS_MESSAGE.test(error.message))
+    return { key: fallbackKey };
+  return { key: fallbackKey, raw: error.message };
+}
+
+export function problemText(
+  found: Problem,
+  translate: (key: string) => string,
+): string {
+  return found.raw ?? translate(found.key);
+}
+
 /** The text to show for a failed action: plain network text, the server's message, or `fallback`. */
 export function errorText(
   error: unknown,

@@ -29,6 +29,17 @@ const format = {
 };
 
 describe('MemoryStats', () => {
+  it('while the numbers load, draws the same four cells as grey bars: same grid, no words', () => {
+    render(MemoryStats, { stats: null, labels, ...format, testid: 'ms' });
+    const strip = screen.getByTestId('ms');
+    expect(strip).toHaveAttribute('data-ui', 'stat-strip');
+    expect(strip).toHaveAttribute('data-density', 'compact');
+    expect(strip).toHaveAttribute('data-count', '4');
+    expect(strip).toHaveAttribute('aria-hidden', 'true');
+    expect(strip.querySelectorAll('.animate-pulse')).toHaveLength(8);
+    expect(strip).not.toHaveTextContent('Remembered');
+  });
+
   it('shows four cells, every number with a unit and a full thousands-separated value', () => {
     render(MemoryStats, { stats, labels, ...format, testid: 'ms' });
     const strip = screen.getByTestId('ms');
@@ -42,12 +53,23 @@ describe('MemoryStats', () => {
     expect(strip.textContent).not.toMatch(/\d+K\b/);
   });
 
-  it('draws the time as a wrapping text value, not as a 32px number that overflows its cell', () => {
+  it('uses the flat band look: label above, the time and the numbers in one size, no tile borders', () => {
     render(MemoryStats, { stats, labels, ...format, testid: 'ms' });
+    const strip = screen.getByTestId('ms');
+    expect(strip).toHaveAttribute('data-ui', 'stat-strip');
+    expect(strip).toHaveAttribute('data-density', 'compact');
+    expect(strip).not.toHaveAttribute('data-variant');
     const time = within(screen.getByTestId('memory-stat-last')).getByText('at 2026-12-22');
-    expect(time).toHaveClass('stat-cell-value-text');
     const facts = within(screen.getByTestId('memory-stat-facts')).getByText('10,354');
-    expect(facts).not.toHaveClass('stat-cell-value-text');
+    expect(time).toHaveClass('stat-value');
+    expect(facts).toHaveClass('stat-value');
+    expect(time.className).toBe(facts.className);
+  });
+
+  it('keeps a number and its unit on one line', () => {
+    render(MemoryStats, { stats, labels, ...format, testid: 'ms' });
+    const unit = within(screen.getByTestId('memory-stat-facts')).getByText('facts');
+    expect(unit).toHaveClass('stat-unit');
   });
 
   it('says "Nothing yet" instead of a dash when nothing was learned', () => {
