@@ -23,9 +23,9 @@
   const ticks = $derived(trendAxisTicks(points, width > 0 && width < 480 ? 3 : 7));
   // Both charts reserve the same left AND right gutter so their plots line up on x. The right
   // gutter is wide enough for half of the last x-axis label (centred on the end of the plot,
-  // e.g. "6:46 AM"), so the label is drawn whole instead of cut off at the chart edge.
-  const PAD_TOP = { left: 48, right: 28, top: 6, bottom: 4 };
-  const PAD_BAND = { left: 48, right: 28, top: 4, bottom: 22 };
+  // up to "12:57 AM"), so the label is drawn whole instead of cut off at the chart edge.
+  const PAD_TOP = { left: 48, right: 32, top: 6, bottom: 4 };
+  const PAD_BAND = { left: 48, right: 32, top: 4, bottom: 22 };
 
   // Each chart draws only once its own box is measured and larger than its padding: LayerChart
   // plots in (box - padding), so an unmeasured (0) box would give a negative <rect> size.
