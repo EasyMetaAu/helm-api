@@ -47,8 +47,8 @@ forced to a degrade lane, so image requests cannot bypass budget enforcement. Th
 two dedicated image endpoints use the same image-chain semantics outside the text
 router.
 
-For older Claude Code clients, a configured Opus compatibility mapping for
-Opus 5.5 takes precedence over structural provider/model passthrough. This also
+For older Claude Code clients, a configured compatibility mapping for
+Opus 5.5 or Sonnet 5.5 takes precedence over structural provider/model passthrough. This also
 covers provider-qualified and dated forms. With no matching alias, normal
 model resolution applies. Keep the original model ID for per-key checks
 and audit. The operator's configured candidates determine the served model.
@@ -184,8 +184,9 @@ attempt (a promoted head that cannot serve is skipped and the chain falls throug
 official form (lowercase, `.`→`-` version separators), so equivalent dotted and
 hyphenated version ids match; the **earliest** in-chain match wins (preserving
 operator provider preference). The shipped `claude-sonnet` lane contains Sonnet
-5.5 followed by `balanced`. Legacy `claude-sonnet-5` requests also resolve to
-this lane's Sonnet 5.5 primary; promotion never reinserts the retired candidate.
+5.6 followed by `balanced`. The `sonnet` shorthand and legacy `claude-sonnet-5` and `claude-sonnet-5-5`
+requests also resolve to this lane's Sonnet 5.6 primary. Promotion only reorders
+existing candidates.
 
 Promotion is **suppressed** wherever the routing brain deliberately overrode the
 client's choice: an over-budget `degrade` (the downgrade must not be bypassable by
@@ -330,10 +331,10 @@ fails config validation.
 ```yaml
 claude-sonnet:
   shared_account_priority: true
-  primary: anthropic/claude-sonnet-5-5
+  primary: anthropic/claude-sonnet-5-6
   fallback:
-    - anthropic-api/claude-sonnet-5-5
-    - zenmux-anthropic/claude-sonnet-5.5
+    - anthropic-api/claude-sonnet-5-6
+    - zenmux-anthropic/claude-sonnet-5.6
     - kimi/k3.1-pro[1m]
     - balanced
 balanced:

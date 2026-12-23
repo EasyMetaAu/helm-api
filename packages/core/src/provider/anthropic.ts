@@ -1022,7 +1022,7 @@ function buildClaudeCodeAgentPrompt(model: string): string {
     ` - OS Version: ${osType()} ${osRelease()}`,
     ` - You are powered by the model named ${model}. The exact model ID is ${model}.`,
     " - Assistant knowledge cutoff is January 2026.",
-    " - The most recent Claude models are Fable 5.1, Opus 5.6, Sonnet 5.5, and Haiku 4.5. Model IDs — Fable 5.1: 'claude-fable-5-1', Sonnet 5.5: 'claude-sonnet-5-5', Opus 5.6: 'claude-opus-5-6', Haiku 4.5: 'claude-haiku-4-5-20251001'. When building AI applications, default to the latest and most capable Claude models.",
+    " - The most recent Claude models are Fable 5.1, Opus 5.6, Sonnet 5.6, and Haiku 4.5. Model IDs — Fable 5.1: 'claude-fable-5-1', Sonnet 5.6: 'claude-sonnet-5-6', Opus 5.6: 'claude-opus-5-6', Haiku 4.5: 'claude-haiku-4-5-20251001'. When building AI applications, default to the latest and most capable Claude models.",
     " - Claude Code is available as a CLI in the terminal, desktop app (Mac/Windows), web app (claude.ai/code), and IDE extensions (VS Code, JetBrains).",
     " - Fast mode for Claude Code uses Claude Opus with faster output (it does not downgrade to a smaller model). It can be toggled with /fast and is available on Opus 4.8/4.7; Opus 4.6 requests with Fast mode are served as standard.",
     "",
@@ -1334,7 +1334,7 @@ export function openaiToAnthropicRequest(
             .flatMap((m) => textBlocksFromContent(m.content, m.cache_control))
         : buildSystem(
             messages,
-            String(r.model ?? "claude-3-5-sonnet-20241022"),
+            String(r.model ?? "claude-sonnet-5-6"),
             clientIdentity,
             !hasClientCacheControl(r),
           ),
