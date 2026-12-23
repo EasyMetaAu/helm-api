@@ -8,6 +8,7 @@
   import { locale, t } from '$lib/i18n';
   import type { OAuthQuotaSnapshot, OAuthQuotaWindow } from '$lib/api/oauth.js';
   import type { ComponentProps } from 'svelte';
+  import { leftPercent } from './quota-bar';
 
   type FactItems = ComponentProps<typeof FactGrid>['items'];
 
@@ -16,19 +17,26 @@
     labelOf,
     stale = false,
     label,
+    account,
     onclose,
   }: {
     quota: OAuthQuotaSnapshot;
     labelOf: (window: OAuthQuotaWindow) => string;
     stale?: boolean;
-    /** The dialog's accessible name; defaults to "Quota details". */
+    /** The dialog's title and accessible name; defaults to "Quota details" plus the account. */
     label?: string;
+    /** The account the quota belongs to, as shown in the list (the alias in privacy mode). */
+    account?: string;
     onclose: () => void;
   } = $props();
 
+  const title = $derived(
+    label ?? (account ? `${$t('Quota details')} · ${account}` : $t('Quota details')),
+  );
   const numberFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+  // Times read as "12月23日 11:25", never with seconds.
   const timestamp = (ms: number | null | undefined) =>
-    ms == null ? $t('Unknown') : formatTimestamp(ms, $locale);
+    ms == null ? $t('Unknown') : formatTimestamp(ms, $locale, { seconds: false });
   const percent = (pct: number) => (Number.isFinite(pct) ? `${numberFormat.format(pct)}%` : '—');
 
   function amount(value: string | number | null | undefined): { text: string; full?: string } {
@@ -92,7 +100,8 @@
     for (const window of quota.windows) {
       rows.push({
         label: labelOf(window),
-        value: `${percent(window.usedPercent)} · ${$t('Resets at')}: ${timestamp(window.resetsAtMs)}`,
+        // What is left, like the bar and the number beside it in the list.
+        value: `${$t('{n}% left', { n: leftPercent(window.usedPercent) })} · ${$t('Resets at')}: ${timestamp(window.resetsAtMs)}`,
       });
     }
     if (limitedUntil) rows.push({ label: $t('Limited until'), value: timestamp(limitedUntil) });
@@ -128,6 +137,18 @@
   });
 </script>
 
+{#snippet header()}
+  <h2 class="section-header">{title}</h2>
+{/snippet}
+
+{#snippet footer()}
+  <div class="flex justify-end">
+    <button type="button" class="btn-secondary" data-testid="quota-details-close" onclick={onclose}
+      >{$t('Close')}</button
+    >
+  </div>
+{/snippet}
+
 {#snippet spendValue()}
   {#if spend}
     {@const used = amount(spend.used)}
@@ -136,8 +157,7 @@
   {/if}
 {/snippet}
 
-<Modal label={label ?? $t('Quota details')} closeLabel={$t('Close')} {onclose}>
-  <h2 class="section-header mb-3">{label ?? $t('Quota details')}</h2>
+<Modal label={title} closeLabel={$t('Close')} {onclose} fit {header} {footer}>
   <FactGrid items={facts} layout="rows" />
   {#if resetDetails.length > 0}
     <ul class="mt-3 flex flex-col gap-1 text-caption tabular-nums text-ink-muted">

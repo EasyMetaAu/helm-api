@@ -49,6 +49,7 @@
 <span
   class="relative inline-block max-w-full min-w-0 align-top"
   data-testid="provider-account-cell"
+  data-row-identity
 >
   <span
     class="block max-w-72 truncate pl-7 font-medium text-ink-body @min-[96rem]/ui-table:max-w-[32rem]"

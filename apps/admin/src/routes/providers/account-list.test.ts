@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   type AccountListRow,
   DEFAULT_PROVIDER_LIST_FILTERS,
+  everyGroupIsSingle,
   familyOf,
   filterAndSortRows,
   LOW_QUOTA_PERCENT,
@@ -60,6 +61,26 @@ describe('provider account list', () => {
     ]);
     expect(familyOf('anthropic', 'x').label).toBe('Claude');
     expect(familyOf('openai-responses', 'x').label).toBe('OpenAI');
+  });
+
+  it('orders names naturally: Key 7 before Key 10, by group and by name', () => {
+    const rows = ['Key 10', 'Key 7', 'Key 9'].map((id) => row({ id, kind: 'key' }));
+    const names = (list: AccountListRow[]) => list.map((r) => r.name);
+    expect(names(filterAndSortRows(rows, DEFAULT_PROVIDER_LIST_FILTERS))).toEqual([
+      'Key 7',
+      'Key 9',
+      'Key 10',
+    ]);
+    expect(
+      names(filterAndSortRows(rows, { ...DEFAULT_PROVIDER_LIST_FILTERS, sort: 'name' })),
+    ).toEqual(['Key 7', 'Key 9', 'Key 10']);
+  });
+
+  it('knows when every vendor group holds exactly one account (then no group headers)', () => {
+    const one = (id: string, label: string) => row({ id, family: familyOf(id, label) });
+    expect(everyGroupIsSingle([one('kimi', 'Kimi'), one('minimax', 'MiniMax')])).toBe(true);
+    expect(everyGroupIsSingle([one('kimi', 'Kimi'), one('kimi2', 'Kimi')])).toBe(false);
+    expect(everyGroupIsSingle([])).toBe(false);
   });
 
   it('sorts subscription and API key accounts together by priority, then name', () => {

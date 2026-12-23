@@ -25,8 +25,10 @@ export function quotaTone(used: number): QuotaTone {
   return 'ok';
 }
 
+// The one place the bar colours are decided. A healthy bar is a calm muted slate: a full black
+// bar on every healthy account is too heavy, and colour should mark the exception.
 export const QUOTA_BAR_CLASS: Record<QuotaTone, string> = {
-  ok: 'bg-ink',
+  ok: 'bg-ink-muted',
   warn: 'bg-warning',
   danger: 'bg-danger',
 };

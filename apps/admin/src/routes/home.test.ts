@@ -80,6 +80,7 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
 const HEALTHY_SOURCES: OverviewSources = {
   oauthAccounts: [{ healthy: true, schedulable: true, usageLimitedUntilMs: null }],
   keyAccounts: [],
+  readyConnections: 0,
   keys: [],
   accounts: 1,
   userKeys: 1,
@@ -434,6 +435,7 @@ describe('overview dashboard layout', () => {
     const dead: OverviewSources = {
       oauthAccounts: null,
       keyAccounts: null,
+      readyConnections: null,
       keys: null,
       accounts: null,
       userKeys: null,
@@ -451,6 +453,7 @@ describe('overview dashboard layout', () => {
     const fresh: OverviewSources = {
       oauthAccounts: [],
       keyAccounts: [],
+      readyConnections: 0,
       keys: [],
       accounts: 0,
       userKeys: 0,
@@ -474,6 +477,7 @@ describe('overview dashboard layout', () => {
     const fresh: OverviewSources = {
       oauthAccounts: [],
       keyAccounts: [],
+      readyConnections: 0,
       keys: [],
       accounts: 0,
       userKeys: 0,

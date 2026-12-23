@@ -25,6 +25,8 @@ export interface AttentionInput {
   nowMs: number;
   oauthAccounts: OAuthAccountInput[] | null;
   keyAccounts: KeyAccountInput[] | null;
+  /** Connections that serve without a pool account (key-free, environment key): normal when listed. */
+  readyConnections?: number | null;
   keys: Pick<ApiKeyView, 'key_id' | 'disabled' | 'suspended' | 'weekly_budget'>[] | null;
   requests: number;
   errors: number;
@@ -85,9 +87,12 @@ export function deriveAttention(
     ...(input.oauthAccounts ?? []).map((a) => oauthGroup(a, input.nowMs)),
     ...(input.keyAccounts ?? []).map(keyAccountGroup),
   ];
-  const sourceLoaded = input.oauthAccounts !== null || input.keyAccounts !== null;
+  const sourceLoaded =
+    input.oauthAccounts !== null || input.keyAccounts !== null || input.readyConnections != null;
   const attentionAccounts = groups.filter((g) => g === 'attention').length;
-  const healthyAccounts = sourceLoaded ? groups.filter((g) => g === 'ok').length : null;
+  const healthyAccounts = sourceLoaded
+    ? groups.filter((g) => g === 'ok').length + (input.readyConnections ?? 0)
+    : null;
 
   const errorRatePct = input.requests > 0 ? (input.errors / input.requests) * 100 : null;
   const overBudgetKeys = (input.keys ?? []).filter(overBudget).length;

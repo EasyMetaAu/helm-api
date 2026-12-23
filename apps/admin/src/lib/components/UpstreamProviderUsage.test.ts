@@ -126,10 +126,8 @@ describe('upstream provider usage', () => {
         .map((cell) => cell.textContent?.trim())
         .filter(Boolean),
     ).toEqual(['Account', 'Usage', 'Quota', 'More actions']);
-    const groups = screen.getAllByTestId('upstream-family-name').map((g) => g.textContent);
-    expect(groups).toHaveLength(2);
-    expect(groups[0]).toMatch(/Claude/);
-    expect(groups[1]).toMatch(/DeepSeek/);
+    // Every vendor has one account here, so a header per vendor would only repeat the row.
+    expect(screen.queryAllByTestId('upstream-family-name')).toHaveLength(0);
     const keyRow = screen.getByText('Team key').closest('tr')!;
     expect(within(keyRow).getByText('Normal')).toBeInTheDocument();
     expect(within(keyRow).getByTestId('provider-calls-cell')).toHaveTextContent(
@@ -140,6 +138,60 @@ describe('upstream provider usage', () => {
       '42 calls',
     );
     expect(within(subscriptionRow).getByTestId('provider-calls-cell')).toHaveTextContent('Today');
+  });
+
+  it('draws a vendor header once a vendor holds more than one account, in natural order', async () => {
+    const data = fixture();
+    data.snapshot.providers[0]!.accounts.push({
+      account: 'remote-account-10',
+      healthy: true,
+      schedulable: true,
+    });
+    data.snapshot.providers[0]!.accounts.push({
+      account: 'remote-account-9',
+      healthy: true,
+      schedulable: true,
+    });
+    data.snapshot.usage.push(
+      {
+        providerId: 'anthropic',
+        account: 'remote-account-10',
+        requests: 3,
+        tokens: 10,
+        costUsd: null,
+        rpm: 0,
+      },
+      {
+        providerId: 'anthropic',
+        account: 'remote-account-9',
+        requests: 3,
+        tokens: 10,
+        costUsd: null,
+        rpm: 0,
+      },
+    );
+    data.snapshot.apiKeyPools = [
+      {
+        id: 'deepseek',
+        type: 'openai',
+        accounts: [
+          { id: 'k1', name: 'Team key', enabled: true, state: 'ready', nextRetryAt: null },
+        ],
+        usage: [{ account: 'k1', requests: 7, tokens: 2048, costUsd: 0.5 }],
+      },
+    ];
+    respondWith(data);
+    render(UpstreamProviderUsage);
+    await screen.findByText('Team key');
+    const groups = screen.getAllByTestId('upstream-family-name').map((g) => g.textContent);
+    expect(groups).toHaveLength(2);
+    expect(groups[0]).toMatch(/Claude/);
+    expect(groups[1]).toMatch(/DeepSeek/);
+    const names = screen.getAllByTestId('upstream-account-row').map((row) => row.textContent ?? '');
+    const nine = names.findIndex((text) => text.includes('remote-account-9'));
+    const ten = names.findIndex((text) => text.includes('remote-account-10'));
+    expect(nine).toBeGreaterThanOrEqual(0);
+    expect(nine).toBeLessThan(ten);
   });
 
   it('opens the account page from the row, scoped to the upstream, and offers no account mutations', async () => {
@@ -201,7 +253,7 @@ describe('upstream provider usage', () => {
     const { container } = render(UpstreamProviderUsage);
     await screen.findByText('40% left');
     const bars = [...container.querySelectorAll('.progress-bar')];
-    expect(bars[0]).toHaveClass('bg-ink');
+    expect(bars[0]).toHaveClass('bg-ink-muted');
     expect(bars[1]).toHaveClass('bg-warning');
   });
 
@@ -226,7 +278,7 @@ describe('upstream provider usage', () => {
     await fireEvent.click(within(row).getByTestId('provider-actions'));
     const menu = screen.getByRole('dialog', { name: 'More actions' });
     await fireEvent.click(within(menu).getByRole('button', { name: 'Quota details' }));
-    const details = await screen.findByRole('dialog', { name: 'Quota details' });
+    const details = await screen.findByRole('dialog', { name: /^Quota details · / });
     expect(details).toHaveTextContent('Quota captured at');
     expect(details).toHaveTextContent('5h');
   });

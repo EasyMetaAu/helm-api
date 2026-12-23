@@ -14,6 +14,8 @@ export interface OverviewSources {
   keys: ApiKeyView[] | null;
   /** Connected provider accounts (null = cannot tell). */
   accounts: number | null;
+  /** Connections that serve with no pool account of their own (key-free, or an environment key). */
+  readyConnections: number | null;
   /** Active client keys: not root, not the internal key, not revoked. */
   userKeys: number | null;
   /** Requests ever recorded (null = cannot tell). */
@@ -80,10 +82,17 @@ export async function loadOverviewSources(opts: {
     : null;
 
   // Connections with no pool account of their own that can still serve: key-free ones, and
-  // those whose key comes from the environment (config-file deployments).
+  // those whose key comes from the environment (config-file deployments). One whose pool
+  // already holds accounts is counted through those accounts, so it is not counted twice.
+  const pooled = new Set(
+    rows((pools as Row | null)?.pools)
+      .filter((pool) => rows(pool.accounts).length > 0)
+      .map((pool) => pool.id),
+  );
   const readyConnections: number | null = connections
     ? rows((connections as Row).providers).filter(
-        (p) => p.keyless === true || p.legacyCredentialAvailable === true,
+        (p) =>
+          (p.keyless === true || p.legacyCredentialAvailable === true) && !pooled.has(p.poolId),
       ).length
     : null;
 
@@ -99,6 +108,7 @@ export async function loadOverviewSources(opts: {
     keyAccounts,
     keys,
     accounts,
+    readyConnections,
     userKeys: keys
       ? keys.filter((k) => k.role === 'user' && k.key_id !== INTERNAL_KEY_ID && !k.disabled).length
       : null,

@@ -50,6 +50,7 @@
     type ProviderFamily,
     type ProviderListFilters,
     type SortKey,
+    everyGroupIsSingle,
     familyOf,
     keyFamily,
     filterAndSortRows,
@@ -828,7 +829,12 @@
         ]
           .filter(Boolean)
           .join('\n'),
-        providerLabel: account ? `${label} · ${account.mask}` : label,
+        // The connection's name is left out where the account name or the group already says it.
+        providerLabel: account
+          ? label === account.name || label === keyFamily(pool.id, pool.type, label).label
+            ? account.mask
+            : `${label} · ${account.mask}`
+          : label,
         typeLabel: fromEnvironment ? environmentKeyLabel() : $t('API Key'),
         priority: account?.priority ?? null,
         statusGroup: status.group,
@@ -1067,7 +1073,9 @@
       : (row.oauth?.provider.id ?? row.key?.pool.id ?? row.connection?.id ?? row.family.label)}
     status={row.status}
     typeLabel={row.typeLabel}
-    detail={row.providerLabel}
+    detail={row.providerLabel === row.accountLabel || row.providerLabel === row.family.label
+      ? ''
+      : row.providerLabel}
     note={row.status && row.status.tone !== 'ok'
       ? [row.reason ? $t(row.reason) : row.reasonRaw.split('\n').at(-1), row.status.detail]
           .filter(Boolean)
@@ -1508,7 +1516,9 @@
               : row.key
                 ? 'key-provider-row'
                 : 'unpooled-provider-row'}
-          groupBy={filters.sort === 'group' ? (row) => row.family.label : undefined}
+          groupBy={filters.sort === 'group' && !everyGroupIsSingle(visibleRows)
+            ? (row) => row.family.label
+            : undefined}
           {groupHeader}
           groupTestid="provider-family-row"
           stackBelow="mid"

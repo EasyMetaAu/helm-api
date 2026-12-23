@@ -169,7 +169,8 @@ test("upstream usage renders quota and history without account mutations", async
   await expect(section.locator(".progress-bar.bg-danger")).toHaveCount(1);
   await expect(section.getByTestId("upstream-account-row").last()).toContainText("Normal");
   const remoteRow = section.getByTestId("upstream-account-row").filter({ hasText: "remote-team" });
-  const detailsPanel = page.getByRole("dialog", { name: "Quota details", exact: true });
+  // The title names the account: "Quota details · remote-team".
+  const detailsPanel = page.getByRole("dialog", { name: /^Quota details · remote-team/ });
   async function openQuotaDetails() {
     await remoteRow.getByTestId("provider-actions").click();
     await page.getByRole("button", { name: "Quota details", exact: true }).click();
@@ -205,7 +206,25 @@ test("upstream usage renders quota and history without account mutations", async
   await expect(section.getByRole("alert")).toBeVisible();
   await expect(section.getByText("26% left", { exact: true })).toBeVisible();
   offline = false;
-  await section.getByRole("link", { name: /remote-team/ }).click();
+  // Keyboard only: Tab from the row reaches the ⋯ menu, Enter opens it, the quota details open
+  // from it, and Escape closes them and puts the focus back where it was.
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const actions = remoteRow.getByTestId("provider-actions");
+  await remoteRow.focus();
+  await page.keyboard.press("Tab");
+  await expect(actions).toBeFocused();
+  await page.keyboard.press("Enter");
+  const quotaItem = page.getByRole("button", { name: "Quota details", exact: true });
+  await expect(quotaItem).toBeVisible();
+  await quotaItem.focus();
+  await page.keyboard.press("Enter");
+  await expect(detailsPanel).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(detailsPanel).not.toBeVisible();
+  await expect(actions).toBeFocused();
+  // Enter on the row itself opens the account page.
+  await remoteRow.focus();
+  await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/source=upstream/);
   await expect(page.getByRole("heading", { name: /remote-team/ })).toBeVisible();
   await expect(page.getByText(/https:\/\/upstream.example/)).toBeVisible();

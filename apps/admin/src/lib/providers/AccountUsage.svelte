@@ -26,8 +26,9 @@
 <div data-testid="provider-used-cell" class="tabular-nums">
   {#if used}
     <div class="text-ink-body">
-      {formatTokens(tokens)}
-      <span class="text-ink-muted">· {formatUsd(costUsd)}</span>
+      {$t('{n} tokens', { n: formatTokens(tokens) })}
+      <!-- An unknown cost is left out together with its dot, not printed as "—". -->
+      {#if costUsd != null}<span class="text-ink-muted">· {formatUsd(costUsd)}</span>{/if}
     </div>
     <div
       class="text-caption text-ink-muted"

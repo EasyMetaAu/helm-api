@@ -2180,7 +2180,10 @@ describe('providers page', () => {
         provider({
           id: 'openai-codex',
           name: 'ChatGPT Plus/Pro (Codex)',
-          accounts: [{ ...claude.accounts[0], account: 'codex-1' }],
+          accounts: [
+            { ...claude.accounts[0], account: 'codex-1' },
+            { ...claude.accounts[0], account: 'codex-2' },
+          ],
         }),
         claude,
       ],
@@ -2190,6 +2193,25 @@ describe('providers page', () => {
     const groups = screen.getAllByTestId('provider-family-row').map((r) => r.textContent ?? '');
     expect(groups[0]).toContain('Claude');
     expect(groups[1]).toContain('OpenAI');
+    const names = screen.getAllByTestId('provider-account-row').map((r) => rowName(r));
+    expect(names).toEqual(['acct-claude', 'codex-1', 'codex-2']);
+  });
+
+  it('draws no vendor row when every vendor holds one account', () => {
+    const claude = provider();
+    renderPage({
+      providers: [
+        provider({
+          id: 'openai-codex',
+          name: 'ChatGPT Plus/Pro (Codex)',
+          accounts: [{ ...claude.accounts[0], account: 'codex-1' }],
+        }),
+        claude,
+      ],
+      usage: [],
+      quota: [],
+    });
+    expect(screen.queryAllByTestId('provider-family-row')).toHaveLength(0);
     const names = screen.getAllByTestId('provider-account-row').map((r) => rowName(r));
     expect(names).toEqual(['acct-claude', 'codex-1']);
   });
@@ -2852,15 +2874,37 @@ describe('providers list: only what is configured', () => {
 
   it('groups a connection under its own vendor, not under the protocol it speaks', async () => {
     stubSetup(
-      [connection('kimi'), connection('minimax')],
-      [emptyPool('kimi'), emptyPool('minimax')],
+      [connection('kimi'), connection('kimi-cn'), connection('minimax')],
+      [emptyPool('kimi'), emptyPool('kimi-cn'), emptyPool('minimax')],
     );
     renderPage(bare);
     await screen.findAllByText('Label kimi');
     const groups = screen.getAllByTestId('provider-family-name').map((n) => n.textContent?.trim());
     expect(groups).toHaveLength(2);
-    expect(groups[0]).toMatch(/Kimi · 1 accounts$/);
+    expect(groups[0]).toMatch(/Kimi · 2 accounts$/);
     expect(groups[1]).toMatch(/Label minimax · 1 accounts$/); // not under "OpenAI"
+  });
+
+  it('draws no vendor header when every vendor holds a single account', async () => {
+    stubSetup(
+      [connection('kimi'), connection('minimax')],
+      [emptyPool('kimi'), emptyPool('minimax')],
+    );
+    renderPage(bare);
+    await screen.findAllByText('Label kimi');
+    expect(screen.queryAllByTestId('provider-family-name')).toHaveLength(0);
+  });
+
+  it('lists Key 7 before Key 10', async () => {
+    stubSetup(
+      [connection('kimi', { label: 'Key 10' }), connection('kimi-b', { label: 'Key 7' })],
+      [emptyPool('kimi'), emptyPool('kimi-b')],
+    );
+    renderPage(bare);
+    await screen.findAllByText('Key 7');
+    const text = screen.getAllByTestId('key-provider-row').map((row) => row.textContent ?? '');
+    expect(text[0]).toContain('Key 7');
+    expect(text[1]).toContain('Key 10');
   });
 
   it('offers no "Not configured" option when every connection has a key', async () => {

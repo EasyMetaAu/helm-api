@@ -19,7 +19,9 @@ describe('QuotaRows', () => {
     expect(first.getByText('18% left')).toBeInTheDocument();
     expect(first.getByText('resets in 5h 56m')).toBeInTheDocument();
     const bar = first.getByRole('progressbar', { name: '7d' });
-    expect(bar).toHaveAttribute('aria-valuenow', '82');
+    // One number and one bar: the bar's value is what is left, like the text beside it.
+    expect(bar).toHaveAttribute('aria-valuenow', '18');
+    expect(bar).toHaveAttribute('aria-valuetext', '18% left');
   });
 
   it('leaves the reset out when it is unknown and still shows what is left', () => {
@@ -43,12 +45,15 @@ describe('QuotaRows', () => {
     }
   });
 
-  it('sizes each bar to the share already used', () => {
-    render(QuotaRows, { windows });
+  it('sizes each bar to the share that is left, with a thin sliver when nothing is', () => {
+    render(QuotaRows, {
+      windows: [...windows, { key: 'a/gone', label: 'Gone', used: 100, resetText: '' }],
+    });
     const bars = screen
       .getAllByRole('progressbar')
       .map((bar) => bar.querySelector('.progress-bar') as HTMLElement);
-    expect(bars[0]!.style.width).toBe('82%');
-    expect(bars[1]!.style.width).toBe('0%');
+    expect(bars[0]!.style.width).toBe('18%');
+    expect(bars[1]!.style.width).toBe('100%');
+    expect(bars[4]!.style.width).toBe('2%');
   });
 });

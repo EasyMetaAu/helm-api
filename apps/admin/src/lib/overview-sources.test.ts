@@ -91,6 +91,34 @@ describe('loadOverviewSources', () => {
     expect((await loadOverviewSources({ requestsInWindow: 5 })).accounts).toBe(0);
   });
 
+  it('reports the ready connections (key-free or environment key, no pool account of their own) apart', async () => {
+    mocks.getOAuthOverview.mockResolvedValue(overview([]));
+    const conn = (id: string, over: Record<string, unknown>) => ({
+      id,
+      keyless: false,
+      legacyCredentialAvailable: false,
+      poolId: id,
+      ...over,
+    });
+    respond({
+      'api-key-pools': {
+        pools: [
+          { id: 'backed', accounts: [{ id: 'k1', enabled: true, state: 'ready' }] },
+          { id: 'env', accounts: [] },
+        ],
+      },
+      '/admin/api/providers': connections([
+        conn('env', { legacyCredentialAvailable: true }),
+        conn('free', { keyless: true }),
+        conn('backed', { legacyCredentialAvailable: true }),
+        conn('none', {}),
+      ]),
+    });
+    const s = await loadOverviewSources({ requestsInWindow: 5 });
+    // env + free; "backed" already counts through its pool account; "none" has no key.
+    expect(s.readyConnections).toBe(2);
+  });
+
   it('counts only active client keys (not root, not the internal key, not revoked)', async () => {
     mocks.listKeys.mockResolvedValue([
       { key_id: 'k_root', role: 'root', disabled: false },
@@ -125,6 +153,7 @@ describe('loadOverviewSources', () => {
       keyAccounts: null,
       keys: null,
       accounts: null,
+      readyConnections: null,
       userKeys: null,
       requestsEver: null,
     });

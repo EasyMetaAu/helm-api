@@ -43,6 +43,13 @@ describe('deriveAttention: accounts', () => {
     expect(r.healthyAccounts).toBe(2);
   });
 
+  it('counts ready connections (key-free or environment key) as normal accounts', () => {
+    const r = deriveAttention(input({ oauthAccounts: [], keyAccounts: [], readyConnections: 3 }));
+    expect(r.healthyAccounts).toBe(3);
+    const mixed = deriveAttention(input({ oauthAccounts: [oauth()], readyConnections: 2 }));
+    expect(mixed.healthyAccounts).toBe(3);
+  });
+
   it('does not count a paused account as needing attention, and does not call it normal', () => {
     const r = deriveAttention(input({ oauthAccounts: [oauth(), oauth({ schedulable: false })] }));
     expect(r.items.find((i) => i.kind === 'accounts')).toBeUndefined();

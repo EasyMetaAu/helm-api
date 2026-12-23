@@ -127,7 +127,7 @@ function attentionRank(row: AccountListRow): number {
 function compareGroup(a: AccountListRow, b: AccountListRow): number {
   return (
     a.family.order - b.family.order ||
-    a.family.label.localeCompare(b.family.label) ||
+    natural(a.family.label, b.family.label) ||
     attentionRank(a) - attentionRank(b) ||
     KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
     (a.priority ?? Number.MAX_SAFE_INTEGER) - (b.priority ?? Number.MAX_SAFE_INTEGER)
@@ -166,9 +166,7 @@ export function filterAndSortRows<T extends AccountListRow>(
     )
     .sort((a, b) => {
       if (f.sort === 'group') {
-        return (
-          compareGroup(a, b) * sign || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
-        );
+        return compareGroup(a, b) * sign || byName(a, b);
       }
       const av = sortValue(a, f.sort);
       const bv = sortValue(b, f.sort);
@@ -176,10 +174,25 @@ export function filterAndSortRows<T extends AccountListRow>(
       if (av !== bv) {
         if (av === null) return 1;
         if (bv === null) return -1;
+        if (typeof av === 'string' && typeof bv === 'string') return natural(av, bv) * sign;
         return (av < bv ? -1 : 1) * sign;
       }
-      return a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+      return byName(a, b);
     });
+}
+
+/** Numbers inside names count as numbers: "Key 7" comes before "Key 10". */
+const natural = (a: string, b: string): number => a.localeCompare(b, undefined, { numeric: true });
+const byName = (a: AccountListRow, b: AccountListRow): number =>
+  natural(a.name, b.name) || natural(a.id, b.id);
+
+/**
+ * True when every vendor group in the list holds exactly one account. A header above a lone
+ * row only repeats its name, so the list is drawn flat then.
+ */
+export function everyGroupIsSingle(rows: Array<{ family: ProviderFamily }>): boolean {
+  if (rows.length === 0) return false;
+  return new Set(rows.map((row) => row.family.label)).size === rows.length;
 }
 
 export interface StatusCounts {

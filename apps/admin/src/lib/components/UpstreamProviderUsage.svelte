@@ -18,6 +18,7 @@
   import {
     type AccountListRow,
     DEFAULT_PROVIDER_LIST_FILTERS,
+    everyGroupIsSingle,
     familyOf,
     filterAndSortRows,
     keyFamily,
@@ -264,6 +265,21 @@
   );
 
   let detailsOf = $state<UpstreamRow | null>(null);
+  // The row menu closes when its item is chosen, so the button that opened it is the place the
+  // keyboard should come back to when the details close.
+  let detailsOpener: HTMLElement | null = null;
+  function openDetails(row: UpstreamRow): void {
+    detailsOpener = document.querySelector<HTMLElement>(
+      '[aria-haspopup="dialog"][aria-expanded="true"]',
+    );
+    detailsOf = row;
+  }
+  function closeDetails(): void {
+    detailsOf = null;
+    const opener = detailsOpener;
+    detailsOpener = null;
+    if (opener?.isConnected) queueMicrotask(() => opener.focus());
+  }
   const hasMenu = (row: UpstreamRow): boolean => Boolean(row.href || row.quota);
 </script>
 
@@ -328,7 +344,7 @@
     <a class="menu-item" href={row.href}>{$t('Details')}</a>
   {/if}
   {#if row.quota}
-    <button type="button" class="menu-item" onclick={() => (detailsOf = row)}
+    <button type="button" class="menu-item" onclick={() => openDetails(row)}
       >{$t('Quota details')}</button
     >
   {/if}
@@ -384,7 +400,7 @@
         rowMenuClass="w-56"
         rowHasMenu={hasMenu}
         rowTestid={() => 'upstream-account-row'}
-        groupBy={(row) => row.family.label}
+        groupBy={everyGroupIsSingle(listed) ? undefined : (row) => row.family.label}
         {groupHeader}
         groupTestid="upstream-family-row"
         stackBelow="mid"
@@ -411,9 +427,10 @@
     {@const quota = detailsOf.quota}
     <QuotaDetails
       {quota}
+      account={detailsOf.label}
       stale={now - quota.capturedAt > STALE_MS}
       labelOf={labels.quotaWindowLabel}
-      onclose={() => (detailsOf = null)}
+      onclose={closeDetails}
     />
   {/if}
 {/if}

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import type { OAuthQuotaSnapshot } from '$lib/api/oauth.js';
 import QuotaDetails from './QuotaDetails.svelte';
@@ -24,13 +24,33 @@ describe('QuotaDetails', () => {
     const text = grid?.textContent ?? '';
     expect(text).toContain('Quota captured at');
     expect(text).toContain('5-hour window');
-    expect(text).toContain('42%');
+    // What is LEFT, like the bar and the number in the list (42% used is 58% left).
+    expect(text).toContain('58% left');
+    expect(text).not.toContain('42%');
     expect(text).toContain('Credits');
     expect(text).toContain('12.5');
     expect(text).toContain('Reset credits');
   });
 
-  it('closes from its close button', async () => {
+  it('prints times without seconds', () => {
+    render(QuotaDetails, { quota, labelOf: () => 'Window', onclose: () => {} });
+    const text = document.querySelector('[data-ui="fact-grid"]')?.textContent ?? '';
+    expect(text).not.toMatch(/\d{1,2}:\d{2}:\d{2}/);
+  });
+
+  it('names the account in its title and keeps a fixed footer with Close', async () => {
+    const onclose = vi.fn();
+    render(QuotaDetails, { quota, labelOf: () => 'Window', account: 'member-01', onclose });
+    const dialog = screen.getByRole('dialog', { name: 'Quota details · member-01' });
+    expect(
+      within(dialog).getByRole('heading', { name: 'Quota details · member-01' }),
+    ).toBeVisible();
+    const footer = within(dialog).getByTestId('modal-footer');
+    await fireEvent.click(within(footer).getByRole('button', { name: 'Close' }));
+    expect(onclose).toHaveBeenCalledOnce();
+  });
+
+  it('closes from Escape', async () => {
     const onclose = vi.fn();
     render(QuotaDetails, { quota, labelOf: () => 'Window', onclose });
     await fireEvent.keyDown(window, { key: 'Escape' });

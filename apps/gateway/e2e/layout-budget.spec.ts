@@ -350,6 +350,51 @@ test.describe("admin overview with a donut", () => {
   });
 });
 
+test.describe("admin overview of a new instance (with the checklist)", () => {
+  test.use({
+    extraHTTPHeaders: { Authorization: basicHeader(ADMIN_USER, ADMIN_PASSWORD) },
+  });
+
+  // The test gateway has an environment-key provider, so the checklist is hidden on the plain
+  // overview case. Answering the provider reads with an empty setup brings the checklist back
+  // and keeps it inside the same budget.
+  for (const width of [...LAYOUT_WIDTHS, 1920]) {
+    test(`overview with the checklist at ${width}px stays within the layout budget`, async ({
+      page,
+    }) => {
+      await page.route("**/admin/api/oauth/overview*", (route) =>
+        route.fulfill({
+          json: {
+            configured: true,
+            selectionStrategy: "balanced",
+            providers: [],
+            usage: [],
+            quota: [],
+            refresh: {
+              state: "idle",
+              jobId: null,
+              requestedAt: null,
+              startedAt: null,
+              finishedAt: null,
+              lastSuccessAt: null,
+              nextAllowedAt: null,
+              error: null,
+            },
+          },
+        }),
+      );
+      await page.route("**/admin/api/api-key-pools", (route) => route.fulfill({ json: { pools: [] } }));
+      await page.route("**/admin/api/providers", (route) =>
+        route.fulfill({ json: { providers: [] } }),
+      );
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/admin/");
+      await expect(page.getByTestId("onboarding-provider")).toBeVisible();
+      expect(await checkLayout(page), `${width}px`).toEqual([]);
+    });
+  }
+});
+
 test.describe("layout budget pages", () => {
   test.use({
     extraHTTPHeaders: { Authorization: basicHeader(ADMIN_USER, ADMIN_PASSWORD) },

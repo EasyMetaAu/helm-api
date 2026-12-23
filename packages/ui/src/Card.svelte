@@ -86,7 +86,7 @@
         {/if}
       </div>
       {#if actions}
-        <div class="flex flex-wrap items-center gap-2">{@render actions()}</div>
+        <div class="ui-card-actions flex flex-wrap items-center gap-2">{@render actions()}</div>
       {/if}
     </header>
   {/if}
