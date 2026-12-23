@@ -120,7 +120,9 @@
   {:else if column.id === 'text'}
     {@const word = sourceWord(row)}
     <span class="flex min-w-0 flex-col gap-0.5 whitespace-normal">
-      <span class="line-clamp-3 break-words text-ink-body" data-testid="fact-text">{row.text}</span>
+      <span class="line-clamp-3 text-ink-body [overflow-wrap:anywhere]" data-testid="fact-text"
+        >{row.text}</span
+      >
       {#if word}
         <span class="text-caption text-ink-muted" data-testid="fact-meta">{word}</span>
       {/if}

@@ -1978,5 +1978,10 @@
   "Codex reaches Helm through a small helper. Add this to ~/.codex/config.toml.": "Codex は小さな補助ツールを通して Helm に接続します。次の内容を ~/.codex/config.toml に追加してください。",
   "Check that the address and key work. The reply lists what the memory can do.": "アドレスとキーが使えるか確認します。返答に、メモリでできることが一覧で表示されます。",
   "The address always ends in /mcp and has no /v1 in it. Your key is sent in the Authorization header.": "アドレスは必ず /mcp で終わり、/v1 は含みません。キーは Authorization ヘッダーで送ります。",
-  "If the address answers “not found”, turn on memory.mcp.enabled in the gateway settings. ChatGPT also needs memory.mcp.oauth.enabled.": "アドレスが「見つかりません」と返す場合は、ゲートウェイの設定で memory.mcp.enabled をオンにしてください。ChatGPT では memory.mcp.oauth.enabled も必要です。"
+  "If the address answers “not found”, turn on memory.mcp.enabled in the gateway settings. ChatGPT also needs memory.mcp.oauth.enabled.": "アドレスが「見つかりません」と返す場合は、ゲートウェイの設定で memory.mcp.enabled をオンにしてください。ChatGPT では memory.mcp.oauth.enabled も必要です。",
+  "Could use memory": "メモリを使えた回数",
+  "Actually used memory": "実際にメモリを使った回数",
+  "Memory use": "メモリの利用状況",
+  "No waiting or stuck jobs": "待機中や停止中のジョブはありません",
+  "Times": "日時"
 }

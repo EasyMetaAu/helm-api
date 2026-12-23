@@ -213,6 +213,17 @@ async function prepareKeyDetail(request: APIRequestContext): Promise<Prepared> {
   };
 }
 
+// A memory space exists once it holds a fact; an unknown space shows "not found" instead of the
+// page this budget is about.
+async function prepareMemoryScope(request: APIRequestContext): Promise<Prepared> {
+  const project = `layout-budget-${Date.now()}`;
+  const created = await request.post(`/admin/api/memory/facts?projectId=${project}`, {
+    data: { subjectText: "layout budget", factText: `A fact so the space ${project} exists.` },
+  });
+  expect(created.status()).toBe(201);
+  return { path: `/admin/memory?scope=default%7C${project}%7C%7C` };
+}
+
 // A page is listed here once a phase migrates it to Page / Section. `boxBudget` is 4 unless
 // the plan allows more (request detail: 5).
 const PAGES: Array<{
@@ -233,9 +244,10 @@ const PAGES: Array<{
   { name: "memory", path: "/admin/memory", phase: "B", migrated: true },
   {
     name: "memory scope page",
-    path: "/admin/memory?scope=acct_e2e%7Cno-such-project%7C%7C",
+    path: "/admin/memory",
     phase: "B",
     migrated: true,
+    prepare: ({ request }) => prepareMemoryScope(request),
   },
   {
     name: "provider detail",

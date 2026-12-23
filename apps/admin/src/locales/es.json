@@ -1978,5 +1978,10 @@
   "Codex reaches Helm through a small helper. Add this to ~/.codex/config.toml.": "Codex se conecta a Helm mediante una pequeña utilidad. Añade esto a ~/.codex/config.toml.",
   "Check that the address and key work. The reply lists what the memory can do.": "Comprueba que la dirección y la clave funcionan. La respuesta enumera lo que puede hacer la memoria.",
   "The address always ends in /mcp and has no /v1 in it. Your key is sent in the Authorization header.": "La dirección siempre termina en /mcp y no lleva /v1. La clave se envía en la cabecera Authorization.",
-  "If the address answers “not found”, turn on memory.mcp.enabled in the gateway settings. ChatGPT also needs memory.mcp.oauth.enabled.": "Si la dirección responde “no encontrado”, activa memory.mcp.enabled en los ajustes del gateway. ChatGPT también necesita memory.mcp.oauth.enabled."
+  "If the address answers “not found”, turn on memory.mcp.enabled in the gateway settings. ChatGPT also needs memory.mcp.oauth.enabled.": "Si la dirección responde “no encontrado”, activa memory.mcp.enabled en los ajustes del gateway. ChatGPT también necesita memory.mcp.oauth.enabled.",
+  "Could use memory": "Podían usar memoria",
+  "Actually used memory": "Usaron memoria",
+  "Memory use": "Uso de la memoria",
+  "No waiting or stuck jobs": "No hay tareas en espera ni atascadas",
+  "Times": "Fechas"
 }

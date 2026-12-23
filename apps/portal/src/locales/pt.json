@@ -1550,5 +1550,6 @@
   "Nothing matched “{query}”": "Nada corresponde a “{query}”",
   "Try fewer words, another source, or a wider date range.": "Tente menos palavras, outra fonte ou um intervalo de datas maior.",
   "Once memory is on, Helm notes facts from your conversations. You can also add one yourself.": "Com a memória ativada, o Helm anota fatos das suas conversas. Você também pode adicionar um.",
-  "Helm notes small facts from your conversations and keeps a summary, so later requests can use them. Do not store passwords or other secrets.": "O Helm anota pequenos fatos das suas conversas e mantém um resumo, para que solicitações futuras possam usá-los. Não guarde senhas nem outros segredos."
+  "Helm notes small facts from your conversations and keeps a summary, so later requests can use them. Do not store passwords or other secrets.": "O Helm anota pequenos fatos das suas conversas e mantém um resumo, para que solicitações futuras possam usá-los. Não guarde senhas nem outros segredos.",
+  "Read, correct or delete what Helm remembered.": "Veja, corrija ou exclua o que o Helm lembrou."
 }

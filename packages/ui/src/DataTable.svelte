@@ -172,13 +172,13 @@
               scope="col"
               data-hide-below={column.hideBelow}
               style={widthStyle(column)}
-              class="bg-canvas px-3 py-2 text-left text-caption font-medium text-ink-muted {alignClass(
+              class="bg-canvas py-2 text-left text-caption font-medium text-ink-muted {alignClass(
                 column,
               )} {widthClass(column)}">{column.header}</th
             >
           {/each}
           {#if rowMenu}
-            <th scope="col" class="w-px bg-canvas px-3 py-2"
+            <th scope="col" class="w-px bg-canvas py-2"
               ><span class="sr-only">{rowMenuLabel}</span></th
             >
           {/if}

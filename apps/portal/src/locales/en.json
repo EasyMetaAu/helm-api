@@ -1550,5 +1550,6 @@
   "Nothing matched “{query}”": "Nothing matched “{query}”",
   "Try fewer words, another source, or a wider date range.": "Try fewer words, another source, or a wider date range.",
   "Once memory is on, Helm notes facts from your conversations. You can also add one yourself.": "Once memory is on, Helm notes facts from your conversations. You can also add one yourself.",
-  "Helm notes small facts from your conversations and keeps a summary, so later requests can use them. Do not store passwords or other secrets.": "Helm notes small facts from your conversations and keeps a summary, so later requests can use them. Do not store passwords or other secrets."
+  "Helm notes small facts from your conversations and keeps a summary, so later requests can use them. Do not store passwords or other secrets.": "Helm notes small facts from your conversations and keeps a summary, so later requests can use them. Do not store passwords or other secrets.",
+  "Read, correct or delete what Helm remembered.": "Read, correct or delete what Helm remembered."
 }

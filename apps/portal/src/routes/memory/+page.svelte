@@ -594,9 +594,7 @@
 
 <Page
   title={$t("Memory")}
-  description={$t(
-    "The facts and summary Helm noted from your conversations. Only this key, and keys in the same project, can see them.",
-  )}
+  description={$t("Read, correct or delete what Helm remembered.")}
   testid="memory-page"
   canvas
 >
@@ -666,7 +664,7 @@
           </p>
         {/if}
         {#if stats}
-          <div class="border-t border-border-hair">
+          <div class="border-t border-border-hair px-[var(--space-card)] py-4">
             <MemoryStats
               {stats}
               labels={memoryStatsLabels($t)}

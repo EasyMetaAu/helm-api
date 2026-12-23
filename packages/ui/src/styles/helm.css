@@ -1299,7 +1299,7 @@
      section-sized so a number and a time share one size, and a unit stays on the value's line. */
   .stat-strip[data-density='compact'] {
     @apply border-y-0 py-0;
-    gap: 0.875rem 1.5rem;
+    gap: 0.875rem 1rem;
   }
   .stat-strip[data-density='compact'] .stat-value {
     @apply text-section;
@@ -1343,15 +1343,11 @@
   }
 
   /* — Memory (admin + portal): the small shared pieces of the memory screens. —
-     `.subject-chip` is a fact's subject: a quiet neutral chip that WRAPS (a long subject
-     is never cut off with "…"). `.evidence-chip` is one source a request used ("fact · 1a2b3c4d
+     `.evidence-chip` is one source a request used ("fact · 1a2b3c4d
      · 3"); as a button it opens the source. `.card-link` is the one link of a whole card: its
      ::after covers the card, so the entire card is clickable while the title stays a real <a>
      (middle-click and copy-link work). The card must be positioned for that, which
      `.ui-card:has(.card-link)` does. */
-  .subject-chip {
-    @apply inline-block max-w-full rounded bg-neutral-soft px-2 py-0.5 text-body font-medium whitespace-normal text-ink-strong [overflow-wrap:anywhere];
-  }
   .evidence-chip {
     @apply inline-flex max-w-full items-center rounded border border-border-frame bg-surface px-2 py-1 text-caption text-ink-body [overflow-wrap:anywhere];
   }
@@ -1539,6 +1535,11 @@
   .ui-card[data-padding='none'] .ui-data-table .cards-table tr {
     padding-inline: calc(var(--space-card) - 0.75rem);
   }
+  /* Header cells take their side padding here, not from a utility class, so the inset rules
+     below can win over it. */
+  .ui-data-table .cards-table thead th {
+    @apply px-3;
+  }
   .ui-card[data-padding='none'] .ui-data-table .cards-table :is(th, td):first-child {
     @apply table-mode:pl-[var(--space-card)];
   }
@@ -1594,6 +1595,7 @@
   @container ui-table (width < 60rem) {
     .ui-card[data-padding='none'] .ui-data-table.phone-lines .cards-table tr {
       padding-inline: var(--space-card);
+      padding-block: 0.75rem;
     }
   }
   /* Rows of text (the facts list): every cell starts on the row's first line, and the ⋯ button

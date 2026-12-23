@@ -13,14 +13,15 @@ const labels = {
 };
 
 describe('MemorySummaryDialog', () => {
-  it('is a fixed-height dialog whose text area fills it, with no resize grip', () => {
+  it('sizes the dialog to a text area of fixed height, with no resize grip', () => {
     render(MemorySummaryDialog, { initial: 'Old text', labels, onsubmit: vi.fn(), onclose: vi.fn() });
     const dialog = screen.getByRole('dialog', { name: 'Edit summary' });
-    expect(dialog.className).toContain('h-[min(46rem');
+    // No tabs or filters: the panel fits its content (capped), the text area keeps one height.
+    expect(dialog.className).toContain('max-h-[min(46rem');
     const box = screen.getByLabelText('Summary text');
     expect(box).toHaveValue('Old text');
     expect(box.className).toContain('resize-none');
-    expect(box.className).toContain('flex-1');
+    expect(box.className).toContain('h-[min(22rem');
     expect(screen.getByText('Separate paragraphs with a blank line.')).toBeInTheDocument();
     expect(screen.getByTestId('modal-body').className).toContain('overflow-y-auto');
   });

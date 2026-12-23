@@ -813,7 +813,7 @@
       <span class="text-ink-muted">{$t('No summary yet')}</span>
     {:else if previews[scopeRowKey(row)]}
       <span
-        class="line-clamp-2 block font-normal text-ink-muted [overflow-wrap:anywhere]"
+        class="line-clamp-2 whitespace-normal font-normal text-ink-muted [overflow-wrap:anywhere]"
         data-testid="scope-preview">{previews[scopeRowKey(row)]}</span
       >
     {:else}
@@ -937,13 +937,15 @@
 {#snippet numbers(testid: string)}
   <Card padding="none" {testid}>
     {#if stats}
-      <MemoryStats
-        {stats}
-        labels={memoryStatsLabels($t)}
-        formatNumber={num}
-        formatTime={when}
-        testid="memory-stat-strip"
-      />
+      <div class="p-[var(--space-card)]">
+        <MemoryStats
+          {stats}
+          labels={memoryStatsLabels($t)}
+          formatNumber={num}
+          formatTime={when}
+          testid="memory-stat-strip"
+        />
+      </div>
     {:else if !statsError}
       <div role="status" aria-label={$t('Loading…')}>
         <SkeletonRows rows={1} lines={1} />
@@ -1045,14 +1047,17 @@
             cell={keyCell}
             rowTestid={() => 'key-row'}
             empty={noKeys}
-            stackBelow="compact"
+            stackBelow="mid"
+            phoneLines
             testid="key-list"
           />
         {/if}
       </Card>
 
-      <Card testid="memory-ops">
-        <div class="-mx-1 -my-1">
+      <Card padding="none" testid="memory-ops">
+        <div
+          class="px-[calc(var(--space-card)-0.25rem)] py-1 [&_[data-ui='disclosure']]:border-y-0"
+        >
           <Disclosure
             kind="advanced"
             label={$t('Operating details (for troubleshooting)')}
@@ -1061,7 +1066,7 @@
             triggerTestid="memory-status-toggle"
           >
             {#if opsGroups}
-              <div class="grid gap-x-10 gap-y-6 py-2 lg:grid-cols-2 min-[110rem]:grid-cols-4">
+              <div class="grid gap-x-10 gap-y-6 py-2 @3xl:grid-cols-2 @7xl:grid-cols-4">
                 {#each opsGroups as group (group.id)}
                   <div class="flex min-w-0 flex-col gap-2" data-testid="memory-ops-group">
                     <h3 class="text-label font-medium text-ink-strong">{group.title}</h3>

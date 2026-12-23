@@ -84,13 +84,15 @@
         {$t('Could not load the memory summary.')}
       </p>
     {:else if stats && !nothing}
-      <MemoryStats
-        {stats}
-        labels={memoryStatsLabels($t)}
-        formatNumber={(value) => formatNumber(value, $locale)}
-        formatTime={(iso) => formatTimestamp(iso, $locale, { seconds: false })}
-        testid="key-memory-stats"
-      />
+      <div class="px-[var(--space-card)] pb-[var(--space-card)]">
+        <MemoryStats
+          {stats}
+          labels={memoryStatsLabels($t)}
+          formatNumber={(value) => formatNumber(value, $locale)}
+          formatTime={(iso) => formatTimestamp(iso, $locale, { seconds: false })}
+          testid="key-memory-stats"
+        />
+      </div>
     {/if}
   </div>
   {#if empty}

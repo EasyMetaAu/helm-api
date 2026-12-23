@@ -111,6 +111,24 @@
     }
   }
 
+  // "Conversation · 12月22日 12:50", and for a replaced decision "Fact · 12月21日 17:12 → 12月22日 18:00 · Replaced".
+  function hitCaption(hit: Hit): string {
+    const day = (iso: string) =>
+      formatTimestamp(iso, $locale, { seconds: false });
+    const when = hit.at
+      ? hit.invalidAt
+        ? `${day(hit.at)} → ${day(hit.invalidAt)}`
+        : day(hit.at)
+      : null;
+    return [
+      sourceWord(hit.ref.kind),
+      when,
+      hit.invalidAt ? $t("Replaced") : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
+
   const sourceWord = (kind: string) =>
     kind === "agentcrew"
       ? $t("AgentCrew")
@@ -197,13 +215,7 @@
           data-testid="evidence-hit"
         >
           <p class="text-caption text-ink-muted">
-            {sourceWord(hit.ref.kind)}{#if hit.at}
-              · {formatTimestamp(hit.at, $locale, {
-                seconds: false,
-              })}{/if}{#if hit.invalidAt}
-              → {formatTimestamp(hit.invalidAt, $locale, { seconds: false })} · {$t(
-                "Replaced",
-              )}{/if}
+            {hitCaption(hit)}
           </p>
           <button
             type="button"

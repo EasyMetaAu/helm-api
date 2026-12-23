@@ -56,10 +56,10 @@
   </div>
 {/snippet}
 
-<Modal label={labels.title} closeLabel={labels.close} {onclose} wide {header} {footer}>
-  <div class="flex h-full min-h-[14rem] flex-col gap-1 py-1">
+<Modal label={labels.title} closeLabel={labels.close} {onclose} wide fit {header} {footer}>
+  <div class="flex flex-col gap-1 py-1">
     <textarea
-      class="input min-h-0 flex-1 resize-none"
+      class="input h-[min(22rem,50dvh)] resize-none"
       aria-label={labels.field}
       bind:this={box}
       bind:value={text}

@@ -1550,5 +1550,6 @@
   "Nothing matched “{query}”": "「{query}」に一致する内容はありません",
   "Try fewer words, another source, or a wider date range.": "語数を減らす、別の出典を選ぶ、日付の範囲を広げるなどを試してください。",
   "Once memory is on, Helm notes facts from your conversations. You can also add one yourself.": "メモリをオンにすると、Helm は会話からファクトを記録します。自分で追加することもできます。",
-  "Helm notes small facts from your conversations and keeps a summary, so later requests can use them. Do not store passwords or other secrets.": "Helm は会話から小さなファクトを記録し、要約を保持します。あとのリクエストで活用できます。パスワードなどの秘密情報は保存しないでください。"
+  "Helm notes small facts from your conversations and keeps a summary, so later requests can use them. Do not store passwords or other secrets.": "Helm は会話から小さなファクトを記録し、要約を保持します。あとのリクエストで活用できます。パスワードなどの秘密情報は保存しないでください。",
+  "Read, correct or delete what Helm remembered.": "Helm が覚えた内容を確認、修正、削除できます。"
 }

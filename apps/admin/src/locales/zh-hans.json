@@ -1978,5 +1978,10 @@
   "Codex reaches Helm through a small helper. Add this to ~/.codex/config.toml.": "Codex 通过一个小工具连接 Helm。把下面内容加到 ~/.codex/config.toml。",
   "Check that the address and key work. The reply lists what the memory can do.": "检查地址和密钥是否可用。返回结果会列出记忆能做什么。",
   "The address always ends in /mcp and has no /v1 in it. Your key is sent in the Authorization header.": "地址总是以 /mcp 结尾，中间没有 /v1。密钥放在 Authorization 请求头里发送。",
-  "If the address answers “not found”, turn on memory.mcp.enabled in the gateway settings. ChatGPT also needs memory.mcp.oauth.enabled.": "如果地址返回“找不到”，请在网关设置里开启 memory.mcp.enabled。ChatGPT 还需要开启 memory.mcp.oauth.enabled。"
+  "If the address answers “not found”, turn on memory.mcp.enabled in the gateway settings. ChatGPT also needs memory.mcp.oauth.enabled.": "如果地址返回“找不到”，请在网关设置里开启 memory.mcp.enabled。ChatGPT 还需要开启 memory.mcp.oauth.enabled。",
+  "Could use memory": "本可使用记忆",
+  "Actually used memory": "实际用到记忆",
+  "Memory use": "记忆使用情况",
+  "No waiting or stuck jobs": "没有等待或卡住的任务",
+  "Times": "时间"
 }

@@ -1978,5 +1978,10 @@
   "Codex reaches Helm through a small helper. Add this to ~/.codex/config.toml.": "Codex는 작은 도우미를 통해 Helm에 연결합니다. 아래 내용을 ~/.codex/config.toml에 추가하세요.",
   "Check that the address and key work. The reply lists what the memory can do.": "주소와 키가 작동하는지 확인합니다. 응답에 메모리로 할 수 있는 일이 나열됩니다.",
   "The address always ends in /mcp and has no /v1 in it. Your key is sent in the Authorization header.": "주소는 항상 /mcp로 끝나며 /v1이 들어가지 않습니다. 키는 Authorization 헤더로 보냅니다.",
-  "If the address answers “not found”, turn on memory.mcp.enabled in the gateway settings. ChatGPT also needs memory.mcp.oauth.enabled.": "주소가 “찾을 수 없음”을 반환하면 게이트웨이 설정에서 memory.mcp.enabled를 켜세요. ChatGPT에는 memory.mcp.oauth.enabled도 필요합니다."
+  "If the address answers “not found”, turn on memory.mcp.enabled in the gateway settings. ChatGPT also needs memory.mcp.oauth.enabled.": "주소가 “찾을 수 없음”을 반환하면 게이트웨이 설정에서 memory.mcp.enabled를 켜세요. ChatGPT에는 memory.mcp.oauth.enabled도 필요합니다.",
+  "Could use memory": "메모리를 쓸 수 있었던 횟수",
+  "Actually used memory": "실제로 메모리를 쓴 횟수",
+  "Memory use": "메모리 사용 현황",
+  "No waiting or stuck jobs": "대기 중이거나 멈춘 작업이 없습니다",
+  "Times": "시간"
 }

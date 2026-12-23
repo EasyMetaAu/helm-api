@@ -763,7 +763,7 @@
             {$t("Could not load the memory summary.")}
           </p>
         {:else if memoryStats && !memoryNothing}
-          <div class="border-t border-border-hair">
+          <div class="border-t border-border-hair px-[var(--space-card)] py-4">
             <MemoryStatsStrip
               stats={memoryStats}
               labels={memoryStatsLabels($t)}

@@ -1550,5 +1550,6 @@
   "Nothing matched “{query}”": "没有找到“{query}”相关的内容",
   "Try fewer words, another source, or a wider date range.": "试试少用几个词、换一个来源，或者放宽日期范围。",
   "Once memory is on, Helm notes facts from your conversations. You can also add one yourself.": "开启记忆后，Helm 会从你的对话中记录事实。你也可以自己新增一条。",
-  "Helm notes small facts from your conversations and keeps a summary, so later requests can use them. Do not store passwords or other secrets.": "Helm 会从你的对话中记下零散的事实，并保留一份总结，之后的请求可以用上它们。请不要存放密码或其他机密。"
+  "Helm notes small facts from your conversations and keeps a summary, so later requests can use them. Do not store passwords or other secrets.": "Helm 会从你的对话中记下零散的事实，并保留一份总结，之后的请求可以用上它们。请不要存放密码或其他机密。",
+  "Read, correct or delete what Helm remembered.": "查看、修改或删除 Helm 记下的内容。"
 }
