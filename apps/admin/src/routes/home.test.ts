@@ -490,6 +490,15 @@ describe('overview dashboard layout', () => {
     expect(screen.getByTestId('onboarding-lanes')).toHaveAttribute('data-done', 'true');
   });
 
+  it('marks a finished step with its tick, never by striking out the title', async () => {
+    const noProvider: OverviewSources = { ...HEALTHY_SOURCES, accounts: 0 };
+    render(HomePage, { data: { ...pageData(), sources: Promise.resolve(noProvider) } });
+    const step = await screen.findByTestId('onboarding-key');
+    expect(step).toHaveAttribute('data-done', 'true');
+    expect(step).toHaveTextContent('✓');
+    expect(step.querySelector('[class*="line-through"]')).toBeNull();
+  });
+
   function withModels(count: number): HomePageData {
     const data = busy();
     data.agg = {

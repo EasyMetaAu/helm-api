@@ -78,6 +78,19 @@ describe('loadOverviewSources', () => {
     expect(s.accounts).toBe(1 + 1 + 1);
   });
 
+  it('counts a provider whose key comes from the environment, but not one without a key', async () => {
+    mocks.getOAuthOverview.mockResolvedValue(overview([]));
+    const env = (available: boolean) => ({
+      id: 'env',
+      keyless: false,
+      legacyCredentialAvailable: available,
+    });
+    respond({ 'api-key-pools': pools([]), '/admin/api/providers': connections([env(true)]) });
+    expect((await loadOverviewSources({ requestsInWindow: 5 })).accounts).toBe(1);
+    respond({ 'api-key-pools': pools([]), '/admin/api/providers': connections([env(false)]) });
+    expect((await loadOverviewSources({ requestsInWindow: 5 })).accounts).toBe(0);
+  });
+
   it('counts only active client keys (not root, not the internal key, not revoked)', async () => {
     mocks.listKeys.mockResolvedValue([
       { key_id: 'k_root', role: 'root', disabled: false },

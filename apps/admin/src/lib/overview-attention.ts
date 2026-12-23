@@ -132,7 +132,7 @@ export interface OnboardingStep {
 }
 
 export interface OnboardingInput {
-  /** Provider accounts connected (subscription logins + API-key accounts + key-free connections). */
+  /** Provider accounts connected (subscription logins, API-key accounts, key-free or environment-key connections). */
   accounts: number | null;
   /** Active keys that are neither the root key nor the internal key. */
   userKeys: number | null;

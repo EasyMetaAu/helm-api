@@ -79,11 +79,15 @@ export async function loadOverviewSources(opts: {
       )
     : null;
 
-  const keylessConnections: number | null = connections
-    ? rows((connections as Row).providers).filter((p) => p.keyless === true).length
+  // Connections with no pool account of their own that can still serve: key-free ones, and
+  // those whose key comes from the environment (config-file deployments).
+  const readyConnections: number | null = connections
+    ? rows((connections as Row).providers).filter(
+        (p) => p.keyless === true || p.legacyCredentialAvailable === true,
+      ).length
     : null;
 
-  const counts = [oauthAccounts?.length ?? null, keyAccounts?.length ?? null, keylessConnections];
+  const counts = [oauthAccounts?.length ?? null, keyAccounts?.length ?? null, readyConnections];
   const known = counts.filter((n): n is number => n !== null);
   const total = known.reduce((sum, n) => sum + n, 0);
   // A positive count is certain even if a source failed; zero is only certain when
