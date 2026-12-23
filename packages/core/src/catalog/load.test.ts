@@ -194,10 +194,11 @@ describe("loadRuntimeCatalog", () => {
   });
 
   it.each([
-    "claude-sonnet-5-5",
-  ])("loads complete native %s pricing and capabilities from real config", (model) => {
+    "anthropic/claude-sonnet-5-6",
+    "anthropic-api/claude-sonnet-5-6",
+  ])("loads complete native %s pricing and capabilities from real config", (alias) => {
     const catalog = loadRuntimeCatalog({ configDir: "config" });
-    const sonnet = catalog.get(`anthropic/${model}`);
+    const sonnet = catalog.get(alias);
 
     expect(sonnet?.source).toBe("override");
     expect(sonnet?.pricing).toEqual({
@@ -207,6 +208,15 @@ describe("loadRuntimeCatalog", () => {
       cacheWritePerMTokUsd: 2.5,
       cacheWrite1hPerMTokUsd: 4,
       inferenceGeoMultipliers: { global: 1, us: 1.1 },
+      serviceTiers: {
+        batch: {
+          inputPerMTokUsd: 1,
+          outputPerMTokUsd: 5,
+          cacheReadPerMTokUsd: 0.05,
+          cacheWritePerMTokUsd: 1.25,
+          cacheWrite1hPerMTokUsd: 2,
+        },
+      },
     });
     expect(sonnet?.capabilities).toMatchObject({
       supportsTools: true,
@@ -227,7 +237,8 @@ describe("loadRuntimeCatalog", () => {
     });
     expect(sonnet?.capabilities.requestCompatibility?.anthropic).toEqual({
       unsupportedSamplingParameters: ["temperature", "top_p", "top_k"],
-      unsupportedThinkingTypes: ["enabled", "disabled"],
+      unsupportedThinkingTypes: ["enabled", "disabled", "between_tools"],
+      supportsFastMode: false,
     });
     expect(sonnet?.capabilities.reasoningEffort?.anthropicThinking).toBeUndefined();
     expect(
@@ -614,7 +625,7 @@ describe("loadRuntimeCatalog", () => {
     for (const alias of [
       "anthropic/claude-opus-4-8",
       "anthropic/claude-sonnet-4-6",
-      "anthropic/claude-sonnet-5-5",
+      "anthropic/claude-sonnet-5-6",
       "anthropic/claude-fable-5",
     ]) {
       expect(catalog.get(alias)?.pricing.inferenceGeoMultipliers).toEqual({ global: 1, us: 1.1 });

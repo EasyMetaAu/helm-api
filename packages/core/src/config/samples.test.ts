@@ -294,6 +294,8 @@ describe("checked-in config samples", () => {
     expect(opusTarget && laneNames.includes(opusTarget)).toBe(true);
     for (const model of [
       "claude-sonnet-5",
+      "claude-sonnet-5-6",
+      "claude-sonnet-5.6",
       "claude-sonnet-5-5",
       "claude-sonnet-5.5",
       "claude-sonnet-5-5-20260928",
@@ -366,8 +368,20 @@ describe("checked-in config samples", () => {
       provider_model: "openai/gpt-image-2",
     });
     expect(lanes["claude-haiku"]?.fallback).toEqual(["economy"]);
-    expect(lanes["claude-sonnet"]?.primary).toBe("anthropic/claude-sonnet-5-5");
+    expect(lanes["claude-sonnet"]?.primary).toBe("anthropic/claude-sonnet-5-6");
     expect(lanes["claude-sonnet"]?.fallback).toEqual(["balanced"]);
+    for (const [name, id] of [
+      ["anthropic-api", "claude-sonnet-5-6"],
+      ["zenmux-anthropic", "anthropic/claude-sonnet-5.6"],
+    ] as const) {
+      expect(cfg.providers.find((p) => p.name === name)?.models).toContainEqual({
+        alias: `${name}/${id.split("/").at(-1)}`,
+        provider_model: id,
+      });
+    }
+    for (const file of ["lanes.yaml", "providers.yaml"]) {
+      expect(JSON.stringify(readYaml(file))).not.toMatch(/claude-sonnet-5[-.]5/);
+    }
     for (const file of [
       "lanes.yaml",
       "capabilities.yaml",

@@ -106,7 +106,9 @@ export const CapabilitiesSchema = z.object({
           unsupportedSamplingParameters: z
             .array(z.enum(["temperature", "top_p", "top_k"]))
             .optional(),
-          unsupportedThinkingTypes: z.array(z.enum(["enabled", "disabled"])).optional(),
+          unsupportedThinkingTypes: z
+            .array(z.enum(["enabled", "disabled", "between_tools"]))
+            .optional(),
           supportsFastMode: z.boolean().optional(),
         })
         .optional(),

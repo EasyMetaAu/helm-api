@@ -1034,10 +1034,10 @@ anthropic/claude-sonnet-4-6:
     global: 1.0
     us: 1.1
 # Official Claude API-equivalent estimate for Pro/Max subscription traffic.
-# Sonnet 5.5 pricing rechecked 2026-11-14: cache reads are 5% of input.
+# Sonnet 5.6 verified 2026-12-23. Cache rates stack with the 50% batch discount.
 # No long-context surcharge or Fast tier.
 # https://platform.claude.com/docs/en/about-claude/pricing
-anthropic/claude-sonnet-5-5: &anthropic_api_claude_sonnet_5_5
+anthropic/claude-sonnet-5-6: &anthropic_api_claude_sonnet_5_6
   inputPerMTokUsd: 2.0
   outputPerMTokUsd: 10.0
   cacheReadPerMTokUsd: 0.1
@@ -1046,6 +1046,13 @@ anthropic/claude-sonnet-5-5: &anthropic_api_claude_sonnet_5_5
   inferenceGeoMultipliers:
     global: 1.0
     us: 1.1
+  serviceTiers:
+    batch:
+      inputPerMTokUsd: 1
+      outputPerMTokUsd: 5
+      cacheReadPerMTokUsd: 0.05
+      cacheWritePerMTokUsd: 1.25
+      cacheWrite1hPerMTokUsd: 2
 # Official Claude rates checked 2026-11-14. Fable/Mythos 5.2 have no
 # long-context surcharge; Fast is 2x, including both cache write durations.
 # https://platform.claude.com/docs/en/about-claude/pricing
@@ -1732,7 +1739,7 @@ minimax/speech-2.8-turbo:
 
 # Paid API aliases use the same model capabilities and public API prices.
 anthropic-api/claude-opus-5-6: *anthropic_api_claude_opus_5_6
-anthropic-api/claude-sonnet-5-5: *anthropic_api_claude_sonnet_5_5
+anthropic-api/claude-sonnet-5-6: *anthropic_api_claude_sonnet_5_6
 anthropic-api/claude-fable-5-1: *anthropic_api_claude_fable_5_1
 anthropic-api/claude-fable-5-2: *anthropic_api_claude_fable_5_2
 anthropic-api/claude-mythos-5-2: *anthropic_api_claude_fable_5_2
@@ -1754,7 +1761,8 @@ zenmux-anthropic/claude-haiku-5.5:
       cacheReadPerMTokUsd: 0.05
       cacheWritePerMTokUsd: 0.625
       cacheWrite1hPerMTokUsd: 1
-zenmux-anthropic/claude-sonnet-5.5:
+# ZenMux public model card, 2026-12-23 (https://zenmux.ai/api/v1/models).
+zenmux-anthropic/claude-sonnet-5.6:
   inputPerMTokUsd: 2
   outputPerMTokUsd: 10
   cacheReadPerMTokUsd: 0.1
