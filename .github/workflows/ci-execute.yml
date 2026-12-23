@@ -36,7 +36,7 @@ jobs:
           EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF" =~ ^refs/pull/[0-9]+/merge$ ]]
+          [[ "$GITHUB_REF" =~ ^refs/pull/[0-9]+/merge$ ]] || exit 1
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           read -r base_sha actual_head_sha extra_parent <<<"$(git show -s --format='%P' HEAD)"
           if [[ -z "${base_sha}" || -z "${actual_head_sha}" || -n "${extra_parent}" || "${actual_head_sha}" != "${EXPECTED_HEAD_SHA}" ]]; then
@@ -94,7 +94,7 @@ jobs:
           EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF" =~ ^refs/pull/[0-9]+/merge$ ]]
+          [[ "$GITHUB_REF" =~ ^refs/pull/[0-9]+/merge$ ]] || exit 1
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           read -r base_sha actual_head_sha extra_parent <<<"$(git show -s --format='%P' HEAD)"
           if [[ -z "${base_sha}" || -z "${actual_head_sha}" || -n "${extra_parent}" || "${actual_head_sha}" != "${EXPECTED_HEAD_SHA}" ]]; then
@@ -157,7 +157,7 @@ jobs:
           EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF" =~ ^refs/pull/[0-9]+/merge$ ]]
+          [[ "$GITHUB_REF" =~ ^refs/pull/[0-9]+/merge$ ]] || exit 1
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           read -r base_sha actual_head_sha extra_parent <<<"$(git show -s --format='%P' HEAD)"
           if [[ -z "${base_sha}" || -z "${actual_head_sha}" || -n "${extra_parent}" || "${actual_head_sha}" != "${EXPECTED_HEAD_SHA}" ]]; then
@@ -213,7 +213,7 @@ jobs:
           EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF" =~ ^refs/pull/[0-9]+/merge$ ]]
+          [[ "$GITHUB_REF" =~ ^refs/pull/[0-9]+/merge$ ]] || exit 1
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           read -r base_sha actual_head_sha extra_parent <<<"$(git show -s --format='%P' HEAD)"
           if [[ -z "${base_sha}" || -z "${actual_head_sha}" || -n "${extra_parent}" || "${actual_head_sha}" != "${EXPECTED_HEAD_SHA}" ]]; then
@@ -268,7 +268,7 @@ jobs:
           EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          [[ "$GITHUB_REF" =~ ^refs/pull/[0-9]+/merge$ ]]
+          [[ "$GITHUB_REF" =~ ^refs/pull/[0-9]+/merge$ ]] || exit 1
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           read -r base_sha actual_head_sha extra_parent <<<"$(git show -s --format='%P' HEAD)"
           if [[ -z "${base_sha}" || -z "${actual_head_sha}" || -n "${extra_parent}" || "${actual_head_sha}" != "${EXPECTED_HEAD_SHA}" ]]; then
