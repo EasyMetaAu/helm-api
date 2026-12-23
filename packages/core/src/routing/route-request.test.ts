@@ -545,7 +545,7 @@ describe("routeRequest — orchestration", () => {
     );
   });
 
-  it("excludes stale Opus aliases from the chain, including the relay hop", async () => {
+  it("filters the configured relay chain only for keys that block a candidate", async () => {
     const d = opusDeps();
     const lane = d.lanes["claude-opus"];
     if (!lane) throw new Error("missing Opus fixture");
@@ -556,7 +556,23 @@ describe("routeRequest — orchestration", () => {
       d,
       { allowCustomModel: true },
     );
-    expect(result.decision.lane.candidate_chain).toEqual(["remote-helm/claude-opus"]);
+    expect(result.decision.lane.candidate_chain).toEqual([
+      "remote-helm/claude-opus",
+      "anthropic-api/claude-opus-5-5",
+    ]);
+    const restricted = await routeRequest(req({ requested_model: "claude-opus" }), d, {
+      allowCustomModel: true,
+      keyCaps: { allowedLanes: null, blockedModels: ["anthropic-api/claude-opus-5-5"] },
+    });
+    expect(restricted.decision.lane.candidate_chain).toEqual(["remote-helm/claude-opus"]);
+  });
+
+  it("respects a known Opus deployment if there is no compatibility mapping", async () => {
+    const d = opusDeps();
+    d.modelAliases = {};
+    const requested_model = "custom/claude-opus-5-5";
+    const result = await routeRequest(req({ requested_model }), d, { allowCustomModel: true });
+    expect(result.decision.lane.candidate_chain).toEqual([requested_model]);
   });
 
   it("applies the operator's Opus alias, key caps, blocks and budget to legacy names", async () => {

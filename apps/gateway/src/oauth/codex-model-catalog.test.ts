@@ -141,55 +141,27 @@ describe("createCodexModelCatalog", () => {
     expect(catalog.resolve(KEY, "gpt-5.6-sol")?.slug).toBe("gpt-5.6-sol");
   });
 
-  it("removes retired Codex Spark models from bundled, cached, and remote catalogs", async () => {
-    const spark = model("gpt-5.3-codex-spark");
-    const cache = fakeCache({
-      entry: entry([spark, model("gpt-5.6-terra", 2)]),
-      fresh: true,
+  it.each([
+    "gpt-5.3-codex-spark",
+    "gpt-5.5",
+  ])("keeps %s in bundled, cached and remote catalogs", async (slug) => {
+    const offered = model(slug);
+    const cached = createCodexModelCatalog({
+      cache: fakeCache({ entry: entry([offered]), fresh: true }),
+      bundledModels: [offered],
     });
-    const cachedCatalog = createCodexModelCatalog({
-      cache,
-      bundledModels: [spark, model("gpt-5.6-sol", 2)],
-    });
-
-    await expect(cachedCatalog.load(KEY, remote([spark]))).resolves.toMatchObject({
-      models: [{ slug: "gpt-5.6-terra" }],
-    });
-    expect(cachedCatalog.resolve(KEY, "gpt-5.3-codex-spark")).toBeUndefined();
-
-    const networkCatalog = createCodexModelCatalog({
-      cache: fakeCache(null),
-      bundledModels: [spark],
-    });
+    await expect(cached.load(KEY, remote([]))).resolves.toMatchObject({ models: [{ slug }] });
+    expect(cached.resolve(KEY, slug)?.slug).toBe(slug);
+    const network = createCodexModelCatalog({ cache: fakeCache(null), bundledModels: [offered] });
+    const bundled = createCodexModelCatalog({ cache: fakeCache(null), bundledModels: [offered] });
     await expect(
-      networkCatalog.load(KEY, remote([spark, model("gpt-5.6-luna", 2)])),
-    ).resolves.toMatchObject({
-      models: [{ slug: "gpt-5.6-luna" }],
-    });
-  });
-
-  // The bundled codex-models.json is regenerated from upstream and still carries the
-  // gpt-5.5 slug, so the guarantee has to come from this filter, not from that file.
-  it("removes retired gpt-5.5 from bundled, cached, and remote catalogs", async () => {
-    const retired = model("gpt-5.5");
-    const cachedCatalog = createCodexModelCatalog({
-      cache: fakeCache({ entry: entry([retired, model("gpt-5.6-terra", 2)]), fresh: true }),
-      bundledModels: [retired, model("gpt-5.6-sol", 2)],
-    });
-
-    await expect(cachedCatalog.load(KEY, remote([retired]))).resolves.toMatchObject({
-      models: [{ slug: "gpt-5.6-terra" }],
-    });
-    expect(cachedCatalog.resolve(KEY, "gpt-5.5")).toBeUndefined();
-
-    const networkCatalog = createCodexModelCatalog({
-      cache: fakeCache(null),
-      bundledModels: [retired],
-    });
-    await expect(
-      networkCatalog.load(KEY, remote([retired, model("gpt-5.6-luna", 2)])),
-    ).resolves.toMatchObject({
-      models: [{ slug: "gpt-5.6-luna" }],
+      bundled.load(KEY, async () => {
+        throw new Error("offline");
+      }),
+    ).resolves.toMatchObject({ source: "bundled", models: [{ slug }] });
+    expect(bundled.resolve(KEY, slug)?.slug).toBe(slug);
+    await expect(network.load(KEY, remote([offered]))).resolves.toMatchObject({
+      models: [{ slug }],
     });
   });
 

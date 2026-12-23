@@ -1,9 +1,4 @@
-import {
-  aggregateByCalendar,
-  computeUsagePeriods,
-  filterRetiredOpenAICodexLimits,
-  windowMinutesForKey,
-} from "@helm/core";
+import { aggregateByCalendar, computeUsagePeriods, windowMinutesForKey } from "@helm/core";
 import { isCodexQuotaWindowPlaceholder, type OAuthResetPeriod } from "@helm/shared";
 import type { AdminApiDeps, OAuthAdminStatusResponse } from "./deps.js";
 
@@ -286,7 +281,7 @@ export function createOAuthUsageReader(deps: OAuthUsageReaderDeps, failOpen = tr
           ...row,
           ...(row.providerId === "openai-codex"
             ? {
-                windows: filterRetiredOpenAICodexLimits(row.windows).filter(
+                windows: row.windows.filter(
                   (window) => !isCodexQuotaWindowPlaceholder(window, row.capturedAt),
                 ),
               }
@@ -299,7 +294,7 @@ export function createOAuthUsageReader(deps: OAuthUsageReaderDeps, failOpen = tr
                 resetCreditDetails: metadata.resetCreditDetails,
                 credits: metadata.credits,
                 individualLimit: metadata.individualLimit,
-                additionalLimits: filterRetiredOpenAICodexLimits(metadata.additionalLimits),
+                additionalLimits: metadata.additionalLimits ?? [],
                 planType: metadata.planType,
                 rateLimitReachedType: metadata.rateLimitReachedType,
               }),

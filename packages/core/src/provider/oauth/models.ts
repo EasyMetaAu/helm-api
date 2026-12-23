@@ -62,45 +62,14 @@ const OPENAI_CODEX_MODEL_ALIASES: Readonly<Record<string, string>> = {
   "gpt-5.6": "gpt-5.6-sol",
 };
 
-export function isRetiredOpusModel(model: string): boolean {
-  return /(?:^|[/.])claude-opus-5[-.]5(?:$|[-:@[])/i.test(model.trim());
-}
-
 export const OPENAI_CODEX_IMAGE_MODEL = "gpt-image-2";
-
-// Slugs upstream no longer serves. Filtering here covers the live /models response,
-// the bundled/cached Codex catalog, and any stale enabledModels still persisted in
-// account settings — so a retired slug can never become routable again.
-const RETIRED_OPENAI_CODEX_MODELS = new Set(["gpt-5.3-codex-spark", "gpt-5.5"]);
-
-export function isRetiredOpenAICodexModel(model: string): boolean {
-  return RETIRED_OPENAI_CODEX_MODELS.has(model.trim().toLowerCase());
-}
-
-export function isRetiredOpenAICodexLimit(
-  limitId: string | null | undefined,
-  limitName: string | null | undefined,
-): boolean {
-  const normalizedId = limitId?.trim().toLowerCase().replaceAll("-", "_");
-  if (normalizedId === "codex_spark") return true;
-  const normalizedName = limitName?.trim().toLowerCase().replaceAll("_", "-");
-  return normalizedName?.endsWith("-codex-spark") === true;
-}
-
-export function filterRetiredOpenAICodexLimits<
-  T extends { limitId?: string | null; limitName?: string | null },
->(limits: readonly T[] | null | undefined): T[] {
-  return (limits ?? []).filter(
-    (limit) => !isRetiredOpenAICodexLimit(limit.limitId, limit.limitName),
-  );
-}
 
 export function resolveOpenAICodexModelAlias(model: string): string {
   return OPENAI_CODEX_MODEL_ALIASES[model] ?? model;
 }
 
 export function expandOpenAICodexModelAliases(models: readonly string[]): string[] {
-  const expanded = [...new Set(models.filter((model) => !isRetiredOpenAICodexModel(model)))];
+  const expanded = [...new Set(models)];
   for (const [alias, target] of Object.entries(OPENAI_CODEX_MODEL_ALIASES)) {
     if (expanded.includes(target) && !expanded.includes(alias)) expanded.push(alias);
   }
@@ -255,7 +224,7 @@ export async function listOpenAICodexModels(
   const etag = response.headers.get("etag") ?? undefined;
   const reasoningIncluded = response.headers.has("x-reasoning-included");
   return {
-    models: parsed.data.models.filter((model) => !isRetiredOpenAICodexModel(model.slug)),
+    models: parsed.data.models,
     ...(etag ? { etag } : {}),
     ...(reasoningIncluded ? { reasoningIncluded: true } : {}),
   };
@@ -290,7 +259,7 @@ export async function listAnthropicModels(
   const body = await readUpstreamJsonWithinBudget<{ data?: Array<{ id?: unknown }> }>(res);
   const ids = (body.data ?? [])
     .map((m) => (typeof m.id === "string" ? m.id.trim() : ""))
-    .filter((id) => id.length > 0 && !isRetiredOpusModel(id));
+    .filter((id) => id.length > 0);
   return [...new Set(ids)].sort();
 }
 

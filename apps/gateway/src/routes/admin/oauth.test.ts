@@ -1667,6 +1667,7 @@ describe("admin OAuth routes — read endpoints", () => {
       remainingPercent: 68,
     });
     expect(body.quota[0]?.windows).toEqual([
+      sparkWindow,
       expect.objectContaining({
         limitId: "codex_luna",
         limitName: "GPT-5.6-Codex-Luna",
@@ -1678,7 +1679,7 @@ describe("admin OAuth routes — read endpoints", () => {
     expect(applyQuotaSnapshot).toHaveBeenCalledWith(
       "openai-codex",
       "default",
-      [lunaWindow],
+      [sparkWindow, lunaWindow],
       expect.any(Number),
       3,
     );
@@ -1745,7 +1746,7 @@ describe("admin OAuth routes — read endpoints", () => {
     expect(body.quota).toEqual([
       expect.objectContaining({
         windows: [],
-        additionalLimits: [{ limitId: "codex_terra", limitName: "GPT-5.6-Codex-Terra" }],
+        additionalLimits: codexQuota.additionalLimits,
         resetCredits: 2,
         credits: { hasCredits: true, unlimited: false, balance: "4.50" },
         individualLimit: expect.objectContaining({ limit: "25000" }),
@@ -1921,7 +1922,7 @@ describe("admin OAuth routes — reset credit", () => {
     expect(consume).not.toHaveBeenCalled();
   });
 
-  it("falls back to live quota when the persisted snapshot only contains retired Spark limits", async () => {
+  it("falls back to live quota when the persisted snapshot only contains model-scoped limits", async () => {
     const consume = vi.fn(async () => ({
       code: "reset",
       outcome: "reset",
