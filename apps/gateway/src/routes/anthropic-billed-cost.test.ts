@@ -37,12 +37,12 @@ describe("Anthropic relay billed cost", () => {
     expect(usageFromAnthropicResponse({ usage: { ...usage, cost } })?.cost_usd).toBeUndefined();
   });
   it.each([
-    "haiku",
-    "sonnet",
-    "opus",
+    "haiku-5.5",
+    "sonnet-5.5",
+    "opus-5.6",
   ])("prices the exact ZenMux %s alias with global inference", (tier) => {
     const pricing = loadRuntimeCatalog({ configDir: "config" }).get(
-      `zenmux-anthropic/claude-${tier}-5.5`,
+      `zenmux-anthropic/claude-${tier}`,
     )?.pricing;
     expect(pricing?.inferenceGeoMultipliers?.global).toBe(1);
     expect(
