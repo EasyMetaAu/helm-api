@@ -14,13 +14,13 @@ import { CLAUDE_CODE_CLIENT_VERSION } from "./oauth/claude-client-version.genera
 import { UpstreamError } from "./openai.js";
 
 const sonnetCompatibility = loadRuntimeCatalog({ configDir: "config" }).get(
-  "anthropic/claude-sonnet-5-5",
+  "anthropic/claude-sonnet-5-6",
 )?.capabilities.requestCompatibility;
 
 describe("openaiToAnthropicRequest", () => {
   it.each([
     "claude-opus-5-6",
-    "claude-sonnet-5-5",
+    "claude-sonnet-5-6",
   ])("uses %s effort without manual thinking budgets or sampling parameters", (model) => {
     const body = openaiToAnthropicRequest(
       {
@@ -43,7 +43,7 @@ describe("openaiToAnthropicRequest", () => {
     expect(body).not.toHaveProperty("top_p");
   });
 
-  it("omits deprecated temperature for Claude Sonnet 5.5", () => {
+  it("omits deprecated temperature for Claude Sonnet 5.6", () => {
     const body = openaiToAnthropicRequest(
       {
         model: "custom-future-sonnet",
@@ -1472,7 +1472,7 @@ describe("unconfigured Anthropic native parameters", () => {
   });
 });
 
-describe.each(["claude-opus-5-6", "claude-sonnet-5-5"])("%s wire compatibility", (model) => {
+describe.each(["claude-opus-5-6", "claude-sonnet-5-6"])("%s wire compatibility", (model) => {
   const compatibility = loadRuntimeCatalog({ configDir: "config" }).get(`anthropic/${model}`)
     ?.capabilities.requestCompatibility;
   it.each([
@@ -1552,7 +1552,7 @@ describe.each(["claude-opus-5-6", "claude-sonnet-5-5"])("%s wire compatibility",
   it.each([
     { type: "adaptive", display: "summarized" },
     { type: "between_tools" },
-  ])("preserves native thinking %j and signed history", async (thinking) => {
+  ])("normalizes native thinking %j without modifying signed history", async (thinking) => {
     let sent: Record<string, unknown> = {};
     const client = createAnthropicClient({
       config: { baseUrl: "https://api.anthropic.com", apiKey: "test" },
@@ -1584,7 +1584,11 @@ describe.each(["claude-opus-5-6", "claude-sonnet-5-5"])("%s wire compatibility",
       ],
     };
     await client.nativePassthrough?.(body, { requestCompatibility: compatibility });
-    expect(sent).toMatchObject(body);
+    if (model === "claude-sonnet-5-6" && thinking.type === "between_tools") {
+      expect(sent).not.toHaveProperty("thinking");
+      expect(sent.messages).toEqual(body.messages);
+      expect(sent.output_config).toEqual(body.output_config);
+    } else expect(sent).toMatchObject(body);
   });
 
   it("preserves adaptive display and forced-tool rejection instead of weakening the request", async () => {
@@ -1613,7 +1617,7 @@ describe.each(["claude-opus-5-6", "claude-sonnet-5-5"])("%s wire compatibility",
   });
 });
 
-describe("Sonnet 5.5 temperature at the wire boundary", () => {
+describe("Sonnet 5.6 temperature at the wire boundary", () => {
   it.each(["translated", "native"] as const)("omits temperature on %s requests", async (path) => {
     let sent: Record<string, unknown> = {};
     const client = createAnthropicClient({

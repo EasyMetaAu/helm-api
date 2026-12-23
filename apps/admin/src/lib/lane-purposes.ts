@@ -15,7 +15,7 @@ export const FACTORY_LANE_PURPOSES: Readonly<Record<string, string>> = {
   'claude-fable': 'Anthropic Claude Fable 5.1 tier — Mythos-class autonomous work',
   'claude-haiku': 'Anthropic Claude Haiku tier — cheap/fast',
   'claude-opus': 'Claude Opus 5.6 via Anthropic subscription',
-  'claude-sonnet': 'Anthropic Claude Sonnet tier — balanced Claude',
+  'claude-sonnet': 'Claude Sonnet 5.6 via Anthropic subscription',
   'gemini-flash': 'Google Gemini Flash tier — fast multimodal',
   'gemini-image': 'Gemini image — Nano Banana 3 via Google and ZenMux Vertex',
   'gemini-pro': 'Google Gemini Pro tier — strong multimodal reasoning',

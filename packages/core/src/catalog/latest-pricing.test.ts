@@ -108,9 +108,9 @@ describe("current model pricing", () => {
   it.each([
     "anthropic",
     "anthropic-api",
-  ])("%s uses Sonnet 5.5's 5%% cache-read rate", (provider) => {
+  ])("%s uses Sonnet 5.6's 5%% cache-read rate", (provider) => {
     expect(
-      resolveCostUsd(catalog.get(`${provider}/claude-sonnet-5-5`)?.pricing, {
+      resolveCostUsd(catalog.get(`${provider}/claude-sonnet-5-6`)?.pricing, {
         usage: { input_tokens: 0, cache_read_input_tokens: 1_000_000, output_tokens: 0 },
       }),
     ).toBeCloseTo(0.1, 12);

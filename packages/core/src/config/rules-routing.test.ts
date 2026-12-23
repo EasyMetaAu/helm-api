@@ -148,10 +148,13 @@ describe("shipped config rules drive routing", () => {
   });
 
   it.each([
-    ["claude-sonnet", "claude-sonnet-5-5"],
-    ["claude-sonnet-5-5", "claude-sonnet-5-5"],
-    ["claude-sonnet-5.5", "claude-sonnet-5-5"],
-    ["claude-sonnet-5", "claude-sonnet-5-5"],
+    ["sonnet", "claude-sonnet-5-6"],
+    ["claude-sonnet", "claude-sonnet-5-6"],
+    ["claude-sonnet-5-5", "claude-sonnet-5-6"],
+    ["claude-sonnet-5.5", "claude-sonnet-5-6"],
+    ["claude-sonnet-5", "claude-sonnet-5-6"],
+    ["claude-sonnet-5-6", "claude-sonnet-5-6"],
+    ["claude-sonnet-5.6", "claude-sonnet-5-6"],
   ])("routes %s to %s with no previous Sonnet candidate", async (requested, expected) => {
     const config = loadConfig({ configDir, env: {} });
     if (config.lanes === undefined) throw new Error("config.lanes must be loaded from lanes.yaml");
