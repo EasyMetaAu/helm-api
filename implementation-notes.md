@@ -5,6 +5,13 @@
 >
 > **体积控制规则（必须遵守）**：本文件只保留**最近 10 条**可追踪记录。完整原文可经 git history 回溯。
 
+## 2026-12-23 · 自动刷新只换数据，不重画页面（docs/08、11、Portal，v0.30.178）
+
+- **记忆空间页**：刷新时重读已经滚动加载的全部事实和当前总结，读完再原地替换，不清空、不出占位、不丢滚动位置。事实编辑框打开时暂不更换事实列表，避免关掉弹窗或丢掉正在输入的内容。刷新失败时保留旧总结并提示。离开页面后才返回的旧结果会被丢弃。
+- **记忆空间列表和 Portal 统计卡**：同样原地更新，列表保留已加载的全部行。
+- **Portal 统计接口**：每把密钥仍然每 10 秒最多查一次库。10 秒内的重复请求返回上次成功的结果，同时到达的请求共用一次查询，不再报 429。密钥、账号、项目或共享方式变了，或上次查询失败，仍返回 429。
+- **核对范围**：9 个带自动刷新的页面视图都按真实的 5 秒刷新测过，其余页面本来就是原地更新。
+
 ## 2026-12-23 · 记忆界面第二轮打磨（docs/08、Portal，纯 UI）
 
 在记忆重做之后逐项消除对齐、重复和文案问题（评审列的 D1–D14）。没有改任何 API、网关或存储行为。
@@ -87,23 +94,6 @@ PR 1 之后两个应用里还各有一份的组件，现在都只剩 `packages/u
 - **依赖**：`@helm/ui` 现在依赖 `layerchart`（图表组件搬进来了）。`pnpm-lock.yaml` 只手工加了 `packages/ui` 导入项下的三行，没有让 `pnpm add` 重写整份锁（它会改一批 jiti peer 变体）；`pnpm install --frozen-lockfile` 通过。
 - **`packages/ui` 类型检查**：搬进来的组件让 `svelte-check` 把另一份 vite 类型也读进来，`vitest.config.ts` 里 `plugins` 会报两套 `Plugin` 类型不兼容；因此把 `vitest.config.ts` 从 `packages/ui/tsconfig.json` 的 `include` 里拿掉（配置文件不是产品代码，测试仍照常运行）。
 - **没做**：记忆对话框（`AddFactDialog`、`EditFactDialog`、`EditReflectionDialog`）两边行为不同，仍各一份；`BudgetMeter` 只有 Portal 用；`LocaleSwitcher` / `Logo` / `KeyMenu` 没有对应物。
-
----
-
-## 2026-12-23 · 记忆页面重做（Admin + Portal，docs/08、Portal）
-
-按 `memory-ui-redesign` 方案把「记忆」相关界面统一成同一套说法和组件：事实（条）、项目总结（「已更新 N 次」，不再叫版本）、记忆空间、三种模式「未开启 / 只记录 / 记录并带入」、重要程度「低 / 普通 / 高」（写入 0.2 / 0.5 / 0.8）。共用部分放进 `@helm/ui`：`MemoryStats`、`MemorySummaryCard`、`MemoryFactsTable`、`MemoryFactForm`、`MemoryTrace`（请求详情里的「记忆」块，Admin 与 Portal 共用，原 Admin 的 `MemoryTrace.svelte` 已删除）。两个应用各自的 `memory-labels.ts` 把文案一次性造好，函数参数必须叫 `$t`，否则 i18n 抽取不到。没有改任何 API 或网关行为。
-
-- **对话框**：方案里的 `MemoryFactDialog` 实际是 ui 的 `MemoryFactForm`，由 Admin 和 Portal 各自的 `Modal` 包起来（两个应用的 `Modal` 不在 ui 包里）。打开对话框会向历史记录压入一条，关闭时若是本页压入的就 `history.back()`，否则只替换地址，避免返回键多走一步。
-- **记忆空间卡片**：`Card` 不能嵌套，所以每个空间是一张独立的卡，整卡用 `.card-link` 拉伸链接可点；摘要预览经已有的 `listReflections` 懒加载。
-- **「已替换」**：一个键同时用于事实状态和搜索结果，zh-hans 取「已替换」，不再另写「已被新事实替换」。重要程度的中间档键名是 `Moderate`。
-- **`?fact=` 恢复**：Admin 只在已加载的前 200 行里找，Portal 找前 8 个窗口；找不到的旧链接用 replace 去掉参数。
-- **没做**：Admin 的「置顶 / 停用主题 / 标记有用」需要新的后端接口，不在本次范围；Portal 里已有的这些操作保持不变。
-- **语言包**：Admin 新增 124 个键、Portal 89 个，七种语言补齐；没有运行 `i18n:sync`（它会清掉约 300 个仍在用的动态键），改用仓库外的脚本只合并新键。zh 里「AgentCrew」加入了与英文同形的白名单。
-- **Portal 格式**：Portal 的文件在 main 上本来就不是 prettier 干净的，这次只改动了必要部分，没有整体重排。
-- **窄屏**：「最近学到」的时间在统计条里用较小字号并可换行（`StatStrip` 新增 `text` 选项）；在窄卡片（手机）里带单位的数字改用较小字号和小号单位，数字与单位始终在同一行（`.stat-cells` 的容器查询）；很长的总结在宽卡片里分两栏，短的保持一栏。
-
----
 
 ---
 

@@ -3,6 +3,7 @@ import {
   createResponseWorkAdmission,
   type DecisionRecord,
   hashKey,
+  type MemoryAdminStatsScope,
   type RequestPayloadPartRecord,
   type ResponseWorkAdmission,
 } from "@helm/core";
@@ -1290,8 +1291,8 @@ describe("portal scoped debugging endpoints", () => {
     expect((await app.request("/portal/api/requests/pending", { headers: AUTH })).status).toBe(202);
   });
 
-  it("forces memory account/project scope, including intentional shared projects", async () => {
-    const getMemoryAdminStats = vi.fn(async (scope) => ({
+  async function memoryStats(scope: MemoryAdminStatsScope & { now: Date }) {
+    return {
       generatedAt: scope.now,
       scope,
       storage: {
@@ -1322,7 +1323,11 @@ describe("portal scoped debugging endpoints", () => {
         lastFactUpdatedAt: null,
         lastReflectionUpdatedAt: null,
       },
-    }));
+    };
+  }
+
+  it("forces memory account/project scope, including intentional shared projects", async () => {
+    const getMemoryAdminStats = vi.fn(memoryStats);
     for (const key of [record(), record({ key_id: "k2", memory_project_id: "shared" })]) {
       const app = buildApp(key, undefined, undefined, undefined, undefined, {
         memoryStore: { getMemoryAdminStats },
@@ -1340,6 +1345,68 @@ describe("portal scoped debugging endpoints", () => {
         now: new Date(10000),
       });
     }
+  });
+
+  it("reuses successful memory stats until ten seconds after the scan started", async () => {
+    let now = 10_000;
+    const scan = vi.fn(memoryStats);
+    const app = buildApp(record(), undefined, undefined, undefined, undefined, {
+      now: () => now,
+      memoryStore: { getMemoryAdminStats: scan },
+    });
+    const path = "/portal/api/memory/stats";
+    const first = await app.request(path, { headers: AUTH });
+    expect(first.status).toBe(200);
+    const body = await first.json();
+    now += 9_999;
+    const refresh = await app.request(`${path}?project_id=other&account_id=other`, {
+      headers: AUTH,
+    });
+    expect(refresh.status).toBe(200);
+    expect(refresh.headers.get("cache-control")).toBe("no-store");
+    expect(await refresh.json()).toEqual(body);
+    expect(scan).toHaveBeenCalledTimes(1);
+    now += 1;
+    const fresh = await app.request(path, { headers: AUTH });
+    expect(await fresh.json()).toMatchObject({ generated_at: new Date(now).toISOString() });
+    expect(scan).toHaveBeenCalledTimes(2);
+  });
+
+  it("shares one in-flight memory scan across concurrent requests", async () => {
+    const scan = vi.fn(async (scope: MemoryAdminStatsScope & { now: Date }) => {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      return memoryStats(scope);
+    });
+    const app = buildApp(record(), undefined, undefined, undefined, undefined, {
+      memoryStore: { getMemoryAdminStats: scan },
+    });
+    const request = () => app.request("/portal/api/memory/stats", { headers: AUTH });
+    const [first, second] = await Promise.all([request(), request()]);
+    expect([first.status, second.status]).toEqual([200, 200]);
+    expect(await second.json()).toEqual(await first.json());
+    expect(scan).toHaveBeenCalledTimes(1);
+  });
+
+  it("only reuses memory stats for the same key, account, project and sharing mode", async () => {
+    const key = record({ memory_project_id: "k1" });
+    const scan = vi.fn(memoryStats);
+    const app = buildApp(key, undefined, undefined, undefined, undefined, {
+      memoryStore: { getMemoryAdminStats: scan },
+    });
+    const request = () => app.request("/portal/api/memory/stats", { headers: AUTH });
+    expect((await request()).status).toBe(200);
+    key.account_id = "other";
+    expect((await request()).status).toBe(429);
+    key.account_id = "acct";
+    key.memory_project_id = "other";
+    expect((await request()).status).toBe(429);
+    key.memory_project_id = null; // Same effective project, now private.
+    expect((await request()).status).toBe(429);
+    expect(scan).toHaveBeenCalledTimes(1);
+    key.memory_project_id = "k1";
+    key.key_id = "k2";
+    expect((await request()).status).toBe(200);
+    expect(scan).toHaveBeenCalledTimes(2);
   });
 
   it("normalizes malformed blob MIME and releases its response lease", async () => {
