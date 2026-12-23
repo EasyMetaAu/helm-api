@@ -45,7 +45,15 @@ jobs:
       - name: Use a job-local pnpm store on main
         if: github.event_name == 'push'
         run: pnpm config set store-dir "$RUNNER_TEMP/helm-pnpm"
+      - name: Restore verified downloads in this PR guest
+        if: github.event_name == 'pull_request'
+        run: |
+          if [ -x /opt/restore-helm ]; then
+            /opt/restore-helm
+          fi
       - run: pnpm install --frozen-lockfile
+        env:
+          npm_config_better_sqlite3_local_prebuilds: /home/runner/helm-native
       # Tag-aware on EVERY commit: a follow-up main commit can become the release
       # SHA after the version-bump commit's publisher was skipped as stale.
       - name: Verify release client versions
@@ -92,7 +100,15 @@ jobs:
       - name: Use a job-local pnpm store on main
         if: github.event_name == 'push'
         run: pnpm config set store-dir "$RUNNER_TEMP/helm-pnpm"
+      - name: Restore verified downloads in this PR guest
+        if: github.event_name == 'pull_request'
+        run: |
+          if [ -x /opt/restore-helm ]; then
+            /opt/restore-helm
+          fi
       - run: pnpm install --frozen-lockfile
+        env:
+          npm_config_better_sqlite3_local_prebuilds: /home/runner/helm-native
       # The shard containing admin-static.test.ts can change as files are added.
       # Build its real SPA on both runners. Portal helpers need SvelteKit's tsconfig.
       - name: Prepare Admin assets and Portal types
@@ -144,7 +160,15 @@ jobs:
       - name: Use a job-local pnpm store on main
         if: github.event_name == 'push'
         run: pnpm config set store-dir "$RUNNER_TEMP/helm-pnpm"
+      - name: Restore verified downloads in this PR guest
+        if: github.event_name == 'pull_request'
+        run: |
+          if [ -x /opt/restore-helm ]; then
+            /opt/restore-helm
+          fi
       - run: pnpm install --frozen-lockfile
+        env:
+          npm_config_better_sqlite3_local_prebuilds: /home/runner/helm-native
       - name: Run Store tests
         timeout-minutes: 5
         run: |
@@ -189,7 +213,15 @@ jobs:
       - name: Use a job-local pnpm store on main
         if: github.event_name == 'push'
         run: pnpm config set store-dir "$RUNNER_TEMP/helm-pnpm"
+      - name: Restore verified downloads in this PR guest
+        if: github.event_name == 'pull_request'
+        run: |
+          if [ -x /opt/restore-helm ]; then
+            /opt/restore-helm
+          fi
       - run: pnpm install --frozen-lockfile
+        env:
+          npm_config_better_sqlite3_local_prebuilds: /home/runner/helm-native
       # The e2e webServer runs the gateway via tsx, which resolves @helm/core and
       # @helm/shared to their built dist (not src) — a fresh checkout has none, so
       # build first. admin.spec also serves apps/admin/build.

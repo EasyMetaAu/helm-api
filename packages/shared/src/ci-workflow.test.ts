@@ -189,6 +189,20 @@ describe("CI workflow", () => {
     expect(core).not.toContain("actions/checkout@");
   });
 
+  it("keeps the local seed PR-only and always installs with the frozen lock", () => {
+    expect(
+      raw.match(
+        /if: github.event_name == 'pull_request'\n +run: \|\n +if \[ -x \/opt\/restore-helm \]; then/g,
+      ),
+    ).toHaveLength(4);
+    expect(
+      raw.match(/\n +\/opt\/restore-helm\n +fi\n +- run: pnpm install --frozen-lockfile\n/g),
+    ).toHaveLength(4);
+    expect(
+      raw.match(/npm_config_better_sqlite3_local_prebuilds: \/home\/runner\/helm-native/g),
+    ).toHaveLength(4);
+  });
+
   it("disables package-manager caching explicitly without enabling pnpm cache", () => {
     expect(raw.match(/package-manager-cache:\s*false/g)).toHaveLength(4);
     expect(raw).not.toMatch(/^\s+cache:\s*(?:pnpm|true)\s*$/m);
