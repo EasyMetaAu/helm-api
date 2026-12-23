@@ -1928,5 +1928,8 @@
   "Why memory was not used": "Why memory was not used",
   "x-thread-id request header": "x-thread-id request header",
   "{count} tokens": "{count} tokens",
-  "Some archived images could not be loaded. Their references are still visible in the request or response.": "Some archived images could not be loaded. Their references are still visible in the request or response."
+  "Some archived images could not be loaded. Their references are still visible in the request or response.": "Some archived images could not be loaded. Their references are still visible in the request or response.",
+  "Not configured": "Not configured",
+  "Environment variable": "Environment variable",
+  "Set its key in the environment, or turn on encrypted storage.": "Set its key in the environment, or turn on encrypted storage."
 }

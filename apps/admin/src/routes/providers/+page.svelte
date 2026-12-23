@@ -42,11 +42,13 @@
   import {
     type AccountKind,
     type AccountListRow,
+    type ProviderFamily,
     type ProviderListFilters,
     type SortKey,
     familyOf,
     filterAndSortRows,
     mostConstrainedWindow,
+    DEFAULT_PROVIDER_LIST_FILTERS,
     parseProviderListFilters,
     providerListFiltersToSearch,
     statusCounts,
@@ -771,22 +773,50 @@
     return { tone: 'ok', label: $t('Normal'), detail: '', title: '', group: 'ok' };
   }
 
-  function keyStatus(account: ApiKeyAccountView | null): {
+  // A key connection belongs to the vendor its id names. The protocol it speaks is no vendor:
+  // "openai" also means any OpenAI-compatible service, so it must not pull Kimi or MiniMax under
+  // OpenAI. Only the Anthropic protocol (one vendor) still groups under Claude.
+  function keyFamily(id: string, protocol: string, label: string): ProviderFamily {
+    const byId = familyOf(id, label);
+    return byId.label === label && protocol === 'anthropic' ? familyOf(protocol, label) : byId;
+  }
+
+  const environmentKeyLabel = (): string => `${$t('API Key')} · ${$t('Environment variable')}`;
+
+  // A connection with no key account of its own. Its key either comes from the environment
+  // (a normal, working connection) or it has none at all (left out of the default list).
+  function keylessKeyStatus(
+    fromEnvironment: boolean,
+    canStoreKeys: boolean,
+  ): {
     tone: Tone;
     label: string;
     detail: string;
     title: string;
     group: AccountListRow['statusGroup'];
   } {
-    if (!account) {
-      return {
-        tone: 'warning',
-        label: $t('No saved keys'),
-        detail: '',
-        title: '',
-        group: 'attention',
-      };
+    if (fromEnvironment) {
+      return { tone: 'ok', label: $t('Normal'), detail: '', title: '', group: 'ok' };
     }
+    return {
+      tone: 'neutral',
+      label: $t('Not configured'),
+      // Where keys can be stored here, the row's own button adds one; otherwise say what to do.
+      detail: canStoreKeys
+        ? ''
+        : $t('Set its key in the environment, or turn on encrypted storage.'),
+      title: '',
+      group: 'unset',
+    };
+  }
+
+  function keyStatus(account: ApiKeyAccountView): {
+    tone: Tone;
+    label: string;
+    detail: string;
+    title: string;
+    group: AccountListRow['statusGroup'];
+  } {
     const title = [account.reason, account.reasonMessage].filter(Boolean).join('\n');
     const detail = account.nextRetryAt
       ? $t('Next retry {time}', {
@@ -885,12 +915,15 @@
     for (const entry of keyEntries) {
       const { pool, account, label } = entry;
       const usage = account ? pool.usage.find((u) => u.account === account.id) : undefined;
-      const status = keyStatus(account);
+      const fromEnvironment = !account && entry.linked.some((p) => p.legacyCredentialAvailable);
+      const status = account
+        ? keyStatus(account)
+        : keylessKeyStatus(fromEnvironment, pool.configured);
       const reasonRaw =
         status.tone !== 'ok' && account ? (account.reasonMessage ?? account.reason ?? '') : '';
       out.push({
         id: `key:${pool.id}/${account?.id ?? 'empty'}`,
-        family: familyOf(`${pool.id} ${pool.type}`, label),
+        family: keyFamily(pool.id, pool.type, label),
         kind: 'key',
         name: account?.name ?? label,
         accountLabel: account?.name ?? label,
@@ -906,7 +939,7 @@
           .filter(Boolean)
           .join('\n'),
         providerLabel: account ? `${label} · ${account.mask}` : label,
-        typeLabel: $t('API Key'),
+        typeLabel: fromEnvironment ? environmentKeyLabel() : $t('API Key'),
         priority: account?.priority ?? null,
         statusGroup: status.group,
         status,
@@ -924,9 +957,11 @@
         href: null,
         open: account
           ? () => keyManager?.edit(pool.id, account)
-          : pool.configured
+          : pool.configured && !fromEnvironment
             ? () => keyManager?.addKeys(pool.id)
-            : null,
+            : entry.linked[0]
+              ? () => providerEditor?.start(entry.linked[0])
+              : null,
         searchText: `${label} ${account?.name ?? ''} ${entry.linked.map((p) => `${p.label} ${p.base_url}`).join(' ')} ${(account?.models ?? pool.models).join(' ')}`,
         key: entry,
       });
@@ -934,9 +969,12 @@
     for (const connection of connections) {
       if (keyPools.some((pool) => pool.id === connection.poolId)) continue;
       const kind: AccountKind = connection.keyless ? 'keyless' : 'key';
+      const status = connection.keyless
+        ? null
+        : keylessKeyStatus(connection.legacyCredentialAvailable, false);
       out.push({
         id: `conn:${connection.id}`,
-        family: familyOf(`${connection.id} ${connection.type}`, connection.label),
+        family: keyFamily(connection.id, connection.type, connection.label),
         kind,
         name: connection.label,
         accountLabel: connection.label,
@@ -944,10 +982,14 @@
           ? `${$t('Models')}: ${connection.models.map((m) => m.alias).join(', ')}`
           : '',
         providerLabel: connection.base_url,
-        typeLabel: connection.keyless ? $t('No key required') : $t('API Key'),
+        typeLabel: connection.keyless
+          ? $t('No key required')
+          : connection.legacyCredentialAvailable
+            ? environmentKeyLabel()
+            : $t('API Key'),
         priority: null,
-        statusGroup: 'ok',
-        status: null,
+        statusGroup: status?.group ?? 'ok',
+        status,
         reasonRaw: '',
         reason: null,
         remainingPercent: null,
@@ -1000,14 +1042,40 @@
   // The filter the page really applies: in privacy mode the search text never reaches the URL.
   const activeFilters = $derived($accountPrivacy ? { ...filters, q: privateQuery } : filters);
   const counts = $derived(statusCounts(allRows, activeFilters));
+  // Subscription accounts and everything about them (strategy, refresh status, the encryption
+  // key they need) exist on the page only when there are any.
   const hasSubscriptions = $derived(rows.length > 0);
 
-  const typeTabs = $derived([
-    { id: 'all', label: $t('All'), testid: 'provider-type-all' },
-    { id: 'subscription', label: $t('Subscription'), testid: 'provider-type-subscription' },
-    { id: 'key', label: $t('API Key'), testid: 'provider-type-key' },
-    { id: 'keyless', label: $t('No key required'), testid: 'provider-type-keyless' },
-  ]);
+  // Only what exists is offered. The kind tabs list the kinds in the view being looked at
+  // (the default list, or the not-configured ones), and a lone kind needs no tab at all.
+  const kindsInView = $derived(
+    new Set(
+      allRows
+        .filter((row) => (filters.status === 'unset') === (row.statusGroup === 'unset'))
+        .map((row) => row.kind),
+    ),
+  );
+  const typeTabs = $derived(
+    [
+      { id: 'all', label: $t('All'), testid: 'provider-type-all' },
+      { id: 'subscription', label: $t('Subscription'), testid: 'provider-type-subscription' },
+      { id: 'key', label: $t('API Key'), testid: 'provider-type-key' },
+      { id: 'keyless', label: $t('No key required'), testid: 'provider-type-keyless' },
+    ].filter(
+      (tab) =>
+        tab.id === 'all' || kindsInView.has(tab.id as AccountKind) || filters.type === tab.id,
+    ),
+  );
+  const showTypeTabs = $derived(kindsInView.size > 1 || filters.type !== 'all');
+  // What the whole list holds, whatever the search or kind narrowing: the controls must not
+  // appear and vanish while someone types.
+  const overallCounts = $derived(statusCounts(allRows, DEFAULT_PROVIDER_LIST_FILTERS));
+  const showStatusSelect = $derived(
+    [overallCounts.ok, overallCounts.attention, overallCounts.paused, overallCounts.unset].filter(
+      (n) => n > 0,
+    ).length > 1 || filters.status !== 'all',
+  );
+  const showSortSelect = $derived(overallCounts.all > 1 || filters.sort !== 'group');
   // The status counts live in the option labels ("Needs attention 5"), so the number is
   // visible on the closed select and no summary card is needed above the list.
   const statusOptions = $derived([
@@ -1015,6 +1083,10 @@
     { value: 'ok', label: `${$t('Normal')} ${counts.ok}` },
     { value: 'attention', label: `${$t('Needs attention')} ${counts.attention}` },
     { value: 'paused', label: `${$t('Paused')} ${counts.paused}` },
+    // Connections without a key are left out of "All"; this is the way to them.
+    ...(counts.unset > 0 || filters.status === 'unset'
+      ? [{ value: 'unset', label: `${$t('Not configured')} ${counts.unset}` }]
+      : []),
   ]);
   const sortOptions = $derived([
     { value: 'group', label: $t('Group by vendor') },
@@ -1039,13 +1111,31 @@
   const toggleDirection = (): void => setFilters({ dir: filters.dir === 'asc' ? 'desc' : 'asc' });
 
   // ── The table ───────────────────────────────────────────────────────────────────
-  const columns = $derived<DataColumn[]>([
-    { id: 'account', header: $t('Account'), primary: true, width: '20rem' },
-    { id: 'usage', header: $t('Usage'), width: 'fit' },
-    { id: 'quota', header: $t('Quota and balance') },
-    { id: 'priority', header: $t('Priority'), width: 'fit', hideBelow: '96rem' },
-    { id: 'enabled', header: $t('Enabled'), width: 'fit' },
-  ]);
+  // The one call to action a row may show: an account that cannot work until someone acts, and
+  // only when that action can be taken here.
+  function rowAction(row: ListRow): 'reconnect' | 'add-keys' | null {
+    if (row.oauth && !row.oauth.account.healthy) return overview.configured ? 'reconnect' : null;
+    if (row.key && !row.key.account && row.statusGroup === 'unset' && row.key.pool.configured)
+      return 'add-keys';
+    return null;
+  }
+
+  // A column that would read "—" in every listed row is not drawn.
+  const columns = $derived.by<DataColumn[]>(() => {
+    const some = (test: (row: ListRow) => boolean): boolean => visibleRows.some(test);
+    const out: DataColumn[] = [
+      { id: 'account', header: $t('Account'), primary: true, width: '20rem' },
+    ];
+    if (some((row) => row.tokens > 0 || row.requests > 0 || (row.costUsd ?? 0) > 0))
+      out.push({ id: 'usage', header: $t('Usage'), width: 'fit' });
+    if (some((row) => row.windows.length > 0 || row.balances.length > 0 || rowAction(row) !== null))
+      out.push({ id: 'quota', header: $t('Quota and balance') });
+    if (some((row) => row.priority !== null))
+      out.push({ id: 'priority', header: $t('Priority'), width: 'fit', hideBelow: '96rem' });
+    if (some((row) => Boolean(row.oauth || row.key?.account)))
+      out.push({ id: 'enabled', header: $t('Enabled'), width: 'fit' });
+    return out;
+  });
 
   // At most two compact bars per row; the tightest windows win, shown in their own order.
   // The rest is a "+N" in the cell, with every window one hover or one click away on the
@@ -1167,7 +1257,7 @@
   {@const bars = shownWindows(row)}
   <div data-testid="provider-quota-cell" class="flex min-w-0 flex-col gap-1.5 whitespace-normal">
     {#if row.windows.length === 0 && row.balances.length === 0}
-      <span class="text-ink-muted" data-empty>—</span>
+      {#if rowAction(row) === null}<span class="text-ink-muted" data-empty>—</span>{/if}
     {:else}
       {#if row.windows.length > 0}
         <div
@@ -1216,24 +1306,20 @@
       {/if}
     {/if}
     <!-- The one call to action a row may show: an account that cannot work until someone acts. -->
-    {#if row.oauth && !row.oauth.account.healthy}
+    {#if rowAction(row) === 'reconnect' && row.oauth}
       {@const { provider, account } = row.oauth}
       <div>
         <button
           type="button"
           class="btn-secondary"
-          disabled={!overview.configured}
           onclick={() => dialogs?.reconnect(provider.id, account.account)}>{$t('Reconnect')}</button
         >
       </div>
-    {:else if row.key && !row.key.account}
+    {:else if rowAction(row) === 'add-keys' && row.key}
       {@const { pool } = row.key}
       <div>
-        <button
-          type="button"
-          class="btn-secondary"
-          disabled={!pool.configured}
-          onclick={() => keyManager?.addKeys(pool.id)}>{$t('Add API keys')}</button
+        <button type="button" class="btn-secondary" onclick={() => keyManager?.addKeys(pool.id)}
+          >{$t('Add API keys')}</button
         >
       </div>
     {/if}
@@ -1297,29 +1383,27 @@
     />
   {:else if row.key}
     {@const { pool, account, linked } = row.key}
+    <!-- Only what can be done: a menu item that could never be pressed is left out. -->
     {#if account}
-      <button
-        type="button"
-        class="menu-item"
-        disabled={!keyManager?.canTest(pool, account)}
-        onclick={() => keyManager?.openTest(pool, account)}>{$t('Test')}</button
-      >
+      {#if keyManager?.canTest(pool, account)}
+        <button type="button" class="menu-item" onclick={() => keyManager?.openTest(pool, account)}
+          >{$t('Test')}</button
+        >
+      {/if}
       <button type="button" class="menu-item" onclick={() => keyManager?.edit(pool.id, account)}
         >{$t('Manage')}</button
       >
     {/if}
-    <button
-      type="button"
-      class="menu-item"
-      disabled={!pool.configured}
-      onclick={() => keyManager?.addKeys(pool.id)}>{$t('Add API keys')}</button
-    >
-    <button
-      type="button"
-      class="menu-item"
-      disabled={!keyManager?.canRecover(pool)}
-      onclick={() => keyManager?.batchTest(pool)}>{$t('Batch test and recover')}</button
-    >
+    {#if pool.configured}
+      <button type="button" class="menu-item" onclick={() => keyManager?.addKeys(pool.id)}
+        >{$t('Add API keys')}</button
+      >
+    {/if}
+    {#if keyManager?.canRecover(pool)}
+      <button type="button" class="menu-item" onclick={() => keyManager?.batchTest(pool)}
+        >{$t('Batch test and recover')}</button
+      >
+    {/if}
     {#if account}<button
         type="button"
         class="menu-item"
@@ -1405,7 +1489,8 @@
     {/if}
   {/snippet}
   {#snippet secondary()}
-    <RefreshControl {...REFRESH_STORAGE}
+    <RefreshControl
+      {...REFRESH_STORAGE}
       onRefresh={async () => {
         await Promise.all([refresh(), keyManager?.refreshView(), providerEditor?.load()]);
       }}
@@ -1428,6 +1513,7 @@
   <ManagedProviders
     bind:this={providerEditor}
     headless
+    oauthAvailable={overview.configured}
     onloaded={(value) => (connections = value)}
     onOAuth={() => dialogs?.connect()}
     onchange={() => {
@@ -1474,46 +1560,53 @@
             closeLabel={$t('Close')}
           >
             {#snippet start()}
-              <Segmented
-                label={$t('Account type')}
-                value={filters.type}
-                options={typeTabs.map((tab) => ({
-                  value: tab.id as ProviderListFilters['type'],
-                  label: tab.label,
-                  testid: tab.testid,
-                }))}
-                onchange={(value) => setFilters({ type: value })}
-              />
-              <Select
-                class="w-36"
-                aria-label={$t('Status')}
-                value={filters.status}
-                options={statusOptions}
-                onchange={(value) => setFilters({ status: value as ProviderListFilters['status'] })}
-              />
-              <div class="flex items-center gap-1">
+              {#if showTypeTabs}
+                <Segmented
+                  label={$t('Account type')}
+                  value={filters.type}
+                  options={typeTabs.map((tab) => ({
+                    value: tab.id as ProviderListFilters['type'],
+                    label: tab.label,
+                    testid: tab.testid,
+                  }))}
+                  onchange={(value) => setFilters({ type: value })}
+                />
+              {/if}
+              {#if showStatusSelect}
                 <Select
                   class="w-40"
-                  aria-label={$t('Sort by')}
-                  value={filters.sort}
-                  options={sortOptions}
-                  onchange={setSort}
+                  aria-label={$t('Status')}
+                  value={filters.status}
+                  options={statusOptions}
+                  onchange={(value) =>
+                    setFilters({ status: value as ProviderListFilters['status'] })}
                 />
-                {#if filters.sort !== 'group'}
-                  <button
-                    type="button"
-                    class="btn-icon"
-                    data-testid="provider-sort-dir"
-                    aria-label={filters.dir === 'asc'
-                      ? $t('Sort ascending')
-                      : $t('Sort descending')}
-                    title={sortLabelOf(filters.sort)}
-                    onclick={toggleDirection}
-                  >
-                    <span aria-hidden="true">{filters.dir === 'asc' ? '↑' : '↓'}</span>
-                  </button>
-                {/if}
-              </div>
+              {/if}
+              {#if showSortSelect}
+                <div class="flex items-center gap-1">
+                  <Select
+                    class="w-40"
+                    aria-label={$t('Sort by')}
+                    value={filters.sort}
+                    options={sortOptions}
+                    onchange={setSort}
+                  />
+                  {#if filters.sort !== 'group'}
+                    <button
+                      type="button"
+                      class="btn-icon"
+                      data-testid="provider-sort-dir"
+                      aria-label={filters.dir === 'asc'
+                        ? $t('Sort ascending')
+                        : $t('Sort descending')}
+                      title={sortLabelOf(filters.sort)}
+                      onclick={toggleDirection}
+                    >
+                      <span aria-hidden="true">{filters.dir === 'asc' ? '↑' : '↓'}</span>
+                    </button>
+                  {/if}
+                </div>
+              {/if}
             {/snippet}
             {#snippet end()}
               <input
@@ -1568,9 +1661,9 @@
           </div>
         {/if}
 
-        {#if refreshStatusLabel(overview.refresh) || refreshProblem || error || resetNotice || !overview.configured}
+        {#if (hasSubscriptions && (refreshStatusLabel(overview.refresh) || refreshProblem)) || error || resetNotice || (hasSubscriptions && !overview.configured)}
           <div class="flex flex-col gap-2 border-b border-border-hair px-[var(--space-card)] py-3">
-            {#if refreshStatusLabel(overview.refresh)}
+            {#if hasSubscriptions && refreshStatusLabel(overview.refresh)}
               <p
                 data-testid="provider-refresh-status"
                 class={overview.refresh.state === 'failed'
@@ -1582,7 +1675,7 @@
                 {refreshStatusLabel(overview.refresh)}
               </p>
             {/if}
-            {#if refreshProblem}
+            {#if hasSubscriptions && refreshProblem}
               <p data-testid="provider-refresh-problem" class="text-caption text-ink-muted">
                 {$accountPrivacy
                   ? $t('Failed')
@@ -1595,7 +1688,7 @@
             {#if resetNotice}
               <Callout tone="success">{resetNotice}</Callout>
             {/if}
-            {#if !overview.configured}
+            {#if hasSubscriptions && !overview.configured}
               <Callout tone="warn">
                 {$t(
                   'OAuth login is disabled. Set HELM_OAUTH_ENC_KEY (32 bytes) and restart to enable it.',

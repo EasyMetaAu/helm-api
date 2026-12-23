@@ -1928,5 +1928,8 @@
   "Why memory was not used": "メモリが使われなかった理由",
   "x-thread-id request header": "x-thread-id リクエストヘッダー",
   "{count} tokens": "{count} トークン",
-  "Some archived images could not be loaded. Their references are still visible in the request or response.": "Some archived images could not be loaded. Their references are still visible in the request or response."
+  "Some archived images could not be loaded. Their references are still visible in the request or response.": "Some archived images could not be loaded. Their references are still visible in the request or response.",
+  "Not configured": "未設定",
+  "Environment variable": "環境変数",
+  "Set its key in the environment, or turn on encrypted storage.": "環境変数にキーを設定するか、暗号化ストレージを有効にしてください。"
 }

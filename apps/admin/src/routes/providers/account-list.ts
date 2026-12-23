@@ -3,7 +3,8 @@
 // sorting and the URL state are decided here once, as pure functions.
 
 export type AccountKind = 'subscription' | 'key' | 'keyless';
-export type StatusGroup = 'ok' | 'attention' | 'paused';
+/** `unset`: a connection with no key at all. It is left out of the default list. */
+export type StatusGroup = 'ok' | 'attention' | 'paused' | 'unset';
 export type SortKey = 'group' | 'priority' | 'name' | 'remaining' | 'used' | 'calls';
 export type SortDir = 'asc' | 'desc';
 
@@ -64,7 +65,7 @@ export const DEFAULT_PROVIDER_LIST_FILTERS: ProviderListFilters = {
 };
 
 const KINDS: readonly AccountKind[] = ['subscription', 'key', 'keyless'];
-const GROUPS: readonly StatusGroup[] = ['ok', 'attention', 'paused'];
+const GROUPS: readonly StatusGroup[] = ['ok', 'attention', 'paused', 'unset'];
 const SORTS: readonly SortKey[] = ['group', 'priority', 'name', 'remaining', 'used', 'calls'];
 
 const oneOf = <T extends string>(values: readonly T[], raw: string | null): T | undefined =>
@@ -145,7 +146,7 @@ export function filterAndSortRows<T extends AccountListRow>(
     .filter(
       (row) =>
         (f.type === 'all' || row.kind === f.type) &&
-        (f.status === 'all' || row.statusGroup === f.status) &&
+        (f.status === 'all' ? row.statusGroup !== 'unset' : row.statusGroup === f.status) &&
         (!needle || row.searchText.toLocaleLowerCase().includes(needle)),
     )
     .sort((a, b) => {
@@ -171,6 +172,8 @@ export interface StatusCounts {
   ok: number;
   attention: number;
   paused: number;
+  /** Connections without a key; they are not part of `all`. */
+  unset: number;
 }
 
 /**
@@ -178,11 +181,12 @@ export interface StatusCounts {
  * counts, the chosen status does not — so every chip shows what clicking it would list.
  */
 export function statusCounts(rows: AccountListRow[], f: ProviderListFilters): StatusCounts {
-  const counts: StatusCounts = { all: 0, ok: 0, attention: 0, paused: 0 };
+  const counts: StatusCounts = { all: 0, ok: 0, attention: 0, paused: 0, unset: 0 };
   for (const row of filterAndSortRows(rows, { ...f, status: 'all' })) {
     counts.all += 1;
     counts[row.statusGroup] += 1;
   }
+  counts.unset = filterAndSortRows(rows, { ...f, status: 'unset' }).length;
   return counts;
 }
 

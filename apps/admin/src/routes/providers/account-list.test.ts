@@ -174,13 +174,42 @@ describe('provider account list', () => {
       row({ id: 'd', statusGroup: 'paused', kind: 'key' }),
     ];
     const base = DEFAULT_PROVIDER_LIST_FILTERS;
-    expect(statusCounts(rows, base)).toEqual({ all: 4, ok: 2, attention: 1, paused: 1 });
+    expect(statusCounts(rows, base)).toEqual({ all: 4, ok: 2, attention: 1, paused: 1, unset: 0 });
     // Type and search narrow the counts; the chosen status does not.
     expect(statusCounts(rows, { ...base, type: 'key', status: 'ok' })).toEqual({
       all: 2,
       ok: 1,
       attention: 0,
       paused: 1,
+      unset: 0,
+    });
+  });
+
+  describe('connections that are not configured', () => {
+    const rows = [
+      row({ id: 'working' }),
+      row({ id: 'no-key', kind: 'key', statusGroup: 'unset' }),
+      row({ id: 'no-key-2', kind: 'key', statusGroup: 'unset' }),
+    ];
+
+    it('leaves them out of the default list and out of its count', () => {
+      expect(filterAndSortRows(rows, DEFAULT_PROVIDER_LIST_FILTERS).map((r) => r.id)).toEqual([
+        'working',
+      ]);
+      expect(statusCounts(rows, DEFAULT_PROVIDER_LIST_FILTERS)).toEqual({
+        all: 1,
+        ok: 1,
+        attention: 0,
+        paused: 0,
+        unset: 2,
+      });
+    });
+
+    it('lists only them for status=unset, which round-trips through the URL', () => {
+      const filters = parseProviderListFilters(new URLSearchParams('status=unset'));
+      expect(filters.status).toBe('unset');
+      expect(filterAndSortRows(rows, filters).map((r) => r.id)).toEqual(['no-key', 'no-key-2']);
+      expect(providerListFiltersToSearch(filters)).toBe('status=unset');
     });
   });
 });

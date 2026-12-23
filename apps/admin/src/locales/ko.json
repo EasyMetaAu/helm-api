@@ -1928,5 +1928,8 @@
   "Why memory was not used": "메모리가 사용되지 않은 이유",
   "x-thread-id request header": "x-thread-id 요청 헤더",
   "{count} tokens": "토큰 {count}개",
-  "Some archived images could not be loaded. Their references are still visible in the request or response.": "Some archived images could not be loaded. Their references are still visible in the request or response."
+  "Some archived images could not be loaded. Their references are still visible in the request or response.": "Some archived images could not be loaded. Their references are still visible in the request or response.",
+  "Not configured": "미설정",
+  "Environment variable": "환경 변수",
+  "Set its key in the environment, or turn on encrypted storage.": "환경 변수에 키를 설정하거나 암호화 저장소를 켜세요."
 }

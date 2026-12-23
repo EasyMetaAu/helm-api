@@ -1928,5 +1928,8 @@
   "Why memory was not used": "記憶沒被用上的原因",
   "x-thread-id request header": "請求標頭 x-thread-id",
   "{count} tokens": "{count} 個 Token",
-  "Some archived images could not be loaded. Their references are still visible in the request or response.": "部分已封存的圖片無法載入。仍可在請求或回應中查看圖片參照。"
+  "Some archived images could not be loaded. Their references are still visible in the request or response.": "部分已封存的圖片無法載入。仍可在請求或回應中查看圖片參照。",
+  "Not configured": "未設定",
+  "Environment variable": "環境變數",
+  "Set its key in the environment, or turn on encrypted storage.": "在環境變數中設定密鑰，或開啟加密儲存。"
 }

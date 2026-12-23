@@ -111,6 +111,49 @@ const idleRefresh: OAuthAdminRefreshStatus = {
   error: null,
 };
 
+// One more connection next to the subscription account, so the list has two kinds and two rows.
+// A connection with a key in the environment is a normal row; a key-free one is a plain row.
+function stubOneKeyConnection({ keyless = false }: { keyless?: boolean } = {}): void {
+  const connection = {
+    id: 'home',
+    label: 'Home',
+    type: 'openai',
+    base_url: 'https://home.example.test/v1',
+    models: [],
+    poolId: 'home',
+    keyless,
+    managed: false,
+    legacyCredentialAvailable: !keyless,
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url.startsWith('/admin/api/upstream/provider-usage'))
+        return Response.json({ configured: false });
+      if (url === '/admin/api/api-key-pools')
+        return Response.json({
+          pools: keyless
+            ? []
+            : [
+                {
+                  id: 'home',
+                  type: 'openai',
+                  configured: false,
+                  timezone: 'UTC',
+                  strategy: 'round_robin',
+                  models: [],
+                  accounts: [],
+                  usage: [],
+                },
+              ],
+        });
+      if (url === '/admin/api/providers')
+        return Response.json({ configured: true, providers: [connection] });
+      throw new Error(`Unexpected request: ${url}`);
+    }),
+  );
+}
+
 function renderPage(
   overrides: Partial<{
     configured: boolean;
@@ -308,7 +351,7 @@ describe('providers page', () => {
                 models: [],
                 poolId: 'shared',
                 managed: true,
-                legacyCredentialAvailable: false,
+                legacyCredentialAvailable: true,
               })),
               {
                 id: 'home',
@@ -342,7 +385,7 @@ describe('providers page', () => {
       }),
     );
     renderPage();
-    await screen.findByText('Home GPU');
+    await screen.findAllByText('Home GPU'); // its own group header and its row
     expect(screen.getAllByTestId('key-provider-row')).toHaveLength(1);
     expect(
       within(screen.getByTestId('key-provider-row')).getByTestId('provider-account-cell')
@@ -1169,6 +1212,8 @@ describe('providers page', () => {
           ],
         }),
       ],
+      usage: [{ ...usage[0]!, account: 'acct-copilot' }],
+      quota: [{ ...quota[0]!, account: 'acct-copilot' }],
     });
     expect(
       screen.getAllByRole('columnheader').map((h) => h.textContent?.replace(/[↑↓]/g, '').trim()),
@@ -1215,7 +1260,7 @@ describe('providers page', () => {
   });
 
   it('shows the OAuth warning without hiding the unified add-provider entry', () => {
-    renderPage({ configured: false, providers: [], usage: [], quota: [] });
+    renderPage({ configured: false });
 
     expect(screen.getByText(/OAuth login is disabled/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add provider' })).toBeEnabled();
@@ -2028,7 +2073,9 @@ describe('providers page', () => {
 
   it('keeps search, type filter and sort in the URL without reloading the page', async () => {
     const { replaceState } = await import('$app/navigation');
+    stubOneKeyConnection();
     renderPage();
+    await screen.findByTestId('key-provider-row');
     await fireEvent.input(screen.getByLabelText('Search providers'), {
       target: { value: 'claude' },
     });
@@ -2471,7 +2518,7 @@ describe('providers page', () => {
       expect(order[1]!.compareDocumentPosition(order[2]!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       expect(within(row).getByTestId('provider-account-cell')).toHaveTextContent('••••1234');
       // The provider's own words are in the account's editor, one click from the row.
-      await fireEvent.click(within(row).getByTestId('provider-used-cell'));
+      await fireEvent.click(within(row).getByTestId('provider-account-cell'));
       const editor = await screen.findByRole('dialog', { name: /edit (api )?key account/i });
       expect(within(editor).getByTestId('provider-reason-raw')).toHaveTextContent(
         'Your credit balance is too low to access the Anthropic API.',
@@ -2600,17 +2647,18 @@ describe('providers list (v2)', () => {
     expect(screen.getAllByTestId('provider-account-row')).toHaveLength(1);
   });
 
-  it('draws the kind filter as one segmented control inside the single toolbar row', () => {
+  it('draws the kind filter as one segmented control inside the single toolbar row', async () => {
+    stubOneKeyConnection({ keyless: true });
     renderPage();
+    await screen.findAllByTestId('unpooled-provider-row');
     const toolbar = screen.getByTestId('provider-toolbar');
     const kinds = within(toolbar).getByRole('radiogroup', { name: 'Account type' });
     expect(
       within(kinds)
         .getAllByRole('radio')
         .map((r) => r.textContent?.trim()),
-    ).toEqual(['All', 'Subscription', 'API Key', 'No key required']);
+    ).toEqual(['All', 'Subscription', 'No key required']);
     expect(within(toolbar).getByLabelText('Search providers')).toBeInTheDocument();
-    expect(within(toolbar).getByLabelText('Status')).toBeInTheDocument();
     expect(within(toolbar).getByLabelText('Sort by')).toBeInTheDocument();
   });
 
@@ -2637,5 +2685,250 @@ describe('providers list (v2)', () => {
     twoAccounts();
     expect(screen.queryAllByTestId('provider-row-toggle')).toHaveLength(0);
     expect(screen.queryByTestId('provider-row-details')).toBeNull();
+  });
+});
+
+// A second deployment: no encryption key, no subscription accounts, every connection reads its
+// key from the environment. The page shows what works and leaves out what is not set up.
+describe('providers list: only what is configured', () => {
+  const connection = (id: string, over: Record<string, unknown> = {}) => ({
+    id,
+    label: `Label ${id}`,
+    type: 'openai',
+    base_url: `https://${id}.example.test/v1`,
+    models: [],
+    poolId: id,
+    keyless: false,
+    managed: false,
+    legacyCredentialAvailable: true,
+    ...over,
+  });
+  const emptyPool = (id: string, over: Record<string, unknown> = {}) => ({
+    id,
+    type: 'openai',
+    configured: false,
+    timezone: 'UTC',
+    strategy: 'round_robin',
+    models: [],
+    accounts: [],
+    usage: [],
+    ...over,
+  });
+
+  function stubSetup(connections: unknown[], pools: unknown[], encryption = false) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.startsWith('/admin/api/upstream/provider-usage'))
+          return Response.json({ configured: false });
+        if (url === '/admin/api/api-key-pools') return Response.json({ pools });
+        if (url === '/admin/api/providers')
+          return Response.json({ configured: encryption, providers: connections });
+        throw new Error(`Unexpected request: ${url}`);
+      }),
+    );
+  }
+  const bare = { configured: false, providers: [], usage: [], quota: [] };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    setAccountPrivacy(false);
+    history.replaceState(null, '', '/admin/providers');
+  });
+  beforeEach(() => {
+    localStorage.clear();
+    history.replaceState(null, '', '/admin/providers');
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    getOAuthOverview.mockReset();
+    requestOAuthRefresh.mockReset();
+    invalidateAllMock.mockReset();
+  });
+
+  it('leaves a connection without any key out of the list and its count, and offers it as "Not configured"', async () => {
+    const { replaceState } = await import('$app/navigation');
+    stubSetup(
+      [connection('kimi'), connection('ark', { legacyCredentialAvailable: false })],
+      [emptyPool('kimi'), emptyPool('ark')],
+    );
+    renderPage(bare);
+    await screen.findAllByText('Label kimi');
+    expect(screen.queryAllByText('Label ark')).toHaveLength(0);
+    expect(screen.getByTestId('provider-count')).toHaveTextContent('1 accounts');
+    const status = screen.getByLabelText('Status');
+    const options = await readOptions(status);
+    expect(options.at(-1)).toEqual({ value: 'unset', label: 'Not configured 1', disabled: false });
+    expect(options[0]?.label).toBe('All statuses 1');
+
+    await chooseValue(status, 'unset');
+    expect(vi.mocked(replaceState)).toHaveBeenLastCalledWith('?status=unset', {});
+    const row = await screen.findByTestId('key-provider-row');
+    expect(row).toHaveTextContent('Label ark');
+    expect(within(row).getByTestId('provider-status-cell')).toHaveTextContent('Not configured');
+    expect(screen.queryAllByText('Label kimi')).toHaveLength(0);
+  });
+
+  it('groups a connection under its own vendor, not under the protocol it speaks', async () => {
+    stubSetup(
+      [connection('kimi'), connection('minimax')],
+      [emptyPool('kimi'), emptyPool('minimax')],
+    );
+    renderPage(bare);
+    await screen.findAllByText('Label kimi');
+    const groups = screen.getAllByTestId('provider-family-name').map((n) => n.textContent?.trim());
+    expect(groups).toHaveLength(2);
+    expect(groups[0]).toMatch(/Kimi · 1 accounts$/);
+    expect(groups[1]).toMatch(/Label minimax · 1 accounts$/); // not under "OpenAI"
+  });
+
+  it('offers no "Not configured" option when every connection has a key', async () => {
+    stubSetup(
+      [connection('kimi'), connection('deepseek')],
+      [emptyPool('kimi'), emptyPool('deepseek')],
+    );
+    renderPage(bare);
+    await screen.findAllByText('Label kimi');
+    expect(screen.queryByLabelText('Status')).toBeNull(); // one possible value: no control
+  });
+
+  it('shows a connection whose key is in the environment as a normal, working row', async () => {
+    stubSetup([connection('kimi')], [emptyPool('kimi')]);
+    renderPage(bare);
+    const row = await screen.findByTestId('key-provider-row');
+    expect(within(row).getByTestId('provider-status-cell')).toHaveTextContent('Normal');
+    expect(within(row).getByTestId('provider-type-cell')).toHaveTextContent(
+      'API Key · Environment variable',
+    );
+    expect(within(row).queryByText('No saved keys')).toBeNull();
+    // The row offers no call to action; the menu offers nothing that cannot work.
+    expect(within(row).queryByRole('button', { name: 'Add API keys' })).toBeNull();
+    const menu = await openMenu(row);
+    expect(within(menu).queryByRole('button', { name: 'Add API keys' })).toBeNull();
+    expect(menu.querySelectorAll('button[disabled], [aria-disabled="true"]')).toHaveLength(0);
+    expect(within(menu).getByRole('button', { name: /^Configure/ })).toBeInTheDocument();
+  });
+
+  it('keeps "Add API keys" where it can work: in the row of a connection with no key, once keys can be stored', async () => {
+    history.replaceState(null, '', '/admin/providers?status=unset');
+    stubSetup(
+      [connection('ark', { legacyCredentialAvailable: false })],
+      [emptyPool('ark', { configured: true })],
+      true,
+    );
+    renderPage({ ...bare, configured: true });
+    const row = await screen.findByTestId('key-provider-row');
+    await fireEvent.click(within(row).getByRole('button', { name: 'Add API keys' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('draws no button or menu item that can never be pressed', async () => {
+    history.replaceState(null, '', '/admin/providers?status=unset');
+    stubSetup([connection('ark', { legacyCredentialAvailable: false })], [emptyPool('ark')]);
+    renderPage(bare);
+    const row = await screen.findByTestId('key-provider-row');
+    expect(within(row).queryByRole('button', { name: 'Add API keys' })).toBeNull();
+    expect(row.querySelectorAll('button[disabled]')).toHaveLength(0);
+    const menu = await openMenu(row);
+    expect(menu.querySelectorAll('button[disabled], [aria-disabled="true"]')).toHaveLength(0);
+    expect(within(menu).queryByRole('button', { name: 'Add API keys' })).toBeNull();
+  });
+
+  it('shows the encryption-key warning only when subscription accounts exist; the add flow says why OAuth is off', async () => {
+    stubSetup([connection('kimi')], [emptyPool('kimi')]);
+    const page = renderPage(bare);
+    await screen.findAllByText('Label kimi');
+    expect(screen.queryByText(/OAuth login is disabled/i)).toBeNull();
+    await fireEvent.click(screen.getByRole('button', { name: 'Add provider' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add provider' });
+    expect(within(dialog).getByRole('button', { name: 'OAuth login' })).toBeDisabled();
+    expect(within(dialog).getByText(/Set HELM_OAUTH_ENC_KEY/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'API key' })).toBeEnabled();
+    page.unmount();
+
+    stubSetup([], []);
+    renderPage({ ...bare, providers: [provider()], usage, quota });
+    expect(await screen.findByText(/OAuth login is disabled/i)).toBeInTheDocument();
+  });
+
+  it('keeps the add flow open to OAuth login when encryption is configured', async () => {
+    stubSetup([], [], true);
+    renderPage({ ...bare, configured: true });
+    await fireEvent.click(screen.getByRole('button', { name: 'Add provider' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add provider' });
+    expect(within(dialog).getByRole('button', { name: 'OAuth login' })).toBeEnabled();
+    expect(within(dialog).queryByText(/Set HELM_OAUTH_ENC_KEY/)).toBeNull();
+  });
+
+  it('shows the kind tabs only for kinds that exist, and none when there is one kind', async () => {
+    stubSetup([connection('kimi')], [emptyPool('kimi')]);
+    const only = renderPage(bare);
+    await screen.findAllByText('Label kimi');
+    expect(screen.queryByRole('radiogroup', { name: 'Account type' })).toBeNull();
+    only.unmount();
+
+    stubSetup([connection('kimi')], [emptyPool('kimi')]);
+    renderPage({ ...bare, configured: true, providers: [provider()], usage, quota });
+    await screen.findAllByText('Label kimi');
+    const kinds = screen.getByRole('radiogroup', { name: 'Account type' });
+    expect(
+      within(kinds)
+        .getAllByRole('radio')
+        .map((r) => r.textContent?.trim()),
+    ).toEqual(['All', 'Subscription', 'API Key']);
+  });
+
+  it('shows no sort control when there is nothing to order', async () => {
+    stubSetup([connection('kimi')], [emptyPool('kimi')]);
+    renderPage(bare);
+    await screen.findAllByText('Label kimi');
+    expect(screen.queryByLabelText('Sort by')).toBeNull();
+  });
+
+  it('hides a column that has no value in any listed row', async () => {
+    stubSetup(
+      [connection('kimi'), connection('deepseek')],
+      [emptyPool('kimi'), emptyPool('deepseek')],
+    );
+    renderPage(bare);
+    await screen.findAllByText('Label kimi');
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent?.trim())).toEqual([
+      'Account',
+      'More actions',
+    ]);
+  });
+
+  it('shows the usage, quota, priority and enabled columns once a row has something to put in them', async () => {
+    stubSetup([], []);
+    renderPage({ ...bare, configured: true, providers: [provider()], usage, quota });
+    await screen.findByTestId('provider-account-row');
+    expect(
+      screen.getAllByRole('columnheader').map((h) => h.textContent?.replace(/[↑↓]/g, '').trim()),
+    ).toEqual(['Account', 'Usage', 'Quota and balance', 'Priority', 'Enabled', 'More actions']);
+  });
+
+  it('shows the provider refresh line only when there are subscription accounts', async () => {
+    const refreshed = { ...idleRefresh, state: 'succeeded' as const, lastSuccessAt: Date.now() };
+    stubSetup([connection('kimi')], [emptyPool('kimi')]);
+    const none = renderPage({ ...bare, refresh: refreshed });
+    await screen.findAllByText('Label kimi');
+    expect(screen.queryByTestId('provider-refresh-status')).toBeNull();
+    none.unmount();
+
+    stubSetup([], []);
+    renderPage({
+      ...bare,
+      configured: true,
+      providers: [provider()],
+      usage,
+      quota,
+      refresh: refreshed,
+    });
+    expect(await screen.findByTestId('provider-refresh-status')).toBeInTheDocument();
   });
 });

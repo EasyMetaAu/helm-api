@@ -1928,5 +1928,8 @@
   "Why memory was not used": "Por que a memória não foi usada",
   "x-thread-id request header": "Cabeçalho de requisição x-thread-id",
   "{count} tokens": "{count} tokens",
-  "Some archived images could not be loaded. Their references are still visible in the request or response.": "Some archived images could not be loaded. Their references are still visible in the request or response."
+  "Some archived images could not be loaded. Their references are still visible in the request or response.": "Some archived images could not be loaded. Their references are still visible in the request or response.",
+  "Not configured": "Não configurado",
+  "Environment variable": "Variável de ambiente",
+  "Set its key in the environment, or turn on encrypted storage.": "Defina a chave em uma variável de ambiente ou ative o armazenamento criptografado."
 }
