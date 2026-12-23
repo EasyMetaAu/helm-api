@@ -598,6 +598,16 @@ request additionally prunes `object`-only backends (official DeepSeek →
 `openrouter/deepseek-v4-flash` mirror), while a bare `json_object` request still
 serves on the `object` tier.
 
+### Kimi Code
+
+Configure a Kimi Code subscription with `KIMI_API_KEY` or the managed provider
+and request `kimi`. The default chain starts with `kimi/k3.2-flash[1m]` and
+falls back to `kimi/k3.1-pro[1m]` for eligible requests. The upstream IDs are
+`k3.2-flash` and `k3.1-pro`. The [subscription catalog](https://www.kimi.com/code/docs/kimi-code/models.html)
+supports low, high and max reasoning effort with high as the default.
+The [public API rates](https://platform.kimi.ai/docs/pricing/chat) estimate
+token value in USD. Subscription usage is subject to the account plan.
+
 ### Image-generation lanes
 
 The default `gpt-image` lane uses a ChatGPT subscription for

@@ -1527,3 +1527,37 @@ openai-transcription/gpt-transcribe:
   maxContextTokens: 0
   maxOutputTokens: null
   modalities: [audio]
+
+# Kimi Code /models and https://www.kimi.com/code/docs/kimi-code/models.html
+# The subscription catalog gives a total context limit and no separate output cap.
+kimi/k3.2-flash[1m]:
+  supportsTools: true
+  jsonOutput: schema
+  supportsVision: true
+  supportsStreaming: true
+  modalities: [video]
+  maxContextTokens: 1048576
+  maxOutputTokens: null
+  reasoningEffort:
+    openaiReasoning: &kimi_flash_effort
+      supported: true
+      levels: [low, high, max]
+      map: { minimal: low, medium: high, xhigh: max }
+    anthropicOutputConfig: *kimi_flash_effort
+  requestCompatibility:
+    openaiChat:
+      unsupportedSamplingParameters: [temperature, top_p, top_k]
+      maxTokensField: max_completion_tokens
+    anthropic:
+      unsupportedSamplingParameters: [temperature, top_p, top_k]
+kimi/k3.1-pro[1m]:
+  supportsTools: true
+  jsonOutput: none
+  supportsVision: true
+  supportsStreaming: true
+  maxContextTokens: 1048576
+  maxOutputTokens: null
+  reasoningEffort:
+    openaiReasoning:
+      supported: true
+      levels: [low, high, max]

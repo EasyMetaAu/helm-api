@@ -24,6 +24,7 @@ export const FACTORY_LANE_PURPOSES: Readonly<Record<string, string>> = {
   'gpt-luna': 'OpenAI gpt-6-luna — efficient high-volume tasks',
   'gpt-sol': 'OpenAI GPT-6.1 Sol — complex coding and agentic workflows',
   'gpt-terra': 'OpenAI GPT-6.1 Terra — visual reasoning, computer use, and writing',
+  kimi: 'Kimi K3.2 Flash with K3.1 Pro fallback (1M context)',
   'jev-decision': 'Structured Jev decisions',
   grok: 'Stable Grok channel; update only this primary when Grok changes version',
   'grok-fast': 'Grok Build Fast channel — higher token prices for faster responses',
