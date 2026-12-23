@@ -31,6 +31,16 @@ export function familyOf(providerId: string, label: string): ProviderFamily {
   return { label, order: FAMILIES.length };
 }
 
+/**
+ * The vendor of an API key connection. It is the one its id names; the protocol it speaks is no
+ * vendor ("openai" also means any OpenAI-compatible service), so it must not pull Kimi or
+ * MiniMax under OpenAI. Only the Anthropic protocol (one vendor) still groups under Claude.
+ */
+export function keyFamily(id: string, protocol: string, label: string): ProviderFamily {
+  const byId = familyOf(id, label);
+  return byId.label === label && protocol === 'anthropic' ? familyOf(protocol, label) : byId;
+}
+
 const KIND_ORDER: Record<AccountKind, number> = { subscription: 0, key: 1, keyless: 2 };
 
 export interface AccountListRow {
@@ -54,6 +64,8 @@ export interface ProviderListFilters {
   status: 'all' | StatusGroup;
   sort: SortKey;
   dir: SortDir;
+  /** The upstream-usage card also lists the accounts that have no usage (`upstream=all`). */
+  upstreamAll: boolean;
 }
 
 export const DEFAULT_PROVIDER_LIST_FILTERS: ProviderListFilters = {
@@ -62,6 +74,7 @@ export const DEFAULT_PROVIDER_LIST_FILTERS: ProviderListFilters = {
   status: 'all',
   sort: 'group',
   dir: 'asc',
+  upstreamAll: false,
 };
 
 const KINDS: readonly AccountKind[] = ['subscription', 'key', 'keyless'];
@@ -79,6 +92,7 @@ export function parseProviderListFilters(sp: URLSearchParams): ProviderListFilte
     status: oneOf(GROUPS, sp.get('status')) ?? d.status,
     sort: oneOf(SORTS, sp.get('sort')) ?? d.sort,
     dir: sp.get('dir') === 'desc' ? 'desc' : d.dir,
+    upstreamAll: sp.get('upstream') === 'all',
   };
 }
 
@@ -90,6 +104,7 @@ export function providerListFiltersToSearch(f: ProviderListFilters): string {
   if (f.status !== d.status) qs.set('status', f.status);
   if (f.sort !== d.sort) qs.set('sort', f.sort);
   if (f.dir !== d.dir) qs.set('dir', f.dir);
+  if (f.upstreamAll) qs.set('upstream', 'all');
   return qs.toString();
 }
 

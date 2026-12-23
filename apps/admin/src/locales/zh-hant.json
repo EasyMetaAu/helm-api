@@ -1931,5 +1931,9 @@
   "Some archived images could not be loaded. Their references are still visible in the request or response.": "部分已封存的圖片無法載入。仍可在請求或回應中查看圖片參照。",
   "Not configured": "未設定",
   "Environment variable": "環境變數",
-  "Set its key in the environment, or turn on encrypted storage.": "在環境變數中設定密鑰，或開啟加密儲存。"
+  "Set its key in the environment, or turn on encrypted storage.": "在環境變數中設定密鑰，或開啟加密儲存。",
+  "Quota is the account’s whole allowance; requests and tokens count only traffic through the upstream Helm.": "額度是帳號的總額度；請求和 Token 只統計經過上游 Helm 的部分。",
+  "Quota figures are from {time} and may be out of date.": "額度資料取自 {time}，可能已不是最新。",
+  "{n} more accounts have no usage today": "另有 {n} 個帳號今天沒有用量",
+  "Hide {n} accounts without usage": "收合 {n} 個沒有用量的帳號"
 }

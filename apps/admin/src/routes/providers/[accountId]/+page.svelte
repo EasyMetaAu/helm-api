@@ -127,6 +127,7 @@
   });
 
   let granularity = $state<'period' | 'day' | 'week'>('period');
+  let quotaDetailsOpen = $state(false);
   const history = $derived.by(() =>
     granularity === 'period'
       ? [...data.periods.current, ...data.periods.periods].filter((p) => p.windowKey === activeKey)
@@ -430,11 +431,20 @@
 
 {#snippet quotaActions()}
   {#if listQuota}
-    <QuotaDetails
-      quota={listQuota}
-      labelOf={(w) => windowLabel(w.key, w.windowMinutes)}
-      stale={Date.now() - listQuota.capturedAt > 300_000}
-    />
+    <button
+      type="button"
+      class="btn-secondary px-2.5"
+      data-testid="quota-details"
+      onclick={() => (quotaDetailsOpen = true)}>{$t('Details')}</button
+    >
+    {#if quotaDetailsOpen}
+      <QuotaDetails
+        quota={listQuota}
+        labelOf={(w) => windowLabel(w.key, w.windowMinutes)}
+        stale={Date.now() - listQuota.capturedAt > 300_000}
+        onclose={() => (quotaDetailsOpen = false)}
+      />
+    {/if}
   {/if}
 {/snippet}
 
@@ -714,9 +724,7 @@
       <Card
         id="models"
         title={$t('Models')}
-        meta={models.length === 1
-          ? $t('1 model')
-          : $t('{count} models', { count: models.length })}
+        meta={models.length === 1 ? $t('1 model') : $t('{count} models', { count: models.length })}
         span={{ base: 12, lg: 6 }}
         testid="account-models"
       >

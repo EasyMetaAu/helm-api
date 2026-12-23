@@ -110,7 +110,14 @@ describe('provider account list', () => {
 
   it('round-trips filters through the URL and omits defaults', () => {
     expect(providerListFiltersToSearch(DEFAULT_PROVIDER_LIST_FILTERS)).toBe('');
-    const f = { q: 'codex', type: 'subscription', status: 'attention', sort: 'calls', dir: 'desc' };
+    const f = {
+      q: 'codex',
+      type: 'subscription',
+      status: 'attention',
+      sort: 'calls',
+      dir: 'desc',
+      upstreamAll: true,
+    };
     expect(DEFAULT_PROVIDER_LIST_FILTERS.sort).toBe('group');
     const qs = providerListFiltersToSearch(f as typeof DEFAULT_PROVIDER_LIST_FILTERS);
     expect(parseProviderListFilters(new URLSearchParams(qs))).toEqual(f);
@@ -183,6 +190,14 @@ describe('provider account list', () => {
       paused: 1,
       unset: 0,
     });
+  });
+
+  it('keeps the upstream card’s "show every account" choice in the URL as upstream=all', () => {
+    const filters = parseProviderListFilters(new URLSearchParams('upstream=all&q=a'));
+    expect(filters.upstreamAll).toBe(true);
+    expect(providerListFiltersToSearch(filters)).toBe('q=a&upstream=all');
+    expect(parseProviderListFilters(new URLSearchParams('')).upstreamAll).toBe(false);
+    expect(providerListFiltersToSearch({ ...filters, upstreamAll: false })).toBe('q=a');
   });
 
   describe('connections that are not configured', () => {

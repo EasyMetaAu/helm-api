@@ -1,9 +1,9 @@
 <script lang="ts">
   // Everything the quota column only hints at: exact reset times, credits, reset credits
-  // and the monthly credit limit, in a popover so the row stays one line. It is the
-  // detail view of one cached quota snapshot (the same facts the upstream-usage section
-  // shows for a remote Helm).
-  import { FactGrid, Popover } from '@helm/ui';
+  // and the monthly credit limit, in a dialog opened from the row's ⋯ menu so the row stays
+  // light. It is the detail view of one cached quota snapshot (the same facts the
+  // upstream-usage card shows for a remote Helm). The parent renders it while it is open.
+  import { FactGrid, Modal } from '@helm/ui';
   import { formatTimestamp } from '$lib/format';
   import { locale, t } from '$lib/i18n';
   import type { OAuthQuotaSnapshot, OAuthQuotaWindow } from '$lib/api/oauth.js';
@@ -16,15 +16,16 @@
     labelOf,
     stale = false,
     label,
+    onclose,
   }: {
     quota: OAuthQuotaSnapshot;
     labelOf: (window: OAuthQuotaWindow) => string;
     stale?: boolean;
-    /** The popover's accessible name; defaults to "Quota details". */
+    /** The dialog's accessible name; defaults to "Quota details". */
     label?: string;
+    onclose: () => void;
   } = $props();
 
-  let open = $state(false);
   const numberFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
   const timestamp = (ms: number | null | undefined) =>
     ms == null ? $t('Unknown') : formatTimestamp(ms, $locale);
@@ -135,15 +136,11 @@
   {/if}
 {/snippet}
 
-<Popover bind:open label={label ?? $t('Quota details')} class="max-h-96 w-80 p-3">
-  {#snippet trigger(props)}
-    <button type="button" class="btn-secondary px-2.5" data-testid="quota-details" {...props}
-      >{$t('Details')}</button
-    >
-  {/snippet}
+<Modal label={label ?? $t('Quota details')} closeLabel={$t('Close')} {onclose}>
+  <h2 class="section-header mb-3">{label ?? $t('Quota details')}</h2>
   <FactGrid items={facts} layout="rows" />
   {#if resetDetails.length > 0}
-    <ul class="mt-2 flex flex-col gap-1 text-caption tabular-nums text-ink-muted">
+    <ul class="mt-3 flex flex-col gap-1 text-caption tabular-nums text-ink-muted">
       {#each resetDetails as credit (credit.id)}
         <li>
           {credit.title ??
@@ -154,4 +151,4 @@
       {/each}
     </ul>
   {/if}
-</Popover>
+</Modal>

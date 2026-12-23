@@ -2774,6 +2774,82 @@ describe('providers list: only what is configured', () => {
     expect(screen.queryAllByText('Label kimi')).toHaveLength(0);
   });
 
+  it('falls back to the whole list when nothing is left to set up in the "Not configured" view', async () => {
+    history.replaceState(null, '', '/admin/providers?status=unset');
+    stubSetup([connection('kimi')], [emptyPool('kimi')]);
+    renderPage(bare);
+    await screen.findAllByText('Label kimi');
+    expect(location.search).toBe('');
+    expect(screen.getByTestId('provider-count')).toHaveTextContent('1 accounts');
+  });
+
+  it('keeps the "Not configured" view while there is something to set up in it', async () => {
+    const { replaceState } = await import('$app/navigation');
+    vi.mocked(replaceState).mockClear();
+    history.replaceState(null, '', '/admin/providers?status=unset');
+    stubSetup(
+      [connection('kimi'), connection('ark', { legacyCredentialAvailable: false })],
+      [emptyPool('kimi'), emptyPool('ark')],
+    );
+    renderPage(bare);
+    expect(await screen.findAllByText('Label ark')).not.toHaveLength(0);
+    expect(screen.queryAllByText('Label kimi')).toHaveLength(0);
+    expect(vi.mocked(replaceState)).not.toHaveBeenCalled();
+  });
+
+  it('lists the upstream accounts without usage only on request, and keeps that in the address', async () => {
+    const { replaceState } = await import('$app/navigation');
+    const now = Date.now();
+    const upstream = {
+      configured: true,
+      source: 'https://upstream.example.test',
+      snapshot: {
+        schemaVersion: 1,
+        generatedAt: now,
+        providers: [
+          {
+            id: 'anthropic',
+            name: 'Claude upstream',
+            accounts: [
+              { account: 'busy-member', healthy: true, schedulable: true },
+              { account: 'quiet-member', healthy: true, schedulable: true },
+            ],
+          },
+        ],
+        usage: [
+          {
+            providerId: 'anthropic',
+            account: 'busy-member',
+            requests: 3,
+            tokens: 900,
+            costUsd: 0.5,
+            rpm: 0,
+          },
+        ],
+        quota: [],
+        apiKeyPools: [],
+      },
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (url.startsWith('/admin/api/upstream/provider-usage')) return Response.json(upstream);
+        if (url === '/admin/api/api-key-pools') return Response.json({ pools: [] });
+        if (url === '/admin/api/providers')
+          return Response.json({ configured: false, providers: [] });
+        throw new Error(`Unexpected request: ${url}`);
+      }),
+    );
+    renderPage(bare);
+    await screen.findByText('busy-member');
+    expect(screen.queryByText('quiet-member')).toBeNull();
+    await fireEvent.click(
+      screen.getByRole('button', { name: '1 more accounts have no usage today' }),
+    );
+    expect(vi.mocked(replaceState)).toHaveBeenLastCalledWith('?upstream=all', {});
+    expect(await screen.findByText('quiet-member')).toBeInTheDocument();
+  });
+
   it('groups a connection under its own vendor, not under the protocol it speaks', async () => {
     stubSetup(
       [connection('kimi'), connection('minimax')],

@@ -1,10 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { OAuthQuotaSnapshot } from '$lib/api/oauth.js';
 import QuotaDetails from './QuotaDetails.svelte';
 
-// The popover lists every quota fact as a label/value row. It uses the one shared fact
-// grid, so the label column and the type scale match every other fact list.
+// The dialog lists every quota fact as a label/value row. It uses the one shared fact
+// grid, so the label column and the type scale match every other fact list. It is opened
+// from a row's ⋯ menu, so it has no trigger of its own.
 
 const quota = {
   capturedAt: Date.UTC(2026, 11, 21, 10, 0, 0),
@@ -14,10 +15,10 @@ const quota = {
 } as unknown as OAuthQuotaSnapshot;
 
 describe('QuotaDetails', () => {
-  it('shows each quota fact as a row of the shared fact grid', async () => {
-    render(QuotaDetails, { quota, labelOf: () => '5-hour window' });
-    await fireEvent.click(screen.getByTestId('quota-details'));
+  it('shows each quota fact as a row of the shared fact grid', () => {
+    render(QuotaDetails, { quota, labelOf: () => '5-hour window', onclose: () => {} });
 
+    expect(screen.getByRole('dialog', { name: 'Quota details' })).toBeInTheDocument();
     const grid = document.querySelector('[data-ui="fact-grid"]');
     expect(grid).not.toBeNull();
     const text = grid?.textContent ?? '';
@@ -29,7 +30,14 @@ describe('QuotaDetails', () => {
     expect(text).toContain('Reset credits');
   });
 
-  it('shows the monthly credit limit with the exact used amount in a tooltip', async () => {
+  it('closes from its close button', async () => {
+    const onclose = vi.fn();
+    render(QuotaDetails, { quota, labelOf: () => 'Window', onclose });
+    await fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onclose).toHaveBeenCalled();
+  });
+
+  it('shows the monthly credit limit with the exact used amount in a tooltip', () => {
     render(QuotaDetails, {
       quota: {
         ...quota,
@@ -42,8 +50,8 @@ describe('QuotaDetails', () => {
       } as unknown as OAuthQuotaSnapshot,
       labelOf: () => 'Window',
       label: 'Details',
+      onclose: () => {},
     });
-    await fireEvent.click(screen.getByTestId('quota-details'));
     expect(screen.getByRole('dialog', { name: 'Details' })).toBeInTheDocument();
     expect(screen.getByText('87,008.68', { exact: true })).toHaveAttribute(
       'title',
@@ -52,7 +60,7 @@ describe('QuotaDetails', () => {
     expect(screen.getByText('13%')).toBeInTheDocument();
   });
 
-  it('omits a fact that has no value', async () => {
+  it('omits a fact that has no value', () => {
     render(QuotaDetails, {
       quota: {
         ...quota,
@@ -60,8 +68,8 @@ describe('QuotaDetails', () => {
         resetCredits: undefined,
       } as unknown as OAuthQuotaSnapshot,
       labelOf: () => 'Window',
+      onclose: () => {},
     });
-    await fireEvent.click(screen.getByTestId('quota-details'));
     const grid = document.querySelector('[data-ui="fact-grid"]');
     expect(grid).not.toBeNull();
     const text = grid?.textContent ?? '';
