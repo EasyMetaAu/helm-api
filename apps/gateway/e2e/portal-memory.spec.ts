@@ -113,6 +113,10 @@ test("portal memory is a flat record page: filters live in the URL, rows load as
   await expect(rows).toHaveCount(50);
   await rows.last().scrollIntoViewIfNeeded();
   await expect(rows).toHaveCount(60);
+  // Refresh the entire visible list without collapsing to the first 25 rows.
+  await page.getByTestId("refresh-now").click();
+  await expect.poll(() => requests.at(-1), { timeout: 1500 }).toBeGreaterThanOrEqual(60);
+  await expect(rows).toHaveCount(60);
   expect((await checkLayout(page, { boxBudget: 4 })).filter((v) => !/heading/.test(v))).toEqual([]);
 
   // The row menu (the "..." at the end of each row) is always fully inside the facts card,

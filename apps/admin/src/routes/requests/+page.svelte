@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { REQUESTS_PAGE_SIZE_MAX } from '@helm/shared';
   import { REFRESH_STORAGE } from '$lib/refresh';
   import {
     RangeBar, RefreshControl,
@@ -40,8 +41,7 @@
   // from `fallback_count` (execution stage) (Principle 5).
   //
   // Filters live in the URL (the loader re-reads them). Rows are NOT paged: they load batch
-  // by batch as the end marker nears the screen, and start over when the filters change or
-  // on refresh. A row always opens its detail page.
+  // by batch as the end marker nears the screen. Only a filter change clears existing rows.
   //
   // Layout: the time range and Refresh sit in the page header; ONE toolbar row holds the
   // key, the result switch, the search and a "More filters" popover (decision layer and
@@ -236,7 +236,7 @@
   }
 
   async function refresh(): Promise<void> {
-    await Promise.all([invalidateAll(), loader.reset()]);
+    await Promise.all([invalidateAll(), loader.refresh(REQUESTS_PAGE_SIZE_MAX)]);
   }
 </script>
 
@@ -492,7 +492,11 @@
       onclear={clearCustom}
     >
       {#snippet trailing()}
-        <RefreshControl {...REFRESH_STORAGE} onRefresh={refresh} />
+        <RefreshControl
+          {...REFRESH_STORAGE}
+          onRefresh={refresh}
+          onAutoRefresh={() => loader.refresh(REQUESTS_PAGE_SIZE_MAX)}
+        />
       {/snippet}
     </RangeBar>
   {/snippet}

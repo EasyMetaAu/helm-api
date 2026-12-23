@@ -7,8 +7,7 @@
 
   // Split refresh control (Grafana-style): the left button refreshes the page
   // now, the caret opens a menu that picks an auto-refresh cadence. The parent
-  // owns what "refresh" means (the requests list re-runs its loader via
-  // invalidateAll); this component only schedules the calls and reports state. The
+  // owns the data update. This control schedules it and shows progress only for clicks. The
   // cadence is a single app-wide preference so all pages stay in lockstep.
   let {
     onRefresh,
@@ -44,7 +43,7 @@
   ];
 
   let open = $state(false);
-  let refreshing = $state(false);
+  let refreshing = $state<'manual' | 'auto' | null>(null);
   // Active cadence in seconds; 0 = auto-refresh off.
   let intervalSeconds = $state(0);
   let toggleEl = $state<HTMLButtonElement | null>(null);
@@ -85,13 +84,14 @@
   }
 
   // Run a refresh, guarding against overlap so a slow load never stacks ticks.
-  async function runRefresh(callback: () => void | Promise<void> = onRefresh): Promise<void> {
+  async function runRefresh(mode: 'manual' | 'auto'): Promise<void> {
     if (refreshing) return;
-    refreshing = true;
+    refreshing = mode;
+    const callback = mode === 'auto' ? onAutoRefresh ?? onRefresh : onRefresh;
     try {
       await callback();
     } finally {
-      refreshing = false;
+      refreshing = null;
     }
   }
 
@@ -112,7 +112,7 @@
         // hidden ticks rather than queueing a catch-up burst; the next visible tick
         // resumes the normal cadence.
         if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
-        void runRefresh(onAutoRefresh ?? onRefresh);
+        void runRefresh('auto');
       }, seconds * 1000);
     }
   }
@@ -206,10 +206,10 @@
     data-testid="refresh-now"
     class="btn-secondary -mr-px rounded-r-none"
     aria-label={$t('Refresh')}
-    onclick={() => void runRefresh()}
+    onclick={() => void runRefresh('manual')}
   >
     <svg
-      class="h-4 w-4 {refreshing ? 'animate-spin' : ''}"
+      class="h-4 w-4 {refreshing === 'manual' ? 'animate-spin' : ''}"
       fill="none"
       viewBox="0 0 24 24"
       stroke-width="1.8"

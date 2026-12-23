@@ -31,7 +31,14 @@ import type { PageLoad } from './$types.js';
 // API hiccup) shows a zeroed dashboard rather than an error page. Re-runs on every
 // navigation (range change / back-button) since it depends on `url`.
 
-export const load: PageLoad = async ({ url }) => {
+export const load: PageLoad = ({ url }) => _loadOverview(url);
+
+// A timer refresh has a usable snapshot. Keep each successful section if the
+// corresponding read fails, while a first visit still uses the empty defaults.
+export async function _loadOverview(
+  url: URL,
+  previous?: { agg: DashboardStats; items: RequestListItem[] },
+) {
   const range = parseRange(url.searchParams.get('range'), 'today');
   const startRaw = url.searchParams.get('start')?.trim();
   const endRaw = url.searchParams.get('end')?.trim();
@@ -57,14 +64,14 @@ export const load: PageLoad = async ({ url }) => {
     try {
       return await getStats({ ...statsWindow, bucket, tzOffsetMinutes });
     } catch {
-      return EMPTY_STATS;
+      return previous?.agg ?? EMPTY_STATS;
     }
   })();
   const itemsPromise = (async (): Promise<RequestListItem[]> => {
     try {
       return (await listRequests({ start, end, pageSize: 10 })).items;
     } catch {
-      return [];
+      return previous?.items ?? [];
     }
   })();
   const comparisonTotalsPromise =
@@ -167,4 +174,4 @@ export const load: PageLoad = async ({ url }) => {
       cacheHitRate,
     },
   };
-};
+}

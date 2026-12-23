@@ -31,7 +31,7 @@ export type {
   ModelShareInput,
   ModelShareRow,
 } from './chart/shape.js';
-export { createPagedLoader } from './infinite.js';
+export { createPagedLoader, readPageWindow } from './infinite.js';
 export type { PagedState, PagedLoader, PagedLoaderOptions } from './infinite.js';
 export { default as DetailTabs } from './request-detail/DetailTabs.svelte';
 export type { EntityLink } from './request-detail/entity-link.js';

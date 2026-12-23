@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { REQUESTS_PAGE_SIZE_MAX } from "@helm/shared";
   import { REFRESH_STORAGE } from "$lib/refresh";
   import {
     RangeBar, RefreshControl,
@@ -44,8 +45,7 @@
   } from "$lib/requests-filters";
 
   // The key holder's request list. Filters live in the URL; rows are NOT paged: they load
-  // batch by batch as the end marker nears the screen and start over when a filter changes
-  // or on refresh. A row always opens its detail page.
+  // batch by batch as the end marker nears the screen and start over only when a filter changes.
   //
   // Layout (the same as the admin list): the time range and Refresh sit in the page header;
   // ONE toolbar row holds the lane, the result switch, the search and a "More filters"
@@ -87,7 +87,7 @@
     pageSize: REQUESTS_BATCH_SIZE,
     key: (r) => r.request_id,
     onChange: (s) => (paged = s),
-    fetchPage: async (page, pageSize) => {
+    fetchPage: async (page, pageSize, signal) => {
       const f = loadFilters;
       try {
         const r = await getRequests({
@@ -101,9 +101,10 @@
           decided_by: f.decidedBy,
           session: f.session,
         });
-        errorText = "";
+        if (!signal.aborted) errorText = "";
         return { items: r.items, total: r.total };
       } catch (e) {
+        if (signal.aborted) throw e;
         const code = e instanceof ApiError ? e.code : undefined;
         errorText =
           code === "invalid_session"
@@ -265,7 +266,7 @@
   }
 
   async function refresh(): Promise<void> {
-    await loader.reset();
+    await loader.refresh(REQUESTS_PAGE_SIZE_MAX);
   }
 </script>
 
