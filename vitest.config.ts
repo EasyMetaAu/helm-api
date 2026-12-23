@@ -4,9 +4,8 @@ const excludeStoreTests = process.env.HELM_CI_FAST === "1";
 
 export default defineConfig({
   test: {
-    // Sixteen self-hosted runners share the 32-core host. Limit the top-level
-    // project scheduler to this job's two-core fair share; a nested project
-    // maxWorkers value does not constrain concurrent project test files.
+    // Conservative local default. Hosted CI supplies --maxWorkers from nproc
+    // here at the root, where Vitest schedules files across all projects.
     maxWorkers: 2,
     // Multi-project run: the node-only packages/gateway suite plus the admin
     // SvelteKit suite (its own config adds the Svelte compiler + jsdom). One
@@ -33,11 +32,8 @@ export default defineConfig({
             ...(excludeStoreTests ? ["**/src/store/**"] : []),
             "packages/core/src/store/postgres/concurrency-leases.real-postgres.test.ts",
           ],
-          // PGlite starts a WASM Postgres and runs every migration for each fresh
-          // test database. The self-hosted runner pool shares one machine, so 15s
-          // misclassified slow cold-starts as hangs and left their uncancelled work
-          // competing with later tests. Keep a bounded but realistic cold-start
-          // ceiling; fast tests still finish immediately.
+          // Cold PGlite starts and tests that replay migrations from scratch
+          // need a larger per-test budget than ordinary unit tests.
           testTimeout: 60_000,
           hookTimeout: 60_000,
           environment: "node",

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { factContentHash } from "../../memory/forgetting/facts.js";
 import { MemoryFactContentHashConflictError } from "../ports.js";
+import { clonePgliteDb } from "../test/pglite.js";
 import { PgMemoryStore } from "./memory-store.js";
-import { createPgliteDb } from "./migrate.js";
 
 // docs/13 — the admin/MCP management half on the postgres adapter (PGlite,
 // supabase == pg dialect). Mirrors memory-admin.test.ts (sqlite) and focuses on
@@ -13,7 +13,7 @@ import { createPgliteDb } from "./migrate.js";
 const NOW = new Date("2026-06-19T00:00:00.000Z");
 
 async function newStore() {
-  const db = await createPgliteDb();
+  const db = await clonePgliteDb();
   let seq = 0;
   const store = new PgMemoryStore(
     db,

@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { MemoryStore, OAuthUsageStore } from "./ports.js";
 import { PgMemoryStore } from "./postgres/memory-store.js";
-import { createPgliteDb } from "./postgres/migrate.js";
 import { PgOAuthUsageStore } from "./postgres/oauth-usage.js";
 import { SqliteMemoryStore } from "./sqlite/memory-store.js";
 import { createSqliteDb } from "./sqlite/migrate.js";
 import { SqliteOAuthUsageStore } from "./sqlite/oauth-usage.js";
+import { clonePgliteDb } from "./test/pglite.js";
 
 // Cross-driver (sqlite + pglite-postgres) contract for the NEW cleanup/archival
 // store methods that need time control: memory_messages (the opt-in raw-transcript
@@ -46,7 +46,7 @@ const drivers: Drv[] = [
   {
     name: "pglite-postgres",
     open: async () => {
-      const db = await createPgliteDb();
+      const db = await clonePgliteDb();
       let seq = 0;
       return {
         mkMemory: (nowMs) =>

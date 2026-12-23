@@ -14,13 +14,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Every Action is pinned to an audited full SHA and uses a Node 22 runtime.
-  # The persistent runner pool is on 2.335.1 (newer than the required 2.329.0).
   verify:
-    # Bound a genuinely stuck verify run; GitHub's default is six hours.
     timeout-minutes: 10
-    # Keep the broad unit suite off the shared self-hosted machine: concurrent
-    # runner processes there can consume this job's entire bounded runtime.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -42,9 +37,6 @@ jobs:
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 22
-          # The self-hosted Docker runners keep /home/runner/_work on a host
-          # volume. Do not use actions/cache here: it re-downloads a ~245MB pnpm
-          # cache from GitHub on every run and costs 2+ minutes on 199.4.
           package-manager-cache: false
       - name: Use persistent pnpm store on runner
         if: github.event_name == 'push'
@@ -53,24 +45,70 @@ jobs:
       # Tag-aware on EVERY commit: a follow-up main commit can become the release
       # SHA after the version-bump commit's publisher was skipped as stale.
       - name: Verify release client versions
+        timeout-minutes: 2
         run: pnpm check:release-clients
         env:
           GITHUB_TOKEN: ${{ github.token }}
       - run: pnpm typecheck
+        timeout-minutes: 2
       - run: pnpm lint
-      # build BEFORE test: admin-static.test.ts serves apps/admin/build, which is
-      # gitignored and therefore absent on a fresh CI checkout (would 404 → test fail).
+        timeout-minutes: 1
       - run: pnpm build
-      # Keep PGlite-backed Store tests on two workers without slowing every
-      # unrelated unit test to the same concurrency.
-      - run: pnpm test:ci:fast
-        timeout-minutes: 7
+        timeout-minutes: 2
 
-  # PGlite starts an in-process WASM Postgres and runs migrations for each fresh
-  # database. Isolate every Store test on a fresh hosted runner so it cannot
-  # contend with unrelated jobs on the persistent runner pool.
+  # Keep separate results so the gate can require success from each shard.
+  fast_1:
+    timeout-minutes: 8
+    runs-on: ubuntu-24.04
+    env:
+      SHARD: 1/2
+    steps: &fast_steps
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify PR merge ref matches event head
+        if: github.event_name == 'pull_request'
+        env:
+          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          read -r base_sha actual_head_sha extra_parent <<<"$(git show -s --format='%P' HEAD)"
+          if [[ -z "${base_sha}" || -z "${actual_head_sha}" || -n "${extra_parent}" || "${actual_head_sha}" != "${EXPECTED_HEAD_SHA}" ]]; then
+            echo "::error::PR merge ref does not match the event head SHA"
+            exit 1
+          fi
+      - uses: pnpm/action-setup@0ebf47130e4866e96fce0953f49152a61190b271 # v6.0.9
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Use persistent pnpm store on runner
+        if: github.event_name == 'push'
+        run: pnpm config set store-dir /home/runner/_work/.pnpm-store
+      - run: pnpm install --frozen-lockfile
+      # The shard containing admin-static.test.ts can change as files are added.
+      # Build its real SPA on both runners. Portal helpers need SvelteKit's tsconfig.
+      - name: Prepare Admin assets and Portal types
+        timeout-minutes: 2
+        run: |
+          pnpm --filter @helm/admin... build
+          pnpm --filter @helm/portal exec svelte-kit sync
+      - name: Run fast tests
+        timeout-minutes: 4
+        run: |
+          echo "Available CPUs: $(nproc)"
+          pnpm test:ci:fast --shard="$SHARD" --maxWorkers="$(nproc)"
+
+  fast_2:
+    timeout-minutes: 8
+    runs-on: ubuntu-24.04
+    env:
+      SHARD: 2/2
+    steps: *fast_steps
+
   store:
-    timeout-minutes: 12
+    timeout-minutes: 8
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
@@ -97,8 +135,11 @@ jobs:
         if: github.event_name == 'push'
         run: pnpm config set store-dir /home/runner/_work/.pnpm-store
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test:ci:store
-        timeout-minutes: 10
+      - name: Run Store tests
+        timeout-minutes: 5
+        run: |
+          echo "Available CPUs: $(nproc)"
+          pnpm test:ci:store --maxWorkers="$(nproc)"
 
   # End-to-end (Playwright) gate. Independent of `verify`/`docker` (no `needs`) so
   # the jobs run in parallel and don't block one another. The e2e webServers run
@@ -221,14 +262,16 @@ jobs:
   verify_gate:
     name: PR / verify
     if: always()
-    needs: [verify, store]
+    needs: [verify, fast_1, fast_2, store]
     runs-on: ubuntu-24.04
     steps:
-      - name: Require verification and Store tests
+      - name: Require verification, both fast shards and Store tests
         env:
           VERIFY_RESULT: ${{ needs.verify.result }}
+          FAST_1_RESULT: ${{ needs.fast_1.result }}
+          FAST_2_RESULT: ${{ needs.fast_2.result }}
           STORE_RESULT: ${{ needs.store.result }}
-        run: '[[ "${VERIFY_RESULT}" == "success" && "${STORE_RESULT}" == "success" ]]'
+        run: '[[ "${VERIFY_RESULT}" == "success" && "${FAST_1_RESULT}" == "success" && "${FAST_2_RESULT}" == "success" && "${STORE_RESULT}" == "success" ]]'
 
   core_ci:
     name: Core CI

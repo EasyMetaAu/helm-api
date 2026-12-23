@@ -3,11 +3,11 @@ import { DecisionRecordSchema } from "@helm/shared";
 import { sql } from "drizzle-orm";
 import { afterEach, describe, expect, it } from "vitest";
 import { PgConfigStore } from "./postgres/config-store.js";
-import { createPgliteDb } from "./postgres/migrate.js";
 import { PgTelemetryStore } from "./postgres/telemetry.js";
 import { SqliteConfigStore } from "./sqlite/config-store.js";
 import { createSqliteDb } from "./sqlite/migrate.js";
 import { SqliteTelemetryStore } from "./sqlite/telemetry.js";
+import { clonePgliteDb } from "./test/pglite.js";
 
 const decision = (id: string, trace: string, session: string) =>
   DecisionRecordSchema.parse({
@@ -49,7 +49,7 @@ const drivers = [
   {
     name: "postgres",
     async make() {
-      const db = await createPgliteDb();
+      const db = await clonePgliteDb();
       await db.execute(sql`SET extra_float_digits = 0`);
       return {
         telemetry: new PgTelemetryStore(db),

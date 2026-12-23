@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { createPgliteDb, type PgDb } from "./migrate.js";
+import { clonePgliteDb } from "../test/pglite.js";
+import type { PgDb } from "./migrate.js";
 import { PgTelemetryStore } from "./telemetry.js";
 
 // A >4 KB base64 blob so externalization kicks in (deterministic bytes → stable sha).
@@ -31,7 +32,7 @@ afterEach(async () => {
 });
 
 async function setup() {
-  const db = await createPgliteDb();
+  const db = await clonePgliteDb();
   dbs.push(db);
   const store = new PgTelemetryStore(db);
   const blobCount = async () => {

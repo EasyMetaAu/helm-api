@@ -321,16 +321,40 @@ export async function measureLastTick(
     const box = document.querySelector("[data-testid=token-trend-output]") as HTMLElement;
     const labels = [...box.querySelectorAll("svg text")]
       .filter((el) => el.textContent?.trim())
-      .map((el) => ({ text: el.textContent?.trim() ?? "", rect: el.getBoundingClientRect() }));
+      .map((el) => ({
+        el,
+        text: el.textContent?.trim() ?? "",
+        rect: el.getBoundingClientRect(),
+      }));
     // the x axis is the bottom row: the labels that share the lowest line
     const bottom = Math.max(...labels.map((l) => l.rect.bottom));
     const axis = labels.filter((l) => Math.abs(l.rect.bottom - bottom) < 3);
     const last = axis.reduce((a, b) => (b.rect.right > a.rect.right ? b : a));
-    return {
-      text: last.text,
-      labelRight: last.rect.right,
-      boxRight: box.getBoundingClientRect().right,
-    };
+    let { text } = last;
+    let labelRight = last.rect.right;
+    // The label is the current time, so its width depends on when the test runs. Measure the
+    // widest two-digit hour in its place: the result must not change with the clock.
+    // Intl may put a narrow no-break space before AM/PM, so reuse the separator it drew.
+    const clock = /^\d{1,2}:\d{2}(\s)[AP]M$/.exec(text);
+    if (clock) {
+      const leaf = last.el.querySelector("tspan") ?? last.el;
+      const shown = leaf.textContent;
+      for (const hour of [10, 11, 12]) {
+        for (let minute = 0; minute < 60; minute++) {
+          for (const half of ["AM", "PM"]) {
+            const candidate = `${hour}:${String(minute).padStart(2, "0")}${clock[1]}${half}`;
+            leaf.textContent = candidate;
+            const { right } = last.el.getBoundingClientRect();
+            if (right > labelRight) {
+              labelRight = right;
+              text = candidate;
+            }
+          }
+        }
+      }
+      leaf.textContent = shown;
+    }
+    return { text, labelRight, boxRight: box.getBoundingClientRect().right };
   });
 }
 

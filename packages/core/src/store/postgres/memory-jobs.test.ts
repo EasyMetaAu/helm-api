@@ -1,14 +1,15 @@
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { clonePgliteDb } from "../test/pglite.js";
 import { PgMemoryStore } from "./memory-store.js";
-import { createPgliteDb, type PgDb } from "./migrate.js";
+import type { PgDb } from "./migrate.js";
 
 // docs/08 Phase 2 queue — enqueueJob / claimPendingJobs on the postgres adapter,
 // mirroring the sqlite contract tests. Runs against in-process PGlite (supabase ==
 // hosted Postgres) so the supabase path is validated without a server.
 
 async function newStore(): Promise<{ store: PgMemoryStore; db: PgDb }> {
-  const db = await createPgliteDb();
+  const db = await clonePgliteDb();
   return { store: new PgMemoryStore(db), db };
 }
 
@@ -107,7 +108,7 @@ describe("PgMemoryStore job queue", () => {
     // must be reclaimable after the lease, and the re-claim refreshes the lease.
     let nowMs = 1_000_000;
     let seq = 0;
-    const db = await createPgliteDb();
+    const db = await clonePgliteDb();
     const store = new PgMemoryStore(
       db,
       () => `id-${++seq}`,
@@ -144,7 +145,7 @@ describe("PgMemoryStore job queue", () => {
 
   it("fences stale atomic reflector publication after reclaim", async () => {
     let nowMs = 1_000_000;
-    const db = await createPgliteDb();
+    const db = await clonePgliteDb();
     const store = new PgMemoryStore(db, undefined, () => new Date(nowMs));
     const target = { accountId: "acct-a", projectId: "p1" };
     const jobId = await store.enqueueJob({ type: "reflector", scope: target });
@@ -190,7 +191,7 @@ describe("PgMemoryStore job queue", () => {
 
   it("fences stale decay, embedding, and eager-fact publication after reclaim", async () => {
     let nowMs = 1_000_000;
-    const db = await createPgliteDb();
+    const db = await clonePgliteDb();
     const store = new PgMemoryStore(db, undefined, () => new Date(nowMs));
     await store.ensureThread({ id: "t1", ownerId: "acct-a" });
     const observationId = await store.appendObservation({

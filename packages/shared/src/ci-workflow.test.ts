@@ -45,6 +45,32 @@ describe("CI workflow", () => {
     expect(packageJson.scripts["test:ci:store"]).toContain("vitest run packages/core/src/store");
     expect(vitestConfigRaw).toContain('process.env.HELM_CI_FAST === "1"');
     expect(vitestConfigRaw).toContain('"**/src/store/**"');
+    const verify = jobBlock(raw, "verify");
+    for (const command of [
+      "pnpm check:release-clients",
+      "pnpm typecheck",
+      "pnpm lint",
+      "pnpm build",
+    ])
+      expect(verify).toContain(command);
+    const fast = jobBlock(raw, "fast_1");
+    expect(fast).toContain("steps: &fast_steps");
+    expect(jobBlock(raw, "fast_2")).toContain("steps: *fast_steps");
+    expect(fast).toContain("SHARD: 1/2");
+    expect(jobBlock(raw, "fast_2")).toContain("SHARD: 2/2");
+    for (const name of ["fast_1", "fast_2", "store"]) {
+      expect(jobBlock(raw, name)).not.toMatch(/^ +needs:/m);
+    }
+    const run = 'pnpm test:ci:fast --shard="$SHARD" --maxWorkers="$(nproc)"';
+    expect(fast).toContain(run);
+    for (const command of [
+      "pnpm --filter @helm/admin... build",
+      "pnpm --filter @helm/portal exec svelte-kit sync",
+    ]) {
+      expect(fast).toContain(command);
+      expect(fast.indexOf(command)).toBeLessThan(fast.indexOf(run));
+    }
+    expect(jobBlock(raw, "store")).toContain('pnpm test:ci:store --maxWorkers="$(nproc)"');
   });
 
   it("runs read-only pull request checks and still tests main pushes", () => {
@@ -58,14 +84,14 @@ describe("CI workflow", () => {
     expect(permissions).toContain("contents: read");
     expect(permissions).not.toContain("write");
     expect(raw).not.toMatch(/^\s+[a-z-]+:\s*write$/m);
-    for (const name of ["verify", "store", "e2e", "docker"]) {
+    for (const name of ["verify", "fast_1", "fast_2", "store", "e2e", "docker"]) {
       expect(jobBlock(raw, name)).not.toMatch(/^\s+[a-z-]+:\s*write$/m);
     }
   });
 
   it("does not persist checkout credentials in any CI job", () => {
-    expect(raw.match(/uses:\s*actions\/checkout@/g)).toHaveLength(4);
-    expect(raw.match(/persist-credentials:\s*false/g)).toHaveLength(4);
+    expect(raw.match(/uses:\s*actions\/checkout@/g)).toHaveLength(5);
+    expect(raw.match(/persist-credentials:\s*false/g)).toHaveLength(5);
   });
 
   it("installs with a frozen lockfile and does not swallow failures in the unit gate", () => {
@@ -105,16 +131,18 @@ describe("CI workflow", () => {
   });
 
   it("fetches both parents before validating a pull-request merge ref", () => {
-    expect(raw.match(/fetch-depth:\s*2/g)).toHaveLength(4);
+    expect(raw.match(/fetch-depth:\s*2/g)).toHaveLength(5);
   });
 
   it("tests the event merge commit with read-only checkout on disposable PR runners", () => {
-    for (const name of ["verify", "store", "e2e", "docker"]) {
+    for (const name of ["verify", "fast_1", "fast_2", "store", "e2e", "docker"]) {
+      // The second shard reuses the entire first shard's checkout and test steps.
       const job = jobBlock(raw, name);
-      expect(job).toContain("github.event_name == 'pull_request'");
-      expect(job).not.toContain("allow-unsafe-pr-checkout");
-      expect(job).not.toMatch(/^\s+ref:/m);
-      expect(job).toContain("github.event.pull_request.head.sha");
+      const checkout = name === "fast_2" ? jobBlock(raw, "fast_1") : job;
+      expect(checkout).toContain("github.event_name == 'pull_request'");
+      expect(checkout).not.toContain("allow-unsafe-pr-checkout");
+      expect(checkout).not.toMatch(/^\s+ref:/m);
+      expect(checkout).toContain("github.event.pull_request.head.sha");
       if (name === "docker") expect(job).toContain("github.event_name == 'push' &&");
       else expect(job).toContain("runs-on: ubuntu-24.04");
     }
@@ -123,12 +151,12 @@ describe("CI workflow", () => {
   it("uses native GitHub checks and requires both fast and Store suites for PR / verify", () => {
     const verify = jobBlock(raw, "verify_gate");
     expect(verify).toContain("name: PR / verify");
-    expect(verify).toContain("needs: [verify, store]");
+    expect(verify).toContain("needs: [verify, fast_1, fast_2, store]");
     expect(verify).toContain("if: always()");
-    expect(verify).toContain("needs.verify.result");
-    expect(verify).toContain("needs.store.result");
+    for (const name of ["verify", "fast_1", "fast_2", "store"])
+      expect(verify).toContain(`${name.toUpperCase()}_RESULT: \${{ needs.${name}.result }}`);
     expect(verify).toContain(
-      '[[ "${VERIFY_RESULT}" == "success" && "${STORE_RESULT}" == "success" ]]',
+      '[[ "${VERIFY_RESULT}" == "success" && "${FAST_1_RESULT}" == "success" && "${FAST_2_RESULT}" == "success" && "${STORE_RESULT}" == "success" ]]',
     );
     expect(jobBlock(raw, "e2e")).toContain("name: PR / e2e");
     expect(jobBlock(raw, "docker")).toContain("name: PR / docker");
@@ -146,7 +174,7 @@ describe("CI workflow", () => {
   });
 
   it("disables package-manager caching explicitly without enabling pnpm cache", () => {
-    expect(raw.match(/package-manager-cache:\s*false/g)).toHaveLength(3);
+    expect(raw.match(/package-manager-cache:\s*false/g)).toHaveLength(4);
     expect(raw).not.toMatch(/^\s+cache:\s*(?:pnpm|true)\s*$/m);
   });
 });

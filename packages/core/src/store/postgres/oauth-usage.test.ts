@@ -1,6 +1,7 @@
 import type { OAuthQuotaSnapshot } from "@helm/shared";
 import { describe, expect, it, vi } from "vitest";
-import { createPgliteDb, type PgDb } from "./migrate.js";
+import { clonePgliteDb } from "../test/pglite.js";
+import type { PgDb } from "./migrate.js";
 import { PgOAuthQuotaStore } from "./oauth-quota.js";
 import { PgOAuthResetPeriodStore } from "./oauth-reset-period.js";
 import { PgOAuthUsageStore } from "./oauth-usage.js";
@@ -16,7 +17,7 @@ const T1 = H0 + 5 * 60_000;
 
 describe("PgOAuthUsageStore (pglite)", () => {
   it("queryRange rolls per-hour buckets up per account (and coerces pg's string SUMs)", async () => {
-    const db: PgDb = await createPgliteDb();
+    const db: PgDb = await clonePgliteDb();
     const store = new PgOAuthUsageStore(db);
     // Two calls in hour H0 + one in hour H1; all inside [H0, H0+2h).
     await store.record({
@@ -63,7 +64,7 @@ describe("PgOAuthUsageStore (pglite)", () => {
   });
 
   it("excludes hour buckets outside the window", async () => {
-    const db: PgDb = await createPgliteDb();
+    const db: PgDb = await clonePgliteDb();
     const store = new PgOAuthUsageStore(db);
     await store.record({
       providerId: "anthropic",
@@ -88,7 +89,7 @@ describe("PgOAuthUsageStore (pglite)", () => {
   });
 
   it("queryBuckets returns raw un-grouped buckets for one account, ascending, half-open (coerces pg strings)", async () => {
-    const db: PgDb = await createPgliteDb();
+    const db: PgDb = await clonePgliteDb();
     const store = new PgOAuthUsageStore(db);
     await store.record({
       providerId: "anthropic",
@@ -132,7 +133,7 @@ describe("PgOAuthUsageStore (pglite)", () => {
   });
 
   it("cost stays NULL while never measured, becomes concrete once a cost arrives", async () => {
-    const db: PgDb = await createPgliteDb();
+    const db: PgDb = await clonePgliteDb();
     const store = new PgOAuthUsageStore(db);
     await store.record({
       providerId: "openai-codex",
@@ -168,7 +169,7 @@ const snap = (over: Partial<OAuthQuotaSnapshot> = {}): OAuthQuotaSnapshot => ({
 
 describe("PgOAuthQuotaStore (pglite)", () => {
   it("upsert is latest-wins; getAll returns each account", async () => {
-    const db: PgDb = await createPgliteDb();
+    const db: PgDb = await clonePgliteDb();
     const store = new PgOAuthQuotaStore(db);
     await store.upsert(snap({ capturedAt: 500 }));
     await store.upsert(snap({ capturedAt: 999 }));
@@ -179,7 +180,7 @@ describe("PgOAuthQuotaStore (pglite)", () => {
   });
 
   it("round-trips reset credits and preserves them when a header snapshot omits the count", async () => {
-    const db: PgDb = await createPgliteDb();
+    const db: PgDb = await clonePgliteDb();
     const store = new PgOAuthQuotaStore(db);
     await store.upsert(
       snap({
@@ -203,7 +204,7 @@ describe("PgOAuthQuotaStore (pglite)", () => {
   });
 
   it("setUsageLimit upserts a synthetic row; a window upsert preserves the cooldown; null clears it", async () => {
-    const db: PgDb = await createPgliteDb();
+    const db: PgDb = await clonePgliteDb();
     const store = new PgOAuthQuotaStore(db);
     // 429 parks an account that has no snapshot yet → synthetic row carries the cooldown.
     await store.setUsageLimit("openai-codex", "fresh", 9_000);
@@ -222,7 +223,7 @@ describe("PgOAuthQuotaStore (pglite)", () => {
   });
 
   it("marks a synthetic xAI cooldown row with the honest source", async () => {
-    const db: PgDb = await createPgliteDb();
+    const db: PgDb = await clonePgliteDb();
     const store = new PgOAuthQuotaStore(db);
     await store.setUsageLimit("xai", "subscription", 9_000);
     expect(await store.get("xai", "subscription")).toMatchObject({
@@ -236,7 +237,7 @@ describe("PgOAuthQuotaStore (pglite)", () => {
 
 describe("PgOAuthResetPeriodStore (pglite)", () => {
   it("record is idempotent; queryPeriods filters + orders most-recent first (coerces pg bigints)", async () => {
-    const db: PgDb = await createPgliteDb();
+    const db: PgDb = await clonePgliteDb();
     const store = new PgOAuthResetPeriodStore(db);
     const base = {
       providerId: "anthropic",

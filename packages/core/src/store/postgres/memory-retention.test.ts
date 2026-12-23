@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { clonePgliteDb } from "../test/pglite.js";
 import { PgMemoryStore } from "./memory-store.js";
-import { createPgliteDb } from "./migrate.js";
 
 // docs/12 P7 — the retention HARD-DELETE store half on the postgres adapter (PGlite
 // in-process, supabase == pg dialect). Mirrors the sqlite contract: pruneExpiredMemory,
@@ -13,7 +13,7 @@ import { createPgliteDb } from "./migrate.js";
 // retention.test.ts); this exercises the SQL.
 
 async function newStore(now: Date) {
-  const db = await createPgliteDb();
+  const db = await clonePgliteDb();
   let seq = 0;
   const store = new PgMemoryStore(
     db,
@@ -24,7 +24,7 @@ async function newStore(now: Date) {
 }
 
 async function countRows(
-  db: Awaited<ReturnType<typeof createPgliteDb>>,
+  db: Awaited<ReturnType<typeof clonePgliteDb>>,
   table: "memory_observations" | "memory_facts",
 ): Promise<number> {
   const out = (await db.execute(
@@ -38,7 +38,7 @@ async function countRows(
   return Number(rows[0]?.c ?? 0);
 }
 
-async function obsIds(db: Awaited<ReturnType<typeof createPgliteDb>>): Promise<string[]> {
+async function obsIds(db: Awaited<ReturnType<typeof clonePgliteDb>>): Promise<string[]> {
   const out = (await db.execute(sql`SELECT id FROM memory_observations ORDER BY id`)) as unknown;
   const rows = (Array.isArray(out) ? out : ((out as { rows?: unknown[] }).rows ?? [])) as Array<{
     id: string;
@@ -47,7 +47,7 @@ async function obsIds(db: Awaited<ReturnType<typeof createPgliteDb>>): Promise<s
 }
 
 async function obsStatus(
-  db: Awaited<ReturnType<typeof createPgliteDb>>,
+  db: Awaited<ReturnType<typeof clonePgliteDb>>,
   id: string,
 ): Promise<{ status: string; observation_text: string }> {
   const out = (await db.execute(
@@ -63,7 +63,7 @@ async function obsStatus(
 // Insert a fact already stamped expired_at (the supersede outcome P7 collects),
 // controlling the timestamp directly.
 async function insertExpiredFact(
-  db: Awaited<ReturnType<typeof createPgliteDb>>,
+  db: Awaited<ReturnType<typeof clonePgliteDb>>,
   id: string,
   ownerId: string,
   contentHash: string,

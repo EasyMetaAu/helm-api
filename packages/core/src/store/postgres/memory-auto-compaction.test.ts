@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { clonePgliteDb } from "../test/pglite.js";
 import { PgMemoryStore } from "./memory-store.js";
-import { createPgliteDb, type PgDb } from "./migrate.js";
+import type { PgDb } from "./migrate.js";
 
 // Auto-compaction store surface on the postgres adapter (PGlite in-process, ==
 // hosted Postgres), mirroring the sqlite contract: thread model stamp + the
@@ -9,7 +10,7 @@ import { createPgliteDb, type PgDb } from "./migrate.js";
 let seq = 0;
 async function newStore(): Promise<{ store: PgMemoryStore; db: PgDb; clock: () => number }> {
   let tickMs = 1_000_000;
-  const db = await createPgliteDb();
+  const db = await clonePgliteDb();
   const store = new PgMemoryStore(
     db,
     () => {
@@ -207,7 +208,7 @@ describe("PgMemoryStore — idle-flush candidates", () => {
   });
 
   it("detects a sparse uncovered GAP before a later observation (interval, not frontier)", async () => {
-    const db = await createPgliteDb();
+    const db = await clonePgliteDb();
     let tickMs = 1_000_000;
     const store = new PgMemoryStore(
       db,
@@ -246,7 +247,7 @@ describe("PgMemoryStore — idle-flush candidates", () => {
   });
 
   it("detects an uncovered tail sharing the frontier's millisecond (created_at,id tiebreak)", async () => {
-    const db = await createPgliteDb();
+    const db = await clonePgliteDb();
     let n = 0;
     const store = new PgMemoryStore(
       db,

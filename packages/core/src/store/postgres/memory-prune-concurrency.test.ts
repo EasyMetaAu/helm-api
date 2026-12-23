@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { clonePgliteDb } from "../test/pglite.js";
 import { PgMemoryStore } from "./memory-store.js";
-import { createPgliteDb } from "./migrate.js";
 
 interface TraceablePgliteDb {
   session: {
@@ -17,7 +17,7 @@ interface TraceablePgliteDb {
 // the affected parent rows must be locked before either DELETE or summary repair.
 describe("PgMemoryStore prune summary serialization", () => {
   it("locks affected parent rows before deleting and recomputing message summaries", async () => {
-    const db = await createPgliteDb();
+    const db = await clonePgliteDb();
     try {
       let seq = 0;
       const store = new PgMemoryStore(
@@ -78,7 +78,7 @@ describe("PgMemoryStore prune summary serialization", () => {
   });
 
   it("repairs every bounded thread batch instead of only the last one", async () => {
-    const db = await createPgliteDb();
+    const db = await clonePgliteDb();
     try {
       const store = new PgMemoryStore(db);
       await store.ensureThread({ id: "a", ownerId: "owner" });
