@@ -201,8 +201,7 @@
     <div class="tabular-nums">
       <div class="text-ink-body">
         {formatCount(u.requests)}
-        {$t('req')}{#if u.error_count > 0}
-          · <span class="text-danger-fg">{formatCount(u.error_count)} {$t('err')}</span>{/if}
+        {$t('req')}{#if u.error_count > 0}{' · '}<span class="text-danger-fg">{formatCount(u.error_count)} {$t('err')}</span>{/if}
       </div>
       <div class="text-caption text-ink-muted">
         {formatUsd(u.cost_usd)} · {formatTokens(u.total_tokens)}

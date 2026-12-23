@@ -33,6 +33,8 @@
     writeback: Record<string, string>;
     rowThread: string;
     rowFacts: string;
+    /** The label of the chips of the facts that were added to the request. */
+    rowUsedFacts: string;
     /** `{candidates} considered, {used} used` */
     factsValue: string;
     rowTokens: string;
@@ -118,12 +120,13 @@
       .replace('{reason}', pick(labels.reasons, memory.skip_reason));
   });
 
+  // Only rows that tell something: a skipped request has no facts and no extra tokens to report.
   const rows = $derived([
     {
       label: labels.rowThread,
       value: memory.thread_source ? pick(labels.threadSources, memory.thread_source) : labels.notRecognized,
     },
-    ...(memory.candidates !== undefined || memory.facts_injected !== undefined
+    ...(memory.memory_hydrated || (memory.candidates ?? 0) > 0 || (memory.facts_injected ?? 0) > 0
       ? [
           {
             label: labels.rowFacts,
@@ -133,10 +136,14 @@
           },
         ]
       : []),
-    {
-      label: labels.rowTokens,
-      value: labels.tokensValue.replace('{tokens}', formatNumber(memory.memory_tokens_injected)),
-    },
+    ...(memory.memory_hydrated || memory.memory_tokens_injected > 0
+      ? [
+          {
+            label: labels.rowTokens,
+            value: labels.tokensValue.replace('{tokens}', formatNumber(memory.memory_tokens_injected)),
+          },
+        ]
+      : []),
     ...(memory.inbound_status
       ? [{ label: labels.rowInbound, value: pick(labels.inbound, memory.inbound_status) }]
       : []),
@@ -162,31 +169,36 @@
   </span>
 {/snippet}
 
+{#snippet chips()}
+  <span class="flex flex-wrap gap-2" data-testid="memory-evidence">
+    {#each memory.evidence_refs ?? [] as ref (ref.kind + ref.id + ref.version)}
+      {#if read}
+        <button type="button" class="evidence-chip" onclick={() => void open(ref as MemoryEvidenceRef)}
+          >{chip(ref)}</button
+        >
+      {:else}
+        <span class="evidence-chip">{chip(ref)}</span>
+      {/if}
+    {/each}
+  </span>
+{/snippet}
+
 <Disclosure testid="memory-trace" kind="log" bind:open={expanded} {header}>
-  <div class="flex flex-col gap-3">
-    <FactGrid layout="rows" items={rows} />
-    <p class="text-caption text-ink-muted">{labels.caption}</p>
+  <!-- The disclosure body is inset 4px; the rows start where the page's other blocks start. -->
+  <div class="-mx-1 flex flex-col gap-3" data-testid="memory-trace-body">
+    <FactGrid items={rows} min="26rem" alignLabels testid="memory-trace-rows" />
     {#if (memory.evidence_refs ?? []).length > 0}
-      <div class="flex flex-wrap gap-2" data-testid="memory-evidence">
-        {#each memory.evidence_refs ?? [] as ref (ref.kind + ref.id + ref.version)}
-          {#if read}
-            <button
-              type="button"
-              class="evidence-chip"
-              onclick={() => void open(ref as MemoryEvidenceRef)}>{chip(ref)}</button
-            >
-          {:else}
-            <span class="evidence-chip">{chip(ref)}</span>
-          {/if}
-        {/each}
-      </div>
+      <FactGrid items={[{ label: labels.rowUsedFacts, content: chips }]} min="100%" alignLabels />
+    {/if}
+    {#if memory.memory_hydrated}
+      <p class="text-caption text-ink-muted">{labels.caption}</p>
     {/if}
     {#if unavailable}
       <p class="text-body text-danger-fg" role="alert">{labels.unavailable}</p>
     {/if}
     {#if excerpt}
       <blockquote
-        class="border-l-2 border-border-frame pl-3 text-body whitespace-pre-wrap text-ink-body [overflow-wrap:anywhere]"
+        class="rounded bg-canvas px-3 py-2 text-body whitespace-pre-wrap text-ink-body [overflow-wrap:anywhere]"
       >
         {excerpt}
       </blockquote>

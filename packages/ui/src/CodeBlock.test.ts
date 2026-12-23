@@ -16,7 +16,7 @@ describe('CodeBlock', () => {
     const pre = screen.getByTestId('snippet-claude');
     expect(pre.tagName).toBe('PRE');
     expect(pre).toHaveTextContent('export A=1');
-    expect(screen.getByText('claude')).toHaveClass('font-mono');
+    expect(screen.getByText('claude')).not.toHaveClass('font-mono');
     expect(screen.getByRole('button', { name: 'Copy' })).toHaveClass('btn-primary-sm');
     expect(pre.closest('[data-ui="code-block"]')).toHaveClass('border-border-frame');
   });
@@ -67,5 +67,10 @@ describe('CodeBlock', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument());
     await rerender({ ...base, code: 'export B=2' });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument());
+  });
+
+  it('can wear the quiet secondary copy button', () => {
+    render(CodeBlock, { code: 'x', copyLabel: 'Copy', copiedLabel: 'Copied', copyTone: 'secondary' });
+    expect(screen.getByRole('button', { name: 'Copy' })).toHaveClass('btn-secondary');
   });
 });

@@ -839,7 +839,7 @@ describe('key page: memory', () => {
       expect(screen.getByTestId('memory-stat-facts')).toHaveTextContent(/8\s*facts/),
     );
     expect(screen.getByTestId('memory-stat-summary')).toHaveTextContent(/2\s*times/);
-    expect(screen.getByTestId('memory-stat-conversations')).toHaveTextContent(/3\s*conversations/);
+    expect(screen.getByTestId('memory-stat-conversations')).toHaveTextContent(/3\s*recorded/);
     expect(mocks.resolveKey).toHaveBeenCalledWith('k1');
     expect(mocks.getMemoryStats).toHaveBeenCalledWith({ accountId: 'acct_1' });
     expect(screen.getByTestId('open-memory')).toHaveAttribute('href', '/memory?key=k1');

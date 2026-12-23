@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import ModalHarness from './test/ModalHarness.svelte';
+import ModalStackHarness from './test/ModalStackHarness.svelte';
 
 describe('Modal', () => {
   it('is a modal dialog with the given label and an injected scrim label', () => {
@@ -45,5 +46,28 @@ describe('Modal', () => {
     await user.keyboard('{Escape}');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(screen.queryByTestId('modal-scrim')).not.toBeInTheDocument();
+  });
+
+  it('closes only the top dialog on Escape when one dialog stands on another', async () => {
+    const user = userEvent.setup();
+    render(ModalStackHarness);
+    await user.click(screen.getByRole('button', { name: 'Open outer' }));
+    await user.click(screen.getByRole('button', { name: 'Open inner' }));
+    expect(screen.getAllByRole('dialog')).toHaveLength(2);
+    await user.keyboard('{Escape}');
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(screen.getByRole('dialog', { name: 'Outer' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('puts focus back on what opened it when it closes', async () => {
+    const user = userEvent.setup();
+    render(ModalStackHarness);
+    const opener = screen.getByRole('button', { name: 'Open outer' });
+    await user.click(opener);
+    expect(screen.getByRole('dialog', { name: 'Outer' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(opener).toHaveFocus();
   });
 });

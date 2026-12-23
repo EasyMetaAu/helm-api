@@ -30,6 +30,8 @@
     items,
     min = '9rem',
     variant = 'band',
+    density = 'default',
+    placeholders = 0,
     testid,
   }: {
     items: Stat[];
@@ -41,6 +43,16 @@
      * muted sub-line, divided by 1px lines, and the cells follow the CARD's width.
      */
     variant?: 'band' | 'cells';
+    /**
+     * `compact` (band only) is the strip INSIDE a card that has no title: no hairlines (the
+     * card is the frame), values at section size so a number and a time are one size.
+     */
+    density?: 'default' | 'compact';
+    /**
+     * While the numbers load (`items` empty), draw this many cells as grey bars in the strip's
+     * own grid and text sizes (band only), so nothing moves when the real numbers arrive.
+     */
+    placeholders?: number;
     testid?: string;
   } = $props();
 
@@ -68,7 +80,35 @@
   {/if}
 {/snippet}
 
-{#if shown.length > 0 && variant === 'cells'}
+{#if shown.length === 0 && placeholders > 0 && variant === 'band'}
+  <!-- A transparent no-break space gives each bar its text line's height. -->
+  <dl
+    data-ui="stat-strip"
+    data-density={density}
+    data-count={placeholders}
+    data-testid={testid}
+    class="stat-strip"
+    style:--stat-min={min}
+    aria-hidden="true"
+  >
+    {#each Array.from({ length: placeholders }, (_, i) => i) as cell (cell)}
+      <div class="flex min-w-0 flex-col gap-1">
+        <dt class="text-caption">
+          <span class="inline-block w-20 animate-pulse rounded bg-neutral-soft text-transparent"
+            >&nbsp;</span
+          >
+        </dt>
+        <dd class="m-0">
+          <span class="stat-value">
+            <span class="inline-block w-28 animate-pulse rounded bg-neutral-soft text-transparent"
+              >&nbsp;</span
+            >
+          </span>
+        </dd>
+      </div>
+    {/each}
+  </dl>
+{:else if shown.length > 0 && variant === 'cells'}
   <dl
     data-ui="stat-strip"
     data-variant="cells"
@@ -99,7 +139,14 @@
     {/each}
   </dl>
 {:else if shown.length > 0}
-  <dl data-ui="stat-strip" data-testid={testid} class="stat-strip" style:--stat-min={min}>
+  <dl
+    data-ui="stat-strip"
+    data-density={density}
+    data-count={shown.length}
+    data-testid={testid}
+    class="stat-strip"
+    style:--stat-min={min}
+  >
     {#each shown as item (item.key)}
       <div data-testid={item.testid} data-tone={item.tone} class="flex min-w-0 flex-col gap-1">
         <dt class="text-caption text-ink-muted" title={item.title}>{item.label}</dt>

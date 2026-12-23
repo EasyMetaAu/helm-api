@@ -1,14 +1,14 @@
 <script lang="ts">
-  import { Modal } from '@helm/ui';
+  import { MemorySummaryDialog } from '@helm/ui';
   import { errorText } from '$lib/errors';
-  import { untrack } from 'svelte';
   import { type Reflection, updateReflection } from '$lib/api/memory.js';
   import { t } from '$lib/i18n';
+  import { memorySummaryDialogLabels } from '$lib/memory-labels.js';
 
-  // Edit-reflection dialog (docs/13): edits the reflection text IN PLACE. The
-  // server recomputes the token estimate + stamps updatedAt but does NOT bump
-  // `version` (that stays the machine-merge counter). The updated row bubbles up
-  // via `onsaved`.
+  // Edit-summary dialog (docs/13): edits the reflection text IN PLACE through the shared
+  // `MemorySummaryDialog`. The server recomputes the token estimate + stamps updatedAt but
+  // does NOT bump `version` (that stays the machine-merge counter). The updated row bubbles
+  // up via `onsaved`.
   let {
     reflection,
     onsaved,
@@ -19,19 +19,14 @@
     onclose: () => void;
   } = $props();
 
-  // Captured once at mount (remounted per edit — see EditFactDialog).
-  let reflectionText = $state(untrack(() => reflection.reflectionText));
-
   let error = $state<string | null>(null);
   let saving = $state<boolean>(false);
 
-  async function handleSave(): Promise<void> {
+  async function handleSave(text: string): Promise<void> {
     error = null;
     saving = true;
     try {
-      const updated = await updateReflection(reflection.id, {
-        reflectionText: reflectionText.trim(),
-      });
+      const updated = await updateReflection(reflection.id, { reflectionText: text });
       onsaved(updated);
     } catch (e) {
       error = errorText(e, $t('Failed to update summary'));
@@ -41,26 +36,11 @@
   }
 </script>
 
-<Modal closeLabel={$t('Close')} label={$t('Edit summary')} {onclose} wide>
-  <h2 class="section-header">{$t('Edit summary')}</h2>
-
-  {#if error}
-    <p class="alert-error mt-2" role="alert">{error}</p>
-  {/if}
-
-  <div class="mt-3 flex flex-col gap-3">
-    <label class="flex flex-col gap-1 text-body">
-      <span class="field-label">{$t('Summary text')}</span>
-      <textarea class="input" rows="10" aria-label={$t('Summary text')} bind:value={reflectionText}
-      ></textarea>
-      <span class="field-help">{$t('Separate paragraphs with a blank line.')}</span>
-    </label>
-  </div>
-
-  <div class="mt-4 flex justify-end gap-2">
-    <button type="button" class="btn-secondary" onclick={onclose}>{$t('Cancel')}</button>
-    <button type="button" class="btn-primary" disabled={saving} onclick={handleSave}
-      >{$t('Save changes')}</button
-    >
-  </div>
-</Modal>
+<MemorySummaryDialog
+  initial={reflection.reflectionText}
+  labels={memorySummaryDialogLabels($t)}
+  {saving}
+  {error}
+  onsubmit={(text) => void handleSave(text)}
+  {onclose}
+/>

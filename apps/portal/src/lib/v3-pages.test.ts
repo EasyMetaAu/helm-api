@@ -209,16 +209,16 @@ describe("memory", () => {
     expect(page).not.toMatch(/(?:col|row)-span-/);
   });
 
-  it("counts the facts with their unit next to the title, never as a bare number", () => {
+  it("counts the facts next to the title only while the list is narrowed (the numbers card has the total)", () => {
     expect(page).toMatch(/title=\{\$t\("Remembered facts"\)\}[\s\S]{0,200}meta=\{factsMeta\}/);
-    expect(source).toMatch(/\$t\("\{count\} facts", \{ count: num\(total\) \}\)/);
+    expect(source).toMatch(/\$t\("Found \{count\}", \{ count: num\(total\) \}\)/);
+    expect(source).toMatch(/narrowed && !loading/);
     expect(page).not.toMatch(/meta=\{formatCount\(/);
   });
 
-  it("gives every card the full row and shows two-line rows on a narrow frame", () => {
+  it("gives every card the full row; the shared table shows short lines on a narrow frame", () => {
     // No span on the cards: each takes the whole row, so nothing sits beside the tall table.
     expect(page).not.toMatch(/span=\{\{/);
-    expect(page).toContain("phoneLines");
   });
 });
 

@@ -1,19 +1,20 @@
 <script lang="ts">
   import { REFRESH_STORAGE } from "$lib/refresh";
-  import { errorText } from "$lib/errors";
+  import { problem, problemText, type Problem } from "$lib/network-error";
   import {
     RefreshControl,
     readPageWindow,
-    Modal,
     Callout,
     Card,
     CardGrid,
     EmptyState,
+    MemoryConfirmDelete,
     MemoryFactsTable,
     MemoryStats,
     MemorySummaryCard,
     Page,
     Segmented,
+    SkeletonRows,
     Switch,
     Toolbar,
     type MemoryFactRow,
@@ -22,11 +23,7 @@
   import { page as pageStore } from "$app/stores";
   import { onDestroy, untrack } from "svelte";
   import { locale, t } from "$lib/i18n";
-  import {
-    formatLatestTimestamp,
-    formatNumber,
-    formatTimestamp,
-  } from "$lib/format";
+  import { formatNumber, formatTimestamp } from "$lib/format";
   import { ApiError } from "$lib/api/client";
   import {
     getMe,
@@ -55,6 +52,7 @@
     type FactFilter,
   } from "$lib/memory-filter";
   import {
+    memoryDeleteLabels,
     memoryFactsLabels,
     memoryModeWords,
     memoryStatsLabels,
@@ -78,12 +76,19 @@
   let me = $state<Me | null>(null);
   let stats = $state<MemoryStatsData | null>(null);
   let statsError = $state(false);
+  // The numbers are on their way (and none are on screen yet): the card draws grey bars.
+  let statsLoading = $state(true);
   let latestStatsLoad = 0;
   let facts = $state<Fact[]>([]);
   let reflections = $state<Reflection[]>([]);
   let loading = $state(true);
   let disabled = $state(false);
-  let error = $state<string | null>(null);
+  // A failure is kept as a key and translated where it is drawn, so one that arrives before
+  // the language file has loaded still reads in the person's language.
+  let error = $state<Problem | null>(null);
+  // The first read failed: there is nothing to show, and "nothing" must not look like empty
+  // memory.
+  let loadFailed = $state(false);
   let notice = $state<string | null>(null);
   let total = $state(0);
   let generation = 0;
@@ -109,7 +114,11 @@
     });
   }
   type DialogParam = "settings" | "add" | "fact";
-  function setParam(name: DialogParam, value: string | null, replace: boolean): void {
+  function setParam(
+    name: DialogParam,
+    value: string | null,
+    replace: boolean,
+  ): void {
     const next = new URLSearchParams($pageStore.url.searchParams);
     if (value === null) next.delete(name);
     else next.set(name, value);
@@ -143,11 +152,19 @@
   let editingReflection = $state<Reflection | null>(null);
   let confirmingFactDelete = $state<Fact | null>(null);
   let confirmingReflectionDelete = $state<Reflection | null>(null);
+  let deleting = $state(false);
+  let deleteError = $state<Problem | null>(null);
+  const deleteErrorText = $derived(
+    deleteError ? problemText(deleteError, $t) : null,
+  );
 
   const sharedPool = $derived(me?.memory.project_name ?? null);
   const modeWords = $derived(memoryModeWords($t));
   const num = (value: number): string => formatNumber(value, $locale);
-  const when = (iso: string): string => formatTimestamp(iso, $locale);
+  /** A time for people: no seconds. The facts table keeps the full time in a tooltip. */
+  const when = (iso: string): string =>
+    formatTimestamp(iso, $locale, { seconds: false });
+  const whenFull = (iso: string): string => formatTimestamp(iso, $locale);
 
   // Typing searches after a short pause; Enter searches now.
   let searchText = $state(untrack(() => filter.search));
@@ -181,6 +198,8 @@
 
   async function loadStats(): Promise<void> {
     const loadId = ++latestStatsLoad;
+    statsLoading = true;
+    statsError = false;
     try {
       const nextStats = await getMemoryStats();
       if (loadId === latestStatsLoad) {
@@ -196,6 +215,8 @@
       )
         return;
       statsError = true;
+    } finally {
+      if (loadId === latestStatsLoad) statsLoading = false;
     }
   }
 
@@ -212,6 +233,7 @@
       confirmingReflectionDelete = null;
       editingReflection = null;
       error = null;
+      loadFailed = false;
       disabled = false;
     }
     paging = false;
@@ -225,7 +247,12 @@
           size,
           FACT_LIMIT,
           async (page, limit) => {
-            const result = await listFacts({ search, status, limit, offset: (page - 1) * limit });
+            const result = await listFacts({
+              search,
+              status,
+              limit,
+              offset: (page - 1) * limit,
+            });
             return { items: result.facts, total: result.total };
           },
           (fact) => fact.id,
@@ -234,6 +261,7 @@
       ]);
       if (current !== generation) return;
       error = null;
+      loadFailed = false;
       disabled = false;
       me = identity;
       // A scroll may already have appended another batch while this refresh was pending.
@@ -248,7 +276,8 @@
         (e.message.includes("not enabled") || e.message.includes("404"))
       )
         disabled = true;
-      else error = errorText(e, $t("Failed to load memory"));
+      else error = problem(e, "Failed to load memory");
+      if (facts.length === 0 && reflections.length === 0) loadFailed = true;
     } finally {
       if (current === generation) loading = false;
     }
@@ -275,7 +304,7 @@
       total = added.length ? page.total : facts.length;
     } catch (e) {
       if (current === generation) {
-        error = errorText(e, $t("Failed to load memory"));
+        error = problem(e, "Failed to load memory");
         moreError = true;
       }
     } finally {
@@ -323,8 +352,7 @@
         throw new Error($t("No changes were made."));
       if (current === generation) await load();
     } catch (e) {
-      if (current === generation)
-        error = errorText(e, $t("Failed to save settings"));
+      if (current === generation) error = problem(e, "Failed to save settings");
     }
   }
   // A live fact is one that is in effect: active and not replaced by a newer one.
@@ -383,7 +411,7 @@
       me = { ...me, memory: result.memory };
       notice = $t("Saved");
     } catch (e) {
-      error = errorText(e, $t("Failed to save settings"));
+      error = problem(e, "Failed to save settings");
     } finally {
       switching = false;
     }
@@ -398,25 +426,37 @@
     void load(true);
   }
 
+  function askDeleteFact(fact: Fact): void {
+    error = null;
+    deleteError = null;
+    confirmingFactDelete = fact;
+  }
+
   async function confirmDeleteFact(): Promise<void> {
     const fact = confirmingFactDelete;
-    if (!fact) return;
-    error = null;
+    if (!fact || deleting) return;
+    deleting = true;
+    deleteError = null;
     try {
       notice = null;
       const { deleted } = await deleteFact(fact.id);
       confirmingFactDelete = null;
+      // Deleted from inside its edit dialog: that dialog has nothing left to edit.
+      if (factParam !== null) closeParam("fact");
       notice = deleted ? $t("Fact deleted.") : $t("No changes were made.");
       await load();
     } catch (e) {
-      error = errorText(e, $t("Failed to delete fact"));
+      deleteError = problem(e, "Failed to delete fact");
+    } finally {
+      deleting = false;
     }
   }
 
   async function confirmDeleteReflection(): Promise<void> {
     const reflection = confirmingReflectionDelete;
-    if (!reflection) return;
-    error = null;
+    if (!reflection || deleting) return;
+    deleting = true;
+    deleteError = null;
     try {
       notice = null;
       const { deleted } = await deleteReflection(
@@ -427,7 +467,9 @@
       notice = deleted ? $t("Summary deleted.") : $t("No changes were made.");
       await load();
     } catch (e) {
-      error = errorText(e, $t("Failed to delete summary"));
+      deleteError = problem(e, "Failed to delete summary");
+    } finally {
+      deleting = false;
     }
   }
 
@@ -452,12 +494,29 @@
       pinned: fact.pinned === true,
       disabled: fact.disabled === true,
       source: fact.source ? fact.source.kind : null,
-      at: fact.validFrom ?? fact.createdAt,
+      at: fact.updatedAt ?? fact.validFrom ?? fact.createdAt,
     })),
   );
 
+  // The heading counts only while the list is narrowed: unfiltered, the number is in the
+  // numbers card above and would just be printed twice.
+  const narrowed = $derived(filter.search !== "" || filter.status !== "active");
   const factsMeta = $derived(
-    total === 1 ? $t("1 fact") : $t("{count} facts", { count: num(total) }),
+    narrowed && !loading
+      ? $t("Found {count}", { count: num(total) })
+      : undefined,
+  );
+
+  const emptyFactsTitle = $derived(
+    filter.search !== ""
+      ? $t("No facts contain “{query}”", { query: filter.search })
+      : filter.status === "superseded"
+        ? $t("No replaced facts")
+        : filter.status === "archived"
+          ? $t("No archived facts")
+          : filter.status === "pruned"
+            ? $t("No deleted facts")
+            : $t("No facts remembered yet"),
   );
 
   function openFact(row: { id: string }): void {
@@ -466,24 +525,13 @@
   const factOf = (row: { id: string }): Fact | undefined =>
     facts.find((fact) => fact.id === row.id);
   function askDeleteReflection(row: { id: string }): void {
+    deleteError = null;
     confirmingReflectionDelete =
       reflections.find((item) => item.id === row.id) ?? null;
   }
   function startEditReflection(row: { id: string }): void {
     editingReflection = reflections.find((item) => item.id === row.id) ?? null;
   }
-
-  const lastLearned = $derived(
-    stats
-      ? formatLatestTimestamp(
-          [
-            stats.activity.lastFactUpdatedAt,
-            stats.activity.lastReflectionUpdatedAt,
-          ],
-          $locale,
-        )
-      : null,
-  );
 </script>
 
 {#snippet factMenu(row: MemoryFactRow)}
@@ -517,33 +565,57 @@
     <button
       type="button"
       class="menu-item-danger"
-      onclick={() => (confirmingFactDelete = fact)}>{$t("Delete")}</button
+      onclick={() => askDeleteFact(fact)}>{$t("Delete")}</button
     >
   {/if}
 {/snippet}
 
 {#snippet noFacts()}
-  {#if facts.length === 0 && !filter.search && filter.status === "active"}
+  <div data-testid="facts-empty">
     <EmptyState
-      title={$t("No facts yet.")}
-      description={$t(
-        "Add a fact to teach Helm something useful for future sessions.",
-      )}
-    />
-  {:else}
-    <EmptyState title={$t("No facts match this view.")} />
-  {/if}
+      title={emptyFactsTitle}
+      description={filter.search === "" &&
+      (filter.status === "active" || filter.status === "all")
+        ? $t(
+            "Once memory is on, Helm notes facts from your conversations. You can also add one yourself.",
+          )
+        : undefined}
+    >
+      {#snippet action()}
+        {#if filter.search !== ""}
+          <button
+            type="button"
+            class="btn-secondary"
+            onclick={() => setFilter({ ...filter, search: "" })}
+            >{$t("Clear search")}</button
+          >
+        {:else if filter.status !== "active" && filter.status !== "all"}
+          <button
+            type="button"
+            class="btn-secondary"
+            onclick={() => setFilter({ ...filter, status: "active" })}
+            >{$t("Show active facts")}</button
+          >
+        {:else}
+          <button
+            type="button"
+            class="btn-secondary"
+            onclick={() => openParam("add", "1")}>{$t("Add fact")}</button
+          >
+        {/if}
+      {/snippet}
+    </EmptyState>
+  </div>
 {/snippet}
 
 <Page
   title={$t("Memory")}
-  description={$t(
-    "The facts and summary Helm noted from your conversations. Only this key, and keys in the same project, can see them.",
-  )}
+  description={$t("Read, correct or delete what Helm remembered.")}
   testid="memory-page"
   canvas
 >
   {#snippet secondary()}
+    <RefreshControl {...REFRESH_STORAGE} onRefresh={refresh} />
     <button
       type="button"
       class="btn-secondary"
@@ -552,12 +624,11 @@
     >
       {$t("Memory settings")}
     </button>
-    <RefreshControl {...REFRESH_STORAGE} onRefresh={refresh} />
   {/snippet}
 
   {#if !loading && !disabled}
-    {#if error}
-      <Callout tone="danger">{error}</Callout>
+    {#if error && !loadFailed}
+      <Callout tone="danger">{problemText(error, $t)}</Callout>
     {/if}
     {#if notice}
       <Callout tone="success">{notice}</Callout>
@@ -565,26 +636,11 @@
   {/if}
 
   <CardGrid testid="memory-grid">
-    {#if (me && !disabled) || stats || statsError}
-      <Card
-        title={$t("Memory switch")}
-        padding="none"
-        testid="memory-status-card"
-      >
+    {#if (me && !disabled) || stats || statsError || loading}
+      <Card padding="none" testid="memory-status-card">
         {#if me && !disabled}
-          <p
-            class="px-[var(--space-card)] pb-3 text-body text-ink-muted"
-            data-testid="memory-explainer"
-          >
-            {$t(
-              "Helm notes small facts from your conversations and keeps a short summary of the project. When memory is on, later requests can use them, and you can add, edit or delete anything here.",
-            )}
-            {$t(
-              "Only this key, and other keys in the same project, can see this memory. Do not store passwords or other secrets.",
-            )}
-          </p>
           <section
-            class="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border-hair px-[var(--space-card)] py-4"
+            class="flex flex-wrap items-center gap-x-4 gap-y-2 px-[var(--space-card)] pt-5 pb-2"
             data-testid="memory-status-strip"
           >
             <Switch
@@ -613,21 +669,27 @@
                 {/if}
               </p>
             </div>
-            {#if lastLearned}
-              <p
-                class="text-caption text-ink-muted"
-                data-testid="memory-activity"
-              >
-                {$t("Last learned")}
-                <span class="text-ink-strong">{lastLearned}</span>
-              </p>
-            {/if}
           </section>
+          <p
+            class="px-[var(--space-card)] pb-4 text-body text-ink-muted"
+            data-testid="memory-explainer"
+          >
+            {$t(
+              "Helm notes small facts from your conversations and keeps a summary, so later requests can use them. Do not store passwords or other secrets.",
+            )}
+          </p>
         {/if}
-        {#if stats}
-          <div class="border-t border-border-hair">
+        {#if stats || statsLoading}
+          <!-- While the numbers load, the same strip is drawn as grey bars (stats = null). -->
+          <div
+            class="px-[var(--space-card)] py-4 {me && !disabled
+              ? 'border-t border-border-hair'
+              : ''}"
+            role={stats ? undefined : "status"}
+            aria-label={stats ? undefined : $t("Loading…")}
+          >
             <MemoryStats
-              {stats}
+              stats={statsLoading ? null : stats}
               labels={memoryStatsLabels($t)}
               formatNumber={num}
               formatTime={when}
@@ -635,9 +697,18 @@
             />
           </div>
         {:else if statsError}
-          <div class="px-[var(--space-card)] pb-4">
-            <Callout tone="danger"
-              >{$t("Could not load memory statistics.")}</Callout
+          <div
+            class="flex flex-wrap items-center gap-3 px-[var(--space-card)] py-4"
+            role="alert"
+            data-testid="memory-stats-error"
+          >
+            <p class="text-body text-danger-fg">
+              {$t("Could not load memory statistics.")}
+            </p>
+            <button
+              type="button"
+              class="btn-secondary"
+              onclick={() => void loadStats()}>{$t("Try again")}</button
             >
           </div>
         {/if}
@@ -645,12 +716,43 @@
     {/if}
 
     {#if loading}
-      <Card>
-        <p class="text-body text-ink-muted" role="status">{$t("Loading…")}</p>
+      <!-- The summary and the facts as grey shapes of their final size. -->
+      <MemorySummaryCard
+        reflections={[]}
+        loading
+        labels={memorySummaryLabels($t)}
+        formatNumber={num}
+        formatTime={when}
+        testid="memory-reflections"
+      />
+      <Card
+        title={$t("Remembered facts")}
+        padding="none"
+        testid="memory-loading"
+      >
+        <div role="status" aria-label={$t("Loading…")}>
+          <SkeletonRows rows={5} lines={2} />
+        </div>
       </Card>
     {:else if disabled}
       <Card>
         <EmptyState title={$t("Memory is not enabled for this gateway.")} />
+      </Card>
+    {:else if loadFailed}
+      <Card padding="none" testid="memory-load-error">
+        <div
+          class="flex flex-wrap items-center gap-3 px-[var(--space-card)] py-4"
+          role="alert"
+        >
+          <p class="text-body text-danger-fg">
+            {error ? problemText(error, $t) : $t("Failed to load memory")}
+          </p>
+          <button
+            type="button"
+            class="btn-secondary"
+            onclick={() => void load(true)}>{$t("Try again")}</button
+          >
+        </div>
       </Card>
     {:else}
       <MemorySummaryCard
@@ -664,6 +766,7 @@
         labels={memorySummaryLabels($t)}
         formatNumber={num}
         formatTime={when}
+        locale={$locale}
         onEdit={startEditReflection}
         onDelete={askDeleteReflection}
         showPrevious={filter.status === "all"}
@@ -737,6 +840,7 @@
           statusFilter={filter.status}
           labels={memoryFactsLabels($t)}
           formatTime={when}
+          formatTimeFull={whenFull}
           onOpen={openFact}
           rowMenu={factMenu}
           onMore={!paging && !moreError && facts.length < total
@@ -744,9 +848,36 @@
             : undefined}
           loading={paging}
           empty={noFacts}
-          phoneLines
           testid="fact-list"
         />
+        {#if paging}
+          <p
+            class="px-[var(--space-card)] py-3 text-caption text-ink-muted"
+            role="status"
+            data-testid="facts-more"
+          >
+            {$t("Loading more…")}
+          </p>
+        {/if}
+        {#if moreError}
+          <div
+            class="flex flex-wrap items-center gap-3 px-[var(--space-card)] py-4"
+            data-testid="facts-error"
+          >
+            <p class="text-body text-danger-fg">
+              {$t("The facts could not be loaded.")}
+            </p>
+            <button
+              type="button"
+              class="btn-secondary"
+              onclick={() => {
+                moreError = false;
+                error = null;
+                void nextPage();
+              }}>{$t("Try again")}</button
+            >
+          </div>
+        {/if}
       </Card>
     {/if}
   </CardGrid>
@@ -761,16 +892,14 @@
 {/if}
 
 {#if showAddFact}
-  <AddFactDialog
-    onsaved={onFactCreated}
-    onclose={() => closeParam("add")}
-  />
+  <AddFactDialog onsaved={onFactCreated} onclose={() => closeParam("add")} />
 {/if}
 
 {#if editingFact}
   <EditFactDialog
     fact={editingFact}
     onsaved={onFactSaved}
+    ondelete={() => askDeleteFact(editingFact)}
     onclose={() => closeParam("fact")}
   />
 {/if}
@@ -784,64 +913,32 @@
 {/if}
 
 {#if confirmingFactDelete}
-  <Modal closeLabel={$t("Close")}
-    label={$t("Confirm delete")}
+  <MemoryConfirmDelete
+    title={$t("Delete this fact?")}
+    quote={confirmingFactDelete.factText}
+    body={$t(
+      "Only this fact is removed. The conversation it came from stays, so Helm may learn it again.",
+    )}
+    labels={memoryDeleteLabels($t)}
+    busy={deleting}
+    error={deleteErrorText}
+    onconfirm={confirmDeleteFact}
     onclose={() => (confirmingFactDelete = null)}
-  >
-    <h2 class="section-header">{$t("Delete this fact?")}</h2>
-    <p class="mt-2 text-body text-amber-800">
-      {$t(
-        "Only this fact is removed. The conversation it came from stays, so Helm may learn it again.",
-      )}
-    </p>
-    <p class="mt-2 max-w-full whitespace-normal text-body text-ink-body">
-      {confirmingFactDelete.factText}
-    </p>
-    <div class="mt-4 flex justify-end gap-2">
-      <button
-        type="button"
-        class="btn-secondary"
-        onclick={() => (confirmingFactDelete = null)}
-      >
-        {$t("Cancel")}
-      </button>
-      <button type="button" class="btn-danger" onclick={confirmDeleteFact}
-        >{$t("Delete")}</button
-      >
-    </div>
-  </Modal>
+  />
 {/if}
 
 {#if confirmingReflectionDelete}
-  <Modal closeLabel={$t("Close")}
-    label={$t("Confirm delete")}
-    onclose={() => (confirmingReflectionDelete = null)}
-  >
-    <h2 class="section-header">{$t("Delete this summary?")}</h2>
-    <p class="mt-2 text-body text-amber-800">
-      {#if confirmingReflectionDelete.status === "active"}
-        {$t("Helm stops using this summary. It is archived, not erased.")}
-      {:else}
-        {$t(
+  <MemoryConfirmDelete
+    title={$t("Delete this summary?")}
+    body={confirmingReflectionDelete.status === "active"
+      ? $t("Helm stops using this summary. It is archived, not erased.")
+      : $t(
           "Every earlier version of this summary is removed for good. The conversations and facts are not affected.",
         )}
-      {/if}
-    </p>
-    <div class="mt-4 flex justify-end gap-2">
-      <button
-        type="button"
-        class="btn-secondary"
-        onclick={() => (confirmingReflectionDelete = null)}
-      >
-        {$t("Cancel")}
-      </button>
-      <button
-        type="button"
-        class="btn-danger"
-        onclick={confirmDeleteReflection}
-      >
-        {$t("Delete")}
-      </button>
-    </div>
-  </Modal>
+    labels={memoryDeleteLabels($t)}
+    busy={deleting}
+    error={deleteErrorText}
+    onconfirm={confirmDeleteReflection}
+    onclose={() => (confirmingReflectionDelete = null)}
+  />
 {/if}

@@ -7,7 +7,9 @@ import {
 import { describe, expect, it } from "vitest";
 import {
   type Tr,
-  memoryFactFormLabels,
+  memoryDeleteLabels,
+  memoryFactDialogLabels,
+  memorySummaryDialogLabels,
   memoryFactsLabels,
   memoryModeWords,
   memoryStatsLabels,
@@ -71,7 +73,9 @@ describe("memory labels", () => {
       memoryStatsLabels(tr);
       memorySummaryLabels(tr);
       memoryFactsLabels(tr);
-      memoryFactFormLabels(tr);
+      memoryFactDialogLabels(tr);
+      memoryDeleteLabels(tr);
+      memorySummaryDialogLabels(tr);
       memoryTraceLabels(tr);
       const dict = await dictionary(locale);
       const missing = [...keys].filter((key) => !dict[key]);

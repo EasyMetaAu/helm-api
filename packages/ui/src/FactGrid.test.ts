@@ -44,6 +44,16 @@ describe('FactGrid', () => {
     expect(screen.getByTestId('facts-under-test')).toHaveAttribute('data-layout', 'rows');
   });
 
+  it('alignLabels gives every row the same label column, so all values start at one x', () => {
+    render(FactGridHarness, { alignLabels: true });
+    expect(screen.getByTestId('facts-under-test')).toHaveAttribute('data-labels', 'aligned');
+  });
+
+  it('by default each row sizes its own label column', () => {
+    render(FactGridHarness);
+    expect(screen.getByTestId('facts-under-test')).not.toHaveAttribute('data-labels');
+  });
+
   it('sets the column minimum as a custom property so 1440 gets 3-4 columns', () => {
     render(FactGridHarness, { min: '15rem' });
     expect(screen.getByTestId('facts-under-test').getAttribute('style')).toContain(

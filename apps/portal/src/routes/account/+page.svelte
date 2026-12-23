@@ -1,6 +1,8 @@
 <script lang="ts">
   import {
-    ModelDonut, RangeBar, TokenTrendChart,
+    ModelDonut,
+    RangeBar,
+    TokenTrendChart,
     Card,
     CardGrid,
     createPagedLoader,
@@ -442,6 +444,11 @@
       memoryStats.storage.activeFacts === 0 &&
       memoryStats.storage.activeReflections === 0,
   );
+  // Nothing at all, not even a recorded conversation: a row of zeros adds nothing to the
+  // sentence that says so.
+  const memoryNothing = $derived(
+    memoryEmpty && memoryStats !== null && memoryStats.storage.threads === 0,
+  );
 </script>
 
 {#snippet seeUsage()}
@@ -737,17 +744,16 @@
         padding="none"
         testid="account-memory"
       >
-        <div
-          class="flex flex-col gap-1.5 p-[var(--space-card)] pt-0"
-        >
+        <div class="flex flex-col gap-1.5 p-[var(--space-card)] pt-0">
           <p class="text-body text-ink-muted">
             {$t(
               "What Helm has remembered for this key. Memory is shared by everything that uses the same project.",
             )}
           </p>
           <p class="text-caption text-ink-muted">
-            {$t("Shared with project")}: {me.memory.project_name ??
-              $t("Only this key uses it")}
+            {$t("Shared with project: {project}", {
+              project: me.memory.project_name ?? $t("Only this key uses it"),
+            })}
           </p>
         </div>
         {#if memoryFailed}
@@ -757,22 +763,20 @@
           >
             {$t("Could not load the memory summary.")}
           </p>
-        {:else if memoryStats}
-          <div class="border-t border-border-hair">
+        {:else if memoryStats && !memoryNothing}
+          <div class="border-t border-border-hair px-[var(--space-card)] py-4">
             <MemoryStatsStrip
               stats={memoryStats}
               labels={memoryStatsLabels($t)}
               formatNumber={(value) => formatNumber(value, $locale)}
-              formatTime={(iso) => formatTimestamp(iso, $locale)}
+              formatTime={(iso) =>
+                formatTimestamp(iso, $locale, { seconds: false })}
               testid="account-memory-stats"
             />
           </div>
         {/if}
         {#if memoryEmpty}
-          <div
-            class="p-[var(--space-card)] pt-0"
-            data-testid="account-memory-empty"
-          >
+          <div data-testid="account-memory-empty">
             <EmptyState
               title={me.memory.mode === "off"
                 ? $t(

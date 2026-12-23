@@ -27,6 +27,9 @@
   let results = $state<Page | null>(null);
   let pending = $state(false);
   let error = $state("");
+  // What the last search was for, so "nothing matched" can name it; and what to run again.
+  let searched = $state("");
+  let again = $state<(() => void) | null>(null);
   let opened = $state<{
     ref: EvidenceRef;
     text: string;
@@ -62,7 +65,11 @@
     pending = true;
     error = "";
     opened = null;
-    if (!offset) results = null;
+    again = () => void find(offset);
+    if (!offset) {
+      results = null;
+      searched = query.trim();
+    }
     try {
       const page = await mcpTool<Page>("memory_find", {
         query: query.trim(),
@@ -86,6 +93,7 @@
     error = "";
     opened = null;
     pending = true;
+    again = null; // an expired source will not come back: no "try again" for it
     try {
       const page = await mcpTool<{
         ref: EvidenceRef;
@@ -101,6 +109,24 @@
     } finally {
       if (request === seq) pending = false;
     }
+  }
+
+  // "Conversation · 12月22日 12:50", and for a replaced decision "Fact · 12月21日 17:12 → 12月22日 18:00 · Replaced".
+  function hitCaption(hit: Hit): string {
+    const day = (iso: string) =>
+      formatTimestamp(iso, $locale, { seconds: false });
+    const when = hit.at
+      ? hit.invalidAt
+        ? `${day(hit.at)} → ${day(hit.invalidAt)}`
+        : day(hit.at)
+      : null;
+    return [
+      sourceWord(hit.ref.kind),
+      when,
+      hit.invalidAt ? $t("Replaced") : null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
   }
 
   const sourceWord = (kind: string) =>
@@ -162,7 +188,19 @@
     >
       {$t("Loading…")}
     </p>{/if}
-  {#if error}<p class="mt-3 text-body text-danger" role="alert">{error}</p>{/if}
+  {#if error}
+    <div
+      class="mt-3 flex flex-wrap items-center gap-3"
+      data-testid="evidence-error"
+    >
+      <p class="text-body text-danger-fg" role="alert">{error}</p>
+      {#if again}
+        <button type="button" class="btn-secondary" onclick={() => again?.()}
+          >{$t("Try again")}</button
+        >
+      {/if}
+    </div>
+  {/if}
   {#if results}
     <div class="mt-3" data-testid="evidence-results">
       {#if results.degraded.length}<p
@@ -177,11 +215,7 @@
           data-testid="evidence-hit"
         >
           <p class="text-caption text-ink-muted">
-            {sourceWord(hit.ref.kind)}{#if hit.at}
-              · {formatTimestamp(hit.at, $locale)}{/if}{#if hit.invalidAt}
-              → {formatTimestamp(hit.invalidAt, $locale)} · {$t(
-                "Replaced",
-              )}{/if}
+            {hitCaption(hit)}
           </p>
           <button
             type="button"
@@ -212,9 +246,20 @@
               >{/if}
           {/if}
         </div>
-      {:else}<p class="text-body text-ink-muted" role="status">
-          {$t("Nothing matched in this memory.")}
-        </p>{/each}
+      {:else}
+        <div
+          class="flex flex-col gap-1 border-t border-border-hair pt-3"
+          role="status"
+          data-testid="evidence-empty"
+        >
+          <p class="text-body font-medium text-ink-body">
+            {$t("Nothing matched “{query}”", { query: searched })}
+          </p>
+          <p class="text-body text-ink-muted">
+            {$t("Try fewer words, another source, or a wider date range.")}
+          </p>
+        </div>
+      {/each}
       {#if results.next !== null}
         <InfiniteSentinel
           onvisible={() => {

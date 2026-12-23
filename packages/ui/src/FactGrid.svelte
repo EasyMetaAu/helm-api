@@ -43,6 +43,7 @@
     items,
     layout = 'grid',
     min = '17rem',
+    alignLabels = false,
     copyLabel = 'Copy',
     testid,
   }: {
@@ -50,6 +51,11 @@
     layout?: 'grid' | 'rows';
     /** Smallest column width of the `grid` layout. */
     min?: string;
+    /**
+     * Every row gets the same label column (6 to 10rem), so the values start at one x even when
+     * one label is much longer than the rest. Without it a row sizes its own label column.
+     */
+    alignLabels?: boolean;
     copyLabel?: string;
     testid?: string;
   } = $props();
@@ -89,6 +95,7 @@
   <dl
     data-ui="fact-grid"
     data-layout={layout}
+    data-labels={alignLabels ? 'aligned' : undefined}
     data-testid={testid}
     class="fact-grid"
     style:--fact-min={min}

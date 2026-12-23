@@ -23,13 +23,14 @@
 <script lang="ts">
   import Card from './Card.svelte';
   import EmptyState from './EmptyState.svelte';
-  import { memoryParagraphs } from './memory.js';
+  import { memorySummaryBlocks } from './memory.js';
 
-  // The project summary of one memory space: ONE card, the current text as paragraphs (two
-  // columns from 64rem of card width, so a short summary is not one thin line across the
-  // page), edit and delete in the card header. The gateway rewrites the summary in place, so
-  // the number is "updated N times", never a "version". Archived summaries sit under a muted
-  // "Earlier versions" heading only when the page asks for them (status filter = all).
+  // The project summary of one memory space: ONE card, edit and delete in its header. The text
+  // keeps its own paragraphs and list lines; a plain block of three or more sentences is
+  // listed one sentence per item (a wall of text is unreadable), in 1 / 2 / 3 columns by the
+  // card's width. The gateway rewrites the summary in place, so the number is "updated N
+  // times", never a "version". Archived summaries sit under a muted "Earlier versions"
+  // heading only when the page asks for them (status filter = all).
   let {
     reflections,
     labels,
@@ -39,6 +40,7 @@
     onDelete,
     showPrevious = false,
     loading = false,
+    locale = 'en',
     span,
     testid,
   }: {
@@ -50,13 +52,11 @@
     onDelete?: (summary: MemorySummary) => void;
     showPrevious?: boolean;
     loading?: boolean;
+    /** The language of the text, for finding sentence ends. */
+    locale?: string;
     span?: { base?: number; md?: number; lg?: number; xl?: number; xxl?: number };
     testid?: string;
   } = $props();
-
-  // Above this many characters the text flows into two columns on a wide card (one long
-  // paragraph would otherwise leave the right half of the card empty); shorter stays one column.
-  const LONG_SUMMARY = 400;
 
   const current = $derived(reflections.find((r) => r.status === 'active') ?? reflections[0]);
   const previous = $derived(reflections.filter((r) => r !== current));
@@ -81,30 +81,53 @@
   {/if}
 {/snippet}
 
-{#snippet paragraphs(text: string, muted: boolean)}
+{#snippet blocks(text: string, muted: boolean)}
   <div
-    class={text.length > LONG_SUMMARY ? '@min-[64rem]:columns-2 @min-[64rem]:gap-12' : ''}
+    class="flex flex-col gap-3 {muted ? 'text-ink-muted' : 'text-ink-body'}"
     data-testid={muted ? undefined : 'memory-summary-body'}
   >
-    {#each memoryParagraphs(text) as paragraph, at (at)}
-      <p
-        class="mb-3 whitespace-pre-wrap break-words text-body leading-6 last:mb-0 {muted
-          ? 'text-ink-muted'
-          : 'text-ink-body'}"
-      >
-        {paragraph}
-      </p>
+    {#each memorySummaryBlocks(text, locale) as block, at (at)}
+      {#if block.type === 'list'}
+        <ul class="m-0 list-none p-0 @min-[60rem]:columns-2 @min-[110rem]:columns-3 @min-[60rem]:gap-x-12">
+          {#each block.items as item, index (index)}
+            <li
+              class="relative mb-2 break-inside-avoid pl-4 text-body leading-6 [overflow-wrap:anywhere] before:absolute before:top-[0.6rem] before:left-0 before:size-1 before:rounded-full before:bg-ink-faint"
+            >
+              {item}
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <p class="whitespace-pre-wrap break-words text-body leading-6">{block.text}</p>
+      {/if}
     {/each}
   </div>
 {/snippet}
 
-<Card title={labels.title} {meta} actions={current && (onEdit || onDelete) ? actions : undefined} {span} {testid}>
+<Card
+  title={labels.title}
+  {meta}
+  actions={current && (onEdit || onDelete) ? actions : undefined}
+  padding={!current && !loading ? 'none' : 'md'}
+  {span}
+  {testid}
+>
   {#if loading && !current}
-    <p class="text-body text-ink-muted" role="status">{labels.loading}</p>
+    <!-- Grey text lines in the card's final shape; the status is named once, for screen readers. -->
+    <div
+      class="flex flex-col gap-3"
+      role="status"
+      aria-label={labels.loading}
+      data-testid="memory-summary-skeleton"
+    >
+      <div class="h-6 w-full animate-pulse rounded bg-neutral-soft" aria-hidden="true"></div>
+      <div class="h-6 w-11/12 animate-pulse rounded bg-neutral-soft" aria-hidden="true"></div>
+      <div class="h-6 w-2/3 animate-pulse rounded bg-neutral-soft" aria-hidden="true"></div>
+    </div>
   {:else if !current}
     <EmptyState title={labels.empty} description={labels.emptyHelp} />
   {:else}
-    {@render paragraphs(current.text, false)}
+    {@render blocks(current.text, false)}
     {#if showPrevious && previous.length > 0}
       <div class="mt-6 flex flex-col gap-4 border-t border-border-hair pt-4">
         <h3 class="text-label text-ink-muted">{labels.previous}</h3>
@@ -114,7 +137,7 @@
               <span class="badge-neutral">{labels.archived}</span>
               <span class="ml-2">{formatTime(old.updatedAt)}</span>
             </p>
-            {@render paragraphs(old.text, true)}
+            {@render blocks(old.text, true)}
           </div>
         {/each}
       </div>

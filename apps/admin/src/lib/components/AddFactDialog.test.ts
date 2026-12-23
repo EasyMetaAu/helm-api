@@ -32,7 +32,7 @@ describe('AddFactDialog', () => {
     expect(screen.getByLabelText(/^subject$/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^fact$/i)).toBeInTheDocument();
     expect(screen.getByRole('dialog', { name: 'Add fact' })).toBeInTheDocument();
-    expect(screen.getByRole('radio', { name: 'Moderate' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: 'Normal' })).toHaveAttribute('aria-checked', 'true');
     expect(document.querySelector('input[type="number"]')).toBeNull();
     // Editing status is an edit-only affordance; creating a fact never sets it.
     expect(screen.queryByLabelText(/^status$/i)).toBeNull();
