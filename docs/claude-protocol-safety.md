@@ -285,3 +285,9 @@ Helm 可能把请求路由到第三方 relay，因此仍保留凭证/租户隔�
 从 npm 重新下载 2.1.355 和 [2.1.356 的 Darwin arm64 平台包](https://registry.npmjs.org/@anthropic-ai%2Fclaude-code-darwin-arm64/2.1.356)，两个包的 SHA512 均与各自的发布记录一致。旧版 `package/claude` 的 SHA256 与上次核验结果一致，新版的 SHA256 已写入 `config/claude-protocol-review.json`。新版仍可找到十个已审核的请求头名称、SDK 版本字符串 `0.128.0`、`/v1/messages` 和 `/v1/messages/count_tokens` 两个接口路径，以及 `message_start`、`content_block_delta` 和 `message_stop` 三个流式事件名称。
 
 对比两版二进制中的可读字符串，未发现 `x-claude-code-*`、`anthropic-*` 请求头名称、`anthropic-beta` 的日期型标记或流式事件名称有增减。`evaluate-safeguards-tool-host-2026-12-17` 和 `anthropic-client-timezone` 仍在。本次未执行下载的 CLI，静态检查无法确认客户端实际发送这些字段的条件。请求头白名单保持不变。
+
+## 2026-12-23 · Claude Code 2.1.357 发布核验
+
+从 npm 重新下载 2.1.356 和 [2.1.357 的 Darwin arm64 平台包](https://registry.npmjs.org/@anthropic-ai%2Fclaude-code-darwin-arm64/2.1.357)，两个包的 SHA512 均与各自的发布记录一致。旧版 `package/claude` 的 SHA256 与上次核验结果一致，新版的 SHA256 已写入 `config/claude-protocol-review.json`。官方发布说明只写了错误修复与可靠性改进。新版仍可找到十个已审核的请求头名称、SDK 版本字符串 `0.128.0`、`/v1/messages` 和 `/v1/messages/count_tokens` 两个接口路径，以及 `message_start`、`content_block_delta` 和 `message_stop` 三个流式事件名称。
+
+对比两版二进制中的可读字符串，请求头名称、日期型 beta 标记、流式事件名称、`/v1/` 接口路径和 `cc_*` 归因字段均没有增减。`evaluate-safeguards-tool-host-2026-12-17` 和 `anthropic-client-timezone` 仍在。本次未执行下载的 CLI，静态检查无法确认客户端实际发送这些字段的条件。请求头白名单保持不变。
