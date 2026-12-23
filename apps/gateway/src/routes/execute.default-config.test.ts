@@ -247,22 +247,22 @@ describe("default config activates capability filter + cost (alias-namespace ali
     expect(out.decision.cost_breakdown.completion_usd).toBeCloseTo(0.014, 6);
   });
 
-  it("skips retired wire models even under an unrelated stale alias", async () => {
+  it("honors the account wire mapping without a gateway-wide model ban", async () => {
     const { client, calls } = stubProvider();
     const execute = createExecute({
       defaultProvider: client,
       providers: new Map([["anthropic", client]]),
       registry: buildRegistry(),
       knownOAuthPrefixes: new Set(["anthropic"]),
-      oauthAliases: () => new Set(["anthropic/stale", "anthropic/claude-opus-5-6"]),
-      oauthWireModels: () => new Map([["anthropic/stale", "claude-opus-5-5"]]),
+      oauthAliases: () => new Set(["anthropic/configured", "anthropic/claude-opus-5-6"]),
+      oauthWireModels: () => new Map([["anthropic/configured", "claude-opus-5-5"]]),
       breaker: breaker(),
       catalog,
       now: clock(),
       signal: new AbortController().signal,
     });
-    await execute(plan(["anthropic/stale", "anthropic/claude-opus-5-6"]), req());
-    expect(calls).toEqual(["claude-opus-5-6"]);
+    await execute(plan(["anthropic/configured", "anthropic/claude-opus-5-6"]), req());
+    expect(calls).toEqual(["claude-opus-5-5"]);
   });
 
   it.each([

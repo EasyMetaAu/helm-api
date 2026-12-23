@@ -183,7 +183,7 @@ describe("parseCodexQuotaHeaders", () => {
     expect(codexActiveLimitIdFromProviderRaw({ headers: {} })).toBeNull();
   });
 
-  it("drops retired Spark quota families while preserving active Codex models", () => {
+  it("keeps every reported quota family", () => {
     expect(
       parseCodexQuotaHeaderDetails(
         headers({
@@ -200,12 +200,14 @@ describe("parseCodexQuotaHeaders", () => {
           limitId: "codex_luna",
           limitName: "GPT-5.6-Codex-Luna",
         }),
+        expect.objectContaining({ limitId: "codex_spark", usedPercent: 88 }),
       ],
       additionalLimits: [
         {
           limitId: "codex_luna",
           limitName: "GPT-5.6-Codex-Luna",
         },
+        { limitId: "codex_spark", limitName: "GPT-5.3-Codex-Spark" },
       ],
     });
   });
@@ -303,7 +305,7 @@ describe("parseCodexUsageBody", () => {
     });
   });
 
-  it("drops retired Spark additional limits from usage metadata", () => {
+  it("keeps Spark additional limits from usage metadata", () => {
     expect(
       parseCodexQuotaDetails(
         {
@@ -333,8 +335,12 @@ describe("parseCodexUsageBody", () => {
         NOW,
       ),
     ).toMatchObject({
-      windows: [expect.objectContaining({ limitId: "codex_terra" })],
+      windows: [
+        expect.objectContaining({ limitId: "codex_spark" }),
+        expect.objectContaining({ limitId: "codex_terra" }),
+      ],
       additionalLimits: [
+        { limitId: "codex_spark", limitName: "GPT-5.3-Codex-Spark" },
         {
           limitId: "codex_terra",
           limitName: "GPT-5.6-Codex-Terra",

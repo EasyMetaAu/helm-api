@@ -47,6 +47,12 @@ forced to a degrade lane, so image requests cannot bypass budget enforcement. Th
 two dedicated image endpoints use the same image-chain semantics outside the text
 router.
 
+For older Claude Code clients, a configured Opus compatibility mapping for
+Opus 5.5 takes precedence over structural provider/model passthrough. This also
+covers provider-qualified and dated forms. With no matching alias, normal
+model resolution applies. Keep the original model ID for per-key checks
+and audit. The operator's configured candidates determine the served model.
+
 A direct request that matches the key's `blocked_models` list is rejected before
 the image/explicit/classified branches above. Expanded lane chains are filtered by
 the same list later; see [Per-key model blocking](#per-key-model-blocking).
