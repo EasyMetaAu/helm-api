@@ -80,6 +80,7 @@ import {
   hoistResponsesInstructions,
   type InjectDeps,
   type IRResponse,
+  isRetiredOpusModel,
   isRoutableXaiOAuthModel,
   isUserMessageRequest,
   JevError,
@@ -5695,6 +5696,8 @@ export async function buildServer(
     if (target === undefined) throw new Error("native token counter target unavailable");
     if (blocked?.matches(target.alias) || blocked?.matches(target.providerModel))
       throw new UpstreamError("upstream_error", "model is not available to this key", null, 403);
+    if (isRetiredOpusModel(target.providerModel))
+      throw new Error("native token counter target unavailable");
     // Counters do not run the generation routing/budget gates. Restricted keys
     // stay local rather than sending their prompt to an unapproved destination.
     const caps = identity.caps;
