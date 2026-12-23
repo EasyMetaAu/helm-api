@@ -181,10 +181,23 @@ jobs:
       # The e2e webServer runs the gateway via tsx, which resolves @helm/core and
       # @helm/shared to their built dist (not src) — a fresh checkout has none, so
       # build first. admin.spec also serves apps/admin/build.
-      - run: pnpm build
-      - name: Install Playwright Chromium (admin.spec drives a real browser)
-        run: PLAYWRIGHT_BROWSERS_PATH="${RUNNER_TEMP}/helm-playwright" pnpm --filter @helm/gateway exec playwright install chromium
+      - name: Build and install Playwright Chromium in parallel
+        shell: bash
+        run: |
+          PLAYWRIGHT_BROWSERS_PATH="${RUNNER_TEMP}/helm-playwright" pnpm --filter @helm/gateway exec playwright install chromium &
+          chromium=$!
+          build_status=0
+          pnpm build || build_status=$?
+          browser_status=0
+          wait "$chromium" || browser_status=$?
+          if (( build_status || browser_status )); then
+            echo "::error::Build exited $build_status, Chromium install exited $browser_status"
+            exit 1
+          fi
       - run: PLAYWRIGHT_BROWSERS_PATH="${RUNNER_TEMP}/helm-playwright" pnpm test:e2e
+        env:
+          PG_TEST_URL: ""
+          HELM_TEST_POSTGRES_URL: ""
 
   # Builds and smoke-tests the real gateway Docker image (docs/10). Kept fully
   # independent of `verify` (no `needs`) so the unit gates run on their own and
@@ -227,8 +240,8 @@ jobs:
         # not resolve against the self-hosted runner's Docker daemon (DinD).
         run: |
           docker rm -f helm-ci 2>/dev/null || true
-          docker run -d --name helm-ci \
-            -p 8080:8080 \
+          docker run -d --name helm-ci --log-driver none \
+            -p 127.0.0.1:8080:8080 \
             -e DEEPSEEK_API_KEY=sk-ci-smoke-test \
             helm-api:ci
       - name: Wait for /healthz to be healthy
@@ -241,7 +254,8 @@ jobs:
             sleep 1
           done
           echo "::error::gateway did not become healthy within 30s"
-          docker logs helm-ci
+          # Setup logs contain a one-time token. Only report the container state.
+          docker inspect -f 'status={{.State.Status}} exit={{.State.ExitCode}}' helm-ci
           exit 1
       - name: Verify /version reports injected build info
         # Guards the build-arg wiring above: a regression that drops the args
