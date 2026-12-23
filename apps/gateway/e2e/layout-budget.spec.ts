@@ -383,7 +383,9 @@ test.describe("admin overview of a new instance (with the checklist)", () => {
           },
         }),
       );
-      await page.route("**/admin/api/api-key-pools", (route) => route.fulfill({ json: { pools: [] } }));
+      await page.route("**/admin/api/api-key-pools", (route) =>
+        route.fulfill({ json: { pools: [] } }),
+      );
       await page.route("**/admin/api/providers", (route) =>
         route.fulfill({ json: { providers: [] } }),
       );
