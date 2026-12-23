@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, "../../..");
 const ciPath = resolve(repoRoot, ".github/workflows/ci.yml");
+const workerPath = resolve(repoRoot, ".github/workflows/ci-execute.yml");
 const publishPath = resolve(repoRoot, ".github/workflows/publish.yml");
 const vitestConfigRaw = readFileSync(resolve(repoRoot, "vitest.config.ts"), "utf8");
 const packageJson = JSON.parse(readFileSync(resolve(repoRoot, "package.json"), "utf8")) as {
@@ -32,7 +33,23 @@ function stepBlock(raw: string, name: string): string {
 }
 
 describe("CI workflow", () => {
-  const raw = readFileSync(ciPath, "utf8");
+  const caller = readFileSync(ciPath, "utf8");
+  const raw = readFileSync(workerPath, "utf8");
+
+  it("calls only the approved worker and preserves the required check prefix", () => {
+    expect(caller.slice(caller.indexOf("jobs:")).trim()).toBe(
+      "jobs:\n  checks:\n    name: PR\n    uses: EasyMetaAu/helm-api/.github/workflows/ci-execute.yml@fd916bf4237db0fd2ffff91c3a08afd081cc8009",
+    );
+    expect(raw).toContain("on:\n  workflow_call:");
+    expect(raw).toContain("name: quality");
+    expect(raw).toContain(
+      'test "$GITHUB_WORKFLOW_REF" = "EasyMetaAu/helm-api/.github/workflows/ci.yml@$GITHUB_REF"',
+    );
+    expect(raw.match(/^ {6}- [*&]check_context$/gm)).toHaveLength(7);
+    expect(raw.match(/test "\$\(git rev-parse HEAD\)" = "\$GITHUB_SHA"/g)).toHaveLength(5);
+    expect(caller).toContain("contents: read");
+    expect(caller).not.toMatch(/^\s+[a-z-]+:\s*write$/m);
+  });
 
   it("runs the four quality gates: typecheck, lint, test, build", () => {
     for (const gate of ["pnpm typecheck", "pnpm lint", "pnpm test", "pnpm build"]) {
@@ -74,9 +91,9 @@ describe("CI workflow", () => {
   });
 
   it("runs read-only pull request checks and still tests main pushes", () => {
-    expect(raw).toMatch(/^ {2}pull_request:/m);
-    expect(raw).not.toContain("pull_request_target");
-    expect(raw).toMatch(/branches:\s*\[main\]/);
+    expect(caller).toMatch(/^ {2}pull_request:/m);
+    expect(caller).not.toContain("pull_request_target");
+    expect(caller).toMatch(/branches:\s*\[main\]/);
   });
 
   it("keeps CI permissions explicitly read-only", () => {
@@ -155,7 +172,7 @@ describe("CI workflow", () => {
       const extra = name === "docker" ? ", helm-rootless" : name === "e2e" ? ", helm-browser" : "";
       const target = [
         "    runs-on:",
-        "      group: ${{ github.event_name == 'pull_request' && 'ci-helm-pr' || 'ci-helm-main' }}",
+        "      group: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && github.workflow_ref == 'EasyMetaAu/helm-api/.github/workflows/ci.yml@refs/heads/main' && 'ci-helm-main' || 'ci-helm-pr' }}",
         `      labels: [self-hosted, Linux, X64, helm-noble${extra}]`,
       ].join("\n");
       expect(job).toContain(`${target}\n`);
@@ -166,7 +183,7 @@ describe("CI workflow", () => {
 
   it("uses native GitHub checks and requires both fast and Store suites for PR / verify", () => {
     const verify = jobBlock(raw, "verify_gate");
-    expect(verify).toContain("name: PR / verify");
+    expect(verify).toContain("name: verify");
     expect(verify).toContain("needs: [verify, fast_1, fast_2, store]");
     expect(verify).toContain("if: always()");
     for (const name of ["verify", "fast_1", "fast_2", "store"])
@@ -174,8 +191,8 @@ describe("CI workflow", () => {
     expect(verify).toContain(
       '[[ "${VERIFY_RESULT}" == "success" && "${FAST_1_RESULT}" == "success" && "${FAST_2_RESULT}" == "success" && "${STORE_RESULT}" == "success" ]]',
     );
-    expect(jobBlock(raw, "e2e")).toContain("name: PR / e2e");
-    expect(jobBlock(raw, "docker")).toContain("name: PR / docker");
+    expect(jobBlock(raw, "e2e")).toContain("name: e2e");
+    expect(jobBlock(raw, "docker")).toContain("name: docker");
     expect(raw).not.toContain("/check-runs");
   });
 
@@ -210,11 +227,15 @@ describe("CI workflow", () => {
 });
 
 describe("release workflow policy", () => {
-  const ciRaw = readFileSync(ciPath, "utf8");
+  const ciRaw = [ciPath, workerPath].map((path) => readFileSync(path, "utf8")).join("\n");
   const publishRaw = readFileSync(publishPath, "utf8");
 
   it("pins every external action and reusable workflow to an approved full commit SHA", () => {
     const expectedPins = new Map([
+      [
+        "EasyMetaAu/helm-api/.github/workflows/ci-execute.yml",
+        "fd916bf4237db0fd2ffff91c3a08afd081cc8009",
+      ],
       ["actions/checkout", "9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0"],
       ["actions/setup-node", "820762786026740c76f36085b0efc47a31fe5020"],
       ["pnpm/action-setup", "0ebf47130e4866e96fce0953f49152a61190b271"],
