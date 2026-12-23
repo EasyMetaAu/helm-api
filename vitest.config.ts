@@ -30,6 +30,10 @@ export default defineConfig({
             // @helm/ui ships Svelte source; it runs in its own jsdom project below.
             "packages/ui/**",
             ...(excludeStoreTests ? ["**/src/store/**"] : []),
+            // Only the two CI shards delegate this suite to the existing full build.
+            ...(excludeStoreTests && process.env.HELM_CI_ADMIN_STATIC_IN_VERIFY === "1"
+              ? ["apps/gateway/src/routes/admin-static.test.ts"]
+              : []),
             "packages/core/src/store/postgres/concurrency-leases.real-postgres.test.ts",
           ],
           // Cold PGlite starts and tests that replay migrations from scratch
