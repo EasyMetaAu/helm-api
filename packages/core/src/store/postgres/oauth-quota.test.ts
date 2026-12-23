@@ -1,6 +1,7 @@
 import type { OAuthQuotaSnapshot } from "@helm/shared";
 import { describe, expect, it } from "vitest";
-import { createPgliteDb, type PgDb } from "./migrate.js";
+import { clonePgliteDb } from "../test/pglite.js";
+import type { PgDb } from "./migrate.js";
 import { PgOAuthQuotaStore } from "./oauth-quota.js";
 
 // pglite runs the SAME pg-dialect adapter in-process — validates the supabase path
@@ -17,7 +18,7 @@ const snap = (over: Partial<OAuthQuotaSnapshot> = {}): OAuthQuotaSnapshot => ({
 
 describe("PgOAuthQuotaStore (pglite)", () => {
   it("ignores a snapshot captured before the stored snapshot", async () => {
-    const db: PgDb = await createPgliteDb();
+    const db: PgDb = await clonePgliteDb();
     const store = new PgOAuthQuotaStore(db);
     await store.upsert(snap({ capturedAt: 999, windows: [] }));
     await store.upsert(snap({ capturedAt: 500 }));
@@ -25,7 +26,7 @@ describe("PgOAuthQuotaStore (pglite)", () => {
   });
 
   it("round-trips Codex live metadata and preserves it when a header snapshot omits it", async () => {
-    const db: PgDb = await createPgliteDb();
+    const db: PgDb = await clonePgliteDb();
     const store = new PgOAuthQuotaStore(db);
 
     await store.upsert(
@@ -55,7 +56,7 @@ describe("PgOAuthQuotaStore (pglite)", () => {
   });
 
   it("a corrupt/absent metadata column reads as no metadata (fail-open, non-Codex)", async () => {
-    const db: PgDb = await createPgliteDb();
+    const db: PgDb = await clonePgliteDb();
     const store = new PgOAuthQuotaStore(db);
     await store.upsert(snap({ providerId: "anthropic", source: "anthropic" }));
     const got = await store.get("anthropic", "a");
@@ -64,7 +65,7 @@ describe("PgOAuthQuotaStore (pglite)", () => {
   });
 
   it("preserves an active cooldown when an xAI entitlement tombstone replaces windows", async () => {
-    const db: PgDb = await createPgliteDb();
+    const db: PgDb = await clonePgliteDb();
     const store = new PgOAuthQuotaStore(db);
     await store.setUsageLimit("xai", "subscription", 9_000);
 

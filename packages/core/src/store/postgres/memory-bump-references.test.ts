@@ -1,7 +1,8 @@
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { clonePgliteDb } from "../test/pglite.js";
 import { PgMemoryStore } from "./memory-store.js";
-import { createPgliteDb, type PgDb } from "./migrate.js";
+import type { PgDb } from "./migrate.js";
 
 // docs/12 "Access reinforcement" (P3) — bumpReferences on the postgres adapter,
 // mirroring the sqlite contract test. Runs against in-process PGlite so the
@@ -32,7 +33,7 @@ function newStore(db: PgDb, now: Date) {
 describe("PgMemoryStore.bumpReferences", () => {
   it("increments reference_count and stamps referenced_at for the named rows", async () => {
     const now = new Date("2026-06-01T00:00:00.000Z");
-    const db = await createPgliteDb();
+    const db = await clonePgliteDb();
     const store = newStore(db, now);
     await store.ensureThread({ id: "t1", ownerId: "acct-a" });
     const obsId = await store.appendObservation({
@@ -67,7 +68,7 @@ describe("PgMemoryStore.bumpReferences", () => {
 
   it("only bumps rows owned by the request account (two-account fixture)", async () => {
     const now = new Date("2026-06-01T00:00:00.000Z");
-    const db = await createPgliteDb();
+    const db = await clonePgliteDb();
     const store = newStore(db, now);
     await store.ensureThread({ id: "t-a", ownerId: "acct-a" });
     await store.ensureThread({ id: "t-b", ownerId: "acct-b" });
@@ -116,7 +117,7 @@ describe("PgMemoryStore.bumpReferences", () => {
 
   it("is a no-op on empty id lists", async () => {
     const now = new Date("2026-06-01T00:00:00.000Z");
-    const db = await createPgliteDb();
+    const db = await clonePgliteDb();
     const store = newStore(db, now);
     await store.ensureThread({ id: "t1", ownerId: "acct-a" });
     const obsId = await store.appendObservation({

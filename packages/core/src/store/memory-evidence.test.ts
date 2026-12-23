@@ -6,9 +6,9 @@ import {
   normalizeSubjectKey,
 } from "../memory/forgetting/facts.js";
 import { PgMemoryStore } from "./postgres/memory-store.js";
-import { createPgliteDb } from "./postgres/migrate.js";
 import { SqliteMemoryStore } from "./sqlite/memory-store.js";
 import { createSqliteDb } from "./sqlite/migrate.js";
+import { clonePgliteDb } from "./test/pglite.js";
 
 const now = new Date("2026-12-22T00:00:00Z");
 const accountId = "owner";
@@ -60,7 +60,7 @@ describe.each(["sqlite", "postgres"])("%s 证据版本", (dialect) => {
     const store =
       dialect === "sqlite"
         ? new SqliteMemoryStore(createSqliteDb(":memory:"))
-        : new PgMemoryStore(await createPgliteDb());
+        : new PgMemoryStore(await clonePgliteDb());
     const write = (...facts: MemoryFactInput[]) =>
       store.insertFactsReconciled({ accountId, scope: {}, now, facts });
     const a = decision("7天", 1);
@@ -101,7 +101,7 @@ describe.each(["sqlite", "postgres"])("%s 证据版本", (dialect) => {
     const store =
       dialect === "sqlite"
         ? new SqliteMemoryStore(createSqliteDb(":memory:"))
-        : new PgMemoryStore(await createPgliteDb());
+        : new PgMemoryStore(await clonePgliteDb());
     const write = (...facts: MemoryFactInput[]) =>
       store.insertFactsReconciled({ accountId, scope, now, facts });
     const first = decision("7天", 1);

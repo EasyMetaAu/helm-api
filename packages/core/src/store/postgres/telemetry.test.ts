@@ -1,11 +1,12 @@
 import { sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
-import { createPgliteDb, type PgDb } from "./migrate.js";
+import { clonePgliteDb } from "../test/pglite.js";
+import type { PgDb } from "./migrate.js";
 import { PgTelemetryStore } from "./telemetry.js";
 
 describe("PgTelemetryStore", () => {
   it("updates and appends Session revisions after the former 64 MiB aggregate cap", async () => {
-    const db = await createPgliteDb();
+    const db = await clonePgliteDb();
     const store = new PgTelemetryStore(db);
     const first = {
       sessionRef: "s-unbounded",
@@ -53,7 +54,7 @@ describe("PgTelemetryStore", () => {
   });
 
   it("continues a large Session prune across bounded cleanup ticks", async () => {
-    const db = await createPgliteDb();
+    const db = await clonePgliteDb();
     const store = new PgTelemetryStore(db);
     await store.upsertSessionRevision({
       sessionRef: "s-prune",

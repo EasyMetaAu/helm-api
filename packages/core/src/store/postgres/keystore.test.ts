@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { clonePgliteDb } from "../test/pglite.js";
 import { PgKeyStore } from "./keystore.js";
 import { createPgliteDb, runPgMigrations } from "./migrate.js";
 
@@ -35,7 +36,7 @@ describe("PgKeyStore", () => {
   });
 
   it("persists reversible suspension without changing the secret or revocation", async () => {
-    const db = await createPgliteDb();
+    const db = await clonePgliteDb();
     const store = new PgKeyStore(db);
     try {
       const original = await store.createKey({
@@ -63,7 +64,7 @@ describe("PgKeyStore", () => {
   });
 
   it("getById performs a direct keyed lookup", async () => {
-    const store = new PgKeyStore(await createPgliteDb());
+    const store = new PgKeyStore(await clonePgliteDb());
     await store.createKey({ keyId: "k1", hash: "h1", prefix: "p1", accountId: "a", role: "user" });
     expect((await store.getById("k1"))?.hash).toBe("h1");
     expect(await store.getById("missing")).toBeNull();
@@ -71,7 +72,7 @@ describe("PgKeyStore", () => {
 });
 
 it("persists, edits and clears a weekly cycle without changing unrelated caps", async () => {
-  const db = await createPgliteDb();
+  const db = await clonePgliteDb();
   const store = new PgKeyStore(db);
   try {
     await store.createKey({

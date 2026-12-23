@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as storeExports from "../index.js";
+import { clonePgliteDb } from "../test/pglite.js";
 import type { PgDb } from "./migrate.js";
 import { createPgliteDb, runPgMigrations } from "./migrate.js";
 
@@ -73,7 +74,7 @@ describe("PgConcurrencyLeaseStore", () => {
   });
 
   it("atomically admits no more than limit concurrent leases", async () => {
-    const db = await createPgliteDb();
+    const db = await clonePgliteDb();
     try {
       const store = leaseStore(db);
       const attempts = await Promise.all(
@@ -94,7 +95,7 @@ describe("PgConcurrencyLeaseStore", () => {
   });
 
   it("shares one Postgres limit across two replica stores under 100 concurrent attempts", async () => {
-    const db = await createPgliteDb();
+    const db = await clonePgliteDb();
     try {
       const replicaA = leaseStore(db);
       const replicaB = leaseStore(db);
@@ -130,7 +131,7 @@ describe("PgConcurrencyLeaseStore", () => {
   });
 
   it("uses database time rather than the replica's Node clock", async () => {
-    const db = await createPgliteDb();
+    const db = await clonePgliteDb();
     try {
       const store = leaseStore(db);
       vi.spyOn(Date, "now").mockReturnValue(1);
@@ -151,7 +152,7 @@ describe("PgConcurrencyLeaseStore", () => {
   });
 
   it("returns a database-derived future expiry for the statement-clock SQL path", async () => {
-    const db = await createPgliteDb();
+    const db = await clonePgliteDb();
     try {
       const store = leaseStore(db);
       const acquired = await store.tryAcquire({
@@ -168,7 +169,7 @@ describe("PgConcurrencyLeaseStore", () => {
   });
 
   it("reclaims an expired lease before counting active holders", async () => {
-    const db = await createPgliteDb();
+    const db = await clonePgliteDb();
     try {
       const store = leaseStore(db);
       expect(
@@ -199,7 +200,7 @@ describe("PgConcurrencyLeaseStore", () => {
   });
 
   it("honors a lowered limit without revoking existing holders and isolates keys", async () => {
-    const db = await createPgliteDb();
+    const db = await clonePgliteDb();
     try {
       const store = leaseStore(db);
       for (const leaseId of ["a", "b", "c"]) {
@@ -244,7 +245,7 @@ describe("PgConcurrencyLeaseStore", () => {
   });
 
   it("fences renew and release by key, lease, and owner", async () => {
-    const db = await createPgliteDb();
+    const db = await clonePgliteDb();
     try {
       const store = leaseStore(db);
       await store.tryAcquire({

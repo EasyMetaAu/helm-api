@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { OAuthTokenRecord, OAuthTokenStore } from "./ports.js";
-import { createPgliteDb } from "./postgres/migrate.js";
 import { PgOAuthTokenStore } from "./postgres/oauth-tokens.js";
 import { createSqliteDb } from "./sqlite/migrate.js";
 import { SqliteOAuthTokenStore } from "./sqlite/oauth-tokens.js";
+import { clonePgliteDb } from "./test/pglite.js";
 
 // ONE contract, BOTH real drivers (mirrors store-contract.test.ts): the SAME
 // assertions run against the sqlite adapter AND the Postgres adapter on in-process
@@ -31,7 +31,7 @@ const drivers: Driver[] = [
   {
     name: "postgres",
     make: async () => {
-      const db = await createPgliteDb();
+      const db = await clonePgliteDb();
       return { store: new PgOAuthTokenStore(db), close: () => db.$close() };
     },
   },

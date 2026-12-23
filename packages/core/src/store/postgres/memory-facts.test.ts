@@ -1,7 +1,7 @@
 import type { MemoryFactInput } from "@helm/shared";
 import { describe, expect, it } from "vitest";
+import { clonePgliteDb } from "../test/pglite.js";
 import { PgMemoryStore } from "./memory-store.js";
-import { createPgliteDb } from "./migrate.js";
 
 // docs/12 P6 — fact-reconcile store half on the postgres adapter (PGlite in-process,
 // supabase == pg dialect). Mirrors the sqlite contract test: insertFactsReconciled
@@ -10,7 +10,7 @@ import { createPgliteDb } from "./migrate.js";
 // (owner_id + status='active' + expired_at IS NULL).
 
 async function newStore(now: Date) {
-  const db = await createPgliteDb();
+  const db = await clonePgliteDb();
   let seq = 0;
   const store = new PgMemoryStore(
     db,

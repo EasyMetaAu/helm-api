@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { clonePgliteDb } from "../test/pglite.js";
 import { PgBudgetStore } from "./budget.js";
-import { createPgliteDb, type PgDb } from "./migrate.js";
+import type { PgDb } from "./migrate.js";
 
 const DAY = 86_400_000;
 
 async function freshStore(): Promise<{ store: PgBudgetStore; db: PgDb }> {
-  const db = await createPgliteDb();
+  const db = await clonePgliteDb();
   return { store: new PgBudgetStore(db), db };
 }
 

@@ -1,8 +1,8 @@
 import type { MemoryFactInput } from "@helm/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { factContentHash } from "../../memory/forgetting/facts.js";
+import { clonePgliteDb } from "../test/pglite.js";
 import { PgMemoryStore } from "./memory-store.js";
-import { createPgliteDb } from "./migrate.js";
 
 // docs/14 / docs/12 P8 — hybrid fact retrieval over Postgres (pg mirror of the sqlite
 // suite). FTS via tsvector('simple') + the vector leg via pgvector (<=>), fused by RRF.
@@ -45,7 +45,7 @@ describe("PgMemoryStore.searchFacts (hybrid recall, pg mirror)", () => {
     closers = [];
   });
   async function freshStore(): Promise<PgMemoryStore> {
-    const db = await createPgliteDb();
+    const db = await clonePgliteDb();
     closers.push(() => db.$close());
     return new PgMemoryStore(db);
   }
