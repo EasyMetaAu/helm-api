@@ -188,7 +188,7 @@
   <div class="-mx-1 flex flex-col gap-3" data-testid="memory-trace-body">
     <FactGrid items={rows} min="26rem" alignLabels testid="memory-trace-rows" />
     {#if (memory.evidence_refs ?? []).length > 0}
-      <FactGrid items={[{ label: labels.rowUsedFacts, content: chips }]} min="100%" />
+      <FactGrid items={[{ label: labels.rowUsedFacts, content: chips }]} min="100%" alignLabels />
     {/if}
     {#if memory.memory_hydrated}
       <p class="text-caption text-ink-muted">{labels.caption}</p>

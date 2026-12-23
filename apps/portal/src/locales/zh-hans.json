@@ -331,7 +331,7 @@
   "Failed to delete reflection": "删除总结失败",
   "Failed to disconnect": "断开连接失败",
   "Failed to load facts": "加载事实失败",
-  "Failed to load memory": "记忆加载失败",
+  "Failed to load memory": "记忆加载失败。",
   "Failed to load memory status": "加载记忆状态失败",
   "Failed to load models": "加载模型失败",
   "Failed to load more requests": "加载更多请求失败",

@@ -331,7 +331,7 @@
   "Failed to delete reflection": "刪除總結失敗",
   "Failed to disconnect": "中斷連線失敗",
   "Failed to load facts": "載入事實失敗",
-  "Failed to load memory": "記憶載入失敗",
+  "Failed to load memory": "記憶載入失敗。",
   "Failed to load memory status": "載入記憶狀態失敗",
   "Failed to load models": "載入模型失敗",
   "Failed to load more requests": "載入更多請求失敗",

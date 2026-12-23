@@ -331,7 +331,7 @@
   "Failed to delete reflection": "Failed to delete reflection",
   "Failed to disconnect": "Failed to disconnect",
   "Failed to load facts": "Failed to load facts",
-  "Failed to load memory": "Failed to load memory",
+  "Failed to load memory": "Failed to load memory.",
   "Failed to load memory status": "Failed to load memory status",
   "Failed to load models": "Failed to load models",
   "Failed to load more requests": "Failed to load more requests",

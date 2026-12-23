@@ -265,3 +265,28 @@ test("real gateway export auth is separate from inference and admin auth", async
     await anonymous.dispose();
   }
 });
+
+test("the phone row menu sits on the name line and inside the card's inset", async ({ page }) => {
+  await page.setExtraHTTPHeaders({ Authorization: basicHeader(ADMIN_USER, ADMIN_PASSWORD) });
+  await page.setViewportSize({ width: 390, height: 1000 });
+  await page.goto("/admin/providers");
+  const row = page.locator("tr:has([data-row-identity])").first();
+  await expect(row).toBeVisible();
+  const box = await row.evaluate((tr) => {
+    const rect = (selector: string) => tr.querySelector(selector)?.getBoundingClientRect();
+    const button = rect("td:last-child .menu-trigger");
+    const name = rect("[data-row-identity] > span");
+    const card = tr.closest(".ui-card")?.getBoundingClientRect();
+    const frame = tr.closest("[data-ui=data-table]");
+    if (!button || !name || !card || !frame) throw new Error("row not drawn as expected");
+    return {
+      gap: card.right - button.right,
+      inset: Number.parseFloat(getComputedStyle(tr).paddingRight),
+      offLine: (button.top + button.bottom - name.top - name.bottom) / 2,
+      slack: frame.scrollWidth - frame.clientWidth,
+    };
+  });
+  expect(box.slack).toBe(0);
+  expect(Math.abs(box.gap - box.inset)).toBeLessThanOrEqual(2);
+  expect(Math.abs(box.offLine)).toBeLessThanOrEqual(2);
+});

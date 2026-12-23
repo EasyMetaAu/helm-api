@@ -331,7 +331,7 @@
   "Failed to delete reflection": "リフレクションの削除に失敗しました",
   "Failed to disconnect": "切断に失敗しました",
   "Failed to load facts": "ファクトの読み込みに失敗しました",
-  "Failed to load memory": "メモリの読み込みに失敗しました",
+  "Failed to load memory": "メモリの読み込みに失敗しました。",
   "Failed to load memory status": "メモリ状態の読み込みに失敗しました",
   "Failed to load models": "モデルの読み込みに失敗しました",
   "Failed to load more requests": "リクエストの追加読み込みに失敗しました",

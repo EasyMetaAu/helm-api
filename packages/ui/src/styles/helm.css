@@ -1591,6 +1591,11 @@
      The primary cell is line one; every other cell flows inline on line two, the
      row menu last. Captions are dropped (the values explain themselves). */
   @container ui-table (width < 60rem) {
+    /* A block, not a table box: a table grows to its longest unbreakable name and the frame
+       would then scroll sideways by a few pixels. */
+    .ui-data-table.phone-lines .cards-table {
+      @apply block;
+    }
     .ui-data-table.phone-lines .cards-table tr {
       @apply flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2;
     }
@@ -1633,7 +1638,8 @@
       .cards-table
       tr:has(> td:first-child [data-row-identity])
       > td:not([data-label]) {
-      @apply absolute top-0 right-1 m-0;
+      @apply absolute top-0 m-0 fine:top-1;
+      right: var(--space-card);
     }
   }
   @container ui-table (width < 60rem) {
