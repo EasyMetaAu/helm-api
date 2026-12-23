@@ -23,7 +23,8 @@
 #
 # NOTE: only BARE vendor ids are matched here. Internal provider aliases are
 # `provider/model` (e.g. `zenmux-anthropic/claude-opus-4.8`), which never start
-# with `claude`/`gpt`, so an allow_custom_model key can still address them directly.
+# with `claude`/`gpt`. Configured Claude 5.5 compatibility mappings also cover
+# provider-qualified legacy IDs. Other exact provider aliases take precedence.
 
 # ── Anthropic / Claude Code ──────────────────────────────────────────────────
 # Claude Code sends two classes: the main model and a small/fast background model
@@ -35,6 +36,7 @@
 "claude-3-5-haiku-*": claude-haiku # dated id, e.g. claude-3-5-haiku-20241022
 "claude-haiku-*": claude-haiku
 "claude-opus-*": claude-opus
+"sonnet": claude-sonnet
 "claude-sonnet-*": claude-sonnet
 "claude-fable-*": claude-fable # Mythos-class Claude (claude-fable-5[-1][-date])
 "claude-*": balanced # catch-all for any other / future Claude id

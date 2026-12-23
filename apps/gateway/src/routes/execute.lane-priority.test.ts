@@ -17,7 +17,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import { createExecute } from "./execute.js";
 
-const CLAUDE = "anthropic/claude-sonnet-5-5";
+const CLAUDE = "anthropic/claude-sonnet-5-6";
 const CODEX = "openai-codex/gpt-6.2-sol";
 const KIMI = "kimi/k3.1-pro[1m]";
 async function scenario(
@@ -76,7 +76,7 @@ async function scenario(
             id: "msg_fixture",
             type: "message",
             role: "assistant",
-            model: "claude-sonnet-5-5",
+            model: "claude-sonnet-5-6",
             content: [{ type: "text", text: "OK" }],
             stop_reason: "end_turn",
             usage: { input_tokens: 1, output_tokens: 1 },
@@ -115,7 +115,7 @@ async function scenario(
       account,
       priority: options.defaults ? 50 : (options.claudePriorities?.[index] ?? 30),
       schedulable: true,
-      models: ["claude-sonnet-5-5"],
+      models: ["claude-sonnet-5-6"],
       client: client(account, true),
     })),
   });
@@ -184,8 +184,8 @@ async function scenario(
       primary: options.nestedPrimary ? "claude-primary" : CLAUDE,
       shared_account_priority: options.enabled ?? true,
       fallback: [
-        "anthropic-api/claude-sonnet-5-5",
-        "zenmux-anthropic/claude-sonnet-5.5",
+        "anthropic-api/claude-sonnet-5-6",
+        "zenmux-anthropic/claude-sonnet-5.6",
         ...(options.kimiLaneOnly ? [] : [KIMI]),
         "kimi",
         "balanced",
@@ -242,7 +242,7 @@ async function scenario(
   await keyAccounts.add([{ name: "count-key", key: "sk-proj-count-fixture" }]);
   const keyClient = createApiKeyPoolClient({
     accounts: keyAccounts,
-    models: ["claude-sonnet-5-5"],
+    models: ["claude-sonnet-5-6"],
     protocol: "anthropic_messages",
     onSelect: keySelected,
     createClient: () => client("Count-key", true),
@@ -310,9 +310,9 @@ async function scenario(
   if (options.keyPreflight) {
     const entry = catalog.get(CLAUDE);
     if (entry)
-      catalog.set("anthropic-api/claude-sonnet-5-5", {
+      catalog.set("anthropic-api/claude-sonnet-5-6", {
         ...entry,
-        modelKey: "anthropic-api/claude-sonnet-5-5",
+        modelKey: "anthropic-api/claude-sonnet-5-6",
       });
   }
   let clock = 0;
@@ -332,7 +332,7 @@ async function scenario(
     providers,
     knownOAuthPrefixes: new Set(["anthropic", "openai-codex"]),
     oauthAliases: () => exposed,
-    oauthWireModels: () => new Map([[CLAUDE, "claude-sonnet-5-5"]]),
+    oauthWireModels: () => new Map([[CLAUDE, "claude-sonnet-5-6"]]),
     oauthProviderProtocols: new Map([
       [
         "anthropic",
@@ -389,7 +389,7 @@ async function scenario(
       api_key_id: "test",
       user_id: null,
       org_id: null,
-      requested_model: options.promoted ? "claude-sonnet-5-5" : "claude-sonnet",
+      requested_model: options.promoted ? "claude-sonnet-5-6" : "claude-sonnet",
       messages: [{ role: "user", content: "hello" }],
       tools: options.noTools
         ? [
@@ -414,7 +414,7 @@ async function scenario(
     }),
     {
       lanes,
-      modelAliases: { "claude-sonnet-5-5": "claude-sonnet" },
+      modelAliases: { "claude-sonnet-5-6": "claude-sonnet" },
       policies: { policies: [] },
       classify: async () => ({
         task_type: "chat",
@@ -650,8 +650,8 @@ describe("lazy lane preflight", () => {
     });
     expect(result.decision.provider_attempts.map((row) => row.alias)).toEqual([
       CLAUDE,
-      "anthropic-api/claude-sonnet-5-5",
-      "zenmux-anthropic/claude-sonnet-5.5",
+      "anthropic-api/claude-sonnet-5-6",
+      "zenmux-anthropic/claude-sonnet-5.6",
       KIMI,
       "kimi-tail/tail",
     ]);

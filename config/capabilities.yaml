@@ -1003,16 +1003,14 @@ anthropic/claude-sonnet-4-6:
   modalities: [document]
   maxContextTokens: 1000000
   maxOutputTokens: 128000
-# Claude Sonnet 5.5 (2026-09-28): adaptive by default; between_tools is preserved
-# and supported at low/medium/high effort. Reuse the explicit legacy-mode shim;
-# forced tool requests skip this model; auto/none tool choice remains supported.
-# https://platform.claude.com/docs/en/models/sonnet-5-5/overview
-# https://platform.claude.com/docs/en/models/sonnet-5-5/whats-new-sonnet-5-5
-anthropic/claude-sonnet-5-5: &anthropic_api_claude_sonnet_5_5
+# Sonnet 5.6 always uses adaptive thinking. Default effort is medium.
+# https://platform.claude.com/docs/en/models/sonnet-5-6/migration-guide
+anthropic/claude-sonnet-5-6: &anthropic_api_claude_sonnet_5_6
   requestCompatibility:
     anthropic:
       unsupportedSamplingParameters: [temperature, top_p, top_k]
-      unsupportedThinkingTypes: [enabled, disabled]
+      unsupportedThinkingTypes: [enabled, disabled, between_tools]
+      supportsFastMode: false
   supportsTools: true
   supportsForcedToolChoice: false
   jsonOutput: schema
@@ -1474,7 +1472,7 @@ minimax/speech-2.8-turbo:
 
 # Paid API aliases use the same model capabilities and public API prices.
 anthropic-api/claude-opus-5-6: *anthropic_api_claude_opus_5_6
-anthropic-api/claude-sonnet-5-5: *anthropic_api_claude_sonnet_5_5
+anthropic-api/claude-sonnet-5-6: *anthropic_api_claude_sonnet_5_6
 anthropic-api/claude-fable-5-1: *anthropic_api_claude_fable_5_1
 anthropic-api/claude-fable-5-2: *anthropic_api_claude_fable_5_2
 anthropic-api/claude-mythos-5-2: *anthropic_api_claude_fable_5_2
@@ -1490,7 +1488,7 @@ zenmux-anthropic/claude-haiku-5.5:
   modalities: [document]
   maxContextTokens: 1000000
   maxOutputTokens: 128000
-zenmux-anthropic/claude-sonnet-5.5: *anthropic_api_claude_sonnet_5_5
+zenmux-anthropic/claude-sonnet-5.6: *anthropic_api_claude_sonnet_5_6
 zenmux-anthropic/claude-opus-5.6: *anthropic_api_claude_opus_5_6
 
 doubao-voice/seed-tts-3.0:

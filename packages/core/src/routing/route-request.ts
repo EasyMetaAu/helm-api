@@ -15,7 +15,7 @@ import type { LanesConfig } from "../lanes/schema.js";
 import { type BlockedModelMatcher, createBlockedModelMatcher } from "../model-blocking.js";
 import { correlationTraceId } from "../telemetry/decision.js";
 import { type Classification as ResolverClassification, resolveLane } from "./lane-resolver.js";
-import { type ModelAliasMap, resolveLegacyOpusAlias, resolveModelAlias } from "./model-alias.js";
+import { type ModelAliasMap, resolveLegacyClaudeAlias, resolveModelAlias } from "./model-alias.js";
 import {
   applyCaps,
   evaluatePolicies,
@@ -834,7 +834,7 @@ async function plan(
   }
   // A provider prefix can make even an unlisted model look directly routable.
   // A configured compatibility route keeps the original ID for per-key blocks and audit.
-  const compatTarget = resolveLegacyOpusAlias(req.requested_model, deps.modelAliases);
+  const compatTarget = resolveLegacyClaudeAlias(req.requested_model, deps.modelAliases);
   const exactModelKnown =
     explicitEligible && compatTarget === null
       ? deps.isKnownModel?.(req.requested_model)

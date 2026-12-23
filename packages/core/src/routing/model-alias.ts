@@ -36,15 +36,19 @@ export function resolveModelAlias(model: string, map: ModelAliasMap | undefined)
   return best?.target ?? null;
 }
 
-// Older Claude Code clients can pin Opus 5.5 under a provider-qualified ID.
+// Older Claude Code clients can pin Opus or Sonnet 5.5 under a provider-qualified ID.
 // Prefer the configured compatibility destination even if the provider recognizes
 // that ID. Without a mapping, normal exact-model resolution remains available.
-export function resolveLegacyOpusAlias(
+export function resolveLegacyClaudeAlias(
   model: string,
   map: ModelAliasMap | undefined,
 ): string | null {
-  if (!/(?:^|[/.])claude-opus-5[-.]5(?:$|[-:@[])/i.test(model.trim())) return null;
-  return resolveModelAlias(model, map) ?? resolveModelAlias("claude-opus-5-5", map);
+  const legacy = /(?:^|[/.])claude-(opus|sonnet)-5[-.]5(?:$|[-:@[])/i.exec(model.trim());
+  if (!legacy) return null;
+  return (
+    resolveModelAlias(model, map) ??
+    resolveModelAlias(`claude-${legacy[1]?.toLowerCase()}-5-5`, map)
+  );
 }
 
 // Boot-time, fail-closed (principle 2): every alias target must be a configured

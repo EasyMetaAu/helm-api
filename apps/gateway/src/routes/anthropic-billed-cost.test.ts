@@ -38,7 +38,7 @@ describe("Anthropic relay billed cost", () => {
   });
   it.each([
     "haiku-5.5",
-    "sonnet-5.5",
+    "sonnet-5.6",
     "opus-5.6",
   ])("prices the exact ZenMux %s alias with global inference", (tier) => {
     const pricing = loadRuntimeCatalog({ configDir: "config" }).get(

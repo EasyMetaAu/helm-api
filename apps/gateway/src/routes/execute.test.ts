@@ -4884,7 +4884,7 @@ describe("createExecute — gateway execution adapter", () => {
     it.each([
       { type: "any" },
       { type: "tool", name: "lookup" },
-    ])("skips Sonnet 5.5 before token counting or sending, preserving %j for fallback", async (tool_choice) => {
+    ])("skips Sonnet 5.6 before token counting or sending, preserving %j for fallback", async (tool_choice) => {
       const head = {
         chatCompletion: vi.fn(),
         chatCompletionStream: vi.fn(),
@@ -4898,7 +4898,7 @@ describe("createExecute — gateway execution adapter", () => {
           gen(['data: {"id":"fallback"}\n\n', "data: [DONE]\n\n"]),
         ),
       };
-      const alias = "anthropic/claude-sonnet-5-5";
+      const alias = "anthropic/claude-sonnet-5-6";
       const cb = breaker();
       const failed = vi.spyOn(cb, "recordFailure");
       const execute = createExecute({
@@ -4910,7 +4910,7 @@ describe("createExecute — gateway execution adapter", () => {
         registry: protocolRegistry({
           [alias]: {
             providerName: "anthropic",
-            providerModel: "claude-sonnet-5-5",
+            providerModel: "claude-sonnet-5-6",
             targetProviderProtocol: "anthropic_messages",
           },
           fallback: {
@@ -5675,7 +5675,7 @@ describe("createExecute — native protocol passthrough (#217)", () => {
               'event: message_stop\ndata: {"type":"message_stop"}\n\n',
             { headers: { "content-type": "text/event-stream" } },
           );
-        return Response.json({ ...NATIVE_RESP, model: "claude-sonnet-5-5", content: history });
+        return Response.json({ ...NATIVE_RESP, model: "claude-sonnet-5-6", content: history });
       },
     });
     const execute = createExecute({
@@ -5684,7 +5684,7 @@ describe("createExecute — native protocol passthrough (#217)", () => {
       registry: protocolRegistry({
         "team-sonnet": {
           providerName: "anthro",
-          providerModel: "claude-sonnet-5-5",
+          providerModel: "claude-sonnet-5-6",
           targetProviderProtocol: "anthropic_messages",
         },
       }),
@@ -5735,9 +5735,9 @@ describe("createExecute — native protocol passthrough (#217)", () => {
     expect(result.final).toMatchObject({
       status: "ok",
       alias: "team-sonnet",
-      providerModel: "claude-sonnet-5-5",
+      providerModel: "claude-sonnet-5-6",
     });
-    expect(sent.map((body) => body.model)).toEqual(["claude-sonnet-5-5", "claude-sonnet-5-5"]);
+    expect(sent.map((body) => body.model)).toEqual(["claude-sonnet-5-6", "claude-sonnet-5-6"]);
     expect(sent[1]).toMatchObject({
       messages: resumed,
       metadata: { user_id: JSON.stringify({ session_id: "resumed-session" }) },
@@ -5975,7 +5975,7 @@ describe("createExecute — native protocol passthrough (#217)", () => {
     ["claude-opus-5", "system"],
     ["claude-opus-5-6", "system"],
     ["claude-sonnet-5", "system"],
-    ["claude-sonnet-5-5", "system"],
+    ["claude-sonnet-5-6", "system"],
     ["custom-future-model", "system"],
     ["custom-future-model", "developer"],
   ])("%s native body preserves the trailing %s cache boundary", async (providerModel, role) => {
@@ -6050,7 +6050,7 @@ describe("createExecute — native protocol passthrough (#217)", () => {
     "claude-opus-5",
     "claude-opus-5-6",
     "claude-fable-5-1",
-    "claude-sonnet-5-5",
+    "claude-sonnet-5-6",
   ])("%s preserves native request bytes and opaque SSE through execution", async (providerModel) => {
     const modelEntry = loadRuntimeCatalog({ configDir: "config" }).get(
       `anthropic/${providerModel}`,

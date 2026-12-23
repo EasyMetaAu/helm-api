@@ -194,8 +194,8 @@ claude-opus:
     require_vision: false
 
 claude-sonnet:
-  purpose: Anthropic Claude Sonnet tier — balanced Claude
-  primary: anthropic/claude-sonnet-5-5
+  purpose: Claude Sonnet 5.6 via Anthropic subscription
+  primary: anthropic/claude-sonnet-5-6
   fallback:
     - balanced
   constraints:

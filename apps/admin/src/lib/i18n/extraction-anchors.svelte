@@ -159,7 +159,7 @@
   {$t('Anthropic Claude Fable 5.1 tier — Mythos-class autonomous work')}
   {$t('Anthropic Claude Haiku tier — cheap/fast')}
   {$t('Claude Opus 5.6 via Anthropic subscription')}
-  {$t('Anthropic Claude Sonnet tier — balanced Claude')}
+  {$t('Claude Sonnet 5.6 via Anthropic subscription')}
   {$t('Google Gemini Flash tier — fast multimodal')}
   {$t('Gemini image — Nano Banana 3 via Google and ZenMux Vertex')}
   {$t('Google Gemini Pro tier — strong multimodal reasoning')}

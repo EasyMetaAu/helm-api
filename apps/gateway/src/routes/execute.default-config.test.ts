@@ -175,13 +175,19 @@ function providerClients(client: ProviderClient): Map<string, ProviderClient> {
 
 describe("default config activates capability filter + cost (alias-namespace alignment)", () => {
   it.each([
-    ["claude-opus-5-5", "anthropic_messages"],
-    ["anthropic/claude-opus-5-5", "openai_chat"],
-    ["claude-opus-5.5[1m]", "openai_responses"],
-    ["claude-opus", "anthropic_messages"],
-  ] as const)("sends only the current Opus wire model for %s on %s", async (requested_model, protocol) => {
+    ["claude-opus-5-5", "anthropic_messages", "opus"],
+    ["anthropic/claude-opus-5-5", "openai_chat", "opus"],
+    ["claude-opus-5.5[1m]", "openai_responses", "opus"],
+    ["claude-opus", "anthropic_messages", "opus"],
+    ["claude-sonnet-5-5", "anthropic_messages", "sonnet"],
+    ["anthropic/claude-sonnet-5-5", "openai_chat", "sonnet"],
+    ["zenmux-anthropic/claude-sonnet-5.5", "openai_responses", "sonnet"],
+    ["claude-sonnet-5-6", "anthropic_messages", "sonnet"],
+    ["claude-sonnet", "anthropic_messages", "sonnet"],
+  ] as const)("sends only the current wire model for %s on %s", async (requested_model, protocol, family) => {
     const { client, calls } = stubProvider();
-    const alias = "anthropic/claude-opus-5-6";
+    const model = `claude-${family}-5-6`;
+    const alias = `anthropic/${model}`;
     client.nativeProtocolProfile = "anthropic_messages";
     client.nativePassthrough = async (request) => {
       calls.push(String(nativePassthroughBody(request).model));
@@ -240,11 +246,14 @@ describe("default config activates capability filter + cost (alias-namespace ali
       },
       { allowCustomModel: true },
     );
-    expect(calls).toEqual(["claude-opus-5-6"]);
-    expect(out.decision.lane.selected_lane).toBe("claude-opus");
+    expect(calls).toEqual([model]);
+    expect(out.decision.lane.selected_lane).toBe(`claude-${family}`);
     if (native_request) expect(out.decision.provider_attempts[0]?.passthrough_used).toBe(true);
     expect(out.decision.final.model_alias).toBe(alias);
-    expect(out.decision.cost_breakdown.completion_usd).toBeCloseTo(0.014, 6);
+    expect(out.decision.cost_breakdown.completion_usd).toBeCloseTo(
+      family === "opus" ? 0.014 : 0.007,
+      6,
+    );
   });
 
   it("honors the account wire mapping without a gateway-wide model ban", async () => {
