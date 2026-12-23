@@ -227,34 +227,41 @@ describe('memory page', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   describe('level 1: the list', () => {
-    it('shows each memory space as a card: project, a summary preview, the fact count and when it last learned', async () => {
+    it('lists the memory spaces as ONE table in a titled card: name, summary preview, facts and last learned', async () => {
       renderPage([
         scope({ projectId: 'ww', resourceId: 'repo-api', threadId: 'thread-9f2a', factCount: 12 }),
         scope({ projectId: 'personal', factCount: 10294 }),
-        scope({ projectId: null, resourceId: null, threadId: null }),
+        scope({ projectId: null, resourceId: null, threadId: null, reflectionCount: 0 }),
       ]);
-      const cards = screen.getAllByTestId('scope-row');
-      expect(cards).toHaveLength(3);
-      for (const card of cards) expect(card.getAttribute('data-ui')).toBe('card');
-      expect(cards[0]).toHaveTextContent('ww');
-      expect(cards[0]).toHaveTextContent('repo-api');
-      expect(cards[0]).toHaveTextContent('thread-9f2a');
-      expect(cards[1]).toHaveTextContent('10,294 facts');
-      expect(cards[1]).toHaveTextContent(/last learned/i);
-      expect(cards[2]).toHaveTextContent('Whole account');
-      for (const card of cards) expect(card.textContent).not.toContain('—');
-      // No developer words on a card.
-      expect(screen.getByTestId('memory-spaces').textContent).not.toMatch(
-        /scope|reflection|version|lag|queue/i,
-      );
-      // The whole card is one link, and a real URL (copy, new tab).
-      expect(within(cards[1]).getByTestId('scope-link')).toHaveAttribute(
+      const card = screen.getByTestId('memory-spaces');
+      expect(card.getAttribute('data-ui')).toBe('card');
+      expect(card).toHaveTextContent('Memory spaces');
+      expect(card).toHaveTextContent('3 spaces');
+      expect(
+        within(card)
+          .getAllByRole('columnheader')
+          .map((th) => th.textContent?.trim()),
+      ).toEqual(['Name', 'Summary', 'Facts', 'Last learned']);
+      const rows = screen.getAllByTestId('scope-row');
+      expect(rows).toHaveLength(3);
+      expect(rows[0]).toHaveTextContent('ww');
+      expect(rows[0]).toHaveTextContent('repo-api');
+      expect(rows[0]).toHaveTextContent('thread-9f2a');
+      expect(rows[1]).toHaveTextContent('10,294');
+      expect(rows[2]).toHaveTextContent('Whole account');
+      // No developer words, no dashes.
+      expect(card.textContent).not.toMatch(/scope|reflection|version|lag|queue/i);
+      for (const row of rows) expect(row.textContent).not.toContain('—');
+      // Every row is a real link (copy it, open it in a new tab) and the whole row opens it.
+      expect(within(rows[1]).getByRole('link')).toHaveAttribute(
         'href',
         '/memory?scope=acct%7Cpersonal%7C%7C',
       );
-      // A short preview of the summary arrives for each card.
-      await waitFor(() => expect(screen.getAllByTestId('scope-preview')).toHaveLength(3));
+      // A short preview of the summary arrives for each space that has one; one without says so.
+      await waitFor(() => expect(screen.getAllByTestId('scope-preview')).toHaveLength(2));
       expect(screen.getAllByTestId('scope-preview')[0]).toHaveTextContent(/backend engineer/);
+      expect(screen.getAllByTestId('scope-preview')[0].className).toContain('line-clamp-2');
+      expect(rows[2]).toHaveTextContent('No summary yet');
     });
 
     it('has no detail pane next to the list: no facts, no hint, no pager buttons', () => {
@@ -270,7 +277,10 @@ describe('memory page', () => {
       expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Memory');
       expect(screen.getByTestId('memory-grid').getAttribute('data-ui')).toBe('card-grid');
       expect(screen.getByTestId('memory-stats').getAttribute('data-ui')).toBe('card');
-      expect(screen.getByTestId('memory-spaces').getAttribute('data-ui')).toBe('card-grid');
+      expect(screen.getByTestId('memory-spaces').getAttribute('data-ui')).toBe('card');
+      expect(screen.getByTestId('memory-keys').getAttribute('data-ui')).toBe('card');
+      // The numbers sit in a card with no title of their own: no "Overview" repeated.
+      expect(within(screen.getByTestId('memory-stats')).queryByRole('heading')).toBeNull();
       const order = ['memory-stats', 'memory-spaces', 'memory-keys', 'memory-ops'].map((id) =>
         screen.getByTestId(id),
       );
@@ -305,7 +315,7 @@ describe('memory page', () => {
       expect(screen.getByTestId('memory-stat-facts')).toHaveTextContent(/10,294\s*facts/);
       expect(screen.getByTestId('memory-stat-summary')).toHaveTextContent(/6,426\s*times/);
       expect(screen.getByTestId('memory-stat-conversations')).toHaveTextContent(
-        /50\s*conversations/,
+        /Conversations\s*50\s*recorded|50\s*recorded/,
       );
       expect(screen.queryByTestId('memory-stat-background')).toBeNull();
     });
@@ -324,36 +334,71 @@ describe('memory page', () => {
       expect(screen.getByTestId('memory-keys')).toBeInTheDocument();
     });
 
-    it('lists the keys with memory on first; each row is a link to that key’s memory, in words', async () => {
-      renderPage(
-        [scope()],
-        [
-          key('k0', { name: 'Idle', memory_mode: 'off', memory_project_id: null }),
-          key('k1', { name: 'Prod backend' }),
-          key('k2', { memory_mode: 'observe', memory_project_id: null, disabled: true }),
-        ],
-      );
-      await waitFor(() => expect(screen.getAllByTestId('key-row')).toHaveLength(3));
+    const threeKeys = [
+      key('k0', { name: 'Idle', memory_mode: 'off', memory_project_id: null }),
+      key('k1', { name: 'Prod backend' }),
+      key('k2', { memory_mode: 'observe', memory_project_id: null, disabled: true }),
+    ];
+
+    it('lists only the keys with memory on by default; each row is a link to that key’s memory, in words', async () => {
+      renderPage([scope()], threeKeys);
+      await waitFor(() => expect(screen.getAllByTestId('key-row')).toHaveLength(2));
       expect(listKeys).toHaveBeenCalledTimes(1);
-      const [first, second, third] = screen.getAllByTestId('key-row');
+      const [first, second] = screen.getAllByTestId('key-row');
       expect(first).toHaveTextContent('Prod backend');
       expect(first).toHaveTextContent('Record and use');
       expect(first).toHaveTextContent('proj-a');
       expect(second).toHaveTextContent('Record only');
       expect(second).toHaveTextContent('Only this key');
       expect(second).toHaveTextContent('Disabled');
-      expect(third).toHaveTextContent('Memory off');
+      expect(screen.queryByText('Idle')).toBeNull();
       expect(within(first).getByRole('link', { name: /Prod backend/ })).toHaveAttribute(
         'href',
         '/memory?key=k1',
       );
       // Raw enum values never reach the screen.
       expect(screen.getByTestId('key-list').textContent).not.toMatch(/\b(inject|observe)\b/);
+      // The card says what it lists.
+      expect(screen.getByTestId('memory-keys')).toHaveTextContent('Which keys use memory');
     });
 
-    it('shows an empty state when there are no spaces', () => {
+    it('switches between "Turned on" and "All" with the counts on the switch, and puts it in the URL', async () => {
+      renderPage([scope()], threeKeys);
+      await waitFor(() => expect(screen.getAllByTestId('key-row')).toHaveLength(2));
+      const filter = screen.getByRole('radiogroup', { name: /which keys/i });
+      const radios = within(filter).getAllByRole('radio');
+      expect(radios.map((r) => r.textContent?.trim())).toEqual(['Turned on 2', 'All 3']);
+      expect(radios[0]).toHaveAttribute('aria-checked', 'true');
+      await fireEvent.click(radios[1]);
+      expect(goto).toHaveBeenLastCalledWith('?keys=all', expect.objectContaining({ replaceState: true }));
+      setMockPage({ path: '/memory?keys=all' });
+      await waitFor(() => expect(screen.getAllByTestId('key-row')).toHaveLength(3));
+      expect(screen.getAllByTestId('key-row')[2]).toHaveTextContent('Memory off');
+      expect(screen.getByRole('radio', { name: 'All 3' })).toHaveAttribute('aria-checked', 'true');
+    });
+
+    it('explains an empty "Turned on" list and links to the keys, where memory is turned on', async () => {
+      renderPage([scope()], [key('k0', { name: 'Idle', memory_mode: 'off', memory_project_id: null })]);
+      const empty = await screen.findByTestId('keys-empty');
+      expect(empty).toHaveTextContent('No key has memory turned on yet');
+      expect(empty).toHaveTextContent('Helm only records conversations once you turn memory on in a key’s settings.');
+      expect(within(empty).getByRole('link', { name: 'Turn it on' })).toHaveAttribute('href', '/keys');
+    });
+
+    it('shows an empty state with a way forward when there are no spaces', () => {
       renderPage([]);
-      expect(screen.getByText(/no memory yet/i)).toBeInTheDocument();
+      const empty = screen.getByTestId('scope-empty');
+      expect(empty).toHaveTextContent('No memory yet');
+      expect(empty).toHaveTextContent('Turn memory on in a key’s settings');
+      expect(within(empty).getByRole('link', { name: 'Turn it on' })).toHaveAttribute('href', '/keys');
+    });
+
+    it('shows a quiet skeleton, not a bare word, while the keys load for the first time', () => {
+      listKeys.mockReturnValue(new Promise(() => {}));
+      render(MemoryPage, {
+        data: { scopePage: { rows: [scope()], total: 1 }, initialStats: stats() },
+      });
+      expect(screen.getByTestId('keys-skeleton')).toHaveAttribute('aria-hidden', 'true');
     });
 
     it('loads the next page of spaces when the end of the list comes into view', async () => {
@@ -371,7 +416,21 @@ describe('memory page', () => {
       const button = screen.getByRole('button', { name: /connect via mcp/i });
       expect(button.className).toContain('btn-secondary');
       await fireEvent.click(button);
-      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      // The guide is part of the URL: a refresh, Back and a copied link bring it back.
+      expect(goto).toHaveBeenLastCalledWith('?mcp=chatgpt', expect.anything());
+      setMockPage({ path: '/memory?mcp=claude' });
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByRole('tab', { name: 'Claude Code' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+    });
+
+    it('puts the refresh control next to the MCP button in the header, not in a card', () => {
+      renderPage([scope()]);
+      const header = screen.getByRole('heading', { level: 1 }).closest('header') as HTMLElement;
+      expect(within(header).getByTestId('refresh-control')).toBeInTheDocument();
+      expect(within(screen.getByTestId('memory-stats')).queryByTestId('refresh-control')).toBeNull();
     });
 
     it('uses the shared refresh control for number reloads and cadence selection', async () => {
@@ -391,10 +450,10 @@ describe('memory page', () => {
       const toggle = screen.getByTestId('memory-status-toggle');
       expect(toggle).toHaveAttribute('aria-expanded', 'false');
       expect(toggle).toHaveTextContent(/operating details/i);
-      expect(screen.queryByText(/jobs waiting/i)).toBeNull();
+      expect(screen.queryByText(/background jobs/i)).toBeNull();
       await fireEvent.click(toggle);
       expect(toggle).toHaveAttribute('aria-expanded', 'true');
-      expect(screen.getByText(/jobs waiting/i)).toBeInTheDocument();
+      expect(screen.getByText(/background jobs/i)).toBeInTheDocument();
       expect(localStorage.getItem('helm.memory.status-open')).toBe('1');
     });
 
@@ -402,15 +461,18 @@ describe('memory page', () => {
       localStorage.setItem('helm.memory.status-open', '1');
       renderPage([scope()]);
       expect(screen.getByTestId('memory-status-toggle')).toHaveAttribute('aria-expanded', 'true');
-      expect(screen.getByText(/jobs waiting/i)).toBeInTheDocument();
+      expect(screen.getByText(/background jobs/i)).toBeInTheDocument();
     });
 
-    it('writes every count with its unit, with no slash pairs', async () => {
+    it('writes every count with its unit, with no slash pairs, in titled groups', async () => {
       localStorage.setItem('helm.memory.status-open', '1');
       renderPage([scope()]);
       const details = screen.getByTestId('memory-status-details');
       expect(details.textContent).not.toMatch(/\d\s*\/\s*\d/);
-      expect(details).toHaveTextContent(/1,249\s*messages/);
+      expect(details).toHaveTextContent(/29\s*items/);
+      const groups = within(details).getAllByTestId('memory-ops-group');
+      expect(groups.length).toBeGreaterThanOrEqual(2);
+      for (const group of groups) expect(within(group).getByRole('heading')).toBeInTheDocument();
     });
   });
 
@@ -435,13 +497,33 @@ describe('memory page', () => {
       expect(screen.queryByRole('tab')).toBeNull();
     });
 
-    it('says what the page is about in one line: the project and the number of facts', async () => {
+    it('prints no meta line under a title it would only repeat, and the fact count only once', async () => {
+      getMemoryStats.mockResolvedValue(
+        stats({ storage: { ...stats().storage, activeFacts: 10294, facts: 10294 } }),
+      );
       renderPage([scope({ factCount: 10294 })]);
+      await waitFor(() => expect(screen.getAllByTestId('fact-row')).toHaveLength(2));
+      await waitFor(() => expect(screen.getAllByText(/10,294/)).toHaveLength(1));
+      expect(screen.queryByTestId('memory-record-meta')).toBeNull();
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('proj-a');
+      // The count lives in the numbers card only.
+      expect(screen.getAllByText(/10,294/)).toHaveLength(1);
+    });
+
+    it('keeps the meta line for a space that is narrowed to a resource or a conversation', async () => {
+      setMockPage({ path: '/memory?scope=acct%7Cproj-a%7Crepo-api%7Cthread-9f2a' });
+      renderPage([scope({ resourceId: 'repo-api', threadId: 'thread-9f2a' })]);
+      const meta = await screen.findByTestId('memory-record-meta');
+      expect(meta).toHaveTextContent(/resource\s*repo-api/i);
+      expect(meta).toHaveTextContent(/thread\s*thread-9f2a/i);
+      expect(meta.textContent).not.toMatch(/reflection|facts/i);
+    });
+
+    it('keeps the meta line for a key page: it says which project the key writes to', async () => {
+      setMockPage({ path: '/memory?key=k1' });
+      renderPage([scope()], [key('k1', { name: 'Prod backend' })]);
       const meta = await screen.findByTestId('memory-record-meta');
       expect(meta).toHaveTextContent(/project\s*proj-a/i);
-      expect(meta).toHaveTextContent('10,294 facts');
-      expect(meta.textContent).not.toMatch(/reflection|resource|thread/i);
-      expect(meta.textContent).not.toContain('—');
     });
 
     it('titles an account-wide space "Whole account"', async () => {
@@ -467,6 +549,84 @@ describe('memory page', () => {
       expect(
         within(screen.getByTestId('memory-facts')).getByTestId('add-fact'),
       ).toBeInTheDocument();
+      // No "Overview" card title and no count in the facts heading while nothing is filtered.
+      expect(screen.queryByRole('heading', { name: 'Overview' })).toBeNull();
+      expect(screen.getByTestId('memory-facts')).not.toHaveTextContent(/found|2 facts/i);
+    });
+
+    it('counts the facts in the heading only while a search or a status other than Active is on', async () => {
+      setMockPage({ path: `${SCOPE_URL}&q=blue` });
+      listFacts.mockResolvedValue({ rows: [fact('f1'), fact('f2')], total: 12 });
+      renderPage([scope()]);
+      await waitFor(() => expect(screen.getAllByTestId('fact-row')).toHaveLength(2));
+      expect(screen.getByTestId('memory-facts')).toHaveTextContent('Found 12');
+    });
+
+    it('opens the space with a skeleton in the final layout, not a bare "Loading…"', async () => {
+      listFacts.mockReturnValue(new Promise(() => {}));
+      renderPage([scope()]);
+      expect(await screen.findByTestId('facts-skeleton')).toHaveAttribute('aria-hidden', 'true');
+      expect(screen.getByTestId('memory-facts')).toContainElement(screen.getByTestId('facts-skeleton'));
+    });
+
+    it('says plainly that this space has no facts yet, and offers to add one', async () => {
+      listFacts.mockResolvedValue({ rows: [], total: 0 });
+      renderPage([scope()]);
+      const empty = await screen.findByTestId('facts-empty');
+      expect(empty).toHaveTextContent('No facts remembered yet');
+      expect(empty).toHaveTextContent(
+        'Once a key has memory on, Helm notes facts from its conversations. You can also add one yourself.',
+      );
+      await fireEvent.click(within(empty).getByRole('button', { name: 'Add fact' }));
+      expect(goto).toHaveBeenLastCalledWith(
+        '?scope=acct%7Cproj-a%7C%7C&add=1',
+        expect.anything(),
+      );
+    });
+
+    it('says what a search found nothing for, and clears it', async () => {
+      setMockPage({ path: `${SCOPE_URL}&q=zzz` });
+      listFacts.mockResolvedValue({ rows: [], total: 0 });
+      renderPage([scope()]);
+      const empty = await screen.findByTestId('facts-empty');
+      expect(empty).toHaveTextContent('No facts contain “zzz”');
+      await fireEvent.click(within(empty).getByRole('button', { name: 'Clear search' }));
+      expect(goto).toHaveBeenLastCalledWith(
+        '?scope=acct%7Cproj-a%7C%7C',
+        expect.objectContaining({ replaceState: true }),
+      );
+    });
+
+    it('says which status has no facts, and goes back to the active ones', async () => {
+      setMockPage({ path: `${SCOPE_URL}&status=archived` });
+      listFacts.mockResolvedValue({ rows: [], total: 0 });
+      renderPage([scope()]);
+      const empty = await screen.findByTestId('facts-empty');
+      expect(empty).toHaveTextContent('No archived facts');
+      await fireEvent.click(within(empty).getByRole('button', { name: 'Show active facts' }));
+      expect(goto).toHaveBeenLastCalledWith(
+        '?scope=acct%7Cproj-a%7C%7C',
+        expect.objectContaining({ replaceState: true }),
+      );
+    });
+
+    it('turns a failed load into a plain message with a way to retry', async () => {
+      listFacts.mockRejectedValue(new Error('boom'));
+      renderPage([scope()]);
+      const failed = await screen.findByTestId('facts-error');
+      expect(failed).toHaveTextContent('The facts could not be loaded.');
+      listFacts.mockResolvedValue({ rows: [fact('f1')], total: 1 });
+      await fireEvent.click(within(failed).getByRole('button', { name: 'Try again' }));
+      await waitFor(() => expect(screen.getAllByTestId('fact-row')).toHaveLength(1));
+    });
+
+    it('shows a quiet line at the end while more facts are loading', async () => {
+      listFacts.mockResolvedValue({ rows: [fact('f1'), fact('f2')], total: 30 });
+      renderPage([scope()]);
+      await waitFor(() => expect(screen.getAllByTestId('fact-row')).toHaveLength(2));
+      listFacts.mockReturnValue(new Promise(() => {}));
+      scrollToEnd();
+      expect(await screen.findByTestId('facts-more')).toHaveTextContent('Loading more…');
     });
 
     it('shows the facts as a table: subject, the fact with where it came from, and no column that says the same on every row', async () => {
@@ -479,7 +639,7 @@ describe('memory page', () => {
           .getAllByRole('columnheader')
           .map((th) => th.textContent?.trim())
           .filter(Boolean),
-      ).toEqual(['Subject', 'Fact', 'More actions']);
+      ).toEqual(['Subject', 'Fact', 'Updated', 'More actions']);
       expect(
         within(screen.getAllByTestId('fact-row')[0]).getByText('User prefers blue').className,
       ).toContain('line-clamp-3');
@@ -548,10 +708,54 @@ describe('memory page', () => {
       renderPage([scope()]);
       const dialog = await screen.findByRole('dialog');
       expect(within(dialog).getByText('Edit fact')).toBeInTheDocument();
-      // The subject is shown and cannot be changed.
-      const subject = within(dialog).getByLabelText(/^subject$/i);
-      expect(subject).toHaveValue('favorite_color');
-      expect(subject).toHaveAttribute('readonly');
+      // The subject is shown as text and cannot be changed.
+      expect(within(dialog).queryByLabelText(/^subject$/i)).toBeNull();
+      expect(within(dialog).getByTestId('fact-subject-readonly')).toHaveTextContent('favorite_color');
+    });
+
+    it('deletes from inside the edit dialog: a quiet button at the left leads to the confirmation, Escape closes only that', async () => {
+      const user = userEvent.setup();
+      deleteFact.mockResolvedValue(undefined);
+      setMockPage({ path: `${SCOPE_URL}&fact=f2` });
+      renderPage([scope()]);
+      const edit = await screen.findByRole('dialog', { name: 'Edit fact' });
+      await user.click(within(edit).getByRole('button', { name: 'Delete fact' }));
+      const confirm = await screen.findByRole('dialog', { name: 'Delete this fact?' });
+      expect(confirm).toHaveTextContent('User prefers blue');
+      expect(screen.getAllByRole('dialog')).toHaveLength(2);
+      await user.keyboard('{Escape}');
+      expect(screen.getAllByRole('dialog')).toHaveLength(1);
+      await user.click(within(edit).getByRole('button', { name: 'Delete fact' }));
+      const again = await screen.findByRole('dialog', { name: 'Delete this fact?' });
+      await user.click(within(again).getByRole('button', { name: 'Delete' }));
+      await waitFor(() => expect(deleteFact).toHaveBeenCalledWith('f2'));
+    });
+
+    it('shows the unknown-space page when the space is not in the list and has nothing in it', async () => {
+      setMockPage({ path: '/memory?scope=acct%7Cghost%7C%7C' });
+      listFacts.mockResolvedValue({ rows: [], total: 0 });
+      listReflections.mockResolvedValue({ rows: [], total: 0 });
+      getMemoryStats.mockResolvedValue(
+        stats({
+          storage: {
+            threads: 0,
+            messages: 0,
+            observations: 0,
+            facts: 0,
+            activeFacts: 0,
+            reflections: 0,
+            activeReflections: 0,
+          },
+        }),
+      );
+      renderPage([scope()]);
+      const notFound = await screen.findByTestId('memory-not-found');
+      expect(notFound).toHaveTextContent('This memory space was not found');
+      expect(within(notFound).getByRole('link', { name: 'Back to memory' })).toHaveAttribute(
+        'href',
+        '/memory',
+      );
+      expect(screen.queryByTestId('memory-facts')).toBeNull();
     });
 
     it('restores the add dialog from ?add=1', async () => {
@@ -762,12 +966,17 @@ describe('memory page', () => {
       await waitFor(() => expect(resolveKey).toHaveBeenCalledWith('k1'));
     });
 
-    it('surfaces an unknown key as an error', async () => {
+    it('says "not found" for an unknown key, with a way back', async () => {
       resolveKey.mockRejectedValue(new Error('key not found'));
       setMockPage({ path: '/memory?key=ghost' });
       renderPage([scope()]);
       await waitFor(() => expect(resolveKey).toHaveBeenCalledWith('ghost'));
-      await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('key not found'));
+      const notFound = await screen.findByTestId('memory-not-found');
+      expect(notFound).toHaveTextContent('This memory space was not found');
+      expect(within(notFound).getByRole('link', { name: 'Back to memory' })).toHaveAttribute(
+        'href',
+        '/memory',
+      );
     });
   });
 });

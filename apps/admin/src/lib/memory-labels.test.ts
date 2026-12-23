@@ -2,10 +2,12 @@ import { INBOUND_TEXT, SKIP_REASON_TEXT, THREAD_SOURCE_TEXT, WRITEBACK_TEXT } fr
 import { describe, expect, it } from 'vitest';
 import {
   type Tr,
-  memoryFactFormLabels,
+  memoryDeleteLabels,
+  memoryFactDialogLabels,
   memoryFactsLabels,
   memoryModeWords,
   memoryStatsLabels,
+  memorySummaryDialogLabels,
   memorySummaryLabels,
   memoryTraceLabels,
 } from './memory-labels.js';
@@ -64,7 +66,9 @@ describe('memory labels', () => {
     memoryStatsLabels(tr);
     memorySummaryLabels(tr);
     memoryFactsLabels(tr);
-    memoryFactFormLabels(tr);
+    memoryFactDialogLabels(tr);
+    memoryDeleteLabels(tr);
+    memorySummaryDialogLabels(tr);
     memoryTraceLabels(tr);
     const dict = await dictionary(locale);
     const missing = [...keys].filter((key) => !dict[key]);

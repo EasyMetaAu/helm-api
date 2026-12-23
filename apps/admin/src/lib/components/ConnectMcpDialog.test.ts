@@ -53,7 +53,61 @@ describe('ConnectMcpDialog', () => {
     // ChatGPT uses OAuth, not a bearer key — the copy block is the bare URL, and
     // the prose explains the login flow rather than a header.
     expect(url).not.toContain('Bearer');
-    expect(screen.getByText(/Authentication: choose OAuth/i)).toBeInTheDocument();
+    // The steps are a numbered list, one action each.
+    const steps = within(screen.getByTestId('mcp-steps')).getAllByRole('listitem');
+    expect(steps).toHaveLength(5);
+    expect(steps[2]).toHaveTextContent(/choose OAuth/i);
+  });
+
+  it('says in one line what the guide is for, without the developer words', () => {
+    setup();
+    expect(
+      screen.getByText(
+        'Let ChatGPT, Claude Code and other tools look up and save the memory kept here.',
+      ),
+    ).toBeInTheDocument();
+    const text = screen.getByRole('dialog').textContent ?? '';
+    expect(text).not.toMatch(/reflection|bare origin|streamable|transport|memory_add|remembered/i);
+  });
+
+  it('names what each code block is: server address, terminal command, config file', async () => {
+    setup();
+    expect(screen.getByText('Server address')).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole('tab', { name: /claude code/i }));
+    expect(screen.getByText('Terminal command')).toBeInTheDocument();
+    expect(screen.queryByText('mcp-chatgpt')).toBeNull();
+    await fireEvent.click(screen.getByRole('tab', { name: /json config/i }));
+    expect(screen.getByText('Config file')).toBeInTheDocument();
+    await fireEvent.click(screen.getByRole('tab', { name: /^curl$/i }));
+    expect(screen.getByText('Terminal command')).toBeInTheDocument();
+  });
+
+  it('copies with the shared secondary button', () => {
+    setup();
+    expect(screen.getAllByRole('button', { name: /^copy$/i })[0].className).toContain(
+      'btn-secondary',
+    );
+  });
+
+  it('keeps the protocol notes and the two gateway settings in ONE folded "Can’t connect?"', async () => {
+    setup();
+    const toggle = screen.getByRole('button', { name: /can.t connect/i });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText(/memory\.mcp\.enabled/)).toBeNull();
+    await fireEvent.click(toggle);
+    expect(screen.getByText(/memory\.mcp\.enabled/)).toBeInTheDocument();
+    expect(screen.getByText(/memory\.mcp\.oauth\.enabled/)).toBeInTheDocument();
+    expect(screen.getByText(/no \/v1/i)).toBeInTheDocument();
+  });
+
+  it('starts on the tab it is given, and reports a tab change so the page can put it in the URL', async () => {
+    const onclose = vi.fn();
+    const ontabchange = vi.fn();
+    render(ConnectMcpDialog, { onclose, tab: 'codex', ontabchange });
+    expect(screen.getByRole('tab', { name: /codex/i })).toHaveAttribute('aria-selected', 'true');
+    await fireEvent.click(screen.getByRole('tab', { name: /^curl$/i }));
+    expect(ontabchange).toHaveBeenCalledWith('curl');
+    expect(screen.getByRole('tab', { name: /^curl$/i })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('registers /mcp on the BARE origin via the Claude Code tab (no /v1)', async () => {
@@ -142,8 +196,9 @@ describe('ConnectMcpDialog', () => {
     expect(within(footer).getByRole('button', { name: 'Close' })).toBeInTheDocument();
     expect(body).toContainElement(screen.getByTestId('snippet-mcp-chatgpt'));
     expect(body.className).toContain('overflow-y-auto');
-    // Switching tabs never adds a second scrollbar.
+    // Switching tabs, or opening the notes, never adds a second scrollbar.
     await fireEvent.click(screen.getByRole('tab', { name: /^curl$/i }));
+    await fireEvent.click(screen.getByRole('button', { name: /can.t connect/i }));
     expect(body.querySelectorAll('.overflow-auto, .overflow-y-auto, [class*="max-h-"]')).toHaveLength(
       0,
     );

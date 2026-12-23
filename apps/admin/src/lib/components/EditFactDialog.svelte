@@ -1,22 +1,24 @@
 <script lang="ts">
   import { errorText } from '$lib/errors';
-  import { Modal, MemoryFactForm, type MemoryFactValues } from '@helm/ui';
+  import { MemoryFactDialog, type MemoryFactValues } from '@helm/ui';
   import { type Fact, type FactPatch, updateFact } from '$lib/api/memory.js';
   import { t } from '$lib/i18n';
-  import { memoryFactFormLabels } from '$lib/memory-labels.js';
+  import { memoryFactDialogLabels } from '$lib/memory-labels.js';
 
   // Edit-fact dialog (docs/13): edits a fact's text, importance and status through the shared
-  // `MemoryFactForm`. The subject (the supersede identity) is shown read-only. Editing the
+  // `MemoryFactDialog`. The subject (the supersede identity) is shown as text. Editing the
   // text recomputes content_hash server-side, which can 409 against a sibling row carrying
   // identical text; that message is surfaced inline so the operator can reword. The updated
-  // row bubbles up via `onsaved`.
+  // row bubbles up via `onsaved`; Delete leads to the page's own confirmation (`ondelete`).
   let {
     fact,
     onsaved,
+    ondelete,
     onclose,
   }: {
     fact: Fact;
     onsaved: (fact: Fact) => void;
+    ondelete: () => void;
     onclose: () => void;
   } = $props();
 
@@ -45,20 +47,18 @@
   }
 </script>
 
-<Modal closeLabel={$t('Close')} label={$t('Edit fact')} {onclose}>
-  <h2 class="section-header mb-4">{$t('Edit fact')}</h2>
-  <MemoryFactForm
-    mode="edit"
-    initial={{
-      subject: fact.subjectKey,
-      text: fact.factText,
-      importance: fact.importance,
-      status: fact.status,
-    }}
-    labels={memoryFactFormLabels($t)}
-    {saving}
-    {error}
-    onsubmit={(values) => void handleSave(values)}
-    oncancel={onclose}
-  />
-</Modal>
+<MemoryFactDialog
+  mode="edit"
+  initial={{
+    subject: fact.subjectKey,
+    text: fact.factText,
+    importance: fact.importance,
+    status: fact.status,
+  }}
+  labels={memoryFactDialogLabels($t)}
+  {saving}
+  {error}
+  onsubmit={(values) => void handleSave(values)}
+  {ondelete}
+  {onclose}
+/>

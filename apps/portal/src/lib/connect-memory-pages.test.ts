@@ -173,7 +173,35 @@ describe("Memory page: the same record layout as the admin, scope fixed to the k
     ]) {
       expect(memory).toContain(`$t("${action}")`);
     }
-    expect(memory).toContain("phoneLines");
+    // The shared table already stacks to subject / fact / time lines on a phone.
+    expect(memory).not.toContain("phoneLines");
+  });
+
+  it("deletes through the shared confirmation, also from inside the edit dialog", () => {
+    expect(memory).toContain("<MemoryConfirmDelete");
+    expect(memory).toContain("ondelete={() => askDeleteFact(editingFact)}");
+    expect(memory).not.toContain("<Modal");
+  });
+
+  it("says what each empty or failed state means, with the next step", () => {
+    for (const text of [
+      "No facts remembered yet",
+      "No facts contain “{query}”",
+      "Clear search",
+      "Show active facts",
+      "The facts could not be loaded.",
+      "Try again",
+    ]) {
+      expect(memory).toContain(`$t("${text}"`);
+    }
+    // Skeleton rows while the first load runs, a quiet line while more arrive.
+    expect(memory).toContain("<SkeletonRows");
+    expect(memory).toContain('$t("Loading more…")');
+  });
+
+  it("keeps ONE last-learned time: in the numbers, not again in the switch strip", () => {
+    expect(memory).not.toContain("memory-activity");
+    expect(memory).not.toContain("lastLearned");
   });
 
   it("loads the long list as you scroll (a window over the loaded facts)", () => {

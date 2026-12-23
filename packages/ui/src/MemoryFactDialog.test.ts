@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import type { ComponentProps } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import MemoryFactDialog from './MemoryFactDialog.svelte';
 
@@ -25,7 +26,9 @@ const labels = {
   close: 'Close dialog',
 };
 
-function base(over: Record<string, unknown> = {}) {
+type Props = ComponentProps<typeof MemoryFactDialog>;
+
+function base(over: Partial<Props> & Pick<Props, 'mode'>): Props {
   return { labels, onsubmit: vi.fn(), onclose: vi.fn(), ...over };
 }
 

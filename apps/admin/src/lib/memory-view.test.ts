@@ -12,7 +12,47 @@ import {
 
 const scope = { accountId: 'acct', projectId: 'proj-a', resourceId: null, threadId: null };
 
-const NO_FILTER = { search: '', status: 'active', add: false, fact: null } as const;
+const NO_FILTER = {
+  search: '',
+  status: 'active',
+  add: false,
+  fact: null,
+  keys: 'on',
+  mcp: null,
+} as const;
+
+describe('the keys list filter (?keys=)', () => {
+  it('defaults to the keys that have memory on and reads ?keys=all', () => {
+    expect(parseMemoryQuery(new URLSearchParams('')).keys).toBe('on');
+    expect(parseMemoryQuery(new URLSearchParams('keys=all')).keys).toBe('all');
+    expect(parseMemoryQuery(new URLSearchParams('keys=nonsense')).keys).toBe('on');
+  });
+
+  it('writes ?keys=all on the list only, and nothing for the default', () => {
+    const base = parseMemoryQuery(new URLSearchParams(''));
+    expect(memorySearch({ ...base, keys: 'all' })).toBe('keys=all');
+    expect(memorySearch({ ...base, keys: 'on' })).toBe('');
+    const record = parseMemoryQuery(new URLSearchParams('key=k1'));
+    expect(memorySearch({ ...record, keys: 'all' })).toBe('key=k1');
+  });
+});
+
+describe('the MCP guide in the URL (?mcp=<tab>)', () => {
+  it('reads a known tab and ignores an unknown one', () => {
+    expect(parseMemoryQuery(new URLSearchParams('mcp=claude')).mcp).toBe('claude');
+    expect(parseMemoryQuery(new URLSearchParams('mcp=chatgpt')).mcp).toBe('chatgpt');
+    expect(parseMemoryQuery(new URLSearchParams('mcp=zzz')).mcp).toBeNull();
+    expect(parseMemoryQuery(new URLSearchParams('')).mcp).toBeNull();
+  });
+
+  it('writes the tab on the list, together with ?keys=all, and never on a record', () => {
+    const base = parseMemoryQuery(new URLSearchParams(''));
+    expect(memorySearch({ ...base, mcp: 'codex' })).toBe('mcp=codex');
+    expect(memorySearch({ ...base, keys: 'all', mcp: 'json' })).toBe('keys=all&mcp=json');
+    const record = parseMemoryQuery(new URLSearchParams('key=k1&mcp=json'));
+    expect(record.mcp).toBeNull();
+  });
+});
 
 describe('parseMemoryQuery', () => {
   it('opens the list on the Scope tab when the URL carries no state', () => {

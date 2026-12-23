@@ -67,24 +67,51 @@
   }
 </script>
 
-<Modal closeLabel={$t("Close")} label={$t("Memory settings")} {onclose}>
+{#snippet header()}
+  <h2 class="section-header">{$t("Memory settings")}</h2>
+  <p class="field-help mt-1">
+    {$t(
+      "Requests can ask for less memory, or none. Only a project you are allowed to use can be shared.",
+    )}
+  </p>
+  {#if error}<p class="alert-error mt-2" role="alert">{error}</p>{/if}
+{/snippet}
+
+{#snippet footer()}
+  <div class="flex justify-end gap-2">
+    <button type="button" class="btn-secondary" onclick={onclose}>
+      {$t("Cancel")}
+    </button>
+    {#if me.role !== "root"}
+      <button
+        type="submit"
+        form="memory-settings-form"
+        class="btn-primary"
+        disabled={saving}
+      >
+        {saving ? $t("Saving…") : $t("Save settings")}
+      </button>
+    {/if}
+  </div>
+{/snippet}
+
+<Modal
+  closeLabel={$t("Close")}
+  label={$t("Memory settings")}
+  {onclose}
+  fit
+  {header}
+  {footer}
+>
   <form
-    class="flex flex-col gap-4"
+    id="memory-settings-form"
+    class="flex flex-col gap-4 py-1"
     data-testid="memory-settings"
     onsubmit={(event) => {
       event.preventDefault();
       void save();
     }}
   >
-    <div>
-      <h2 class="section-header">{$t("Memory settings")}</h2>
-      <p class="field-help mt-1">
-        {$t(
-          "Requests can ask for less memory, or none. Only a project you are allowed to use can be shared.",
-        )}
-      </p>
-    </div>
-
     <div class="flex flex-col gap-1 text-body">
       <label class="field-label" for="memory-mode">{$t("Memory")}</label>
       <Select
@@ -120,33 +147,17 @@
     </div>
 
     <div class="flex flex-col gap-1 text-body">
-      <label class="field-label" for="memory-project"
-        >{$t("Shared with project")}</label
+      <span class="field-label">{$t("Shared with project")}</span>
+      <!-- Only an administrator can change it, so it reads as text, not as a field. -->
+      <p
+        class="font-medium text-ink [overflow-wrap:anywhere]"
+        data-testid="memory-project"
       >
-      <input
-        id="memory-project"
-        class="input"
-        maxlength="100"
-        placeholder={$t("Only this key uses it")}
-        value={projectName}
-        readonly
-      />
+        {projectName || $t("Only this key uses it")}
+      </p>
       <p class="field-help">
         {$t("Only an administrator can assign a shared project.")}
       </p>
-    </div>
-
-    {#if error}<p class="alert-error" role="alert">{error}</p>{/if}
-
-    <div class="flex justify-end gap-2 pt-1">
-      <button type="button" class="btn-secondary" onclick={onclose}>
-        {$t("Cancel")}
-      </button>
-      {#if me.role !== "root"}
-        <button type="submit" class="btn-primary" disabled={saving}>
-          {saving ? $t("Saving…") : $t("Save settings")}
-        </button>
-      {/if}
     </div>
   </form>
 </Modal>

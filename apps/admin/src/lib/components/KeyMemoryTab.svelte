@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { Card, EmptyState, MemoryStats } from '@helm/ui';
+  import { Card, EmptyState, MemoryStats, SkeletonRows } from '@helm/ui';
   import { base } from '$app/paths';
   import {
     getMemoryStats,
@@ -48,6 +48,9 @@
   const empty = $derived(
     stats !== null && stats.storage.activeFacts === 0 && stats.storage.activeReflections === 0,
   );
+  // Nothing at all, not even a recorded conversation: a row of zeros adds nothing to the
+  // sentence that says so.
+  const nothing = $derived(empty && stats !== null && stats.storage.threads === 0);
 </script>
 
 <!-- One card on the key page's grid (the page picks its width). It is the target of the section
@@ -73,25 +76,25 @@
       )}
     </p>
     {#if loading}
-      <div class="px-[var(--space-card)] pb-4 text-body text-ink-muted" role="status">
-        {$t('Loading…')}
+      <div role="status" aria-label={$t('Loading…')}>
+        <SkeletonRows rows={1} lines={1} />
       </div>
     {:else if failed}
       <p class="alert-error mx-[var(--space-card)] mb-4" data-testid="key-memory-error">
         {$t('Could not load the memory summary.')}
       </p>
-    {:else if stats}
+    {:else if stats && !nothing}
       <MemoryStats
         {stats}
         labels={memoryStatsLabels($t)}
         formatNumber={(value) => formatNumber(value, $locale)}
-        formatTime={(iso) => formatTimestamp(iso, $locale)}
+        formatTime={(iso) => formatTimestamp(iso, $locale, { seconds: false })}
         testid="key-memory-stats"
       />
     {/if}
   </div>
   {#if empty}
-    <div class="px-[var(--space-card)] pb-4" data-testid="key-memory-empty">
+    <div data-testid="key-memory-empty">
       <EmptyState
         title={key.memory_mode === 'off'
           ? $t('Memory is off for this key and nothing has been remembered yet.')

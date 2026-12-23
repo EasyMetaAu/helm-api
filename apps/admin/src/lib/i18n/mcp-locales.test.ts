@@ -12,22 +12,25 @@ import zhHant from '../../locales/zh-hant.json';
 // the Memory nav subtitle hit). Guard every translatable string.
 const mcpKeys = [
   'Connect via MCP',
-  "Give an AI agent persistent memory. Helm's MCP server exposes the facts and reflections on this page as tools (memory_add, memory_search, memory_list, …), scoped to the account behind your API key.",
-  'The server uses the MCP Streamable HTTP transport at the bare origin + /mcp and authenticates with your API key as a bearer token. Enable it on the gateway with memory.mcp.enabled — until then /mcp returns 404.',
-  'Register the server with one command. Claude Code connects over HTTP and sends your key as a bearer token.',
-  'Or add it to a .mcp.json (project or user scope). The same entry works in other MCP-aware editors.',
-  'Codex and other stdio-only clients reach the HTTP server through the mcp-remote bridge in ~/.codex/config.toml.',
-  'Check connectivity and auth with a raw JSON-RPC call. It lists the memory tools the server exposes.',
+  'Let ChatGPT, Claude Code and other tools look up and save the memory kept here.',
+  'Server address',
+  'Terminal command',
+  'Config file',
   'JSON config',
-  // ChatGPT OAuth walkthrough prose.
-  "ChatGPT connects over OAuth, not a bearer key — you won't paste your key into ChatGPT. Instead, ChatGPT opens a Helm login page where you paste it to authorize.",
-  'In ChatGPT, open Settings → Connectors and add a custom connector / MCP server (you may need to turn on developer mode).',
-  'Server URL: paste the URL above (it must end in /mcp).',
-  'Authentication: choose OAuth.',
-  'Client registration: choose a predefined / custom OAuth client. Enter any Client ID (e.g. helm-mcp), leave the client secret empty, and set the token endpoint auth method to none.',
-  'Leave the OAuth endpoints, Registration URL, and OIDC fields blank — Helm advertises them automatically via discovery.',
-  'Save and connect. ChatGPT opens a Helm login page — paste a Helm API key to authorize; the connection is scoped to the account behind that key.',
-  'This requires memory.mcp.oauth.enabled on the gateway, in addition to memory.mcp.enabled.',
+  'Can’t connect?',
+  'The address always ends in /mcp and has no /v1 in it. Your key is sent in the Authorization header.',
+  'If the address answers “not found”, turn on memory.mcp.enabled in the gateway settings. ChatGPT also needs memory.mcp.oauth.enabled.',
+  'Run this once in a terminal. It adds Helm memory to Claude Code and signs in with your key.',
+  'Or add it to a .mcp.json file. Most tools that support MCP read the same entry.',
+  'Codex reaches Helm through a small helper. Add this to ~/.codex/config.toml.',
+  'Check that the address and key work. The reply lists what the memory can do.',
+  // ChatGPT OAuth walkthrough: one action per numbered step.
+  'ChatGPT signs in through a Helm login page, so your key never goes into ChatGPT itself.',
+  'Copy the server address.',
+  'In ChatGPT, open Settings → Connectors and add a custom connector. You may need to turn on developer mode first.',
+  'Paste the address as the server URL and choose OAuth to sign in.',
+  'Enter any client ID, for example helm-mcp. Leave the client secret empty and set the token method to none. Leave the other fields empty; Helm fills them in.',
+  'Save. ChatGPT opens a Helm login page: paste a Helm key there to allow the connection.',
 ] as const;
 
 const translatedLocales = {
@@ -45,6 +48,16 @@ describe('ConnectMcpDialog locale coverage', () => {
         expect(dict).toHaveProperty(key);
         expect(dict[key]).toBeTruthy();
         expect(dict[key]).not.toBe((en as Record<string, string>)[key]);
+      }
+    },
+  );
+
+  it.each(['zh-hans', 'zh-hant'] as const)(
+    'the %s guide uses plain words: no raw protocol terms in the visible text',
+    (locale) => {
+      const dict = translatedLocales[locale] as Record<string, string>;
+      for (const key of mcpKeys) {
+        expect(dict[key], key).not.toMatch(/记住的事项|記住的事項|裸源|bare origin|范围|範圍|Bearer/);
       }
     },
   );

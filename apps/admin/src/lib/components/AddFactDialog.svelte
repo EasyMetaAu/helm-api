@@ -1,16 +1,16 @@
 <script lang="ts">
   import { errorText } from '$lib/errors';
-  import { Modal, MemoryFactForm, type MemoryFactValues } from '@helm/ui';
+  import { MemoryFactDialog, type MemoryFactValues } from '@helm/ui';
   import { createFact, type FactCreate, type FactCreateResult } from '$lib/api/memory.js';
   import { t } from '$lib/i18n';
-  import { memoryFactFormLabels } from '$lib/memory-labels.js';
+  import { memoryFactDialogLabels } from '$lib/memory-labels.js';
 
   // Add-fact dialog (docs/13): the operator authors a fact directly, rather than the
   // gateway learning it from traffic. The free-text SUBJECT is normalized to the
   // supersede key server-side (so a new fact with an existing subject replaces the
   // older one). New facts are always 'active'. The created row + a reconcile summary
-  // (added / deduped / superseded) bubble up via `onsaved`. The fields are the shared
-  // `MemoryFactForm`, the same as the key holder's portal.
+  // (added / deduped / superseded) bubble up via `onsaved`. The dialog itself is the shared
+  // `MemoryFactDialog`, the same as the key holder's portal.
   let {
     scope,
     onsaved,
@@ -54,14 +54,11 @@
   }
 </script>
 
-<Modal closeLabel={$t('Close')} label={$t('Add fact')} {onclose}>
-  <h2 class="section-header mb-4">{$t('Add fact')}</h2>
-  <MemoryFactForm
-    mode="add"
-    labels={memoryFactFormLabels($t)}
-    {saving}
-    {error}
-    onsubmit={(values) => void handleSave(values)}
-    oncancel={onclose}
-  />
-</Modal>
+<MemoryFactDialog
+  mode="add"
+  labels={memoryFactDialogLabels($t)}
+  {saving}
+  {error}
+  onsubmit={(values) => void handleSave(values)}
+  {onclose}
+/>
