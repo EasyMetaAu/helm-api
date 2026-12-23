@@ -5,7 +5,6 @@ import {
   isCodexQuotaWindowPlaceholder,
   type OAuthQuotaWindow,
 } from "@helm/shared";
-import { isRetiredOpenAICodexLimit } from "./models.js";
 
 // Codex (ChatGPT) rate-limit window headers (providers page Tier 3). The Codex
 // backend stamps one or more `x-<limit-id>-{primary,secondary}-*` families on
@@ -136,7 +135,6 @@ export function parseCodexQuotaHeaderDetails(headers: Headers, nowMs: number): C
     const windowMinutes = num(headers, `${family.prefix}-window-minutes`);
     const normalizedLimitId = family.limitId.replaceAll("-", "_");
     const limitName = headers.get(`x-${family.limitId}-limit-name`)?.trim() || null;
-    if (isRetiredOpenAICodexLimit(normalizedLimitId, limitName)) continue;
     const candidate: OAuthQuotaWindow = {
       key: family.key,
       usedPercent: Math.max(0, used),
@@ -249,7 +247,6 @@ export function codexUsageToWindows(usage: CodexOAuthUsage, nowMs: number): OAut
     const limitId = additional.metered_feature?.trim().toLowerCase().replaceAll("-", "_");
     if (!limitId) continue;
     const limitName = additional.limit_name?.trim() || null;
-    if (isRetiredOpenAICodexLimit(limitId, limitName)) continue;
     appendWindows(additional.rate_limit, limitId, limitName);
   }
   return out;
@@ -304,7 +301,6 @@ function usageAdditionalLimits(usage: CodexOAuthUsage): CodexAdditionalLimitSnap
     const limitId = additional.metered_feature?.trim().toLowerCase().replaceAll("-", "_");
     if (!limitId) continue;
     const limitName = additional.limit_name?.trim() || null;
-    if (isRetiredOpenAICodexLimit(limitId, limitName)) continue;
     limits.set(limitId, {
       limitId,
       limitName,

@@ -68,7 +68,6 @@ import {
   executionTokenExpirySkewMs,
   expandLaneChain,
   expandOpenAICodexModelAliases,
-  filterRetiredOpenAICodexLimits,
   type GeminiGenerateContentResponse,
   type GeneratedKey,
   GROK_OAUTH_MEDIA_MODELS,
@@ -80,7 +79,6 @@ import {
   hoistResponsesInstructions,
   type InjectDeps,
   type IRResponse,
-  isRetiredOpusModel,
   isRoutableXaiOAuthModel,
   isUserMessageRequest,
   JevError,
@@ -3136,10 +3134,7 @@ export async function buildServer(
     try {
       for (const snap of await store.oauthQuota.getAll()) {
         seeds.set(`${snap.providerId} ${snap.account}`, {
-          windows:
-            snap.providerId === "openai-codex"
-              ? filterRetiredOpenAICodexLimits(snap.windows)
-              : snap.windows,
+          windows: snap.windows,
           capturedAt: snap.capturedAt,
           usageLimitedUntilMs: snap.usageLimitedUntilMs ?? null,
           resetCredits: snap.resetCredits ?? null,
@@ -3451,7 +3446,7 @@ export async function buildServer(
 
         const fresh = await oauthAdmin?.fetchCodexQuota?.({ account: sibling, force: true });
         if (!fresh) return;
-        const freshWindows = filterRetiredOpenAICodexLimits(fresh.windows);
+        const freshWindows = fresh.windows;
         const capturedAt = Date.now();
         await recordObservedQuotaResetPeriods({
           quotaStore: store.oauthQuota,
@@ -3472,7 +3467,7 @@ export async function buildServer(
           credits: fresh.credits,
           resetCreditDetails: fresh.resetCreditDetails,
           individualLimit: fresh.individualLimit,
-          additionalLimits: filterRetiredOpenAICodexLimits(fresh.additionalLimits),
+          additionalLimits: fresh.additionalLimits,
           rateLimitReachedType: fresh.rateLimitReachedType,
         });
         applyQuotaSnapshot(providerId, sibling, freshWindows, capturedAt, fresh.resetCredits);
@@ -5696,8 +5691,6 @@ export async function buildServer(
     if (target === undefined) throw new Error("native token counter target unavailable");
     if (blocked?.matches(target.alias) || blocked?.matches(target.providerModel))
       throw new UpstreamError("upstream_error", "model is not available to this key", null, 403);
-    if (isRetiredOpusModel(target.providerModel))
-      throw new Error("native token counter target unavailable");
     // Counters do not run the generation routing/budget gates. Restricted keys
     // stay local rather than sending their prompt to an unapproved destination.
     const caps = identity.caps;

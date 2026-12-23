@@ -25,7 +25,6 @@ import {
   guardPreOutputFailure,
   isCodexResponsesBeforeSendError,
   isCodexResponsesPostSendFailureCode,
-  isRetiredOpusModel,
   type NativePassthroughDisableReason,
   offeredAnthropicClientVersion,
   openaiTransformer,
@@ -1844,8 +1843,6 @@ export function createExecute(deps: ExecuteAdapterDeps) {
         oauthWireModels,
         oauthProviderProtocols,
       });
-      // An opaque registry alias can still point at a retired Opus wire ID.
-      if (isRetiredOpusModel(target.providerModel)) return { ...target, provider: undefined };
       // Select a wire only after resolving this authorized candidate. Never search
       // other providers or move a same-protocol fallback ahead of the primary.
       if (target.targetProviderProtocol === req.protocol) return target;

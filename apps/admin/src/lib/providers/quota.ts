@@ -83,15 +83,6 @@ export function canUseCodexResetCredit(
   );
 }
 
-function isRetiredCodexLimit(
-  limitId: string | undefined,
-  limitName: string | null | undefined,
-): boolean {
-  if (limitId?.trim().toLowerCase() === 'codex_spark') return true;
-  const normalizedName = limitName?.trim().toLowerCase().replaceAll('_', '-');
-  return normalizedName?.endsWith('-codex-spark') === true;
-}
-
 export function activeCodexQuota(
   quota: OAuthQuotaSnapshot | undefined,
 ): OAuthQuotaSnapshot | undefined {
@@ -99,12 +90,7 @@ export function activeCodexQuota(
   return {
     ...quota,
     windows: quota.windows.filter(
-      (window) =>
-        !isRetiredCodexLimit(window.limitId, window.limitName) &&
-        !isCodexQuotaWindowPlaceholder(window, quota.capturedAt),
-    ),
-    additionalLimits: quota.additionalLimits?.filter(
-      (limit) => !isRetiredCodexLimit(limit.limitId, limit.limitName),
+      (window) => !isCodexQuotaWindowPlaceholder(window, quota.capturedAt),
     ),
   };
 }

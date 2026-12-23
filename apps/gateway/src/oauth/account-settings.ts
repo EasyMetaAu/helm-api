@@ -2,8 +2,6 @@ import {
   type ConfigStore,
   decryptSecret,
   encryptSecret,
-  isRetiredOpenAICodexModel,
-  isRetiredOpusModel,
   type OAuthSelectionStrategy,
   OPENAI_CODEX_IMAGE_MODEL,
   type ProxyConfig,
@@ -126,9 +124,8 @@ export function selectAccountModels(
 ): string[] {
   const manual = resolveAccountModelsMode(providerId, settings) === "manual";
   const models = manual ? (settings.enabledModels ?? []) : automaticModels;
-  if (providerId === "anthropic") return models.filter((id) => !isRetiredOpusModel(id));
-  if (providerId !== "openai-codex") return [...models];
-  const enabled = models.filter((id) => !isRetiredOpenAICodexModel(id));
+  const enabled = [...models];
+  if (providerId !== "openai-codex") return enabled;
   // The standalone Images endpoint is independent of the text /models catalog.
   // Keep manual allowlists and failed/empty discovery closed.
   if (!manual && enabled.length && !enabled.includes(OPENAI_CODEX_IMAGE_MODEL))

@@ -110,7 +110,7 @@ describe("account-settings", () => {
     expect(selectAccountModels(provider, {}, [])).toEqual([]);
     const ids = ["claude-opus-5-5", "claude-opus-5-6", "claude-sonnet-5-5"];
     for (const settings of [{}, { enabledModels: ids }])
-      expect(selectAccountModels("anthropic", settings, ids)).toEqual(ids.slice(1));
+      expect(selectAccountModels("anthropic", settings, ids)).toEqual(ids);
   });
 
   it("preserves a legacy Codex enabledModels allowlist as manual mode", () => {
