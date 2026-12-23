@@ -14,9 +14,15 @@ import {
   loadRuntimeCatalog,
   parseLanesConfig,
   resolveModelAlias,
+  routeRequest,
   toRegistryProviders,
 } from "@helm/core";
-import type { CatalogEntry, InternalRequest } from "@helm/shared";
+import {
+  type CatalogEntry,
+  createNativePassthroughCarrier,
+  type InternalRequest,
+  nativePassthroughBody,
+} from "@helm/shared";
 import { describe, expect, it, vi } from "vitest";
 import { createExecute } from "./execute.js";
 
@@ -168,6 +174,97 @@ function providerClients(client: ProviderClient): Map<string, ProviderClient> {
 }
 
 describe("default config activates capability filter + cost (alias-namespace alignment)", () => {
+  it.each([
+    ["claude-opus-5-5", "anthropic_messages"],
+    ["anthropic/claude-opus-5-5", "openai_chat"],
+    ["claude-opus-5.5[1m]", "openai_responses"],
+    ["claude-opus", "anthropic_messages"],
+  ] as const)("sends only the current Opus wire model for %s on %s", async (requested_model, protocol) => {
+    const { client, calls } = stubProvider();
+    const alias = "anthropic/claude-opus-5-6";
+    client.nativeProtocolProfile = "anthropic_messages";
+    client.nativePassthrough = async (request) => {
+      calls.push(String(nativePassthroughBody(request).model));
+      return {
+        id: "m",
+        type: "message",
+        role: "assistant",
+        content: [{ type: "text", text: "ok" }],
+        usage: { input_tokens: 1000, output_tokens: 500 },
+      };
+    };
+    const native_request =
+      protocol === "anthropic_messages"
+        ? createNativePassthroughCarrier({
+            protocol,
+            body: {
+              model: requested_model,
+              max_tokens: 32,
+              messages: [{ role: "user", content: "hello" }],
+            },
+            headers: { "user-agent": "claude-cli/2.1.351 (external, cli)" },
+          })
+        : undefined;
+    const execute = createExecute({
+      defaultProvider: client,
+      providers: new Map([["anthropic", client]]),
+      registry: buildRegistry(),
+      knownOAuthPrefixes: new Set(["anthropic"]),
+      oauthAliases: () => new Set([alias]),
+      nativeProtocolPassthroughEnabled: () => true,
+      oauthProviderProtocols: new Map([
+        [
+          "anthropic",
+          {
+            targetProviderProtocol: "anthropic_messages",
+            providerRequiresCompatibilityRewrite: false,
+          },
+        ],
+      ]),
+      breaker: breaker(),
+      catalog,
+      now: clock(),
+      signal: new AbortController().signal,
+    });
+    const out = await routeRequest(
+      req({ requested_model, protocol, native_request }),
+      {
+        lanes,
+        modelAliases: config.model_aliases,
+        policies: { policies: [] },
+        isKnownModel: (name) => name.includes("/"),
+        classify: vi.fn(),
+        execute,
+        now: () => new Date(),
+        log: vi.fn(),
+      },
+      { allowCustomModel: true },
+    );
+    expect(calls).toEqual(["claude-opus-5-6"]);
+    expect(out.decision.lane.selected_lane).toBe("claude-opus");
+    if (native_request) expect(out.decision.provider_attempts[0]?.passthrough_used).toBe(true);
+    expect(out.decision.final.model_alias).toBe(alias);
+    expect(out.decision.cost_breakdown.completion_usd).toBeCloseTo(0.014, 6);
+  });
+
+  it("skips retired wire models even under an unrelated stale alias", async () => {
+    const { client, calls } = stubProvider();
+    const execute = createExecute({
+      defaultProvider: client,
+      providers: new Map([["anthropic", client]]),
+      registry: buildRegistry(),
+      knownOAuthPrefixes: new Set(["anthropic"]),
+      oauthAliases: () => new Set(["anthropic/stale", "anthropic/claude-opus-5-6"]),
+      oauthWireModels: () => new Map([["anthropic/stale", "claude-opus-5-5"]]),
+      breaker: breaker(),
+      catalog,
+      now: clock(),
+      signal: new AbortController().signal,
+    });
+    await execute(plan(["anthropic/stale", "anthropic/claude-opus-5-6"]), req());
+    expect(calls).toEqual(["claude-opus-5-6"]);
+  });
+
   it.each([
     "gpt-astra",
     "gpt-sol",
