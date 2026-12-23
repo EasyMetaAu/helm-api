@@ -62,8 +62,13 @@ test("API key provider import, pause, edit and delete through the real admin UI"
         localStorage.setItem("helm_admin_locale", "en");
     });
     await page.setViewportSize({ width: 1440, height: 1100 });
+    // Connections with no key yet are left out of the list; "Not configured" is the way to them.
+    const unsetUrl = `${url}?status=unset`;
     await page.goto(url);
     await expect(page).toHaveURL(url);
+    await expect(page.getByRole("table")).toHaveCount(0);
+    await page.goto(unsetUrl);
+    await expect(page).toHaveURL(unsetUrl);
     await expect(page).toHaveTitle(/Helm/i);
     const section = page.getByRole("region", { name: "Providers", exact: true });
     await expect(page.getByRole("table")).toHaveCount(1);
@@ -78,6 +83,9 @@ test("API key provider import, pause, edit and delete through the real admin UI"
       .getByLabel("API keys (one per line)")
       .fill("sk-proj-ui-test-first\nsk-proj-ui-test-second");
     await page.getByRole("button", { name: "Save API keys" }).click();
+    // The connection now has keys: it is in the main list, no longer in the "Not configured" one.
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.goto(url);
     await expect(section.getByText("API 1", { exact: true })).toBeVisible();
     await expect(section.getByText("API 2", { exact: true })).toBeVisible();
     for (const name of ["API 1", "API 2"]) {
@@ -194,6 +202,7 @@ test("API key provider import, pause, edit and delete through the real admin UI"
       .click();
     await page.getByRole("button", { name: "Confirm delete" }).click();
     await expect(section.getByText("Primary account", { exact: true })).toHaveCount(0);
+    await page.goto(unsetUrl);
     await section
       .getByRole("row")
       .filter({ hasText: "anthropic-api" })
@@ -203,6 +212,8 @@ test("API key provider import, pause, edit and delete through the real admin UI"
     await chooseOption(page.getByLabel("Provider type", { exact: true }), "anthropic-api");
     await page.getByLabel("API keys (one per line)").fill("sk-ant-api03-ui-test");
     await page.getByRole("button", { name: "Save API keys", exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.goto(url);
     const claudeRow = section.getByRole("row").filter({ hasText: "API 1" });
     await expect(claudeRow).toBeVisible();
     await claudeRow.getByRole("button", { name: "More actions", exact: true }).click();

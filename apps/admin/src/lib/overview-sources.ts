@@ -14,6 +14,8 @@ export interface OverviewSources {
   keys: ApiKeyView[] | null;
   /** Connected provider accounts (null = cannot tell). */
   accounts: number | null;
+  /** Connections that serve with no pool account of their own (key-free, or an environment key). */
+  readyConnections: number | null;
   /** Active client keys: not root, not the internal key, not revoked. */
   userKeys: number | null;
   /** Requests ever recorded (null = cannot tell). */
@@ -79,11 +81,27 @@ export async function loadOverviewSources(opts: {
       )
     : null;
 
-  const keylessConnections: number | null = connections
-    ? rows((connections as Row).providers).filter((p) => p.keyless === true).length
+  // Connections with no pool account of their own that can still serve: key-free ones, and
+  // those whose key comes from the environment (config-file deployments). One whose pool
+  // already holds accounts is counted through those accounts, so it is not counted twice.
+  const pooled = new Set(
+    rows((pools as Row | null)?.pools)
+      .filter((pool) => rows(pool.accounts).length > 0)
+      .map((pool) => pool.id),
+  );
+  // Connections that share one key are one account, as on the Providers page.
+  const readyConnections: number | null = connections
+    ? new Set(
+        rows((connections as Row).providers)
+          .filter(
+            (p) =>
+              (p.keyless === true || p.legacyCredentialAvailable === true) && !pooled.has(p.poolId),
+          )
+          .map((p) => (p.keyless === true ? `keyless:${p.id}` : `key:${p.poolId}`)),
+      ).size
     : null;
 
-  const counts = [oauthAccounts?.length ?? null, keyAccounts?.length ?? null, keylessConnections];
+  const counts = [oauthAccounts?.length ?? null, keyAccounts?.length ?? null, readyConnections];
   const known = counts.filter((n): n is number => n !== null);
   const total = known.reduce((sum, n) => sum + n, 0);
   // A positive count is certain even if a source failed; zero is only certain when
@@ -95,6 +113,7 @@ export async function loadOverviewSources(opts: {
     keyAccounts,
     keys,
     accounts,
+    readyConnections,
     userKeys: keys
       ? keys.filter((k) => k.role === 'user' && k.key_id !== INTERNAL_KEY_ID && !k.disabled).length
       : null,

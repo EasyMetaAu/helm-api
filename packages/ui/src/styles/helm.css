@@ -481,6 +481,15 @@
     @apply flex flex-wrap items-center justify-between gap-x-4 gap-y-2;
     padding: var(--space-card) var(--space-card) 0;
   }
+  /* A header whose only action is an icon button stays on one line: the title and its meta wrap
+     among themselves and the icon keeps the right edge, instead of dropping to its own line.
+     Headers with full-size buttons keep wrapping as before. */
+  .ui-card-head:has(> .ui-card-actions > .btn-icon:only-child) {
+    @apply flex-nowrap items-start;
+  }
+  .ui-card-head:has(> .ui-card-actions > .btn-icon:only-child) > div:first-child {
+    @apply flex-1;
+  }
   .ui-card-title {
     @apply text-title font-semibold text-ink;
   }
@@ -1590,6 +1599,30 @@
     }
     .ui-data-table.phone-lines .cards-table td:not([data-label]) {
       @apply ml-auto self-center;
+    }
+    /* A row whose first cell carries a logo gutter (`data-row-identity`, an account row): the
+       ⋯ sits on the name line at the right edge instead of on a line of its own, and every
+       other cell starts at the name's left edge (after the logo), one per line. */
+    .ui-data-table.phone-lines .cards-table tr:has(> td:first-child [data-row-identity]) {
+      @apply relative;
+    }
+    .ui-data-table.phone-lines
+      .cards-table
+      tr:has(> td:first-child [data-row-identity])
+      > td:first-child {
+      @apply pr-11;
+    }
+    .ui-data-table.phone-lines
+      .cards-table
+      tr:has(> td:first-child [data-row-identity])
+      > td[data-label]:not(:first-child) {
+      @apply basis-full pl-7;
+    }
+    .ui-data-table.phone-lines
+      .cards-table
+      tr:has(> td:first-child [data-row-identity])
+      > td:not([data-label]) {
+      @apply absolute top-0 right-1 m-0;
     }
   }
   @container ui-table (width < 60rem) {

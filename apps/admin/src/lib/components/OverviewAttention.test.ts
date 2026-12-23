@@ -29,12 +29,27 @@ describe('overview attention line', () => {
     expect(screen.queryByTestId('attention-strip')).toBeNull();
   });
 
+  it('never prints "0 accounts normal"', () => {
+    render(OverviewAttention, {
+      summary: { items: [], healthyAccounts: 0, errorRatePct: 0.5, calm: true },
+    });
+    const line = screen.getByTestId('attention-calm');
+    expect(line).toHaveTextContent('All good');
+    expect(line).not.toHaveTextContent('accounts normal');
+  });
+
   it('uses the singular for a count of one', () => {
     render(OverviewAttention, {
       summary: {
         items: [
           { kind: 'accounts', count: 1, tone: 'warning', href: '/providers?status=attention' },
-          { kind: 'errors', count: 1, ratePct: 0.1, tone: 'warning', href: '/requests?status=error' },
+          {
+            kind: 'errors',
+            count: 1,
+            ratePct: 0.1,
+            tone: 'warning',
+            href: '/requests?status=error',
+          },
           { kind: 'keys', count: 1, tone: 'danger', href: '/keys' },
         ],
         healthyAccounts: 3,

@@ -36,8 +36,8 @@
       kind: item.kind,
       tone: item.tone,
       label: label(item),
-      href: attentionHref(base, item.href)
-    }))
+      href: attentionHref(base, item.href),
+    })),
   );
 </script>
 
@@ -49,7 +49,7 @@
     >
       <span class="text-success" aria-hidden="true">✓</span>
       <span class="font-medium text-ink-strong">{$t('All good')}</span>
-      {#if summary.healthyAccounts !== null}
+      {#if summary.healthyAccounts !== null && summary.healthyAccounts > 0}
         <span
           >· {$t('{count} accounts normal', { count: formatCount(summary.healthyAccounts) })}</span
         >

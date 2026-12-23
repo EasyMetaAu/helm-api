@@ -78,6 +78,48 @@ describe('loadOverviewSources', () => {
     expect(s.accounts).toBe(1 + 1 + 1);
   });
 
+  it('counts a provider whose key comes from the environment, but not one without a key', async () => {
+    mocks.getOAuthOverview.mockResolvedValue(overview([]));
+    const env = (available: boolean) => ({
+      id: 'env',
+      keyless: false,
+      legacyCredentialAvailable: available,
+    });
+    respond({ 'api-key-pools': pools([]), '/admin/api/providers': connections([env(true)]) });
+    expect((await loadOverviewSources({ requestsInWindow: 5 })).accounts).toBe(1);
+    respond({ 'api-key-pools': pools([]), '/admin/api/providers': connections([env(false)]) });
+    expect((await loadOverviewSources({ requestsInWindow: 5 })).accounts).toBe(0);
+  });
+
+  it('reports the ready connections (key-free or environment key, no pool account of their own) apart', async () => {
+    mocks.getOAuthOverview.mockResolvedValue(overview([]));
+    const conn = (id: string, over: Record<string, unknown>) => ({
+      id,
+      keyless: false,
+      legacyCredentialAvailable: false,
+      poolId: id,
+      ...over,
+    });
+    respond({
+      'api-key-pools': {
+        pools: [
+          { id: 'backed', accounts: [{ id: 'k1', enabled: true, state: 'ready' }] },
+          { id: 'env', accounts: [] },
+        ],
+      },
+      '/admin/api/providers': connections([
+        conn('env', { legacyCredentialAvailable: true }),
+        conn('env-fast', { legacyCredentialAvailable: true, poolId: 'env' }),
+        conn('free', { keyless: true }),
+        conn('backed', { legacyCredentialAvailable: true }),
+        conn('none', {}),
+      ]),
+    });
+    const s = await loadOverviewSources({ requestsInWindow: 5 });
+    // env (its two connections share one key, one account) + free; "backed" already counts through its pool account; "none" has no key.
+    expect(s.readyConnections).toBe(2);
+  });
+
   it('counts only active client keys (not root, not the internal key, not revoked)', async () => {
     mocks.listKeys.mockResolvedValue([
       { key_id: 'k_root', role: 'root', disabled: false },
@@ -112,6 +154,7 @@ describe('loadOverviewSources', () => {
       keyAccounts: null,
       keys: null,
       accounts: null,
+      readyConnections: null,
       userKeys: null,
       requestsEver: null,
     });
