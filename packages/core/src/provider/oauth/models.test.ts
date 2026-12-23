@@ -76,7 +76,7 @@ describe("discoverOAuthModels", () => {
   });
 
   it("returns the curated list for anthropic but no Codex entitlement without a token", async () => {
-    expect(CURATED_OAUTH_MODELS.anthropic).toContain("claude-opus-5-5");
+    expect(CURATED_OAUTH_MODELS.anthropic).toContain("claude-opus-5-6");
     expect(CURATED_OAUTH_MODELS.anthropic).toContain("claude-sonnet-5-5");
     expect(CURATED_OAUTH_MODELS.anthropic).toContain("claude-sonnet-5");
     expect(await discoverOAuthModels("anthropic", undefined)).toEqual(
@@ -140,7 +140,7 @@ describe("discoverOAuthModels", () => {
         expect(url).toContain("api.anthropic.com/v1/models");
         expect(new Headers(init?.headers).get("anthropic-beta")).toContain("oauth-2025-04-20");
         return jsonResponse({
-          data: [{ id: "claude-opus-4-8" }, { id: "claude-sonnet-4-6" }],
+          data: [{ id: "claude-opus-5-5" }, { id: "claude-opus-4-8" }, { id: "claude-sonnet-4-6" }],
         });
       }),
     );

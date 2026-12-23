@@ -679,7 +679,7 @@ describe("anthropic transformRequestOut", () => {
   it("preserves tool-use and tool-result cache boundaries through IR", () => {
     const control = { type: "ephemeral", ttl: "1h" };
     const ir = transformRequestOut({
-      model: "claude-opus-5-5",
+      model: "claude-opus-5-6",
       max_tokens: 64,
       messages: [
         {

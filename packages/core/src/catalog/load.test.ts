@@ -119,8 +119,8 @@ describe("loadRuntimeCatalog", () => {
     expect(gpt4o?.capabilities.supportsVision).toBe(true);
   });
 
-  it("loads Opus 5.5 limits, adaptive effort and standard/fast cache pricing", () => {
-    const opus = loadRuntimeCatalog({ configDir: "config" }).get("anthropic/claude-opus-5-5");
+  it("loads Opus 5.6 limits, adaptive effort and standard/batch cache pricing", () => {
+    const opus = loadRuntimeCatalog({ configDir: "config" }).get("anthropic/claude-opus-5-6");
     expect(opus?.capabilities).toMatchObject({
       supportsTools: true,
       supportsVision: true,
@@ -145,12 +145,12 @@ describe("loadRuntimeCatalog", () => {
       cacheWrite1hPerMTokUsd: 8,
       inferenceGeoMultipliers: { global: 1, us: 1.1 },
       serviceTiers: {
-        fast: {
-          inputPerMTokUsd: 8,
-          outputPerMTokUsd: 40,
-          cacheReadPerMTokUsd: 0.4,
-          cacheWritePerMTokUsd: 10,
-          cacheWrite1hPerMTokUsd: 16,
+        batch: {
+          inputPerMTokUsd: 2,
+          outputPerMTokUsd: 10,
+          cacheReadPerMTokUsd: 0.1,
+          cacheWritePerMTokUsd: 2.5,
+          cacheWrite1hPerMTokUsd: 4,
         },
       },
     });

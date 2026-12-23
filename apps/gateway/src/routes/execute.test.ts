@@ -2795,7 +2795,7 @@ describe("createExecute — gateway execution adapter", () => {
     });
   });
 
-  it("routes Opus 5.5 through real catalog policy without synthesizing a manual budget", async () => {
+  it("routes Opus 5.6 through real catalog policy without synthesizing a manual budget", async () => {
     let sent: Record<string, unknown> = {};
     const provider = createAnthropicClient({
       config: { baseUrl: "https://api.anthropic.test", apiKey: "test" },
@@ -2803,7 +2803,7 @@ describe("createExecute — gateway execution adapter", () => {
         sent = JSON.parse(String(init?.body));
         return new Response(
           JSON.stringify({
-            id: "msg_opus55",
+            id: "msg_opus56",
             content: [{ type: "text", text: "ok" }],
             stop_reason: "end_turn",
             usage: { input_tokens: 1, output_tokens: 1 },
@@ -2812,14 +2812,14 @@ describe("createExecute — gateway execution adapter", () => {
         );
       },
     });
-    const alias = "anthropic/claude-opus-5-5";
+    const alias = "anthropic/claude-opus-5-6";
     const execute = createExecute({
       defaultProvider: provider,
       providers: new Map([["anthro", provider]]),
       registry: protocolRegistry({
         [alias]: {
           providerName: "anthro",
-          providerModel: "claude-opus-5-5",
+          providerModel: "claude-opus-5-6",
           targetProviderProtocol: "anthropic_messages",
         },
       }),
@@ -2832,7 +2832,7 @@ describe("createExecute — gateway execution adapter", () => {
       plan([alias]),
       req({ reasoning_effort: "minimal", max_tokens: 1024 }),
     );
-    expect(out.final).toEqual({ status: "ok", alias, providerModel: "claude-opus-5-5" });
+    expect(out.final).toEqual({ status: "ok", alias, providerModel: "claude-opus-5-6" });
     expect(sent.output_config).toEqual({ effort: "low" });
     expect(sent.max_tokens).toBe(1024);
     expect(sent).not.toHaveProperty("thinking");
@@ -5973,7 +5973,7 @@ describe("createExecute — native protocol passthrough (#217)", () => {
   it.each([
     ["claude-opus-4-8", "system"],
     ["claude-opus-5", "system"],
-    ["claude-opus-5-5", "system"],
+    ["claude-opus-5-6", "system"],
     ["claude-sonnet-5", "system"],
     ["claude-sonnet-5-5", "system"],
     ["custom-future-model", "system"],
@@ -6048,7 +6048,7 @@ describe("createExecute — native protocol passthrough (#217)", () => {
 
   it.each([
     "claude-opus-5",
-    "claude-opus-5-5",
+    "claude-opus-5-6",
     "claude-fable-5-1",
     "claude-sonnet-5-5",
   ])("%s preserves native request bytes and opaque SSE through execution", async (providerModel) => {

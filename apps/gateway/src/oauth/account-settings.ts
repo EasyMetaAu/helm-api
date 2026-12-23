@@ -3,7 +3,9 @@ import {
   decryptSecret,
   encryptSecret,
   isRetiredOpenAICodexModel,
+  isRetiredOpusModel,
   type OAuthSelectionStrategy,
+  OPENAI_CODEX_IMAGE_MODEL,
   type ProxyConfig,
   parseXaiOAuthModels,
   UpstreamError,
@@ -122,14 +124,16 @@ export function selectAccountModels(
   settings: Pick<AccountSettings, "modelsMode" | "enabledModels">,
   automaticModels: readonly string[],
 ): string[] {
-  if (resolveAccountModelsMode(providerId, settings) !== "manual") return [...automaticModels];
-  // Manual deliberately keeps custom ids upstream has not reported yet, but a
-  // RETIRED slug must never come back through an allowlist saved before the
-  // retirement. Auto is already filtered upstream, at discovery.
-  const enabled = settings.enabledModels ?? [];
-  return providerId === "openai-codex"
-    ? enabled.filter((model) => !isRetiredOpenAICodexModel(model))
-    : [...enabled];
+  const manual = resolveAccountModelsMode(providerId, settings) === "manual";
+  const models = manual ? (settings.enabledModels ?? []) : automaticModels;
+  if (providerId === "anthropic") return models.filter((id) => !isRetiredOpusModel(id));
+  if (providerId !== "openai-codex") return [...models];
+  const enabled = models.filter((id) => !isRetiredOpenAICodexModel(id));
+  // The standalone Images endpoint is independent of the text /models catalog.
+  // Keep manual allowlists and failed/empty discovery closed.
+  if (!manual && enabled.length && !enabled.includes(OPENAI_CODEX_IMAGE_MODEL))
+    enabled.push(OPENAI_CODEX_IMAGE_MODEL);
+  return enabled;
 }
 
 export interface GlobalOAuthSettings {

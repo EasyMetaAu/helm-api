@@ -178,6 +178,8 @@ export async function effectiveOAuthModelOptions(
           ? discovered
           : effectiveAccountModels(accountSettings, row.providerId);
     }
+    if (row.providerId === "anthropic")
+      models = selectAccountModels(row.providerId, accountSettings, models);
     for (const m of models) {
       const alias = `${row.providerId}/${m}`;
       const accounts = aliasToAccounts.get(alias) ?? new Set<string>();

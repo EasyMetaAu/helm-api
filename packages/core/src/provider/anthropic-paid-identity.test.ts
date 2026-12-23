@@ -138,7 +138,7 @@ it.each([
           })) as typeof fetch,
   });
   const req = {
-    model: "anthropic/claude-opus-5.5",
+    model: "anthropic/claude-opus-5.6",
     messages: [{ role: "user" as const, content: "OK" }],
   };
   if (stream) {

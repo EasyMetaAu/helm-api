@@ -204,7 +204,7 @@ describe("effectiveOAuthAliases", () => {
 });
 
 describe("effectiveOAuthModelOptions", () => {
-  it("does not project a hidden ChatGPT image alias for auto-mode accounts", async () => {
+  it("includes standalone image generation for auto-mode ChatGPT accounts", async () => {
     const { tokens, config } = makeStores();
     await bind(tokens, "openai-codex", "default", { accountId: "acc-default" });
 
@@ -215,6 +215,7 @@ describe("effectiveOAuthModelOptions", () => {
     ).resolves.toEqual([
       { alias: "openai-codex/gpt-5.6", accounts: ["default"] },
       { alias: "openai-codex/gpt-5.6-sol", accounts: ["default"] },
+      { alias: "openai-codex/gpt-image-2", accounts: ["default"] },
     ]);
   });
 
@@ -448,6 +449,7 @@ describe("effectiveOAuthModelOptions", () => {
       { alias: "openai-codex/codex-auto-review", accounts: ["default"] },
       { alias: "openai-codex/gpt-5.6", accounts: ["default"] },
       { alias: "openai-codex/gpt-5.6-sol", accounts: ["default"] },
+      { alias: "openai-codex/gpt-image-2", accounts: ["default"] },
     ]);
   });
 

@@ -34,7 +34,7 @@
   import OAuthAccountMenu from '$lib/providers/OAuthAccountMenu.svelte';
   import QuotaDetails from '$lib/providers/QuotaDetails.svelte';
   import QuotaRows from '$lib/providers/QuotaRows.svelte';
-  import { QUOTA_BAR_CLASS, barWidth, leftPercent, quotaTone } from '$lib/providers/quota-bar';
+  import { QUOTA_BAR_CLASS, barWidth, wholePercent, quotaTone } from '$lib/providers/quota-bar';
   import {
     type AccountSection,
     accountSectionIds,
@@ -615,19 +615,19 @@
             {#if currentPeriod.usedPercent != null}
               <div class="flex flex-col gap-1.5">
                 <div class="flex items-baseline justify-between gap-3">
-                  <span class="text-body text-ink-muted">{$t('Remaining')}</span>
+                  <span class="text-body text-ink-muted">{$t('Used')}</span>
                   <span class="text-title font-semibold tabular-nums text-ink"
-                    >{$t('{n}% left', { n: leftPercent(currentPeriod.usedPercent) })}</span
+                    >{$t('{n}% used', { n: wholePercent(currentPeriod.usedPercent) })}</span
                   >
                 </div>
                 <div
                   class="progress-track"
                   role="progressbar"
-                  aria-label={$t('Remaining')}
+                  aria-label={$t('Used')}
                   aria-valuemin={0}
                   aria-valuemax={100}
-                  aria-valuenow={leftPercent(currentPeriod.usedPercent)}
-                  aria-valuetext={$t('{n}% left', { n: leftPercent(currentPeriod.usedPercent) })}
+                  aria-valuenow={wholePercent(currentPeriod.usedPercent)}
+                  aria-valuetext={$t('{n}% used', { n: wholePercent(currentPeriod.usedPercent) })}
                 >
                   <div
                     class="progress-bar {QUOTA_BAR_CLASS[quotaTone(currentPeriod.usedPercent)]}"

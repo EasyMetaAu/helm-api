@@ -756,6 +756,7 @@ describe("usageFromResponsesResponse", () => {
           input_tokens_details: {
             cached_tokens: 7,
             cache_write_tokens: 11,
+            cache_write_tokens_details: { ttl_30m_tokens: 4, ttl_12h_tokens: 7 },
           },
         },
       }),
@@ -766,6 +767,7 @@ describe("usageFromResponsesResponse", () => {
       prompt_tokens_details: {
         cached_tokens: 7,
         cache_creation_tokens: 11,
+        cache_write_tokens_details: { ttl_30m_tokens: 4, ttl_12h_tokens: 7 },
       },
     });
   });

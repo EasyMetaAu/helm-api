@@ -158,13 +158,13 @@
   {$t('Multimodal / image understanding')}
   {$t('Anthropic Claude Fable 5.1 tier — Mythos-class autonomous work')}
   {$t('Anthropic Claude Haiku tier — cheap/fast')}
-  {$t('Anthropic Claude Opus tier — strongest Claude')}
+  {$t('Claude Opus 5.6 via Anthropic subscription')}
   {$t('Anthropic Claude Sonnet tier — balanced Claude')}
   {$t('Google Gemini Flash tier — fast multimodal')}
   {$t('Gemini image — Nano Banana 3 via Google and ZenMux Vertex')}
   {$t('Google Gemini Pro tier — strong multimodal reasoning')}
   {$t('OpenAI GPT-6.3 Astra — flagship reasoning/coding')}
-  {$t('ChatGPT gpt-image-2 — requires an account with the image model enabled')}
+  {$t('GPT Image 2 via ChatGPT subscription')}
   {$t('OpenAI gpt-6-luna — efficient high-volume tasks')}
   {$t('OpenAI GPT-6.1 Sol — complex coding and agentic workflows')}
   {$t('OpenAI GPT-6.1 Terra — visual reasoning, computer use, and writing')}

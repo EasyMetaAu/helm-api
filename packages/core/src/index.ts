@@ -634,6 +634,7 @@ export {
   isOpenAICodexWorkspacePlan,
   isRetiredOpenAICodexLimit,
   isRetiredOpenAICodexModel,
+  isRetiredOpusModel,
   isRoutableXaiOAuthModel,
   isXaiGrokMediaEntitled,
   LIMIT_THRESHOLD,

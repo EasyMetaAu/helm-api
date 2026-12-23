@@ -8,7 +8,7 @@
   import { locale, t } from '$lib/i18n';
   import type { OAuthQuotaSnapshot, OAuthQuotaWindow } from '$lib/api/oauth.js';
   import type { ComponentProps } from 'svelte';
-  import { leftPercent } from './quota-bar';
+  import { wholePercent } from './quota-bar';
 
   type FactItems = ComponentProps<typeof FactGrid>['items'];
 
@@ -100,8 +100,8 @@
     for (const window of quota.windows) {
       rows.push({
         label: labelOf(window),
-        // What is left, like the bar and the number beside it in the list.
-        value: `${$t('{n}% left', { n: leftPercent(window.usedPercent) })} · ${$t('Resets at')}: ${timestamp(window.resetsAtMs)}`,
+        // What is used, like the bar and the number beside it in the list.
+        value: `${$t('{n}% used', { n: wholePercent(window.usedPercent) })} · ${$t('Resets at')}: ${timestamp(window.resetsAtMs)}`,
       });
     }
     if (limitedUntil) rows.push({ label: $t('Limited until'), value: timestamp(limitedUntil) });
@@ -123,7 +123,7 @@
       rows.push(
         // Used and limit are two values, each with its exact amount in a tooltip.
         { label: $t('Monthly credit limit'), content: spendValue },
-        { label: $t('Remaining'), value: percent(spend.remainingPercent) },
+        { label: $t('Used'), value: percent(100 - spend.remainingPercent) },
         { label: $t('Resets at'), value: timestamp(spend.resetsAtMs) },
       );
     }

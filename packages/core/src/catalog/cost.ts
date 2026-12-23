@@ -16,6 +16,7 @@ export interface TokenUsage {
   cacheCreationPromptTokens?: number;
   cacheCreation5mPromptTokens?: number;
   cacheCreation1hPromptTokens?: number;
+  cacheCreation12hPromptTokens?: number;
   imageOutputTokens?: number;
   audioPromptTokens?: number;
   cachedAudioPromptTokens?: number;
@@ -112,7 +113,20 @@ export function computeCostUsd(pricing: Pricing | undefined, usage: TokenUsage):
     Math.max(0, cacheCreation - cacheWrite5m),
     usage.cacheCreation1hPromptTokens ?? 0,
   );
-  const cacheWriteUnclassified = Math.max(0, cacheCreation - cacheWrite5m - cacheWrite1h);
+  const cacheWrite12h = usage.cacheCreation12hPromptTokens ?? 0;
+  const cacheWrite12hPerMTok =
+    contextTier?.cacheWrite12hPerMTokUsd ??
+    servicePricing?.cacheWrite12hPerMTokUsd ??
+    pricing.cacheWrite12hPerMTokUsd;
+  if (
+    cacheWrite12h > 0 &&
+    (cacheWrite12hPerMTok == null || cacheWrite12h + cacheWrite5m + cacheWrite1h > cacheCreation)
+  )
+    return null;
+  const cacheWriteUnclassified = Math.max(
+    0,
+    cacheCreation - cacheWrite5m - cacheWrite1h - cacheWrite12h,
+  );
   const audioPrompt = Math.min(prompt, usage.audioPromptTokens ?? 0);
   const cachedAudio = Math.min(cached, audioPrompt, usage.cachedAudioPromptTokens ?? 0);
   const freshAudio = Math.min(regularPrompt, Math.max(0, audioPrompt - cachedAudio));
@@ -167,6 +181,7 @@ export function computeCostUsd(pricing: Pricing | undefined, usage: TokenUsage):
     (cachedAudio * audioCacheReadPerMTok) / 1_000_000 +
     (cacheWrite5m * cacheWritePerMTok) / 1_000_000 +
     (cacheWrite1h * cacheWrite1hPerMTok) / 1_000_000 +
+    (cacheWrite12h * (cacheWrite12hPerMTok ?? 0)) / 1_000_000 +
     (cacheWriteUnclassified * cacheWritePerMTok) / 1_000_000 +
     (regularOutput * outputPerMTokUsd) / 1_000_000 +
     (imageOutput * imageOutputPerMTok) / 1_000_000;
@@ -214,6 +229,7 @@ export function usageFromBody(body: unknown): TokenUsage {
       ? (u.input_tokens_details as {
           cached_tokens?: unknown;
           cache_write_tokens?: unknown;
+          cache_write_tokens_details?: { ttl_12h_tokens?: unknown; ttl_30m_tokens?: unknown };
           cache_creation_tokens?: unknown;
           cache_creation_input_tokens?: unknown;
           ephemeral_5m_input_tokens?: unknown;
@@ -227,6 +243,7 @@ export function usageFromBody(body: unknown): TokenUsage {
       ? (u.prompt_tokens_details as {
           cached_tokens?: unknown;
           cache_write_tokens?: unknown;
+          cache_write_tokens_details?: { ttl_12h_tokens?: unknown; ttl_30m_tokens?: unknown };
           cache_creation_tokens?: unknown;
           cache_creation_input_tokens?: unknown;
           ephemeral_5m_input_tokens?: unknown;
@@ -283,8 +300,14 @@ export function usageFromBody(body: unknown): TokenUsage {
     finiteNonNegative(inputDetails?.cache_creation_tokens) ??
     finiteNonNegative(inputDetails?.cache_creation_input_tokens) ??
     finiteNonNegative(u.cache_creation_input_tokens);
+  const ttl = promptDetails?.cache_write_tokens_details ?? inputDetails?.cache_write_tokens_details;
+  const longWrite = finiteNonNegative(ttl?.ttl_12h_tokens);
+  const shortWrite = finiteNonNegative(ttl?.ttl_30m_tokens);
   const cacheCreationPromptTokens =
     explicitCacheCreationPromptTokens ??
+    (longWrite !== undefined || shortWrite !== undefined
+      ? (longWrite ?? 0) + (shortWrite ?? 0)
+      : undefined) ??
     (cacheCreation5mPromptTokens !== undefined || cacheCreation1hPromptTokens !== undefined
       ? (cacheCreation5mPromptTokens ?? 0) + (cacheCreation1hPromptTokens ?? 0)
       : undefined);
@@ -318,6 +341,7 @@ export function usageFromBody(body: unknown): TokenUsage {
     out.cacheCreationPromptTokens = cacheCreationPromptTokens;
   if (cacheCreation5mPromptTokens !== undefined)
     out.cacheCreation5mPromptTokens = cacheCreation5mPromptTokens;
+  if (longWrite !== undefined) out.cacheCreation12hPromptTokens = longWrite;
   if (cacheCreation1hPromptTokens !== undefined)
     out.cacheCreation1hPromptTokens = cacheCreation1hPromptTokens;
   const hasOutputModalityPartition =

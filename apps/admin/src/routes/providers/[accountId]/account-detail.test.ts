@@ -261,13 +261,13 @@ describe('provider account detail', () => {
       );
     });
 
-    it('draws the quota as flat rows, with the percent left and the reset next to the bar', () => {
+    it('draws the quota as flat rows, with the percent used and the reset next to the bar', () => {
       render(AccountDetailPage, { data: { ...data, overview } });
       const row = within(screen.getByTestId('account-quota-windows')).getByTestId(
         'account-quota-row',
       );
       expect(within(row).getByText('Weekly')).toBeInTheDocument();
-      expect(within(row).getByText('20% left')).toBeInTheDocument();
+      expect(within(row).getByText('80% used')).toBeInTheDocument();
     });
 
     it('shows the three numbers of the period and the trend in the same section', () => {
@@ -340,9 +340,9 @@ describe('provider account detail', () => {
       const models = screen.getByTestId('account-models');
       expect(within(models).getAllByRole('listitem')).toHaveLength(20);
       // The count names its unit, right after the title.
-      expect(within(models).getByRole('heading', { name: 'Models' }).parentElement).toHaveTextContent(
-        'Models · 20 models',
-      );
+      expect(
+        within(models).getByRole('heading', { name: 'Models' }).parentElement,
+      ).toHaveTextContent('Models · 20 models');
       expect(within(models).queryByRole('button', { name: /Show the other/ })).toBeNull();
       expect(within(models).getByRole('button', { name: 'Edit models' })).toBeInTheDocument();
     });

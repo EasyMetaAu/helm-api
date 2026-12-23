@@ -722,6 +722,33 @@ describe("translateResponsesSSE", () => {
   // order 14: include_usage — a terminal usage chunk (choices:[] + usage) must
   // precede [DONE] so an OpenAI client and the budget settle get token counts. The
   // Responses API reports usage as input_tokens/output_tokens on response.completed.
+  it("preserves Astra 12h cache writes for streamed and aggregated usage", async () => {
+    const cache_write_tokens_details = { ttl_12h_tokens: 2, ttl_30m_tokens: 3 };
+    const res = () =>
+      sseResponse([
+        {
+          type: "response.completed",
+          response: {
+            status: "completed",
+            usage: {
+              input_tokens: 11,
+              output_tokens: 1,
+              input_tokens_details: { cache_write_tokens: 5, cache_write_tokens_details },
+            },
+          },
+        },
+      ]);
+    const aggregate = await aggregateResponsesStream(res(), "gpt-6.3-astra");
+    const expected = {
+      prompt_tokens_details: { cache_creation_tokens: 5, cache_write_tokens_details },
+    };
+    expect(aggregate.usage).toMatchObject(expected);
+    const chunks: string[] = [];
+    for await (const chunk of translateResponsesSSE(res(), "gpt-6.3-astra")) chunks.push(chunk);
+    const raw = chunks.find((s) => s.includes('"usage"'));
+    expect(JSON.parse(raw?.slice(5) ?? "{}").usage).toMatchObject(expected);
+  });
+
   it("emits a terminal usage chunk (include_usage) before [DONE]", async () => {
     const res = sseResponse([
       { type: "response.created", response: { id: "resp_1" } },
@@ -5930,180 +5957,103 @@ describe("createCodexResponsesClient — Images API bridge", () => {
       }),
     });
 
-  it("treats Codex catalog tool metadata as advisory and attempts one upstream image write", async () => {
-    const fetchMock = vi.fn(async () =>
-      sseResponse([
-        {
-          type: "response.completed",
-          response: { output: [{ type: "image_generation_call", result: "aW1hZ2U=" }] },
-        },
-      ]),
-    ) as unknown as typeof fetch;
-
-    await expect(
-      clientFor(fetchMock, undefined, () =>
-        codexModelInfo({ use_responses_lite: true, experimental_supported_tools: [] }),
-      ).imageGeneration?.({ model: "gpt-image-2", prompt: "draw" }),
-    ).resolves.toMatchObject({ data: [{ b64_json: "aW1hZ2U=" }] });
-    expect(fetchMock).toHaveBeenCalledOnce();
-  });
-
   it.each([
     "generate",
     "edit",
-  ] as const)("keeps hosted image %s tools in standard Responses even for a Lite catalog model", async (action) => {
-    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
-      const body = JSON.parse(String(init?.body));
-      expect(body.tools).toEqual([
-        expect.objectContaining({ type: "image_generation", model: "gpt-image-2", action }),
-      ]);
-      expect(body.tool_choice).toEqual({ type: "image_generation" });
-      expect(body.input.some((item: { type?: string }) => item.type === "additional_tools")).toBe(
-        false,
-      );
-      expect(new Headers(init?.headers).get("x-openai-internal-codex-responses-lite")).toBeNull();
-      return sseResponse([
-        {
-          type: "response.completed",
-          response: { output: [{ type: "image_generation_call", result: "aW1hZ2U=" }] },
-        },
-      ]);
-    });
-    const client = clientFor(fetchMock as typeof fetch, undefined, () =>
-      codexModelInfo({ use_responses_lite: true }),
-    );
-    if (action === "generate") {
-      await client.imageGeneration?.({ model: "gpt-image-2", prompt: "draw" });
-    } else {
-      await client.imageEdit?.({
-        kind: "json",
-        body: {
-          model: "gpt-image-2",
-          prompt: "edit",
-          images: [{ image_url: "data:image/png;base64,AA==" }],
-        },
-      });
-    }
-    expect(fetchMock).toHaveBeenCalledOnce();
-  });
-
-  it("maps generation to the image_generation tool and maps the completed image back", async () => {
-    let sent: Record<string, unknown> = {};
-    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
-      sent = JSON.parse(String(init?.body)) as Record<string, unknown>;
-      return sseResponse([
-        {
-          type: "response.output_item.done",
-          item: {
-            type: "image_generation_call",
-            result: "aW1hZ2U=",
-            revised_prompt: "an orange cat",
-            output_format: "png",
-          },
-        },
-        {
-          type: "response.completed",
-          response: {
-            created_at: 1_787_932_800,
-            output: [
-              {
-                type: "image_generation_call",
-                result: "aW1hZ2U=",
-                revised_prompt: "an orange cat",
-                output_format: "png",
-              },
-            ],
-            tool_usage: {
-              image_gen: {
-                input_tokens: 18,
-                output_tokens: 1_056,
-                output_tokens_details: { image_tokens: 1_056 },
-              },
-            },
-          },
-        },
-      ]);
-    }) as unknown as typeof fetch;
-
-    const out = await clientFor(fetchMock).imageGeneration?.({
-      model: "gpt-image-2",
-      prompt: "一只橘猫",
-      kind: "json",
-      n: 2,
-      size: "1024x1024",
-      quality: "medium",
-      output_format: "png",
-    });
-
-    expect(sent).toMatchObject({
-      model: "gpt-6-luna",
-      store: false,
-      stream: true,
-      input: [
-        {
-          type: "message",
-          role: "user",
-          content: [{ type: "input_text", text: "一只橘猫" }],
-        },
-      ],
-      tools: [
-        {
-          type: "image_generation",
-          action: "generate",
-          model: "gpt-image-2",
-          n: 2,
-          size: "1024x1024",
-          quality: "medium",
-          output_format: "png",
-        },
-      ],
-      tool_choice: { type: "image_generation" },
-    });
-    expect(out).toEqual({
-      created: 1_787_932_800,
-      data: [{ b64_json: "aW1hZ2U=", revised_prompt: "an orange cat" }],
-      usage: {
-        input_tokens: 18,
-        output_tokens: 1_056,
-        output_tokens_details: { image_tokens: 1_056 },
-      },
-    });
-  });
-
-  it("uses the configured image controller for both the request and catalog lookup", async () => {
+  ] as const)("sends one native %s with no n=1 or Responses fields", async (action) => {
     const resolveModelInfo = vi.fn();
-    const fetchMock = vi.fn(async () =>
-      sseResponse([
-        {
-          type: "response.completed",
-          response: { output: [{ type: "image_generation_call", result: "aW1hZ2U=" }] },
-        },
-      ]),
-    );
-    const client = createCodexResponsesClient({
-      config: {
-        baseUrl: "https://chatgpt.com/backend-api/codex",
-        getAuthHeader: async () => `Bearer ${jwt("acct")}`,
-        imageControllerModel: "gpt-6-sol",
-        resolveModelInfo,
-      },
-      fetch: fetchMock as typeof fetch,
-    });
-    await client.imageEdit?.({
-      kind: "json",
-      body: {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      expect(url).toBe(
+        "https://chatgpt.com/backend-api/codex/images/" +
+          (action === "edit" ? "edits" : "generations"),
+      );
+      expect(new Headers(init?.headers).get("chatgpt-account-id")).toBe("acct");
+      expect(new Headers(init?.headers).get("accept")).toBe("application/json");
+      expect(JSON.parse(String(init?.body))).toEqual({
         model: "gpt-image-2",
-        prompt: "edit",
-        images: [{ image_url: "data:image/png;base64,AA==" }],
-      },
+        prompt: "paint",
+        size: "1024x1024",
+        quality: "low",
+        ...(action === "edit" ? { images: [{ image_url: "data:image/png;base64,AA==" }] } : {}),
+      });
+      return Response.json({
+        created: 123,
+        model: "gpt-image-2",
+        data: [{ b64_json: "aW1hZ2U=", encrypted_edit_state: "internal", generation_id: "id" }],
+        safety_identifier: "private",
+        usage: { input_tokens: 2, output_tokens: 3 },
+      });
     });
-    const init = (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1];
-    expect(JSON.parse(String(init.body))).toMatchObject({
-      model: "gpt-6-sol",
-      tools: [{ model: "gpt-image-2", action: "edit" }],
+    const client = clientFor(fetchMock as typeof fetch, undefined, resolveModelInfo);
+    const body = {
+      model: "gpt-image-2",
+      prompt: "paint",
+      n: 1,
+      size: "1024x1024",
+      quality: "low",
+      response_format: "b64_json",
+    };
+    const out =
+      action === "edit"
+        ? await client.imageEdit?.({
+            kind: "json",
+            body: { ...body, images: [{ image_url: "data:image/png;base64,AA==" }] },
+          })
+        : await client.imageGeneration?.(body);
+    expect(out).toEqual({
+      created: 123,
+      data: [{ b64_json: "aW1hZ2U=" }],
+      usage: { input_tokens: 2, output_tokens: 3 },
     });
-    expect(resolveModelInfo).toHaveBeenCalledWith("gpt-6-sol");
+    expect(resolveModelInfo).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("preserves URL output and translates multipart images without the Responses wrapper", async () => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      expect(JSON.parse(String(init?.body))).toEqual({
+        model: "gpt-image-2",
+        prompt: "paint",
+        images: [{ image_url: "data:image/png;base64,AQID" }],
+      });
+      return Response.json({
+        created: 123,
+        data: [{ b64_json: "aW1hZ2U=" }],
+        output_format: "png",
+      });
+    });
+    const out = await clientFor(fetchMock as typeof fetch).imageEdit?.({
+      kind: "multipart",
+      fields: [
+        { name: "model", value: "gpt-image-2" },
+        { name: "prompt", value: "paint" },
+        { name: "n", value: "1" },
+        { name: "response_format", value: "url" },
+        {
+          name: "image",
+          value: new Uint8Array([1, 2, 3]),
+          filename: "input.png",
+          contentType: "image/png",
+        },
+      ],
+    });
+    expect(out?.data).toEqual([{ url: "data:image/png;base64,aW1hZ2U=" }]);
+  });
+
+  it("does not retry native failures or expose a partial image list", async () => {
+    for (const response of [
+      Response.json({ error: { message: "busy" } }, { status: 503 }),
+      Response.json({ data: [{ b64_json: "AA==" }, {}] }),
+    ]) {
+      const post = vi.fn(async () => response);
+      await expect(
+        clientFor(post as typeof fetch).imageGeneration?.({
+          model: "gpt-image-2",
+          prompt: "paint",
+        }),
+      ).rejects.toThrow();
+      expect(post).toHaveBeenCalledOnce();
+    }
   });
 
   it.each([
@@ -6123,27 +6073,16 @@ describe("createCodexResponsesClient — Images API bridge", () => {
     ).toThrow();
   });
 
-  it("preserves duplicate image payloads when the upstream returns n > 1", async () => {
-    const fetchMock = vi.fn(async () =>
-      sseResponse([
-        {
-          type: "response.completed",
-          response: {
-            output: [
-              { type: "image_generation_call", result: "same-image" },
-              { type: "image_generation_call", result: "same-image" },
-            ],
-          },
-        },
-      ]),
-    ) as unknown as typeof fetch;
-
-    const out = await clientFor(fetchMock).imageGeneration?.({
+  it("preserves native multi-image results with the explicit count", async () => {
+    const post = vi.fn(async (_url: string, init?: RequestInit) => {
+      expect(JSON.parse(String(init?.body)).n).toBe(2);
+      return Response.json({ data: [{ b64_json: "AA==" }, { b64_json: "AA==" }] });
+    });
+    const out = await clientFor(post as typeof fetch).imageGeneration?.({
       model: "gpt-image-2",
-      prompt: "draw two identical icons",
+      prompt: "two",
       n: 2,
     });
-
     expect(out?.data).toHaveLength(2);
   });
 
@@ -6167,6 +6106,7 @@ describe("createCodexResponsesClient — Images API bridge", () => {
       body: {
         model: "gpt-image-2",
         prompt: "加一顶红帽子",
+        n: 1,
         image: { url: "data:image/png;base64,aW1hZ2U=" },
         mask: { url: "data:image/png;base64,bWFzaw==" },
       },
@@ -6191,6 +6131,7 @@ describe("createCodexResponsesClient — Images API bridge", () => {
       ],
     });
 
+    expect(sent[0]).not.toHaveProperty("tools.0.n");
     expect(sent[0]).toMatchObject({
       input: [
         {

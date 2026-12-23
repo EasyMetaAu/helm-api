@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeCostUsd } from "../catalog/cost.js";
+import { computeCostUsd, resolveCostUsd } from "../catalog/cost.js";
 import { loadRuntimeCatalog } from "../catalog/load.js";
 import { expandLaneChain } from "../lanes/expand-chain.js";
 import { resolveModelAlias } from "../routing/model-alias.js";
@@ -63,6 +63,32 @@ describe("GPT-6.3 Astra", () => {
       expect(cost).toBeCloseTo(expected / 1_000_000, 12);
     }
 
+    for (const [service_tier, factor] of [
+      ["default", 1],
+      ["priority", 2],
+      ["fast", 2],
+      ["batch", 0.5],
+    ] as const) {
+      for (const input_tokens of [272000, 272001]) {
+        const cost = resolveCostUsd(entry?.pricing, {
+          service_tier,
+          usage: {
+            input_tokens,
+            output_tokens: 10,
+            input_tokens_details: {
+              cached_tokens: 100,
+              cache_write_tokens: 50,
+              cache_write_tokens_details: { ttl_30m_tokens: 20, ttl_12h_tokens: 30 },
+            },
+          },
+        });
+        const expected =
+          ((input_tokens - 150) * 8 + 100 * 0.4 + 20 * 10 + 30 * 20) *
+            (input_tokens > 272000 ? 2 : 1) +
+          10 * (input_tokens > 272000 ? 60 : 40);
+        expect(cost).toBeCloseTo((factor * expected) / 1e6, 12);
+      }
+    }
     expect(
       computeCostUsd(entry?.pricing, { promptTokens: 100, serviceTier: "ultrafast" }),
     ).toBeNull();

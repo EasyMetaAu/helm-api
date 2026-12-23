@@ -2092,7 +2092,7 @@ describe("synthesizeOAuthProviders (Stage 3 account pool)", () => {
     }
   });
 
-  it("does not add a hidden ChatGPT image alias to an auto-mode account", async () => {
+  it("supports standalone images for auto-mode ChatGPT accounts regardless of text tool metadata", async () => {
     const variants = [
       { slug: "gpt-5.4-mini", tool: true, lite: false },
       { slug: "gpt-5.4-mini", tool: false, lite: false },
@@ -2140,7 +2140,8 @@ describe("synthesizeOAuthProviders (Stage 3 account pool)", () => {
         { catalog, runInBackground },
       );
       const aliases = (result.providers[0]?.models ?? []).map((model) => model.alias);
-      expect(aliases).not.toContain("openai-codex/gpt-image-2");
+      expect(aliases).toContain("openai-codex/gpt-image-2");
+      expect(result.poolClients.get("openai-codex")?.hasAvailableModel("gpt-image-2")).toBe(true);
     }
   });
 
@@ -2391,6 +2392,7 @@ describe("synthesizeOAuthProviders (Stage 3 account pool)", () => {
       "openai-codex/gpt-5.6-sol",
       "openai-codex/codex-auto-review",
       "openai-codex/gpt-5.6",
+      "openai-codex/gpt-image-2",
     ]);
     await poolClients.get("openai-codex")?.chatCompletion({
       model: "gpt-5.6-sol",
@@ -2944,6 +2946,7 @@ describe("synthesizeOAuthProviders (Stage 3 account pool)", () => {
     expect((result.providers[0]?.models ?? []).map((model) => model.alias)).toEqual([
       "openai-codex/gpt-5.6-sol",
       "openai-codex/gpt-5.6",
+      "openai-codex/gpt-image-2",
     ]);
   });
 

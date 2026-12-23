@@ -1039,8 +1039,14 @@ describe("createOAuthAdmin", () => {
       providerId: "openai-codex",
       account: "default",
     });
-    expect(available).toEqual(["gpt-5.6-sol", "gpt-5.6-luna", "gpt-5.6"]);
-    expect(enabled).toEqual(["gpt-5.6-sol", "codex-auto-review", "gpt-5.6-luna", "gpt-5.6"]);
+    expect(available).toEqual(["gpt-5.6-sol", "gpt-5.6-luna", "gpt-5.6", "gpt-image-2"]);
+    expect(enabled).toEqual([
+      "gpt-5.6-sol",
+      "codex-auto-review",
+      "gpt-5.6-luna",
+      "gpt-5.6",
+      "gpt-image-2",
+    ]);
     expect(canPull).toBe(true);
     expect(modelsMode).toBe("auto");
     expect(accountIdentity).toBe(
@@ -1076,7 +1082,7 @@ describe("createOAuthAdmin", () => {
     await expect(
       admin.listModels({ providerId: "openai-codex", account: "default" }),
     ).resolves.toMatchObject({
-      available: ["gpt-5.6-sol", "gpt-5.6"],
+      available: ["gpt-5.6-sol", "gpt-5.6", "gpt-image-2"],
       enabled: ["gpt-5.6", "codex-auto-review", "gpt-never-entitled"],
       modelsMode: "manual",
       canPull: true,
