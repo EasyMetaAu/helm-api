@@ -575,8 +575,7 @@ function blockedModelMatcher(opts: RouteOptions): BlockedModelMatcher | null {
 
 function filterBlockedModels(chain: string[], opts: RouteOptions): string[] {
   const blocked = blockedModelMatcher(opts);
-  if (blocked === null) return chain;
-  const filtered = chain.filter((alias) => !blocked.matches(alias));
+  const filtered = chain.filter((alias) => !isRetiredOpusModel(alias) && !blocked?.matches(alias));
   return filtered.length === chain.length ? chain : filtered;
 }
 
@@ -701,16 +700,6 @@ async function plan(
   deps: RouteDeps,
   opts: RouteOptions,
 ): Promise<PlanDecision | PlanRejection> {
-  if (isRetiredOpusModel(req.requested_model)) {
-    return {
-      reject: makeHelmError({
-        error_class: "invalid_request",
-        message: "Claude Opus 5.5 is retired. Use claude-opus or claude-opus-5-6.",
-        trace_id: correlationTraceId(req),
-      }),
-      selectedLane: req.requested_model,
-    };
-  }
   if (req.requested_model === JEV_DECISION_LANE) {
     return {
       reject: makeHelmError({
@@ -843,7 +832,11 @@ async function plan(
   if ((explicitEligible || allowedLaneRequested) && hasLane(deps.lanes, req.requested_model)) {
     return explicitLaneDecision(req, deps, opts);
   }
-  const exactModelKnown = explicitEligible ? deps.isKnownModel?.(req.requested_model) : undefined;
+  // A provider prefix can make even an unlisted model look directly routable.
+  // Legacy Opus IDs are client aliases only. Keep the original ID for blocks and audit.
+  const legacyOpus = isRetiredOpusModel(req.requested_model);
+  const exactModelKnown =
+    explicitEligible && !legacyOpus ? deps.isKnownModel?.(req.requested_model) : undefined;
   if (exactModelKnown === true) {
     return explicitModelDecision(req.requested_model);
   }
@@ -852,7 +845,9 @@ async function plan(
   //     exact lanes/models have had priority, an operator map rewrites an inbound
   //     vendor model id (e.g. Claude Code's "claude-opus-4-8") onto a LANE name
   //     or the "auto" sentinel. Boot-validated to a lane or "auto".
-  const aliasTarget = resolveModelAlias(req.requested_model, deps.modelAliases);
+  const aliasTarget =
+    resolveModelAlias(req.requested_model, deps.modelAliases) ??
+    (legacyOpus ? resolveModelAlias("claude-opus-5-5", deps.modelAliases) : null);
   const aliasToAuto = aliasTarget === "auto";
 
   // 0c) Alias -> LANE: a CAP-BOUNDED lane selection, GATED on allow_custom_model.
@@ -939,7 +934,7 @@ async function plan(
   //    downgrade by naming an expensive explicit model OR lane — so suppress
   //    passthrough while degrading and fall through to the forced degrade lane
   //    below (docs/06).
-  if (explicitEligible && !aliasToAuto) {
+  if (explicitEligible && !aliasToAuto && !legacyOpus) {
     const model = req.requested_model;
     // Strict validation when the deployment wired isKnownModel: an unknown name
     // is a client error (invalid_request), NEVER a silent Phase-0 fall-through.

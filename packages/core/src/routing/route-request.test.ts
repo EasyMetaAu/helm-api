@@ -12,6 +12,7 @@ import {
   type ExecuteOutcome,
   type ExecutionPlan,
   type RouteDeps,
+  type RouteOptions,
   routeRequest,
 } from "./route-request.js";
 
@@ -505,20 +506,85 @@ describe("routeRequest — orchestration", () => {
     expect(seen).toEqual(["data: a\n\n", "data: b\n\n", "data: [DONE]\n\n"]);
   });
 
+  const opusDeps = () =>
+    deps({
+      lanes: {
+        ...LANES,
+        "claude-opus": {
+          primary: "anthropic/claude-opus-5-6",
+          fallback: ["anthropic-api/claude-opus-5-6"],
+          constraints: { require_tools: false, require_json: false, require_vision: false },
+        },
+      },
+      modelAliases: { "claude-opus-*": "claude-opus", "claude-*": "balanced" },
+      // A structural provider/model can still be known even after catalog retirement.
+      isKnownModel: () => true,
+    });
+
   it.each([
     "claude-opus-5-5",
     "claude-opus-5-5-20261101",
+    "claude-opus-5.5[1m]",
     "anthropic/claude-opus-5-5",
     "zenmux-anthropic/claude-opus-5.5",
-  ])("rejects retired Opus 5.5 %s before custom or glob routing", async (requested_model) => {
-    const d = {
-      ...deps(),
-      modelAliases: { "claude-opus-*": "claude-opus" },
-      isKnownModel: () => true,
-    };
+    "anthropic.claude-opus-5-5:0",
+    "claude-opus-5-5@20261101",
+    "claude-opus",
+  ])("routes %s through the configured Opus lane and retains client intent", async (requested_model) => {
+    const d = opusDeps();
     const result = await routeRequest(req({ requested_model }), d, { allowCustomModel: true });
-    expect(result.final.status).toBe("error");
-    expect(d.execute).not.toHaveBeenCalled();
+    expect(result.final.status).toBe("ok");
+    expect(result.decision.requested_model).toBe(requested_model);
+    expect(d.execute).toHaveBeenCalledWith(
+      expect.objectContaining({
+        selected_lane: "claude-opus",
+        explicit_model: null,
+        candidate_chain: ["anthropic/claude-opus-5-6", "anthropic-api/claude-opus-5-6"],
+      }),
+      expect.anything(),
+    );
+  });
+
+  it("excludes stale Opus aliases from the chain, including the relay hop", async () => {
+    const d = opusDeps();
+    const lane = d.lanes["claude-opus"];
+    if (!lane) throw new Error("missing Opus fixture");
+    lane.primary = "remote-helm/claude-opus";
+    lane.fallback = ["anthropic-api/claude-opus-5-5"];
+    const result = await routeRequest(
+      req({ requested_model: "remote-helm-anthropic/anthropic/claude-opus-5-5" }),
+      d,
+      { allowCustomModel: true },
+    );
+    expect(result.decision.lane.candidate_chain).toEqual(["remote-helm/claude-opus"]);
+  });
+
+  it("applies the operator's Opus alias, key caps, blocks and budget to legacy names", async () => {
+    const requested_model = "anthropic/claude-opus-5-5";
+    const d = opusDeps();
+    d.modelAliases = { "claude-opus-*": "premium" };
+    const cases: [RouteOptions, string][] = [
+      [{ allowCustomModel: true }, "premium"],
+      [{ allowCustomModel: false }, "coding"],
+      [{ allowCustomModel: true, keyCaps: { allowedLanes: ["balanced"] } }, "balanced"],
+      [
+        { allowCustomModel: true, keyCaps: { allowedLanes: null, degradeLane: "economy" } },
+        "economy",
+      ],
+    ];
+    for (const [options, expected] of cases) {
+      const result = await routeRequest(req({ requested_model }), d, options);
+      expect(result.decision.lane.selected_lane).toBe(expected);
+      expect(result.final.status).toBe("ok");
+    }
+    for (const blockedModels of [[requested_model], ["anthropic*/claude-opus-5-6"]]) {
+      const blocked = opusDeps();
+      await routeRequest(req({ requested_model }), blocked, {
+        allowCustomModel: true,
+        keyCaps: { allowedLanes: null, blockedModels },
+      });
+      expect(blocked.execute).not.toHaveBeenCalled();
+    }
   });
 
   it("explicit passthrough bypasses classify/policy/resolver when allow_custom_model is true", async () => {
