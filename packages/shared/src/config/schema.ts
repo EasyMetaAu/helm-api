@@ -196,6 +196,14 @@ export const ProviderConfigSchema = z
     api_key_env: z.string().min(1).optional(),
     api_key_pool: ApiKeyPoolConfigSchema.optional(),
     media_account_id: z.string().trim().min(1).max(128).optional(),
+    // CLI owns its credentials. Bind a dedicated personal profile to one canvas.
+    dreamina: z
+      .strictObject({
+        profile: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),
+        project_id: z.uuid(),
+        max_credits: z.int().nonnegative(),
+      })
+      .optional(),
     oauth: OAuthCredentialSchema.optional(),
     models: z.array(ProviderModelSchema).default([]),
     // Provider wire protocol for #217 same-protocol serialization decisions.
@@ -212,6 +220,32 @@ export const ProviderConfigSchema = z
     whisperx_max_concurrent: z.number().int().positive().optional(),
   })
   .superRefine((p, ctx) => {
+    if (p.type === "dreamina") {
+      if (
+        !p.dreamina ||
+        !p.media_account_id?.match(/^[1-9][0-9]*$/) ||
+        p.api_key_env ||
+        p.api_key_pool ||
+        p.oauth ||
+        p.base_url ||
+        p.remote_media_fetch ||
+        !p.models.length ||
+        p.models.some((m) => !/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/.test(m.provider_model))
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["dreamina"],
+          message:
+            "Dreamina requires a CLI profile, numeric media_account_id, project, credit limit and model IDs without HTTP credentials",
+        });
+      }
+    } else if (p.dreamina) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["dreamina"],
+        message: "CLI settings require type dreamina",
+      });
+    }
     if (p.whisperx_max_audio_seconds !== undefined && p.type !== "whisperx-asr") {
       ctx.addIssue({
         code: "custom",
@@ -302,7 +336,10 @@ export const ProviderConfigSchema = z
   .refine(
     (p) =>
       (p.api_key_env !== undefined || p.api_key_pool !== undefined) !== (p.oauth !== undefined) ||
-      (isInternalProvider(p) && !p.api_key_env && !p.api_key_pool && !p.oauth),
+      ((p.type === "dreamina" || isInternalProvider(p)) &&
+        !p.api_key_env &&
+        !p.api_key_pool &&
+        !p.oauth),
     {
       message: "provider requires exactly one of `api_key_env` or `oauth`",
       path: ["api_key_env"],

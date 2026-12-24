@@ -1,5 +1,6 @@
 import {
   BAILIAN_VIDEO_QUERY_WINDOW_MS,
+  dreaminaIdentity,
   MINIMAX_VIDEO_QUERY_WINDOW_MS,
   materializeBailianTranscription,
   normalizeBailianTranscription,
@@ -11,6 +12,7 @@ import {
   validateBailianTranscription,
   validateBailianVideo,
   validateDoubaoTranscription,
+  validateDreaminaRequest,
   validateMiniMaxVideo,
 } from "@helm/core";
 import type { ProviderConfig } from "@helm/shared";
@@ -23,6 +25,18 @@ export function nativeMediaProfile(
   kind: "video" | "transcription",
   binding?: { key: string; owner: string | null },
 ): NativeMediaTaskProfile | undefined {
+  if (p.type === "dreamina" && p.dreamina && kind === "video") {
+    const max = p.dreamina.max_credits;
+    return {
+      profile: "dreamina",
+      clientAssignedRequestId: true,
+      endpointIdentity: dreaminaIdentity(p),
+      queryTtlMs: 24 * 60 * 60 * 1000,
+      validate: (body, model) => validateDreaminaRequest("video", { ...body, model }, max),
+      parseCreated: (body) => (typeof body.id === "string" ? body.id : null),
+      normalize: (body) => body,
+    };
+  }
   if (!["bailian-media", "minimax-media", "doubao-speech"].includes(p.type)) return undefined;
   if (p.type === "doubao-speech" && kind !== "transcription") return undefined;
   if (p.type === "minimax-media" && kind === "transcription") return undefined;

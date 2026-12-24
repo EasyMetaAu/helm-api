@@ -22,6 +22,7 @@
     privacyStorageFailed,
   } from '$lib/account-privacy';
   import UpstreamProviderUsage from '$lib/components/UpstreamProviderUsage.svelte';
+  import DreaminaBinding from '$lib/components/DreaminaBinding.svelte';
   import ManagedProviders from '$lib/components/ManagedProviders.svelte';
   import ApiKeyPools from '$lib/components/ApiKeyPools.svelte';
   import OAuthAccountDialogs from '$lib/providers/OAuthAccountDialogs.svelte';
@@ -1294,6 +1295,7 @@
     />
   {/snippet}
   {#snippet primary()}
+    <DreaminaBinding />
     <button type="button" class="btn-primary" onclick={() => providerEditor?.start()}
       >{$t('Add provider')}</button
     >

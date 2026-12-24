@@ -6,6 +6,7 @@ import { registerArkAssetRoutes } from "./ark-assets.js";
 import { registerClassifierRoutes } from "./classifier.js";
 import { registerCleanupRoutes } from "./cleanup.js";
 import type { AdminApiDeps } from "./deps.js";
+import { registerDreaminaAdmin } from "./dreamina.js";
 import { registerKeysRoutes } from "./keys.js";
 import { registerLanesRoutes } from "./lanes.js";
 import { registerMemoryRoutes } from "./memory.js";
@@ -47,6 +48,7 @@ export function registerAdminApi(app: Hono<AppEnv>, deps: AdminApiDeps): void {
       return c.json({ error: { code: "server_overloaded", message: error.message } }, 503);
     }
   });
+  registerDreaminaAdmin(app, deps.dreamina, deps.dreaminaAudit);
   registerLanesRoutes(app, deps);
   registerModelsRoutes(app, deps);
   registerPoliciesRoutes(app, deps);

@@ -36,6 +36,7 @@ import {
   createDistributedKeyedSemaphore,
   createDoubaoAsrClient,
   createDoubaoSpeechClient,
+  createDreaminaClient,
   createGeminiClient,
   createGenericOpenAIResponsesClient,
   createJevDecisionsInvoker,
@@ -215,6 +216,8 @@ import {
 } from "./bailian-realtime.js";
 import { readBuildInfo } from "./build-info.js";
 import { createCodexResponsesWebSocketConnector } from "./codex-responses-websocket.js";
+import { DreaminaConnection } from "./dreamina-connection.js";
+import { dreaminaImageChain, dreaminaVideoPoll, dreaminaVideoTarget } from "./dreamina-media.js";
 import { INTERNAL_API_KEY_ID, mintPrimary, standbyLookup, standbyMode } from "./internal-key.js";
 import { createJsonLogger, type Logger } from "./logging.js";
 import { accountClient, ManagedAccountClients } from "./managed-provider-client.js";
@@ -299,6 +302,7 @@ import { handleBailianAsrChat } from "./routes/bailian-asr-chat.js";
 import { registerChatRoutes } from "./routes/chat.js";
 import { buildClassifyAdapter } from "./routes/classify.js";
 import { registerDecisionsRoute } from "./routes/decisions.js";
+import { registerDreaminaCanvas } from "./routes/dreamina-canvas.js";
 import {
   createAttemptCatalog,
   createExecute,
@@ -1886,6 +1890,10 @@ export function buildProviderClients(
 ): Map<string, ProviderClient> {
   const clients = new Map<string, ProviderClient>();
   for (const p of providers) {
+    if (p.type === "dreamina") {
+      clients.set(p.name, createDreaminaClient(p));
+      continue;
+    }
     const proxy = resolveProviderProxy(p, accountSettings);
     const fastMode = resolveProviderFastMode(p, accountSettings);
     const cred = buildCredential(p, oauthCtx, proxy, timeoutMs);
@@ -2472,9 +2480,15 @@ export async function testStaticProviderKey(
 ): Promise<{ warning?: string }> {
   if (provider.oauth) throw new Error("only static API-key providers can be tested here");
   if (
-    ["ark", "bailian-media", "openai-audio", "deepgram", "doubao-speech", "whisperx-asr"].includes(
-      provider.type,
-    ) ||
+    [
+      "ark",
+      "dreamina",
+      "bailian-media",
+      "openai-audio",
+      "deepgram",
+      "doubao-speech",
+      "whisperx-asr",
+    ].includes(provider.type) ||
     (provider.type === "minimax-media" &&
       !provider.models.some((m) => miniMaxChatModel(m.provider_model)))
   )
@@ -2705,6 +2719,12 @@ export async function buildServer(
   ]);
   await managedProviders.load();
   config.providers = managedProviders.providers();
+  const fixedDreamina = config.providers.find((p) => p.type === "dreamina");
+  const dreamina =
+    !standby && (fixedDreamina || process.env.HELM_DREAMINA_ENABLED === "1")
+      ? new DreaminaConnection(store.config, oauthEncKey ?? undefined, fixedDreamina)
+      : undefined;
+  if (dreamina) await dreamina.provider(); // reject corrupt encrypted bindings at startup
   const transcriptionResultKey = loadEncKeyFromEnv(
     process.env,
     "HELM_TRANSCRIPTION_RESULT_ENC_KEY",
@@ -5504,6 +5524,8 @@ export async function buildServer(
       });
     }
     registerAdminApi(app, {
+      dreamina,
+      dreaminaAudit: (action, status) => logger.log("info", "dreamina.admin", { action, status }),
       arkAssetLibrary: ArkAssetLibrary.fromEnv(process.env),
       arkAssets: new ArkAssetGrants(
         store.config,
@@ -6404,13 +6426,30 @@ export async function buildServer(
     };
   };
 
+  // A manually configured lane/provider always keeps its existing routing.
+  const managedDreamina =
+    !fixedDreamina && dreamina && !config.providers.some((p) => p.name === "dreamina")
+      ? dreamina
+      : undefined;
+  if (dreamina)
+    registerDreaminaCanvas(app, dreamina, {
+      auth: { resolve: resolveIdentity },
+      rateLimiter,
+      concurrencyGate,
+      memoryAdmission: requestBodyMemoryAdmission,
+      log: (event, fields) => logger.log("info", event, fields),
+    });
   registerImagesRoute(app, {
+    registry: responsesRegistry,
     imageRequestTimeoutMs: config.runtime.image_request_timeout_ms,
     memoryAdmission: requestBodyMemoryAdmission,
     rateLimiter,
     concurrencyGate,
     auth: { resolve: resolveIdentity },
-    resolveImageChain,
+    resolveImageChain: async (model: string, fast?: boolean) =>
+      managedDreamina && model === "dreamina-image" && !Object.hasOwn(lanes, model)
+        ? dreaminaImageChain(managedDreamina)
+        : resolveImageChain(model, fast),
     breaker,
     costOf: (alias, body) => {
       const target = registry.resolve(alias);
@@ -6439,6 +6478,7 @@ export async function buildServer(
     // Per-key usage-budget enforcement — the SAME gate + settle the chat face uses, so
     // image spend is capped (reject) and counted (settle) like every other request.
     budgetGate,
+    reserveRequest,
     settleBudget: settleKeyBudget,
     record: {
       telemetry,
@@ -6539,9 +6579,9 @@ export async function buildServer(
         providerAccount:
           binding?.owner ?? (nativeTask ? (configuredProvider?.media_account_id ?? null) : null),
         client: {
-          create: async (body, signal, onAccountSelected) => {
+          create: async (body, signal, onAccountSelected, providerRequestId) => {
             const call = await withServingAccountCapture(() =>
-              create(body, { signal, onAccountSelected }),
+              create(body, { signal, onAccountSelected, providerRequestId }),
             );
             if (call.servingAccount?.providerId === providerName) {
               target.providerAccount = call.servingAccount.account;
@@ -6575,7 +6615,7 @@ export async function buildServer(
           config.providers.some(
             (p) =>
               p.name === target.value.providerName &&
-              ["ark", "bailian-media", "minimax-media"].includes(p.type),
+              ["ark", "dreamina", "bailian-media", "minimax-media"].includes(p.type),
           )
         );
       });
@@ -6586,6 +6626,7 @@ export async function buildServer(
     concurrencyGate,
     memoryAdmission: requestBodyMemoryAdmission,
     budgetGate,
+    reserveRequest,
     settleBudget: settleKeyBudget,
     mediaPricing: (alias) => catalog.get(alias)?.pricing.media,
     record: {
@@ -6599,10 +6640,17 @@ export async function buildServer(
     },
     log: (event, fields) => logger.log("info", event, fields),
     resolver: {
-      create: async (body, _identity, operation) =>
-        typeof body.model === "string" ? resolveVideoTarget(body.model, operation, body) : null,
+      create: async (body, _identity, operation) => {
+        if (managedDreamina && body.model === "dreamina-video" && !Object.hasOwn(lanes, body.model))
+          return dreaminaVideoTarget(managedDreamina);
+        return typeof body.model === "string"
+          ? resolveVideoTarget(body.model, operation, body)
+          : null;
+      },
       poll: async (record) => {
         if (!record.providerName) return null;
+        if (managedDreamina && record.providerName === "dreamina")
+          return dreaminaVideoPoll(managedDreamina);
         const binding = boundProvider(
           record.providerName,
           record.providerModel ?? undefined,

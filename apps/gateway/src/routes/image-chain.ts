@@ -1,5 +1,5 @@
 import type { CircuitBreaker, NativeImageCost, ProviderClient } from "@helm/core";
-import { ArkMediaError } from "@helm/core";
+import { ArkMediaError, DreaminaError } from "@helm/core";
 import { ERROR_CLASS_HTTP_STATUS, type ProviderAttempt } from "@helm/shared";
 import {
   CONCURRENCY_LEASE_LOST_REASON,
@@ -199,6 +199,36 @@ export async function runImageChain(
       }
       // Ark transport knows whether the write was rejected, never sent, or has
       // an uncertain result. Handle it before generic OpenAI shape heuristics.
+      if (err instanceof DreaminaError) {
+        const errorClass =
+          err.status < 500
+            ? "invalid_request"
+            : err.code === "outcome_unknown"
+              ? "outcome_unknown"
+              : "upstream_error";
+        if (err.status >= 500) breaker.recordFailure(target.alias);
+        else releaseProbeLock();
+        attempts.push({
+          alias: target.alias,
+          skipped: false,
+          skip_reason: null,
+          status: "error",
+          error_class: errorClass,
+          latency_ms: Date.now() - started,
+          cost_usd: null,
+          error_detail: null,
+        });
+        return {
+          ok: false,
+          errorClass,
+          errorCode: err.code,
+          httpStatus: err.status,
+          message: err.message,
+          providerRaw: null,
+          aborted: false,
+          attempts,
+        };
+      }
       if (err instanceof ArkMediaError) {
         const rejected = err.outcome === "rejected";
         const unknown = err.outcome === "unknown";

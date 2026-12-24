@@ -54,10 +54,12 @@ import type { MessagesIdentity } from "./messages.js";
 import {
   callerTranscriptionOperationId,
   createNativeMediaTask,
+  dreaminaOperationPattern,
   type NativeMediaTaskProfile,
   pollNativeMediaTask,
   readNativeMediaOperation,
   recoverNativeMediaOperation,
+  scopedOperationId,
   transcriptionJobOperationPattern,
 } from "./native-media-tasks.js";
 import {
@@ -121,6 +123,7 @@ export interface VideosRouteDeps {
   rateLimiter?: GeminiRateLimiterPort;
   concurrencyGate?: ConcurrencyGatePort;
   memoryAdmission?: BodyMemoryAdmission;
+  reserveRequest?: (keyId: string, caps: BudgetCaps, nowMs: number) => Promise<boolean>;
   budgetGate?: { check(probe: BudgetProbe): Promise<BudgetCheckResult> };
   settleBudget?: (
     keyId: string,
@@ -273,9 +276,9 @@ function buildVideoDecision(input: {
   };
 }
 
-async function admit(
+export async function admitMedia(
   c: Context<AppEnv>,
-  deps: VideosRouteDeps,
+  deps: Pick<VideosRouteDeps, "rateLimiter" | "concurrencyGate">,
   identity: MessagesIdentity,
 ): Promise<Response | null> {
   if (deps.rateLimiter !== undefined) {
@@ -357,7 +360,7 @@ export function registerMediaTaskRoutes(
       return errorJson(c, 401, "missing or invalid API key", "invalid_api_key");
     const denied = clientPolicyRejection(c, identity);
     if (denied) return denied;
-    const callerOperation =
+    let callerOperation =
       kind === "transcription" ? c.req.header("X-Helm-Transcription-Operation") : undefined;
     if (callerOperation !== undefined && !transcriptionJobOperationPattern.test(callerOperation))
       return errorJson(c, 400, "invalid transcription operation ID", "invalid_request");
@@ -368,7 +371,7 @@ export function registerMediaTaskRoutes(
     const helmRequestId = c.get("request_id") ?? crypto.randomUUID();
     const traceId = c.get("trace_id") ?? helmRequestId;
     const keyPrefix = typeof identity.keyPrefix === "string" ? identity.keyPrefix : null;
-    const admission = await admit(c, deps, identity);
+    const admission = await admitMedia(c, deps, identity);
     if (admission !== null) return admission;
 
     let body: Record<string, unknown>;
@@ -430,6 +433,16 @@ export function registerMediaTaskRoutes(
     if ((knownArkModels.has(requestedModel) || kind === "three-d") && !isArk)
       return errorJson(c, 503, "Ark media provider is unavailable", "provider_unavailable");
     if (target.nativeTask) {
+      if (target.nativeTask.profile === "dreamina") {
+        callerOperation = c.req.header("Idempotency-Key");
+        if (!callerOperation || !dreaminaOperationPattern.test(callerOperation))
+          return errorJson(
+            c,
+            400,
+            "Dreamina requires a UUID v4 Idempotency-Key",
+            "invalid_request",
+          );
+      }
       if (target.laneName === undefined && identity.caps?.allowCustomModel !== true)
         return errorJson(c, 403, "direct media model is unavailable", "model_not_found");
       if (operation !== "generation")
@@ -552,7 +565,11 @@ export function registerMediaTaskRoutes(
         "a recoverable transcription operation ID is required",
         "invalid_request",
       );
-    if (deps.budgetGate !== undefined && identity.caps?.budget !== undefined) {
+    if (
+      target.nativeTask?.profile !== "dreamina" &&
+      deps.budgetGate !== undefined &&
+      identity.caps?.budget !== undefined
+    ) {
       const budget = await deps.budgetGate.check({
         keyId: identity.keyId,
         caps: identity.caps.budget,
@@ -567,7 +584,7 @@ export function registerMediaTaskRoutes(
     const now = deps.now ?? Date.now;
     const startedAt = now();
     const upstreamBody = isArk || isNative ? body : normalizeVideoCreateBody(body, operation);
-    const omitContent = kind === "transcription";
+    const omitContent = kind === "transcription" || target.nativeTask?.profile === "dreamina";
     const upstreamRequestJson = omitContent
       ? null
       : JSON.stringify({ ...upstreamBody, model: target.providerModel });
@@ -790,7 +807,7 @@ export function registerMediaTaskRoutes(
     if (!identity) return errorJson(c, 401, "missing or invalid API key", "invalid_api_key");
     const denied = clientPolicyRejection(c, identity);
     if (denied) return denied;
-    const admission = await admit(c, deps, identity);
+    const admission = await admitMedia(c, deps, identity);
     if (admission) return admission;
     const id = c.req.param("operationId");
     const storageId =
@@ -800,6 +817,12 @@ export function registerMediaTaskRoutes(
     let record: ResponsesRegistryRecord | null;
     try {
       record = await deps.registry.get(`${kind}-create:${storageId}`, identity);
+      if (!record && kind === "video" && dreaminaOperationPattern.test(id)) {
+        record = await deps.registry.get(
+          `video-create:${scopedOperationId("dreamina-video", id, identity)}`,
+          identity,
+        );
+      }
     } catch {
       return errorJson(c, 503, "operation registry unavailable", "registry_unavailable");
     }
@@ -845,7 +868,7 @@ export function registerMediaTaskRoutes(
       return errorJson(c, 401, "missing or invalid API key", "invalid_api_key");
     const denied = clientPolicyRejection(c, identity);
     if (denied) return denied;
-    const admission = await admit(c, deps, identity);
+    const admission = await admitMedia(c, deps, identity);
     if (admission !== null) return admission;
 
     const requestId = c.req.param("requestId");

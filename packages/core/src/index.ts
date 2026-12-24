@@ -557,6 +557,7 @@ export { CodexCapacityRetryExhaustedError } from "./provider/codex-capacity.js";
 export { type NativeDecisionsPayload, postDecisions } from "./provider/decisions-transport.js";
 export * from "./provider/doubao-asr.js";
 export * from "./provider/doubao-speech.js";
+export * from "./provider/dreamina.js";
 export type { EnvironmentTimezoneResolver } from "./provider/environment-timezone.js";
 export {
   type ChunkClass,

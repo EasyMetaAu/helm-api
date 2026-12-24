@@ -24,7 +24,7 @@ function record(responseId: string, createdAt: number): ResponsesRegistryRecord 
 }
 
 async function verify(store: ResponsesRegistryStore): Promise<void> {
-  for (const kind of ["video", "three-d", "transcription"]) {
+  for (const kind of ["video", "three-d", "transcription", "dreamina-image"]) {
     await store.insertIfAbsent({
       ...record(`${kind}:paid`, 1),
       selectedLane: kind,
@@ -64,7 +64,7 @@ async function verify(store: ResponsesRegistryStore): Promise<void> {
   await expect(
     store.getOwnedLive({ responseId: "resp_3", ...identity, nowMs: 10_000 }),
   ).resolves.toBeNull();
-  for (const kind of ["video", "three-d", "transcription"]) {
+  for (const kind of ["video", "three-d", "transcription", "dreamina-image"]) {
     for (const responseId of [`${kind}:paid`, `${kind}-create:pending`]) {
       await expect(
         store.getOwnedLive({ responseId, ...identity, nowMs: 6 * 86400000 }),
@@ -72,7 +72,7 @@ async function verify(store: ResponsesRegistryStore): Promise<void> {
     }
   }
   await store.prune({ nowMs: 7 * 86400000, maxEntries: 2, limit: 1000 });
-  for (const kind of ["video", "three-d", "transcription"]) {
+  for (const kind of ["video", "three-d", "transcription", "dreamina-image"]) {
     await expect(
       store.getOwnedLive({ responseId: `${kind}:paid`, ...identity, nowMs: 7 * 86400000 }),
     ).resolves.toBeNull();

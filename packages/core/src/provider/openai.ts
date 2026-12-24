@@ -228,6 +228,8 @@ export interface ProviderClient {
   transcriptionRetrieve?(id: string, opts?: ProviderCallOptions): Promise<Record<string, unknown>>;
   /** Dedicated media transport: never eligible for conversational execution. */
   mediaOnly?: boolean;
+  /** CLI account binding and read-only recovery for synchronous image calls. */
+  dreamina?: import("./dreamina.js").DreaminaBinding;
   /** Mixed providers restrict conversational dispatch to their configured text models. */
   chatModels?: ReadonlySet<string>;
   nativeProtocolProfile?: NativeProtocolProfile;

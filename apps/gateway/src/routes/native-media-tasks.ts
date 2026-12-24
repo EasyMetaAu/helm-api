@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
   createBlockedModelMatcher,
+  DreaminaError,
   type ResponsesRegistryRecord,
   SpeechAccountingError,
   UpstreamError,
@@ -39,7 +40,7 @@ const ResultSchema = z.strictObject({
   artifact_expires_at: z.number().int().nonnegative().optional(),
 });
 export interface NativeMediaTaskProfile {
-  profile: "bailian" | "minimax" | "doubao";
+  profile: MediaTaskBinding["profile"];
   clientAssignedRequestId?: boolean;
   endpointIdentity: string;
   queryTtlMs: number;
@@ -143,11 +144,44 @@ export const transcriptionJobOperationPattern =
   /^asr_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 export function callerTranscriptionOperationId(id: string, identity: MessagesIdentity): string {
+  return scopedOperationId("transcription-job", id, identity);
+}
+export const dreaminaOperationPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+export function scopedOperationId(
+  scope: "transcription-job" | "dreamina-image" | "dreamina-video",
+  id: string,
+  identity: MessagesIdentity,
+) {
   const hex = createHash("sha256")
-    .update(JSON.stringify(["transcription-job", identity.accountId, identity.keyId, id]))
+    .update(JSON.stringify([scope, identity.accountId, identity.keyId, id]))
     .digest("hex");
   const variant = ((Number.parseInt(hex.charAt(16), 16) & 3) | 8).toString(16);
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+// A lost CLI response can still mean a paid submission. Charge one request on
+// admission, never on recovery. The shared gate reserves fixed weeks itself.
+export async function reserveDreaminaBudget(
+  deps: Pick<VideosRouteDeps, "budgetGate" | "reserveRequest">,
+  identity: MessagesIdentity,
+  nowMs: number,
+): Promise<void> {
+  const caps = identity.caps?.budget;
+  if (!caps) return;
+  const keyId = identity.keyId;
+  try {
+    if (!deps.budgetGate) throw new Error("budget gate unavailable");
+    const check = await deps.budgetGate.check({ keyId, caps, nowMs });
+    if (!check.overBudget) {
+      if (caps.weeklyAnchor != null || caps.requests == null) return;
+      if (!deps.reserveRequest) throw new Error("budget reservation unavailable");
+      if (await deps.reserveRequest(keyId, caps, nowMs)) return;
+    }
+  } catch {
+    throw new DreaminaError("provider_unavailable", "not_sent");
+  }
+  throw new DreaminaError("budget_exceeded", "not_sent");
 }
 
 export async function createNativeMediaTask(
@@ -178,7 +212,11 @@ export async function createNativeMediaTask(
   const now = deps.now ?? Date.now;
   const startedAt = now();
   const operationId = callerOperation
-    ? callerTranscriptionOperationId(callerOperation, identity)
+    ? scopedOperationId(
+        kind === "video" ? "dreamina-video" : "transcription-job",
+        callerOperation,
+        identity,
+      )
     : randomUUID();
   const receipt = callerOperation ?? operationId;
   const accounting = deps.transcriptionAccounting;
@@ -222,9 +260,11 @@ export async function createNativeMediaTask(
   };
   try {
     if (!(await deps.registry.putIfAbsent(reservation)))
-      return callerOperation
-        ? error(c, 503, "outcome_unknown", receipt)
-        : error(c, 503, "registry_unavailable");
+      return profile.profile === "dreamina"
+        ? error(c, 409, "idempotency_conflict", receipt)
+        : callerOperation
+          ? error(c, 503, "outcome_unknown", receipt)
+          : error(c, 503, "registry_unavailable");
   } catch {
     return error(c, 503, "registry_unavailable");
   }
@@ -274,6 +314,7 @@ export async function createNativeMediaTask(
   }
   let upstreamId: string | null = profile.clientAssignedRequestId ? operationId : null;
   try {
+    if (profile.profile === "dreamina") await reserveDreaminaBudget(deps, identity, startedAt);
     const raw = await target.client.create(
       { ...body, model: target.providerModel },
       requestSignal(c),
@@ -282,7 +323,7 @@ export async function createNativeMediaTask(
     );
     const returnedId = profile.parseCreated(raw);
     if (profile.clientAssignedRequestId && returnedId !== operationId)
-      throw new Error("ASR request identity mismatch");
+      throw new Error("media request identity mismatch");
     upstreamId = returnedId;
     if (!upstreamId || upstreamId.length > 1024) throw new Error("invalid accepted task");
     binding.upstreamId = upstreamId;
@@ -297,7 +338,7 @@ export async function createNativeMediaTask(
     });
     if (!mapped) throw new Error("task binding unavailable");
     await recordStart("ok", null, raw);
-    if (deps.settleBudget && identity.caps?.budget) {
+    if (profile.profile !== "dreamina" && deps.settleBudget && identity.caps?.budget) {
       try {
         await deps.settleBudget(
           identity.keyId,
@@ -362,6 +403,7 @@ export async function createNativeMediaTask(
       null,
       detail,
     );
+    if (cause instanceof DreaminaError) return error(c, cause.status, cause.code, receipt);
     return error(
       c,
       rejected ? 400 : 503,
@@ -490,6 +532,7 @@ export async function pollNativeMediaTask(
     } catch {
       deps.log?.("media.task_state_update_failed", { request_id: requestId });
     }
+    if (binding.profile === "dreamina") c.header("Cache-Control", "no-store");
     return c.json({ request_id: requestId, ...result });
   } catch (cause) {
     await recordFailure(cause);

@@ -5,6 +5,12 @@
 >
 > **体积控制规则（必须遵守）**：本文件只保留**最近 10 条**可追踪记录。完整原文可经 git history 回溯。
 
+## 2026-12-24 · 即梦 CLI 媒体通道与后台授权（docs/04、06、07、10、11）
+
+- [可选镜像与接入说明](docs/dreamina-cli-docker.md)基于 Helm 0.30.178 AMD64，内置中国版 CLI 1.6.1 和 Node 的可信根证书。提供商页可通过官方设备授权绑定个人画布。CLI 自行保存登录态，Helm 加密保存绑定设置。保留 YAML 模式，默认发行镜像不启用此功能。
+- 图片和视频使用现有媒体 API。管理员扩展 API 直接提供 75 项命令，7 项由登录或确认流程代管。禁用桌面私有协议、全局切换、需要浏览器或本地恢复路径的操作。敏感请求不持久化正文或令牌。
+- 写入前登记幂等键。图片和视频在首次提交前预留一次请求额度，拒绝超额降级，超时恢复时不重复计数。正式镜像单独挂载校验过的 CLI、证书和持久化主目录。需积分的命令同时检查请求和服务端上限，不用美元估算积分。默认上限为 0。临时容器通过真实设备授权、绑定和只读查询。未实际扣费、生成或删除素材。
+
 ## 2026-12-23 · 自动刷新只换数据，不重画页面（docs/08、11、Portal，v0.30.178）
 
 - **记忆空间页**：刷新时重读已经滚动加载的全部事实和当前总结，读完再原地替换，不清空、不出占位、不丢滚动位置。事实编辑框打开时暂不更换事实列表，避免关掉弹窗或丢掉正在输入的内容。刷新失败时保留旧总结并提示。离开页面后才返回的旧结果会被丢弃。
@@ -81,24 +87,11 @@ Store 契约按遥测、记忆和其余接口拆成三个文件，两种数据�
 
 请求列表和 Portal 记忆页按已经浏览的深度取数。每次请求最多读取 200 条请求记录或 100 条记忆，超过上限就分批读取，全部成功后一起更新。列表越长，单次刷新需要的读取次数越多。切换筛选条件仍会重新加载，旧响应不能覆盖新筛选。定时刷新不显示旋转图标，手动点击保留反馈。
 
-## 2026-12-23 · Portal 与 Admin 界面一致（PR 2：把分叉的组件合并进 `@helm/ui`，连接页对齐；docs/Portal）
-
-PR 1 之后两个应用里还各有一份的组件，现在都只剩 `packages/ui` 里的一份：请求详情整页（`RequestDetailView`）、`Modal`（不再有适配层，两端直接用 `@helm/ui` 的 `Modal` 并传 `closeLabel`）、JSON / 流式 / 文本 / 图片查看器、对话视图、用量小部件（`RangeBar`、`RangeFilter`、`DayRangePicker`、`RefreshControl`、`ModelDonut`、`TokenTrendChart`）、`CostBreakdown`、`TokenUsage`、`RoutingSummary`、`DecisionChain`，以及 `format`、`sse`、`imageData`、`conversation`、`attempt-codes`、`deep-equal` 这些纯函数。Admin 的 `RequestsTable`、`TokensCell` 和只剩它们在用的 `.req-*` 样式已删除（共用请求行早已取代它们）。Admin 的页面看起来不变。
-
-决定与偏离：
-- **语言桥**：`@helm/ui` 不能 import 应用的 `$lib`，所以新增 `packages/ui/src/lib/env.ts`（`t`、`locale` 两个 store 加 `bindUiEnv`）；两个应用在 `i18n/index.ts` 里各绑定一次。移进去的组件仍写 `$t('英文原句')`。纯函数用子路径 `@helm/ui/lib/*` 导入——Portal 的 `src/lib` 测试跑在根目录的 node 项目里，没有 svelte 插件，不能 import `@helm/ui` 的入口。
-- **应用差异走参数，不走 `if admin`**：账号怎么命名（Admin 显示真实账号，Portal 只显示 `Account 1` 这类化名）、枚举值的说法、客户端名称、链接，由 `deps`（`DetailDeps`）传入，两端各有一个很小的 `request-detail-deps.ts`；Retry（Admin，可改请求体）与 Replay（Portal，带确认）是 `action` / `dialogs` 两个 snippet，记忆痕迹是 `memoryTrace` snippet；上一条 / 下一条是 `neighborsLoader`。`ReplayDialog` 与 `RetryDialog` 行为不同，所以仍各留在应用里。
-- **小行为变化**：`RoutingSummary` 的标题现在带 `title` 提示，内容来自 `naming.title`（Admin 在隐私关闭时能悬停看到供应商和账号；Portal 的提示是化名对应的账号串）。`RefreshControl` 新增 `storageKey` / `legacyStorageKeys`（Admin 与 Portal 各自保留原来的存储键）；`RangeFilter` / `RangeBar` 的值类型放宽成 `string`。
-- **守卫**：`apps/portal/src/lib/shared-components.test.ts` 在 Portal 或 Admin 重新出现任何一个已搬走组件或纯函数的本地副本时失败；`scripts/i18n-workflow.test.ts` 新增检查：`packages/ui` 里 `$t('…')` 的每个原句必须在两个应用里能被提取器看到（`extraction-anchors.svelte`）且七种语言都有译文——否则 `i18n:sync` 会把只在共用组件里用到的键清掉。`@helm/ui` 里再加新的 `$t('…')` 时，要在两个应用的 anchors 里补一行。
-- **连接页**（目标 F）：新增共用 `CodeBlock`（代码、复制按钮、已复制状态），Admin 的两个连接对话框和 Portal 的连接页都用它；选中的客户端卡片用 Admin 的选中样式并多一个「已选中」字样（不靠黑色边框）。MCP 的子标签仍是 `tab-btn`，没有改成 `Segmented`。
-- **依赖**：`@helm/ui` 现在依赖 `layerchart`（图表组件搬进来了）。`pnpm-lock.yaml` 只手工加了 `packages/ui` 导入项下的三行，没有让 `pnpm add` 重写整份锁（它会改一批 jiti peer 变体）；`pnpm install --frozen-lockfile` 通过。
-- **`packages/ui` 类型检查**：搬进来的组件让 `svelte-check` 把另一份 vite 类型也读进来，`vitest.config.ts` 里 `plugins` 会报两套 `Plugin` 类型不兼容；因此把 `vitest.config.ts` 从 `packages/ui/tsconfig.json` 的 `include` 里拿掉（配置文件不是产品代码，测试仍照常运行）。
-- **没做**：记忆对话框（`AddFactDialog`、`EditFactDialog`、`EditReflectionDialog`）两边行为不同，仍各一份；`BudgetMeter` 只有 Portal 用；`LocaleSwitcher` / `Logo` / `KeyMenu` 没有对应物。
-
 ---
 
 ## 更早历史总览
 
+2026-12-23 · Portal 与 Admin 界面一致（PR 2）将请求详情、弹窗、通用图表和连接页代码块归入 `@helm/ui`，各应用传入账号显示和本地化规则，保留防重复检查。
 2026-12-23 · Portal 与 Admin 界面一致（PR 1）：外壳、请求行、对话框和提示行只在 `@helm/ui` 留一份，应用只做数据映射和文案；Portal 登录页复刻网关渲染的 Admin 登录页；我的密钥是 Admin 密钥页的只读版；`shared-components.test.ts` 防止旧副本回流。
 2026-12-23 · 会话分段滚动保留，按磁盘余量和写入压力清理，临时接流沿用内部权限。
 2026-12-22 · 可追溯记忆保留写入来源和版本，SQLite v63、PostgreSQL v62 的升级与恢复见 [操作说明](docs/memory-evidence-guide.zh-CN.md)。请求列表和详情按脱敏的客户端枚举展示来源，旧记录保留 unknown。此前将 Admin 总览、供应商用量和请求详情改为画布与卡片布局，Portal 同步调整。

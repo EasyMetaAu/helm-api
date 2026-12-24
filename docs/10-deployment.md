@@ -50,6 +50,8 @@ only**, never a plaintext key (Principle 7). Operators override the defaults by
 mounting their own directory at `/app/config`. The built admin and portal SPAs are
 also copied into the runtime image at `apps/admin/build` and `apps/portal/build`.
 
+For the optional Linux AMD64 image with Dreamina CLI and dedicated image and video lanes, see the [Dreamina provider guide](dreamina-cli-docker.md) (Chinese).
+
 ### docker-compose
 
 A `docker-compose.yml` is provided. The shortest first install is:

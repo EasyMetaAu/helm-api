@@ -1,0 +1,42 @@
+# Opt-in only. Merge these sections into providers.yaml, lanes.yaml and
+# capabilities.yaml as described in docs/dreamina-cli-docker.md.
+# Replace the sample account, project and video ID before use.
+providers:
+  - name: dreamina
+    type: dreamina
+    media_account_id: "1234567890123456789"
+    dreamina:
+      profile: helm
+      project_id: 11111111-1111-4111-8111-111111111111
+      max_credits: 0
+    models:
+      - alias: dreamina/image
+        provider_model: seedream_5.5
+      - alias: dreamina/video
+        provider_model: replace_with_video_model_id
+lanes:
+  dreamina-image:
+    purpose: Dreamina text to image
+    primary: dreamina/image
+    fallback: []
+  dreamina-video:
+    purpose: Dreamina text to video
+    primary: dreamina/video
+    fallback: []
+capabilities:
+  dreamina/image:
+    outputImage: true
+    supportsStreaming: false
+    supportsVision: false
+    supportsTools: false
+    jsonOutput: none
+    maxContextTokens: 0
+    maxOutputTokens: null
+  dreamina/video:
+    outputVideo: true
+    supportsStreaming: false
+    supportsVision: false
+    supportsTools: false
+    jsonOutput: none
+    maxContextTokens: 0
+    maxOutputTokens: null
