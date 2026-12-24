@@ -1,0 +1,30 @@
+# The published Helm 0.30.178 manifest is linux/amd64 only.
+FROM --platform=linux/amd64 ghcr.io/easymetaau/helm-api:0.30.178@sha256:a3fb0b5bb8afa469fd9eaf8c954087e3f9561d53bb5e424d974362cb41978666 AS helm-amd64
+
+# Pin the executable to the vendor's payload.sha256. No installer or local files.
+ADD --checksum=sha256:5364c4141dce9e8d22e2c438b1c0e885e3d7f272a7c3aeb04a0f9293869f312c --chmod=0755 https://jimeng.jianying.com/canvas-cli/install/1_6_1_636510180/dreamina-canvas_linux_amd64 /usr/local/bin/dreamina-canvas
+
+# The three local TypeScript builds use the release's unchanged dependencies.
+# Copy through pnpm's existing symlinks, retaining the prebuilt Linux addons.
+USER root
+RUN --mount=type=bind,target=/build \
+    set -eu; \
+    test -f /build/packages/core/dist/provider/dreamina.js; \
+    test -f /build/apps/gateway/dist/dreamina-canvas.js; \
+    test -f /build/apps/admin/build/index.html; \
+    mkdir -p /etc/ssl/certs; \
+    node -e 'process.stdout.write(require("node:tls").rootCertificates.join("\n"))' > /etc/ssl/certs/ca-certificates.crt; \
+    rm -rf /app/apps/admin/build; \
+    cp -R /build/apps/admin/build /app/apps/admin/build; \
+    chmod -R a+rX /app/apps/admin/build; \
+    for package in shared core; do \
+      cp -R /build/packages/$package/dist/. /app/node_modules/@helm/$package/dist/; \
+      chmod -R a+rX /app/node_modules/@helm/$package/dist; \
+    done; \
+    cp -R /build/apps/gateway/dist/. /app/dist/; \
+    chmod -R a+rX /app/dist
+COPY --chmod=0644 config/dreamina.example.yaml /app/config/dreamina.example.yaml
+USER helm
+ARG HELM_GIT_SHA=local
+ARG HELM_BUILT_AT=unknown
+ENV HELM_DREAMINA_ENABLED=1 HELM_VERSION=0.30.178-dreamina-canvas HELM_GIT_SHA=$HELM_GIT_SHA HELM_BUILT_AT=$HELM_BUILT_AT

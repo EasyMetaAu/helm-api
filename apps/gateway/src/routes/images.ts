@@ -1,14 +1,17 @@
+import { createHash } from "node:crypto";
 import {
   type BudgetCaps,
   type BudgetCheckResult,
   type BudgetProbe,
   type CircuitBreaker,
   createBlockedModelMatcher,
+  DreaminaError,
   type ImageEditInput,
   type NativeImageCost,
   priceArkImage,
   priceMiniMaxImage,
   priceQwenImage,
+  validateDreaminaRequest,
 } from "@helm/core";
 import {
   ArkImageGenerationRequestSchema,
@@ -31,6 +34,7 @@ import { clientPolicyRejection } from "../middleware/client-policy.js";
 import { type ConcurrencyGatePort, concurrencyReleaseGuard } from "../middleware/concurrency.js";
 import { estimateRequestTokens } from "../middleware/estimate-tokens.js";
 import { requestSignal, requestTimedOut } from "../middleware/limits.js";
+import type { AtomicResponsesRegistryPort } from "../responses-registry.js";
 import {
   type BodyMemoryAdmission,
   memoryAdmissionReleaseGuard,
@@ -47,7 +51,13 @@ import {
 } from "./image-chain.js";
 import { buildImageDecision, numField } from "./image-telemetry.js";
 import { geminiImageUsageBody } from "./image-usage.js";
+import { MEDIA_TASK_RETENTION_MS } from "./media-task-binding.js";
 import type { MessagesIdentity } from "./messages.js";
+import {
+  dreaminaOperationPattern,
+  reserveDreaminaBudget,
+  scopedOperationId,
+} from "./native-media-tasks.js";
 import {
   captureEnabled,
   type RecordServedDeps,
@@ -63,6 +73,7 @@ import {
 // upstream wire call stays in core.
 
 export interface ImagesRouteDeps {
+  registry?: AtomicResponsesRegistryPort;
   imageRequestTimeoutMs?: number;
   rateLimiter?: GeminiRateLimiterPort;
   concurrencyGate?: ConcurrencyGatePort;
@@ -73,7 +84,9 @@ export interface ImagesRouteDeps {
    *  Both upstream KINDS ride through: `openai` → OpenAI Images API
    *  (client.imageGeneration); `gemini` → generateContent (client.nativePassthrough;
    *  the route translates the images request ↔ generateContent, inlineData ↔ b64_json). */
-  resolveImageChain: ResolveImageChain;
+  resolveImageChain:
+    | ResolveImageChain
+    | ((...args: Parameters<ResolveImageChain>) => Promise<ReturnType<ResolveImageChain>>);
   /** Per-alias circuit breaker — the SAME instance the chat executor uses, so an image
    *  provider's health is one shared view across the chat + image faces. */
   breaker: CircuitBreaker;
@@ -92,6 +105,7 @@ export interface ImagesRouteDeps {
   ): void;
   /** Per-key usage-budget gate + settle (docs/06) — the SAME instances the chat face
    *  uses. Omitted = no budget enforcement (test doubles). */
+  reserveRequest?: (keyId: string, caps: BudgetCaps, nowMs: number) => Promise<boolean>;
   budgetGate?: { check(probe: BudgetProbe): Promise<BudgetCheckResult> };
   settleBudget?: (
     keyId: string,
@@ -380,8 +394,8 @@ export function registerImagesRoute(app: Hono<AppEnv>, deps: ImagesRouteDeps): v
     const optimize = generationBody?.optimize_prompt_options;
     const chain =
       optimize && typeof optimize === "object" && "mode" in optimize && optimize.mode === "fast"
-        ? deps.resolveImageChain(model, true)
-        : deps.resolveImageChain(model);
+        ? await deps.resolveImageChain(model, true)
+        : await deps.resolveImageChain(model);
     if (!chain.ok) {
       return chain.status === 404
         ? errorJson(
@@ -421,7 +435,9 @@ export function registerImagesRoute(app: Hono<AppEnv>, deps: ImagesRouteDeps): v
         model.includes("/") ||
         chain.targets.some(
           (target) =>
-            isArkImageModel(target.providerModel) || isMiniMaxImageModel(target.providerModel),
+            target.client.dreamina !== undefined ||
+            isArkImageModel(target.providerModel) ||
+            isMiniMaxImageModel(target.providerModel),
         );
       if (concreteSelection && !customAllowed) {
         return errorJson(
@@ -444,7 +460,34 @@ export function registerImagesRoute(app: Hono<AppEnv>, deps: ImagesRouteDeps): v
     }
     // Resolve first: checking the public name alone lets arbitrary aliases bypass
     // model-specific validation. Reject wrong Ark media kinds even if misconfigured.
+    const operationKey = c.req.header("Idempotency-Key");
     for (const target of chain.targets) {
+      if (target.client.dreamina) {
+        if (
+          editing ||
+          chain.targets.length !== 1 ||
+          !operationKey ||
+          !dreaminaOperationPattern.test(operationKey)
+        )
+          return errorJson(
+            c,
+            400,
+            "invalid_request_error",
+            "Dreamina requires a dedicated generation lane and UUID v4 Idempotency-Key",
+            "invalid_request",
+          );
+        try {
+          validateDreaminaRequest("image", generationBody, target.client.dreamina.maxCredits);
+        } catch {
+          return errorJson(
+            c,
+            400,
+            "invalid_request_error",
+            "Invalid Dreamina image options or credit ceiling",
+            "invalid_request",
+          );
+        }
+      }
       if (
         ArkVideoModelSchema.safeParse(target.providerModel).success ||
         ArkThreeDModelSchema.safeParse(target.providerModel).success ||
@@ -559,7 +602,9 @@ export function registerImagesRoute(app: Hono<AppEnv>, deps: ImagesRouteDeps): v
       spendCapped &&
       permittedTargets.some(
         (target) =>
-          isArkImageModel(target.providerModel) || isMiniMaxImageModel(target.providerModel),
+          target.client.dreamina !== undefined ||
+          isArkImageModel(target.providerModel) ||
+          isMiniMaxImageModel(target.providerModel),
       )
     ) {
       return errorJson(
@@ -617,7 +662,9 @@ export function registerImagesRoute(app: Hono<AppEnv>, deps: ImagesRouteDeps): v
 
     // 5b) Per-key usage-budget gate (docs/06), mirroring the chat face — ONCE, before
     //     the chain runs (a fallback within one request is still one billable image).
-    if (deps.budgetGate !== undefined && identity.caps?.budget !== undefined) {
+    // Dreamina has no cheaper fallback. Reserve only for the first submission, after claiming its ID.
+    const dreamina = permittedChain.targets[0]?.client.dreamina !== undefined;
+    if (!dreamina && deps.budgetGate !== undefined && identity.caps?.budget !== undefined) {
       const check = await deps.budgetGate.check({
         keyId: identity.keyId,
         caps: identity.caps.budget,
@@ -678,10 +725,65 @@ export function registerImagesRoute(app: Hono<AppEnv>, deps: ImagesRouteDeps): v
           );
           return mapGeminiToImages((native ?? {}) as Record<string, unknown>);
         }
+        let providerRequestId: string | undefined;
+        if (target.client.dreamina) {
+          if (!deps.registry || !operationKey)
+            throw new DreaminaError("provider_unavailable", "not_sent");
+          const id = scopedOperationId("dreamina-image", operationKey, identity);
+          providerRequestId = id;
+          const responseId = `dreamina-image:${id}`;
+          const now = Date.now();
+          const fingerprint = createHash("sha256")
+            .update(
+              JSON.stringify([
+                target.client.dreamina.identity,
+                target.alias,
+                target.providerModel,
+                validateDreaminaRequest("image", generationBody, target.client.dreamina.maxCredits),
+              ]),
+            )
+            .digest("hex");
+          const reservation = {
+            responseId,
+            keyId: identity.keyId,
+            accountId: identity.accountId,
+            providerName: null,
+            providerModel: target.providerModel,
+            providerAlias: target.alias,
+            providerProtocol: null,
+            // This fixed media category survives ordinary response-count pruning.
+            selectedLane: "dreamina-image",
+            createdAt: now,
+            expiresAt: now + MEDIA_TASK_RETENTION_MS,
+            status: fingerprint,
+          };
+          if (!(await deps.registry.putIfAbsent(reservation))) {
+            const prior = await deps.registry.get(responseId, identity);
+            if (
+              !prior ||
+              prior.keyId !== identity.keyId ||
+              prior.accountId !== identity.accountId ||
+              prior.status !== fingerprint ||
+              prior.expiresAt <= now
+            )
+              throw new DreaminaError("idempotency_conflict", "not_sent");
+            return target.client.dreamina.resumeImage(id, {
+              signal: requestSignal(c),
+              imageRequestTimeoutMs: deps.imageRequestTimeoutMs,
+            });
+          }
+          try {
+            await reserveDreaminaBudget(deps, identity, now);
+          } catch (cause) {
+            await deps.registry.put({ ...reservation, status: "not_sent" });
+            throw cause;
+          }
+        }
         return (await target.client.imageGeneration?.(
           { ...generationBody, model: target.providerModel },
           {
             signal: requestSignal(c),
+            ...(providerRequestId ? { providerRequestId } : {}),
             clientUserAgent: c.req.header("user-agent"),
             imageRequestTimeoutMs: deps.imageRequestTimeoutMs,
             captureUpstream,
@@ -750,7 +852,7 @@ export function registerImagesRoute(app: Hono<AppEnv>, deps: ImagesRouteDeps): v
         usage,
         cost: mediaCost
           ? mediaCost.cost_usd
-          : ark || isMiniMaxImageModel(target.providerModel)
+          : target.client.dreamina || ark || isMiniMaxImageModel(target.providerModel)
             ? null
             : deps.costOf(target.alias, upstream),
         mediaCost: mediaCost ?? undefined,
@@ -794,7 +896,8 @@ export function registerImagesRoute(app: Hono<AppEnv>, deps: ImagesRouteDeps): v
             requestId,
             apiKeyId: identity.keyId,
             decision,
-            requestJson,
+            requestJson: dreamina ? "" : requestJson,
+            omitContent: dreamina,
             requestBodyBytes,
             responseJson: null,
             timedOut: requestTimedOut(c),
@@ -847,18 +950,22 @@ export function registerImagesRoute(app: Hono<AppEnv>, deps: ImagesRouteDeps): v
       // content-addresses the base64 image into payload_blobs (deduped + retention-
       // pruned) and rehydrates it for the admin detail view. request_payloads keeps
       // only a sentinel, so it stays lean while the image stays viewable.
-      const responseJson = captureEnabled(captureRecord) ? JSON.stringify(result.clientBody) : null;
+      const responseJson =
+        !served.client.dreamina && captureEnabled(captureRecord)
+          ? JSON.stringify(result.clientBody)
+          : null;
       await recordServed(
         captureRecord,
         {
           requestId,
           apiKeyId: identity.keyId,
           decision: { ...decision, ...(result.mediaCost && { media_cost: result.mediaCost }) },
-          requestJson,
+          requestJson: dreamina ? "" : requestJson,
+          omitContent: dreamina,
           requestBodyBytes,
           responseJson,
           timedOut: requestTimedOut(c),
-          upstreamRequestJson: result.upstreamRequestJson,
+          upstreamRequestJson: dreamina ? null : result.upstreamRequestJson,
         },
         log,
       );
@@ -873,7 +980,7 @@ export function registerImagesRoute(app: Hono<AppEnv>, deps: ImagesRouteDeps): v
       tokens,
       costUsd: result.cost,
     });
-    if (deps.settleBudget !== undefined && identity.caps?.budget !== undefined) {
+    if (!dreamina && deps.settleBudget !== undefined && identity.caps?.budget !== undefined) {
       try {
         await deps.settleBudget(
           identity.keyId,
@@ -890,6 +997,7 @@ export function registerImagesRoute(app: Hono<AppEnv>, deps: ImagesRouteDeps): v
     c.header("x-helm-lane", permittedChain.laneName);
     c.header("x-helm-final-model", served.alias);
     c.header("x-helm-provider-model", served.providerModel);
+    if (served.client.dreamina) c.header("Cache-Control", "no-store");
     return c.json(result.clientBody);
   };
 

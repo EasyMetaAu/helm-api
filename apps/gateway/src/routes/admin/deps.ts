@@ -481,6 +481,8 @@ export interface CleanupAccess {
 }
 
 export interface AdminApiDeps {
+  dreamina?: import("../../dreamina-connection.js").DreaminaConnection;
+  dreaminaAudit?: (action: string, status: number) => void;
   onApiKeyMutation?: () => Promise<void>;
   arkAssetLibrary?: import("../../ark-asset-library.js").ArkAssetLibrary;
   arkAssets?: import("../../ark-asset-grants.js").ArkAssetGrants;

@@ -1,0 +1,9 @@
+**
+!apps/admin/build/**
+!apps/gateway/dist/**
+!packages/core/dist/**
+!packages/shared/dist/**
+!config/dreamina.example.yaml
+**/*.map
+**/*.d.ts
+**/*.test.js
