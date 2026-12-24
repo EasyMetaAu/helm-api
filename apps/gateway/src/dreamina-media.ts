@@ -43,7 +43,7 @@ function projectProvider(
     models: [{ alias: `dreamina/${kind}`, provider_model: model }],
   });
 }
-const selection = z.object({ project_id: z.uuid(), dreamina_model: dreaminaModel });
+export const dreaminaSelection = z.object({ project_id: z.uuid(), dreamina_model: dreaminaModel });
 export async function selectDreaminaMedia(
   connection: DreaminaConnection,
   kind: "image" | "video",
@@ -60,7 +60,7 @@ export async function selectDreaminaMedia(
     if (!("accountOnly" in p)) return { ok: true, provider: p, body };
     if (!canSelectCanvas(identity))
       return { ok: false, status: 403, code: "unrestricted_root_required" };
-    const parsed = selection.safeParse(body);
+    const parsed = dreaminaSelection.safeParse(body);
     if (!parsed.success)
       return { ok: false, status: 400, code: "dreamina_project_and_model_required" };
     const { project_id, dreamina_model } = parsed.data;

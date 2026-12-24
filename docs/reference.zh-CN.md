@@ -5,6 +5,7 @@
 - [功能总表](#功能总表)
 - [MiniMax 文本、图片、语音与视频](#minimax-文本图片语音与视频)
 - [图片生成](#图片生成)
+- [即梦画布与模型选择](#即梦画布与模型选择)
 - [其他端点](#其他端点)
 - [配置](#配置)
 - [OAuth 订阅类供应商](#oauth-订阅类供应商claude-promaxchatgpt-codexgithub-copilot)
@@ -128,6 +129,12 @@ gemini-image:                       # 请求填 `model: "gemini-image"`
 ```
 
 在两个图片专用端点（`/v1/images/generations`、`/v1beta/interactions`）上，**任意 key** 都可以使用图片 lane。Gemini `:generateContent` 则沿用普通 lane 规则：按名称指定 lane 时，key 必须开启 `allow_custom_model`。因此，如果希望所有有效 key 都能调用，请让图片 SDK 使用前述两个专用端点。
+
+## 即梦画布与模型选择
+
+仅绑定即梦账号时，项目后端使用不受限的 Helm root key。首次调用 `POST /v1/dreamina/execute`，用 `canvas ls` 选择已有画布，或用 `canvas create` 新建。Helm 不会自动建画布。后端保存所选画布的 UUID，并校验用户对该项目的访问权限。
+
+后续生成时将 UUID 作为 `project_id` 传入。用 `model ls` 选择图片或视频型号，填入 `dreamina_model`。每次生成都要指定 `credit_ceiling` 和独立的 `Idempotency-Key`。详见[即梦 API 接入指南](integrations/dreamina.zh-CN.md)。
 
 ## 其他端点
 

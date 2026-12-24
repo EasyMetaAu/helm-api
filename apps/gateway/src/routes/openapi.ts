@@ -1,3 +1,4 @@
+import { dreaminaImageRequest, dreaminaVideoRequest } from "@helm/core";
 import {
   ArkImageGenerationRequestSchema,
   ArkImageGenerationResponseSchema,
@@ -35,6 +36,8 @@ import type { Hono } from "hono";
 import { z } from "zod";
 import type { AppEnv } from "../app.js";
 import type { BuildInfo } from "../build-info.js";
+import { dreaminaCanvasRequest } from "../dreamina-canvas.js";
+import { dreaminaSelection } from "../dreamina-media.js";
 
 // OpenAPI 3.1 spec + Swagger UI for the public API surface. The spec is BUILT
 // FROM the Zod schemas (z.toJSONSchema) so request/response shapes stay a single
@@ -73,8 +76,8 @@ function arkRequestComponent(schema: z.ZodType, examples: string[]): JsonSchema 
   return result;
 }
 
-function component(schema: z.ZodType): JsonSchema {
-  const js = z.toJSONSchema(schema, { target: "draft-2020-12" }) as JsonSchema;
+function component(schema: z.ZodType, io: "input" | "output" = "output"): JsonSchema {
+  const js = z.toJSONSchema(schema, { target: "draft-2020-12", io }) as JsonSchema;
   delete js.$schema;
   return js;
 }
@@ -105,6 +108,21 @@ const errorResponse = (description: string) => ({
 });
 
 export function buildOpenApiDocument(buildInfo?: BuildInfo): JsonSchema {
+  const dreaminaKey = {
+    name: "Idempotency-Key",
+    in: "header",
+    description:
+      "即梦写入或生成时必填。每次新操作使用独立的小写 UUID v4，发送前保存。只读查询无需此头。",
+    schema: component(z.uuidv4().lowercase()),
+  };
+  const dreaminaMedia =
+    "仅绑定即梦账号时，由可信后端使用不受限的 Helm root key。传入画布 UUID `project_id`、" +
+    "从 `model ls` 选取的 `dreamina_model` 和本次允许使用的最高积分 `credit_ceiling`。" +
+    "须提供 `Idempotency-Key`。0 仍可能写入节点或执行免费任务。旧固定绑定省略画布和型号。";
+  const dreaminaAuth = {
+    tags: ["Dreamina"],
+    security: [{ bearerAuth: [] }],
+  };
   const traceUsageOperation = {
     tags: ["Usage"],
     security: [{ bearerAuth: [] }],
@@ -138,6 +156,17 @@ export function buildOpenApiDocument(buildInfo?: BuildInfo): JsonSchema {
       { name: "Meta", description: "Landing page, readiness, and build info — no auth." },
       { name: "Models", description: "What the key can route to: lanes, `auto`, and aliases." },
       {
+        name: "Dreamina",
+        externalDocs: {
+          description: "即梦 API 接入指南",
+          url: "https://github.com/EasyMetaAu/helm-api/blob/main/docs/integrations/dreamina.zh-CN.md",
+        },
+        description:
+          "即梦 CLI（可选）。后台只绑定个人账号。项目后端自行选择或创建画布，保存画布 ID 并在后续请求复用。" +
+          "Helm 不会自动为项目建画布或隔离同一账号的画布。仅限可信后端使用不受限的 Helm root key，" +
+          "后端须校验项目访问权限，勿将密钥交给浏览器。",
+      },
+      {
         name: "Usage",
         description: "Read-only telemetry aggregates scoped to the authenticated API key.",
       },
@@ -166,6 +195,19 @@ export function buildOpenApiDocument(buildInfo?: BuildInfo): JsonSchema {
         },
       },
       schemas: {
+        DreaminaCanvasRequest: component(dreaminaCanvasRequest, "input"),
+        DreaminaImageGenerationRequest: component(
+          dreaminaImageRequest.extend({
+            ...dreaminaSelection.shape,
+            model: z.literal("dreamina-image"),
+          }),
+        ),
+        DreaminaVideoGenerationRequest: component(
+          dreaminaVideoRequest.extend({
+            ...dreaminaSelection.shape,
+            model: z.literal("dreamina-video"),
+          }),
+        ),
         BailianImageRequest: arkRequestComponent(BailianImageRequestSchema, ["qwen-image"]),
         BailianVideoRequest: arkRequestComponent(BailianVideoRequestSchema, ["wan-video"]),
         MiniMaxVideoRequest: arkRequestComponent(MiniMaxVideoRequestSchema, ["minimax-video"]),
@@ -487,10 +529,103 @@ export function buildOpenApiDocument(buildInfo?: BuildInfo): JsonSchema {
           },
         },
       },
+      "/v1/dreamina/commands": {
+        get: {
+          ...dreaminaAuth,
+          summary: "查看即梦命令和参数",
+          responses: {
+            "200": { description: "`commands[]` 列出命令、位置参数、选项、是否写入及画布要求。" },
+            "401": { description: "缺少有效的 Helm API key" },
+            "403": { description: "需要不受限的 Helm root key" },
+          },
+        },
+      },
+      "/v1/dreamina/execute": {
+        post: {
+          ...dreaminaAuth,
+          summary: "选择或创建画布、查询模型、执行画布命令",
+          description:
+            "1. 选择已有画布用 `canvas ls`，读取 `data.items[].projectId`。新建用 `canvas create`，读取 `data.project.projectId`。两者选一。\n" +
+            "2. 将选中的 UUID 保存在业务项目中。账号级命令不传画布。调用 `node ls` 等画布命令时用顶层 `project_id` 传回该 UUID。\n" +
+            "3. 用 `model ls` 查询 `image` 或 `video` 的 `data.items[].model`。把型号作为 `dreamina_model`，连同 `project_id` 和单次积分上限 `credit_ceiling` 发给 `POST /v1/images/generations` 或 `POST /v1/videos/generations`。\n\n" +
+            "实际写入须传 `confirm: true` 和 `Idempotency-Key`。新建画布会修改账号。结果不明时先查询原操作，避免重复创建。",
+          parameters: [dreaminaKey],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/DreaminaCanvasRequest" },
+                examples: {
+                  list: { summary: "选择已有画布（只读）", value: { command: "canvas ls" } },
+                  create: {
+                    summary: "新建画布（写入，须提供幂等键）",
+                    value: { command: "canvas create", args: ["商品主图"], confirm: true },
+                  },
+                  models: {
+                    summary: "查询图片型号",
+                    value: { command: "model ls", options: { type: "image" } },
+                  },
+                  videos: {
+                    summary: "查询视频型号",
+                    value: { command: "model ls", options: { type: "video" } },
+                  },
+                  nodes: {
+                    summary: "复用画布（替换示例 UUID）",
+                    value: {
+                      command: "node ls",
+                      project_id: "12345678-1234-4123-8123-123456789abc",
+                      options: { limit: 10 },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            "200": {
+              description: "命令结果在 `data` 中。写入另返回 `operation_id` 和 `submit_ids`。",
+            },
+            "400": { description: "检查命令、画布 ID、写入确认和幂等键" },
+            "401": { description: "缺少有效的 Helm API key" },
+            "403": { description: "检查 root 权限和画布访问权限" },
+            "409": { description: "幂等键已登记，请查询原操作" },
+            "503": { description: "即梦不可用或执行结果不明" },
+          },
+        },
+      },
+      "/v1/dreamina/operations/{operationId}": {
+        get: {
+          ...dreaminaAuth,
+          summary: "用原 Idempotency-Key 查询写入记录",
+          description:
+            "使用原 Helm key。记录保留 7 天，登记不代表上游成功。建画布超时后，用 `canvas ls` 核实结果。",
+          parameters: [
+            {
+              in: "path",
+              name: "operationId",
+              required: true,
+              schema: dreaminaKey.schema,
+              description: "原请求头 Idempotency-Key 的值，请勿填响应中的 operation_id。",
+            },
+            {
+              in: "query",
+              name: "project_id",
+              schema: component(z.uuid()),
+              description: "查询旧固定画布的历史记录时传原画布 UUID。新建画布时省略。",
+            },
+          ],
+          responses: {
+            "200": { description: "返回 command、operation_id 和 submit_ids。" },
+            "401": { description: "缺少有效的 Helm API key" },
+            "403": { description: "需要不受限的 Helm root key" },
+            "404": { description: "未找到对应记录" },
+          },
+        },
+      },
       "/v1/images/generations": {
         post: {
           tags: ["Inference"],
-          summary: "OpenAI-compatible image generation",
+          summary: "OpenAI-compatible image generation, including Dreamina",
           description:
             "Generate images from a text prompt. `model` may be an exact image model id " +
             "(e.g. `gpt-image-2`, `gemini-3.1-flash-image`) or an image lane such as " +
@@ -498,7 +633,10 @@ export function buildOpenApiDocument(buildInfo?: BuildInfo): JsonSchema {
             "is required for direct Ark model selection. Ark lanes also enforce allowed_lanes. " +
             "Helm skips text classification. After a paid create begins it never retries or falls back. Gemini image " +
             "targets are translated to/from `generateContent`. Non-streaming. Per-key " +
-            "budget and rate limits apply. Seedream uses seedream-flash / seedream-pro; image references and layer decomposition use this JSON endpoint. Unknown Ark USD pricing rejects spend-capped keys.",
+            "budget and rate limits apply. Seedream uses seedream-flash / seedream-pro; image references and layer decomposition use this JSON endpoint. Unknown Ark USD pricing rejects spend-capped keys." +
+            "\n\n即梦文生图使用 `model: dreamina-image`，成功后读取 `data[0].url`。" +
+            dreaminaMedia,
+          parameters: [dreaminaKey],
           security: [{ bearerAuth: [] }],
           requestBody: {
             required: true,
@@ -507,6 +645,7 @@ export function buildOpenApiDocument(buildInfo?: BuildInfo): JsonSchema {
                 schema: {
                   anyOf: [
                     { $ref: "#/components/schemas/ArkImageGenerationRequest" },
+                    { $ref: "#/components/schemas/DreaminaImageGenerationRequest" },
                     { $ref: "#/components/schemas/GrokImagineImageGenerationRequest" },
                     {
                       allOf: [
@@ -540,7 +679,7 @@ export function buildOpenApiDocument(buildInfo?: BuildInfo): JsonSchema {
           },
           responses: {
             "200": {
-              description: "Generated image(s), billed as output tokens.",
+              description: "Generated image(s). Dreamina returns a URL and uses credits.",
               content: {
                 "application/json": {
                   schema: { $ref: "#/components/schemas/ImageGenerationResponse" },
@@ -699,11 +838,14 @@ export function buildOpenApiDocument(buildInfo?: BuildInfo): JsonSchema {
       "/v1/videos/generations": {
         post: {
           tags: ["Inference"],
-          summary: "Start Grok, Seedance, Wan or MiniMax video generation",
+          summary: "Start Grok, Seedance, Wan, MiniMax or Dreamina video generation",
           description:
             "Starts one asynchronous, account-pinned SuperGrok OAuth video task. " +
             "A native text-only task needs only `model: grok-imagine-video` and `prompt`; " +
-            "the paid create is attempted once. Seedance uses model seedance-video or seedance-video-flash with Ark content items; its request_id is a Helm-owned UUID retained for seven days. Enrolled asset:// references require an administrator grant bound to this Helm key and the current Ark credential. Unknown USD pricing rejects spend-capped keys.",
+            "the paid create is attempted once. Seedance uses model seedance-video or seedance-video-flash with Ark content items; its request_id is a Helm-owned UUID retained for seven days. Enrolled asset:// references require an administrator grant bound to this Helm key and the current Ark credential. Unknown USD pricing rejects spend-capped keys." +
+            "\n\n即梦文生视频使用 `model: dreamina-video`，保存返回的 `request_id`。" +
+            dreaminaMedia,
+          parameters: [dreaminaKey],
           security: [{ bearerAuth: [] }],
           requestBody: {
             required: true,
@@ -712,6 +854,7 @@ export function buildOpenApiDocument(buildInfo?: BuildInfo): JsonSchema {
                 schema: {
                   anyOf: [
                     { $ref: "#/components/schemas/VideoGenerationRequest" },
+                    { $ref: "#/components/schemas/DreaminaVideoGenerationRequest" },
                     { $ref: "#/components/schemas/ArkVideoGenerationRequest" },
                     { $ref: "#/components/schemas/BailianVideoRequest" },
                     { $ref: "#/components/schemas/MiniMaxVideoRequest" },
@@ -774,7 +917,8 @@ export function buildOpenApiDocument(buildInfo?: BuildInfo): JsonSchema {
           summary: "Poll an owned video task",
           description:
             "Polls the original SuperGrok OAuth account selected at creation. " +
-            "The same Helm account and API key must own the request id.",
+            "The same Helm account and API key must own the request id." +
+            "\n\n即梦任务使用原画布查询，无需重传 `project_id` 或型号。完成后读取 `video.url`。",
           security: [{ bearerAuth: [] }],
           parameters: [
             {
