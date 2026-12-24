@@ -143,8 +143,7 @@ describe("CI workflow", () => {
       expect(checkout).not.toContain("allow-unsafe-pr-checkout");
       expect(checkout).not.toMatch(/^\s+ref:/m);
       expect(checkout).toContain("github.event.pull_request.head.sha");
-      if (name === "docker") expect(job).toContain("github.event_name == 'push' &&");
-      else expect(job).toContain("runs-on: ubuntu-24.04");
+      expect(job).toContain("runs-on: ubuntu-24.04");
     }
   });
 
