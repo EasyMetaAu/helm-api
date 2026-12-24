@@ -32,15 +32,21 @@ it('shows a server-owned device flow and saves only the selected canvas and limi
   expect(screen.getByRole('link')).toHaveAttribute('rel', 'noopener noreferrer');
   loggedIn = true;
   await fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-  expect(await screen.findByText('Studio')).toBeInTheDocument();
-  await fireEvent.change(screen.getByLabelText('Canvas'), { target: { value: 'project' } });
-  await fireEvent.change(screen.getByLabelText('Image model'), { target: { value: 'image' } });
+  for (const [name, label] of [
+    ['Canvas', 'Studio'],
+    ['Image model', 'image'],
+    ['Video model', 'video'],
+  ] as const) {
+    await fireEvent.click(await screen.findByRole('combobox', { name }));
+    await fireEvent.click(await screen.findByRole('option', { name: label }));
+  }
   await fireEvent.click(screen.getByRole('button', { name: 'Bind account' }));
   await waitFor(() =>
     expect(post).toHaveBeenCalledWith({
       accountId: '123456',
       projectId: 'project',
       imageModel: 'image',
+      videoModel: 'video',
       maxCredits: 0,
     }),
   );

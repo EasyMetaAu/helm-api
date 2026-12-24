@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Modal } from '@helm/ui';
+  import { Modal, Select } from '@helm/ui';
   import { onMount, onDestroy } from 'svelte';
   import { accountPrivacy } from '$lib/account-privacy';
   import { t } from '$lib/i18n';
@@ -254,35 +254,47 @@
                 >{$t('Available credits')} · {choices.credits}</span
               >{/if}
           </div>
-          <label class="flex min-w-0 flex-col gap-1"
-            ><span class="field-label">{$t('Canvas')}</span>
-            <select class="input w-full min-w-0" bind:value={projectId}
-              ><option value="">{$t('Select a canvas')}</option>
-              {#each choices.canvases as canvas, i}<option value={canvas.projectId}
-                  >{$accountPrivacy ? $t('Canvas') + ' ' + (i + 1) : canvas.name}</option
-                >{/each}
-            </select>
-          </label>
+          <div class="flex min-w-0 flex-col gap-1">
+            <span class="field-label">{$t('Canvas')}</span>
+            <Select
+              fullWidth
+              aria-label={$t('Canvas')}
+              bind:value={projectId}
+              placeholder={$t('Select a canvas')}
+              options={choices.canvases.map((canvas, i) => ({
+                value: canvas.projectId,
+                label: $accountPrivacy ? $t('Canvas') + ' ' + (i + 1) : canvas.name,
+              }))}
+            />
+          </div>
           {#if !choices.canvases.length}<p class="field-help">
               {$t('Create a personal canvas in Dreamina, then refresh.')}
             </p>{/if}
           <div class="grid min-w-0 gap-3 sm:grid-cols-2">
-            <label class="flex min-w-0 flex-col gap-1"
-              ><span class="field-label">{$t('Image model')}</span>
-              <select class="input w-full min-w-0" bind:value={imageModel}
-                ><option value="">{$t('Disabled')}</option>{#each choices.images as m}<option
-                    value={m}>{m}</option
-                  >{/each}</select
-              >
-            </label>
-            <label class="flex min-w-0 flex-col gap-1"
-              ><span class="field-label">{$t('Video model')}</span>
-              <select class="input w-full min-w-0" bind:value={videoModel}
-                ><option value="">{$t('Disabled')}</option>{#each choices.videos as m}<option
-                    value={m}>{m}</option
-                  >{/each}</select
-              >
-            </label>
+            <div class="flex min-w-0 flex-col gap-1">
+              <span class="field-label">{$t('Image model')}</span>
+              <Select
+                fullWidth
+                aria-label={$t('Image model')}
+                bind:value={imageModel}
+                options={[
+                  { value: '', label: $t('Disabled') },
+                  ...choices.images.map((value) => ({ value, label: value })),
+                ]}
+              />
+            </div>
+            <div class="flex min-w-0 flex-col gap-1">
+              <span class="field-label">{$t('Video model')}</span>
+              <Select
+                fullWidth
+                aria-label={$t('Video model')}
+                bind:value={videoModel}
+                options={[
+                  { value: '', label: $t('Disabled') },
+                  ...choices.videos.map((value) => ({ value, label: value })),
+                ]}
+              />
+            </div>
           </div>
           <label class="flex flex-col gap-1"
             ><span class="field-label">{$t('Credit limit per task')}</span>
