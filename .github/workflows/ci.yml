@@ -183,7 +183,7 @@ jobs:
       # build first. admin.spec also serves apps/admin/build.
       - run: pnpm build
       - name: Install Playwright Chromium (admin.spec drives a real browser)
-        run: PLAYWRIGHT_BROWSERS_PATH="${RUNNER_TEMP}/helm-playwright" pnpm --filter @helm/gateway exec playwright install chromium
+        run: PLAYWRIGHT_BROWSERS_PATH="${RUNNER_TEMP}/helm-playwright" pnpm --filter @helm/gateway exec playwright install --only-shell chromium
       - run: PLAYWRIGHT_BROWSERS_PATH="${RUNNER_TEMP}/helm-playwright" pnpm test:e2e
 
   # Builds and smoke-tests the real gateway Docker image (docs/10). Kept fully
