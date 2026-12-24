@@ -191,10 +191,8 @@ jobs:
   # neither job blocks the other.
   docker:
     name: PR / docker
-    # Cold self-hosted builds have twice spent ~8 minutes inside pnpm's bounded
-    # npm-registry retries before the image could reach its smoke-test steps.
     timeout-minutes: 12
-    runs-on: ${{ fromJSON(github.event_name == 'push' && '["self-hosted","Linux","X64","docker"]' || '["ubuntu-24.04"]') }}
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
         with:
