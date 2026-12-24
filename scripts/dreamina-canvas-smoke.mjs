@@ -98,15 +98,12 @@ assert.equal(
       },
       body: JSON.stringify({
         accountId: uid,
-        projectId: project,
-        maxCredits: 0,
-        imageModel: "seedream_5.5",
       }),
     })
   ).status,
   200,
 );
-assert(!JSON.stringify([...rows]).includes(project));
+assert(!JSON.stringify([...rows]).includes(uid));
 const { commands } = await (
   await app.request("/v1/dreamina/commands", { headers })
 ).json();
@@ -160,6 +157,7 @@ for (const [kind, options] of [
     headers,
     body: JSON.stringify({
       command: "node create " + kind,
+      project_id: project,
       options: { ...options, "dry-run": true, title: "offline" },
     }),
   });

@@ -30,6 +30,8 @@ import {
 import type { Context, Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { AppEnv } from "../app.js";
+import type { DreaminaConnection } from "../dreamina-connection.js";
+import { dreaminaImageChain, selectDreaminaMedia } from "../dreamina-media.js";
 import { clientPolicyRejection } from "../middleware/client-policy.js";
 import { type ConcurrencyGatePort, concurrencyReleaseGuard } from "../middleware/concurrency.js";
 import { estimateRequestTokens } from "../middleware/estimate-tokens.js";
@@ -73,6 +75,7 @@ import {
 // upstream wire call stays in core.
 
 export interface ImagesRouteDeps {
+  dreamina?: DreaminaConnection;
   registry?: AtomicResponsesRegistryPort;
   imageRequestTimeoutMs?: number;
   rateLimiter?: GeminiRateLimiterPort;
@@ -392,10 +395,30 @@ export function registerImagesRoute(app: Hono<AppEnv>, deps: ImagesRouteDeps): v
 
     // 5) Resolve the model/lane → the ordered provider chain.
     const optimize = generationBody?.optimize_prompt_options;
-    const chain =
-      optimize && typeof optimize === "object" && "mode" in optimize && optimize.mode === "fast"
-        ? await deps.resolveImageChain(model, true)
-        : await deps.resolveImageChain(model);
+    let chain: ReturnType<ResolveImageChain>;
+    if (deps.dreamina && model === "dreamina-image" && generationBody && !editing) {
+      const selected = await selectDreaminaMedia(
+        deps.dreamina,
+        "image",
+        generationBody,
+        identity,
+        requestSignal(c),
+      );
+      if (!selected.ok)
+        return errorJson(
+          c,
+          selected.status,
+          selected.status === 503 ? "api_error" : "invalid_request_error",
+          selected.code.replaceAll("_", " "),
+          selected.code,
+        );
+      generationBody = selected.body;
+      chain = dreaminaImageChain(selected.provider);
+    } else
+      chain =
+        optimize && typeof optimize === "object" && "mode" in optimize && optimize.mode === "fast"
+          ? await deps.resolveImageChain(model, true)
+          : await deps.resolveImageChain(model);
     if (!chain.ok) {
       return chain.status === 404
         ? errorJson(

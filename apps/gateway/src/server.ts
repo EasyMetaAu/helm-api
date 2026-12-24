@@ -217,7 +217,7 @@ import {
 import { readBuildInfo } from "./build-info.js";
 import { createCodexResponsesWebSocketConnector } from "./codex-responses-websocket.js";
 import { DreaminaConnection } from "./dreamina-connection.js";
-import { dreaminaImageChain, dreaminaVideoPoll, dreaminaVideoTarget } from "./dreamina-media.js";
+import { dreaminaVideoPoll } from "./dreamina-media.js";
 import { INTERNAL_API_KEY_ID, mintPrimary, standbyLookup, standbyMode } from "./internal-key.js";
 import { createJsonLogger, type Logger } from "./logging.js";
 import { accountClient, ManagedAccountClients } from "./managed-provider-client.js";
@@ -6446,10 +6446,10 @@ export async function buildServer(
     rateLimiter,
     concurrencyGate,
     auth: { resolve: resolveIdentity },
-    resolveImageChain: async (model: string, fast?: boolean) =>
-      managedDreamina && model === "dreamina-image" && !Object.hasOwn(lanes, model)
-        ? dreaminaImageChain(managedDreamina)
-        : resolveImageChain(model, fast),
+    get dreamina() {
+      return !Object.hasOwn(lanes, "dreamina-image") ? managedDreamina : undefined;
+    },
+    resolveImageChain,
     breaker,
     costOf: (alias, body) => {
       const target = registry.resolve(alias);
@@ -6601,6 +6601,9 @@ export async function buildServer(
     (name) => boundProvider(name)?.client.arkAssetScope,
   );
   const mediaRoutes: VideosRouteDeps = {
+    get dreamina() {
+      return !Object.hasOwn(lanes, "dreamina-video") ? managedDreamina : undefined;
+    },
     authorizeArkAssets: (identity, target, assets) =>
       arkAssets.authorize(identity, target.providerName, target.arkAssetScope, assets),
     isNativeSelection: (model) => {
@@ -6641,8 +6644,6 @@ export async function buildServer(
     log: (event, fields) => logger.log("info", event, fields),
     resolver: {
       create: async (body, _identity, operation) => {
-        if (managedDreamina && body.model === "dreamina-video" && !Object.hasOwn(lanes, body.model))
-          return dreaminaVideoTarget(managedDreamina);
         return typeof body.model === "string"
           ? resolveVideoTarget(body.model, operation, body)
           : null;
@@ -6650,7 +6651,7 @@ export async function buildServer(
       poll: async (record) => {
         if (!record.providerName) return null;
         if (managedDreamina && record.providerName === "dreamina")
-          return dreaminaVideoPoll(managedDreamina);
+          return dreaminaVideoPoll(managedDreamina, record);
         const binding = boundProvider(
           record.providerName,
           record.providerModel ?? undefined,

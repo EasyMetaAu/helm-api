@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, it, vi, expect } from 'vitest';
 import DreaminaBinding from './DreaminaBinding.svelte';
 afterEach(() => vi.unstubAllGlobals());
-it('shows a server-owned device flow and saves only the selected canvas and limits', async () => {
+it('shows a server-owned device flow and binds without loading or choosing any generation settings', async () => {
   let loggedIn = false,
     bound = false;
   const challenge = { url: 'https://jimeng.jianying.com/verify', code: 'ACME123' };
@@ -11,18 +11,19 @@ it('shows a server-owned device flow and saves only the selected canvas and limi
     'fetch',
     vi.fn(async (path: string, o?: RequestInit) => {
       if (path.endsWith('/login')) return Response.json({ loggedIn: false, challenge });
-      if (path.endsWith('/choices'))
-        return Response.json({
-          accountId: '123456',
-          canvases: [{ name: 'Studio', projectId: 'project' }],
-          images: ['image'],
-          videos: ['video'],
-        });
+      if (path.endsWith('/choices')) throw Error('must not load canvas or model lists');
       if (path.endsWith('/bind')) {
         post(JSON.parse(String(o?.body)));
         bound = true;
       }
-      return Response.json({ enabled: true, configured: true, loggedIn, bound, matches: bound });
+      return Response.json({
+        enabled: true,
+        configured: true,
+        loggedIn,
+        bound,
+        matches: bound,
+        account: loggedIn ? { accountId: '123456', displayName: 'Studio' } : undefined,
+      });
     }),
   );
   render(DreaminaBinding);
@@ -32,22 +33,13 @@ it('shows a server-owned device flow and saves only the selected canvas and limi
   expect(screen.getByRole('link')).toHaveAttribute('rel', 'noopener noreferrer');
   loggedIn = true;
   await fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-  for (const [name, label] of [
-    ['Canvas', 'Studio'],
-    ['Image model', 'image'],
-    ['Video model', 'video'],
-  ] as const) {
-    await fireEvent.click(await screen.findByRole('combobox', { name }));
-    await fireEvent.click(await screen.findByRole('option', { name: label }));
-  }
+  expect(await screen.findByText('Studio')).toBeInTheDocument();
+  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument();
   await fireEvent.click(screen.getByRole('button', { name: 'Bind account' }));
   await waitFor(() =>
     expect(post).toHaveBeenCalledWith({
       accountId: '123456',
-      projectId: 'project',
-      imageModel: 'image',
-      videoModel: 'video',
-      maxCredits: 0,
     }),
   );
   expect(await screen.findByText('Account bound')).toBeInTheDocument();

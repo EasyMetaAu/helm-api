@@ -9,7 +9,7 @@
 | 查询视频 | `GET /v1/videos/{request_id}` | 完成时返回 `status: done` 和 `video.url` |
 | 找回视频任务号 | `GET /v1/videos/operations/{原幂等键}` | 返回提交状态，有可恢复任务时附带 `request_id` |
 
-镜像内置后台授权入口，无预置登录态或绑定。普通客户端使用上表的文生图和文生视频接口。管理员另可使用下表的扩展 API。当前仅支持个人空间。
+镜像内置后台授权入口，无预置登录态或绑定。新绑定由可信项目后端使用不受限的 Helm root key 选择画布并调用标准媒体接口和扩展 API。旧固定画布的标准接口仍按原有通道授权。当前仅支持个人空间。
 
 | 管理员能力 | 端点 | 用途 |
 | --- | --- | --- |
@@ -74,13 +74,13 @@ volumes:
 
 1. 在配置好的测试实例执行 `docker compose up -d --no-deps helm`。用 `GET /healthz` 与 `GET /version` 核对版本 `0.30.178-dreamina-canvas`。登录 Helm 后台，打开 **提供商 → 即梦 CLI → 开始登录**。
 2. 点击 **前往即梦授权**，核对设备验证码并在即梦官网确认。后台调用官方 `auth wait`，最多等 5 分钟。关闭弹窗后可重新打开查看进度。已有有效登录态时直接进入下一步。
-3. 选择有权限使用的个人画布，至少选一个图片或视频模型，建议分别使用支持 `t2i` 和 `t2v` 的型号。积分上限默认 0。点击 **绑定账号**，看到 **账号已绑定** 后即可直接使用已选的 `dreamina-image` 或 `dreamina-video` 通道。无需再合并第 3 节的 YAML。
-4. 绑定前后检查 Helm key 的可用通道。默认允许所有通道的 key 也可能调用新通道。限制不需要使用即梦的 key。若已有同名的普通 Provider 或通道，请先解决命名冲突，原有路由优先。
-5. 在同一弹窗可切换画布、型号、积分上限或解除绑定。解绑立即停止通过此绑定发起的新任务和结果查询，已提交的任务仍可能继续。解绑后可单独退出该容器的 CLI 账号。切换前先取回原任务结果。
+3. 确认当前个人账号，点击 **绑定账号**。无需填写画布、模型或积分。登录和绑定都不会产生生成费用。新绑定允许付费，默认没有账号级积分上限。付费任务仍需调用方明确给出该次任务的积分上限。
+4. 项目后端通过第 6 节的 `canvas ls` 和 `model ls` 获取画布和模型。每个项目自行保存选择并随请求发送。切换项目不改变任何共享 CLI 默认值。请在项目后端校验用户对画布的访问权限，勿将 root key 发给前端。
+5. 旧版固定画布绑定和 YAML 保留原模型、额度及通道权限，不自动扩大权限。需转为按项目选择时，先取回旧任务结果，再断开连接并绑定同一账号。断开连接后仍可单独退出 CLI 登录。服务端已提交的任务可能继续执行。
 
-后台仅在登录过程中展示官方授权链接和用户验证码，设备密钥留在服务器。CLI 自行管理登录凭据，Helm 用已有加密密钥在 ConfigStore 中保存账号、画布、模型和积分上限。建议固定单一服务实例和持久化主目录。若有多副本，需保证设备授权、状态查询和执行均使用同一 CLI 登录环境。本地开发使用回环地址，远程管理请启用 HTTPS。
+后台仅在登录过程中展示官方授权链接和用户验证码，设备密钥留在服务器。CLI 自行管理登录凭据，Helm 用已有加密密钥在 ConfigStore 中保存绑定信息。建议固定单一服务实例和持久化主目录。若有多副本，需保证设备授权、状态查询和执行均使用同一 CLI 登录环境。本地开发使用回环地址，远程管理请启用 HTTPS。
 
-后台接口位于 `/admin/api/dreamina`，复用 Helm 管理员会话或 Basic 鉴权及同源校验。GET 端点包括 `available`、`status`、`choices`。POST 端点包括 `login`、`bind`、`refresh`、`disconnect`、`logout`。除绑定外都传空 JSON 对象。`refresh` 用于主动刷新已绑定的 CLI 凭据。登录完成后从 `choices` 选取 `accountId`、`projectId`、`imageModel` 和 `videoModel`，连同非负整数 `maxCredits` 提交到 `bind`。未选的模型字段省略。
+后台接口位于 `/admin/api/dreamina`，复用 Helm 管理员会话或 Basic 鉴权及同源校验。GET 端点包括 `available`、`status`、`choices`。POST 端点包括 `login`、`bind`、`refresh`、`disconnect`、`logout`。除绑定外都传空 JSON 对象。`refresh` 用于主动刷新已绑定的 CLI 凭据。登录后从 `status.account.accountId` 获取字符串，向 `bind` 只提交 `{"accountId":"<当前用户 ID>"}`。可选的 `maxCredits` 为非负整数，0 禁止付费，省略时新账号不限额。旧版同时传 `projectId`、至少一个模型和非负整数上限的绑定请求仍有效。
 
 ## 3. 可选的 YAML 部署方式
 
@@ -102,13 +102,13 @@ volumes:
 
 在准备好的测试实例上用 `docker compose up -d --no-deps helm` 启动。若只更新了挂载目录里的 YAML，需要让该测试实例重新加载配置。用 `GET /healthz` 和 `GET /version` 核对实例和版本 `0.30.178-dreamina-canvas`，再用同一容器的 `dreamina-canvas space current` 核对账号。健康检查不验证模型权限或剩余积分。
 
-## 4. 普通客户端调用 API
+## 4. 调用标准媒体 API
 
 **下面是实际创建请求。** 即使上限为 0，CLI 也可能先保存画布节点再报价，免费任务仍可能执行。只想检查镜像时用第 1 节的断网脚本。不要给 POST 配置自动换号重试。
 
 即梦通道没有降级模型。请求额度耗尽时返回 429。网关对首次获准提交的幂等键预留一次请求额度，即使上游随后超时也保留这次计数。重查同一任务不重复扣减请求次数。
 
-客户端预先通过安全方式设置 `HELM_API_KEY`，下例使用本机测试实例。每个新任务生成一个小写 UUID v4，发送前记下它。重试同一任务时保留原值和原始请求体。
+下面示例以原有固定画布配置为例。项目后端预先通过安全方式设置 `HELM_API_KEY`，下例使用本机测试实例。每个新任务生成一个小写 UUID v4，发送前记下它。重试同一任务时保留原值和原始请求体。
 
 ```sh
 base=http://127.0.0.1:8080
@@ -142,7 +142,14 @@ curl -sS -H "Authorization: Bearer $HELM_API_KEY" "$base/v1/videos/$request_id"
 curl -sS -H "Authorization: Bearer $HELM_API_KEY" "$base/v1/videos/operations/$video_op"
 ```
 
-以上两个标准接口均要求 `model`、`prompt` 和 `credit_ceiling`。提示词去掉首尾空白后长度为 1 到 8000，不允许 `{{` 引用、空字符或附加 CLI 参数。客户端不能改动账号、profile 或画布。
+以上两个标准接口均要求 `model`、`prompt` 和 `credit_ceiling`。提示词去掉首尾空白后长度为 1 到 8000，不允许 `{{` 引用、空字符或附加 CLI 参数。客户端不能改动账号或 profile。
+
+**仅绑定账号时**，项目后端使用不受限的 root key，另传顶层 `project_id`（即梦画布 UUID）和 `dreamina_model`（对应类型的上游型号）。例如以下文生图请求体，文生视频将 `model` 改为 `dreamina-video`，并选择视频型号。网关核对个人账号、画布可见性和型号后才提交。查询视频使用原画布，无需重新选择。
+
+```json
+{"model":"dreamina-image","project_id":"<画布 UUID>","dreamina_model":"seedream_5.5","prompt":"白色背景上的红色方块","credit_ceiling":0}
+```
+
 
 | 可选字段 | 网关接受的值 |
 | --- | --- |
@@ -175,10 +182,15 @@ curl -sS -H "Authorization: Bearer $HELM_ROOT_KEY" "$base/v1/dreamina/commands"
 curl -sS "$base/v1/dreamina/execute" \
   -H "Authorization: Bearer $HELM_ROOT_KEY" \
   -H 'Content-Type: application/json' \
-  -d '{"command":"node ls","options":{"limit":10}}'
+  -d '{"command":"canvas ls"}'
+# 将画布列表中的 projectId 传给画布内命令
+curl -sS "$base/v1/dreamina/execute" \
+  -H "Authorization: Bearer $HELM_ROOT_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"command":"node ls","project_id":"<画布 UUID>","options":{"limit":10}}'
 ```
 
-返回 `data` 对象。命令名必须与清单完全一致。`args` 是位置参数数组，`options` 使用去掉前导双横线的 CLI 参数名，例如 `node-id`。重复参数使用数组。命令发现接口列出字段类型、必填项、位置参数个数和是否写入。配置指定的 profile、区域、账号、项目、操作标识和确认令牌由 Helm 注入。
+返回 `data` 对象。命令名必须与清单完全一致。`args` 是位置参数数组，`options` 使用去掉前导双横线的 CLI 参数名，例如 `node-id`。重复参数使用数组。命令发现接口列出字段类型、必填项、位置参数个数和是否写入。仅绑定账号时，带 `project: true` 的命令以及工作流运行、查询、等待、取消和模板实例化使用顶层 `project_id`，不可通过 `options` 覆盖。账号级命令不传画布。Helm 注入 profile、区域、账号、操作标识和确认令牌。
 
 ### 预演与执行
 
@@ -188,13 +200,13 @@ curl -sS "$base/v1/dreamina/execute" \
 curl -sS "$base/v1/dreamina/execute" \
   -H "Authorization: Bearer $HELM_ROOT_KEY" \
   -H 'Content-Type: application/json' \
-  -d '{"command":"node create model3d","options":{"dry-run":true,"mode":"text_to_3d","title":"红色方块","prompt":"a red cube","model":"offline_placeholder"}}'
+  -d '{"command":"node create model3d","project_id":"<画布 UUID>","options":{"dry-run":true,"mode":"text_to_3d","title":"红色方块","prompt":"a red cube","model":"offline_placeholder"}}'
 ```
 
 - 真正写入前指定 `confirm: true` 和请求头 `Idempotency-Key`，每个新操作使用独立的小写 UUID v4。只有受支持的 `options.dry-run: true` 能跳过写入确认。删除节点还必须传 `confirm_delete: true`，并由服务端向即梦申请同一批节点的删除令牌。此标记仅表示客户端明确要求删除，调用方仍需向操作者确认。
-- 媒体节点的 `run: true` 和后编辑命令使用 `options["credit-ceiling"]` 授权单次或整批最高积分。`node run` 和 `workflow run` 使用请求顶层的 `credit_ceiling`。它们均不能超过后台设置。`workflow run` 仅接受同一密钥和绑定取得的 `workflow quote`，本地最多保留 1 小时，实际到期以上游为准。
-- 写入响应含 `operation_id` 和 `submit_ids`。重复写入返回 409。响应丢失时，用原密钥访问 `GET /v1/dreamina/operations/{原幂等键}` 找回标识。登记保留 7 天，查到登记只证明 Helm 已占用此键。查节点实际进度可调用 `{"command":"operation status","args":["<submit_id>"]}`。工作流用上游返回的运行 ID 调用 `workflow get`。无法确认结果时先核对画布，不要自动换键重试。
-- 身份或绑定失效时请求会被拒绝。未成功绑定时，使用管理端的 `choices` 读取可用画布与图片、视频型号。扩展命令采用官方账号权限，允许管理员查询账号级信息、其他模型及画布目录，后台选择的两个型号限定标准媒体接口。
+- 媒体节点的 `run: true` 和后编辑命令使用 `options["credit-ceiling"]` 授权单次或整批最高积分。`node run` 和 `workflow run` 使用请求顶层的 `credit_ceiling`。显式配置了服务端上限时还需符合该上限。`workflow run` 仅接受同一密钥、账号和画布取得的 `workflow quote`，本地最多保留 1 小时，实际到期以上游为准。
+- 写入响应含 `operation_id` 和 `submit_ids`。重复写入返回 409。响应丢失时，用原密钥访问 `GET /v1/dreamina/operations/{原幂等键}` 找回标识。登记保留 7 天，查到登记只证明 Helm 已占用此键。查节点实际进度可调用 `{"command":"operation status","project_id":"<画布 UUID>","args":["<submit_id>"]}`。工作流用上游返回的运行 ID 调用 `workflow get`。无法确认结果时先核对画布，不要自动换键重试。
+- 身份或绑定失效时请求会被拒绝。未成功绑定时，使用管理端的 `choices` 读取可用画布与图片、视频型号。扩展命令采用官方账号权限，允许管理员查询账号级信息、其他模型及画布目录，固定绑定的型号只限定标准媒体接口。旧绑定切换到新模式后，查询旧版扩展命令回执需在查询参数中提供原 `project_id`。
 
 ### 功能范围与特殊字段
 
@@ -206,7 +218,7 @@ curl -sS "$base/v1/dreamina/execute" \
 | 素材 | `resource upload` 使用请求顶层 `"upload":{"extension":"png","base64":"…"}`，只传原始 Base64，解码后最多 24 MiB，仍受网关资源限制。`resource download` 只返回 HTTPS 临时链接，可指定 `attachment: subtitle`。禁止宿主路径和远程 URL 上传 |
 | 表格与工作流 | `node edit table` 的 `input` 为操作数组，最多 256 KiB。`workflow quote` 和 `workflow template instantiate` 的 `input` 为对应官方文件的 JSON 对象，最多 1 MiB。支持模板、报价、运行、查询、等待和取消 |
 | 导演台 | 支持创建、查看、目录、拉取、编辑、推送和 FBX 导出到画布。`director apply` 的 `input` 是命令数组。`director push` 仅接受同画布的工作文件对象。禁止通过 JSON 指向本地文件、强制覆盖或任意指定输出路径 |
-| 账号和维护 | 可查账号、团队目录、当前空间与版本。`update` 只检查更新。创建画布不会切换绑定，切换请在后台重新选择并保存 |
+| 账号和维护 | 可查账号、团队目录、当前空间与版本。`update` 只检查更新。创建画布不会切换绑定。后续请求可使用新画布 ID |
 
 ### 与官方 CLI 的差异
 

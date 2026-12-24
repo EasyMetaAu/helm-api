@@ -14,6 +14,7 @@ const text = z
   .refine((v) => !v.includes("\0"));
 const input = z.strictObject({
   command: z.string().min(1).max(80),
+  project_id: z.uuid().optional(),
   args: z
     .array(text.refine((v) => !v.startsWith("-")))
     .max(16)
@@ -132,25 +133,57 @@ const quote = z.object({
   confirmationRequired: z.boolean().default(true),
   canStart: z.boolean().default(true),
 });
-const receiptSchema = z.object({ command: text, ids: z.array(z.uuid()), expiresAt: z.int() });
+const receiptSchema = z.object({
+  command: text,
+  ids: z.array(z.uuid()),
+  expiresAt: z.int(),
+  projectScope: z.string().optional(),
+});
+function commandScope(p: Parameters<typeof dreaminaIdentity>[0], keyId: string, project?: string) {
+  if (!p.dreamina) throw new ConnectionError("provider_unavailable");
+  return hash(
+    dreaminaIdentity({ ...p, dreamina: { profile: p.dreamina.profile, project_id: project } }),
+    keyId,
+  );
+}
+function commandKey(scope: string, receipt: string) {
+  return "dreamina.command." + hash(scope, receipt);
+}
 export async function canvasReceipt(
   connection: DreaminaConnection,
   keyId: string,
   receipt: string,
+  projectId?: string,
 ) {
-  if (!z.uuidv4().safeParse(receipt).success) return null;
+  if (
+    !z.uuidv4().safeParse(receipt).success ||
+    (projectId !== undefined && !z.uuid().safeParse(projectId).success)
+  )
+    return null;
   const p = await connection.provider();
-  if (!p) return null;
-  const scope = hash(dreaminaIdentity(p), keyId);
-  const raw = await connection.store.get("dreamina.command." + hash(scope, receipt));
-  if (!raw) return null;
-  const data = receiptSchema.parse(JSON.parse(raw));
-  if (Date.now() >= data.expiresAt) return null;
-  return { command: data.command, operation_id: scopedId(scope, receipt, 0), submit_ids: data.ids };
+  if (!p?.dreamina) return null;
+  const fixed = p.dreamina.project_id;
+  if (fixed && projectId && projectId !== fixed) return null;
+  const project = fixed ?? projectId;
+  const accountScope = commandScope(p, keyId);
+  const projectScope = project ? commandScope(p, keyId, project) : undefined;
+  for (const scope of projectScope ? [accountScope, projectScope] : [accountScope]) {
+    const raw = await connection.store.get(commandKey(scope, receipt));
+    if (!raw) continue;
+    const data = receiptSchema.parse(JSON.parse(raw));
+    if (Date.now() >= data.expiresAt) continue;
+    if (projectScope && scope === accountScope && data.projectScope !== projectScope) return null;
+    return {
+      command: data.command,
+      operation_id: scopedId(scope, receipt, 0),
+      submit_ids: data.ids,
+    };
+  }
+  return null;
 }
 
 // The director's motion.import command can open local files from nested JSON.
-function checkInlineInput(obj: unknown, project: string, depth = 0): void {
+function checkInlineInput(obj: unknown, project: string | undefined, depth = 0): void {
   if (depth > 64) invalid();
   if (obj === null || typeof obj !== "object") return;
   for (const [key, value] of Object.entries(obj)) {
@@ -188,7 +221,9 @@ export async function runCanvasCommand(
   if (
     (paid && !dry && ceiling === undefined) ||
     (ceiling !== undefined &&
-      (typeof ceiling !== "number" || ceiling < 0 || ceiling > cfg.dreamina.max_credits))
+      (typeof ceiling !== "number" ||
+        ceiling < 0 ||
+        (cfg.dreamina.max_credits !== null && ceiling > cfg.dreamina.max_credits)))
   )
     invalid();
   if (
@@ -220,23 +255,41 @@ export async function runCanvasCommand(
     (!acceptsObject || !body.input || typeof body.input !== "object" || Array.isArray(body.input))
   )
     invalid();
-  if (body.input !== undefined) checkInlineInput(body.input, cfg.dreamina.project_id);
+  const fixed = cfg.dreamina.project_id;
+  if (fixed && body.project_id && body.project_id !== fixed)
+    throw new ConnectionError("wrong_project", 403);
+  const project = fixed ?? body.project_id;
+  const needsProject =
+    spec.project ||
+    [
+      "workflow get",
+      "workflow wait",
+      "workflow cancel",
+      "workflow run",
+      "workflow template instantiate",
+    ].includes(command);
+  if (needsProject && !project) throw new ConnectionError("project_required", 400);
+  if (!needsProject && body.project_id) return invalid();
+  if (body.input !== undefined) checkInlineInput(body.input, project);
   const inputJson = body.input === undefined ? undefined : JSON.stringify(body.input);
   if (
     inputJson &&
     Buffer.byteLength(inputJson) > (command === "node edit table" ? 262144 : 1048576)
   )
     invalid();
-  const project = cfg.dreamina.project_id;
   if (
     command === "director push" &&
     (!inputJson ||
       !z.object({ projectId: z.literal(project), nodeId: text }).safeParse(body.input).success)
   )
     invalid();
-  const scope = hash(dreaminaIdentity(cfg), keyId);
+  const scope = commandScope(cfg, keyId);
+  const projectScope = project ? commandScope(cfg, keyId, project) : undefined;
   const id = (i = 0) => scopedId(scope, receipt ?? "", i);
-  const quoteKey = (qid: string) => "dreamina.quote." + hash(scope, qid);
+  // Old quotes already include the fixed project in scope. New receipts remain
+  // unique across canvases, but a quote may only be spent on its own canvas.
+  const quoteScope = projectScope ?? scope;
+  const quoteKey = (qid: string) => "dreamina.quote." + hash(quoteScope, qid);
   const db = connection.store;
   let estimate: z.infer<typeof quote> | undefined;
   if (command === "workflow run") {
@@ -249,6 +302,10 @@ export async function runCanvasCommand(
   }
   audit(command, write);
   await connection.verify(cfg, signal);
+  if (!fixed && project) {
+    await connection.requireProject(project, signal);
+    await connection.verify(cfg, signal);
+  }
   if (
     command === "workflow cancel" ||
     command === "workflow get" ||
@@ -262,9 +319,10 @@ export async function runCanvasCommand(
       throw new ConnectionError("wrong_project", 403);
     if (command === "workflow get") return { data: sanitize(result) };
   }
-  const projectFlag = ["--project-id", project];
+  const projectFlag = project ? ["--project-id", project] : [];
   if (spec.project) flags.push(...projectFlag);
-  if (command === "workflow template instantiate") flags.push("--target-project-id", project);
+  if (command === "workflow template instantiate" && project)
+    flags.push("--target-project-id", project);
   if (command === "resource download") flags.push("--url-only");
   if (command === "update") flags.push("--check");
   if (command === "director export") flags.push("--to-canvas");
@@ -302,13 +360,18 @@ export async function runCanvasCommand(
       // Persist a nonsecret reservation before any write. Never resubmit an
       // uncertain request or store its prompt, approval token or result.
       const expiresAt = Date.now() + 7 * 86400000;
-      const record = "dreamina.command." + hash(scope, receipt ?? "");
+      // Before account-only bindings, the ledger was keyed by the fixed canvas.
+      // Reject historical duplicates, then atomically claim the account-wide key.
+      if (!receipt) return invalid();
+      if (projectScope && (await db.get(commandKey(projectScope, receipt))))
+        throw new ConnectionError("idempotency_conflict", 409);
+      const record = commandKey(scope, receipt);
       if (!db.compareAndSet) throw new ConnectionError("registry_unavailable");
       if (
         !(await db.compareAndSet(
           record,
           null,
-          JSON.stringify({ command, ids, expiresAt }),
+          JSON.stringify({ command, ids, expiresAt, projectScope }),
           expiresAt,
         ))
       )
