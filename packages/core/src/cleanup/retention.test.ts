@@ -95,4 +95,33 @@ describe("durable retention schedule", () => {
     await vi.advanceTimersByTimeAsync(6 * hour);
     expect(run).toHaveBeenCalledOnce();
   });
+  it("silently absorbs an aborted in-flight run after stop without logging failure", async () => {
+    let rejectRun: (err: Error) => void = () => {};
+    const log = vi.fn();
+    const run = vi.fn(
+      () =>
+        new Promise<{ ok: boolean; finishedAtMs: number }>((_, reject) => {
+          rejectRun = reject;
+        }),
+    );
+    const h = startRetentionScheduler({
+      settings: () => ({ cleanup_enabled: true, cleanup_interval_hours: 6 }),
+      last: async () => null,
+      healthy: async () => true,
+      run,
+      serialize: async (fn: () => Promise<void>) => fn(),
+      log,
+    });
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(run).toHaveBeenCalledOnce();
+    h.stop();
+    rejectRun(new DOMException("gateway shutting down", "AbortError"));
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(log).not.toHaveBeenCalledWith(
+      "warn",
+      "cleanup.scheduler_tick_failed",
+      expect.anything(),
+    );
+  });
 });

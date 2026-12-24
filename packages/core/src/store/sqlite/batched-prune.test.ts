@@ -57,3 +57,34 @@ it("paces cleanup outside transactions, discounts time asleep and defers under I
   await pace();
   expect(waits.at(-1)).toBe(60);
 });
+
+it("aborts paced prune promptly between batches and interrupts pending sleeps", async () => {
+  const { createPrunePacer, pacedPrune } = await import("./batched-prune.js");
+  const controller = new AbortController();
+  let time = 0;
+  const pace = createPrunePacer(
+    () => time,
+    () => 0,
+    async () => new Promise<void>(() => {}),
+    controller.signal,
+  );
+  time += 100;
+  const pendingSleep = pace();
+  controller.abort(new DOMException("shutting down", "AbortError"));
+  await expect(pendingSleep).rejects.toMatchObject({ name: "AbortError" });
+
+  const batchController = new AbortController();
+  let runs = 0;
+  await expect(
+    pacedPrune(
+      () =>
+        runBatchedPrune(() => {
+          runs += 1;
+          if (runs === 2) batchController.abort();
+          return SQLITE_PRUNE_BATCH_SIZE;
+        }),
+      { signal: batchController.signal },
+    ),
+  ).rejects.toMatchObject({ name: "AbortError" });
+  expect(runs).toBe(2);
+});

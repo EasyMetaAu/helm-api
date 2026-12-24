@@ -75,7 +75,7 @@ services:
     image: ${HELM_IMAGE:-ghcr.io/easymetaau/helm-api:latest}
     # build: .
     container_name: helm
-    stop_grace_period: ${HELM_STOP_GRACE_PERIOD:-30m}
+    stop_grace_period: ${HELM_STOP_GRACE_PERIOD:-60s}
     env_file:
       - path: .env
         required: false
@@ -99,9 +99,12 @@ so every documented optional provider/runtime setting reaches the container.
 On Linux, `HELM_UID` / `HELM_GID` let the non-root process write `./data` without
 `sudo` or world-writable permissions; the initializer fills the exact current
 values. The `10001:10001` fallback preserves the image user for existing installs.
-Compose also gives graceful shutdown 30 minutes by default so active streams,
-queued Store writes, and an in-flight SQLite maintenance pass can drain before
-Docker sends SIGKILL. Large databases can raise `HELM_STOP_GRACE_PERIOD` in `.env`.
+Compose gives graceful shutdown 60 seconds by default so active requests drain
+(`HELM_SHUTDOWN_DRAIN_MS`, default 10s), in-flight retention cleanup cancels
+cooperatively at the next batch boundary, and queued Store writes flush within
+`HELM_SHUTDOWN_DISPOSE_MS` (default 25s) before Docker sends SIGKILL. Operators
+running a manual SQLite VACUUM on large databases can raise
+`HELM_STOP_GRACE_PERIOD` in `.env`.
 
 The Docker image defaults to `NODE_OPTIONS=--max-old-space-size-percentage=50`.
 Node sizes its old-space heap at startup to 50% of the container memory limit
@@ -239,7 +242,8 @@ Configuration comes from **files** and **environment variables**, and env vars
     Leave the variable unset on the permanent gateway.
   - Write/runtime safety knobs: `HELM_AUTH_CACHE_TTL_MS`,
     `HELM_WRITE_QUEUE_FLUSH_MS`, `HELM_WRITE_QUEUE_MAX_DEPTH`,
-    `HELM_MEMORY_INJECT_TOKEN_BUDGET`, and `HELM_SHUTDOWN_DRAIN_MS`.
+    `HELM_MEMORY_INJECT_TOKEN_BUDGET`, `HELM_SHUTDOWN_DRAIN_MS`, and
+    `HELM_SHUTDOWN_DISPOSE_MS`.
   - HTTP egress tuning: `HELM_UNDICI_KEEPALIVE_MS`,
     `HELM_UNDICI_KEEPALIVE_MAX_MS`, and `HELM_UNDICI_CONNECTIONS`.
   - Anthropic preset OAuth execution uses `transport_profile: auto` by default,

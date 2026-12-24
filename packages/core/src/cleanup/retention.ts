@@ -45,6 +45,7 @@ export function startRetentionScheduler(deps: {
           if (now < due() || !(await deps.healthy()) || !enabled() || Date.now() < due()) return;
           local = await deps.run();
         } catch (error) {
+          if (stopped && error instanceof Error && error.name === "AbortError") return;
           retryAt = Date.now() + BACKOFF;
           throw error;
         }

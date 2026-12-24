@@ -37,6 +37,7 @@ export interface CleanupRunnerDeps {
   runId: string;
   now: () => number;
   pageSize?: number;
+  signal?: AbortSignal;
   log?: (line: string, meta?: object) => void;
 }
 
@@ -68,6 +69,7 @@ export async function runCleanup(deps: CleanupRunnerDeps): Promise<CleanupReport
   let ok = true;
 
   for (const action of deps.actions) {
+    throwIfCleanupAborted(deps.signal);
     const ops = opsFor(action.table, deps);
     if (!ops?.prune) {
       log("cleanup.table.unsupported", { table: action.table });
@@ -112,7 +114,7 @@ export async function runCleanup(deps: CleanupRunnerDeps): Promise<CleanupReport
           const res = await deps.archiveSink.archiveTable(
             deps.runId,
             action.table,
-            pageRows(select, action.cutoffMs, pageSize),
+            pageRows(select, action.cutoffMs, pageSize, deps.signal),
           );
           archivedRows = res.rowCount;
           archiveFile = res.file;
@@ -122,6 +124,7 @@ export async function runCleanup(deps: CleanupRunnerDeps): Promise<CleanupReport
       }
 
       // Verified (or nothing to archive) → safe to delete.
+      throwIfCleanupAborted(deps.signal);
       const deletedRows = await ops.prune(action.cutoffMs);
       tables.push({
         table: action.table,
@@ -133,6 +136,9 @@ export async function runCleanup(deps: CleanupRunnerDeps): Promise<CleanupReport
       });
       log("cleanup.table.done", { table: action.table, archivedRows, deletedRows });
     } catch (err) {
+      if (deps.signal?.aborted || isCleanupAbortError(err)) {
+        throw err;
+      }
       // Fail-open: record the error, NEVER let it abort the other tables. Because we
       // throw before reaching prune, the rows for THIS table are left intact at the
       // normal window. Still attempt a best-effort safety-horizon prune (H3) so a
@@ -164,6 +170,7 @@ export async function runCleanup(deps: CleanupRunnerDeps): Promise<CleanupReport
     }
   }
 
+  throwIfCleanupAborted(deps.signal);
   if (deps.archiveSink && manifestTables.length > 0) {
     try {
       await deps.archiveSink.writeManifest({
@@ -179,18 +186,35 @@ export async function runCleanup(deps: CleanupRunnerDeps): Promise<CleanupReport
   return { runId: deps.runId, startedAtMs, finishedAtMs: deps.now(), ok, tables };
 }
 
+function isCleanupAbortError(err: unknown): boolean {
+  return err instanceof Error && err.name === "AbortError";
+}
+
+function throwIfCleanupAborted(signal?: AbortSignal): void {
+  if (!signal?.aborted) return;
+  const reason = signal.reason;
+  if (reason instanceof Error) throw reason;
+  throw new DOMException(typeof reason === "string" ? reason : "Cleanup aborted", "AbortError");
+}
+
 // Page a table's eligible rows via its keyset cursor, yielding one row at a time so
 // the sink streams without holding the whole table in memory.
 async function* pageRows(
   select: (cutoff: number, limit: number, after?: string) => Promise<Array<{ id: string }>>,
   cutoff: number,
   pageSize: number,
+  signal?: AbortSignal,
 ): AsyncIterable<unknown> {
   let after: string | undefined;
   for (;;) {
+    throwIfCleanupAborted(signal);
     const page = await select(cutoff, pageSize, after);
+    throwIfCleanupAborted(signal);
     if (page.length === 0) return;
-    for (const row of page) yield row;
+    for (const row of page) {
+      throwIfCleanupAborted(signal);
+      yield row;
+    }
     const last = page[page.length - 1];
     if (page.length < pageSize || !last) return;
     after = last.id;

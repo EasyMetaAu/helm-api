@@ -78,7 +78,7 @@ export OPENAI_BASE_URL=http://localhost:8080/v1   # Codex 和 OpenAI SDK：要�
 
 - 想全程用命令行或做自动化安装，可以运行 `./scripts/quickstart.sh --cli`，或者自己设置 `HELM_ADMIN_*` 和各服务商的环境变量。
 - 想手动跑 Compose：先建好 `./data`；在 Linux 上把 `HELM_UID`、`HELM_GID` 设成 `id -u`、`id -g` 的结果；然后执行 `docker compose up -d --wait`。
-- `HELM_PORT` 一个变量同时决定宿主机端口、监听端口和健康检查端口。`HELM_STOP_GRACE_PERIOD`（默认 30 分钟）是停机时留给排队写入的收尾时间。
+- `HELM_PORT` 一个变量同时决定宿主机端口、监听端口和健康检查端口。`HELM_STOP_GRACE_PERIOD`（默认 60 秒）为停机时的连接排空与队列落盘留出收尾时间，正在运行的数据清理会收到信号后主动中止，不会拖住发布。
 
 更多部署细节见 [10 部署](docs/10-deployment.md)。还没接任何服务商时，健康检查和管理面板都能正常用，只是推理请求会返回 `503 lane_unavailable`，提醒你先去完成配置。
 

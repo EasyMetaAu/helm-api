@@ -21,7 +21,7 @@ import {
   type ResponsesWebSocketBridge,
 } from "./responses-websocket.js";
 import { configureEgress } from "./runtime/egress.js";
-import { type ClosableServer, closeServer } from "./runtime/shutdown.js";
+import { type ClosableServer, closeServer, runWithTimeout } from "./runtime/shutdown.js";
 import { buildServer, type ServerHandle, testStaticProviderKey } from "./server.js";
 import {
   createSetupServer,
@@ -204,6 +204,8 @@ async function main(): Promise<void> {
     // Idempotent across repeated signals. The drain is bounded by HELM_SHUTDOWN_DRAIN_MS.
     const drainRaw = Number(process.env.HELM_SHUTDOWN_DRAIN_MS);
     const drainMs = Number.isFinite(drainRaw) && drainRaw > 0 ? drainRaw : 10_000;
+    const disposeRaw = Number(process.env.HELM_SHUTDOWN_DISPOSE_MS);
+    const disposeMs = Number.isFinite(disposeRaw) && disposeRaw > 0 ? disposeRaw : 25_000;
     let shuttingDown = false;
     const shutdown = async (signal: string): Promise<void> => {
       if (shuttingDown) return;
@@ -215,7 +217,12 @@ async function main(): Promise<void> {
         await audioTtsWebSocket?.close();
         if (rejectUnknownUpgrade) server?.off("upgrade", rejectUnknownUpgrade);
         await closeServer(server as unknown as ClosableServer, drainMs);
-        await handle.dispose?.();
+        if (handle.dispose) {
+          const outcome = await runWithTimeout(Promise.resolve(handle.dispose()), disposeMs);
+          if (outcome.timedOut) {
+            logger.log("warn", "gateway.shutdown_dispose_timeout", { timeout_ms: disposeMs });
+          }
+        }
       } catch (err) {
         logger.log("error", "gateway.shutdown_failed", {
           message: err instanceof Error ? err.message : String(err),

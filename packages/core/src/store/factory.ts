@@ -34,6 +34,7 @@ import { PgSignalStore } from "./postgres/signals.js";
 import { PgTelemetryStore } from "./postgres/telemetry.js";
 import { SqliteBudgetStore } from "./sqlite/budget.js";
 import {
+  type CleanupWorkerOptions,
   readSqliteStorage,
   recoverSqliteSessionPrune,
   runSqliteCleanupWorker,
@@ -84,6 +85,7 @@ export interface StoreSet {
   readonly runBackgroundCleanup?: (
     input: Omit<SqliteCleanupInput, "databasePath">,
     log: (line: string, meta?: Record<string, unknown>) => void,
+    options?: CleanupWorkerOptions,
   ) => Promise<StoredCleanupReport>;
   readonly storageStatus?: (
     cutoff: number,
@@ -137,29 +139,44 @@ export async function createStore(opts: CreateStoreOptions): Promise<StoreSet> {
       const timer = setInterval(monitor, 15000);
       timer.unref();
       let stats: Promise<StorageStats> | undefined;
+      const storeAbort = new AbortController();
       const telemetry = new SqliteTelemetryStore(
         db,
         undefined,
-        (sessionRef) => recoverSqliteSessionPrune({ databasePath, sessionRef }),
+        (sessionRef) =>
+          recoverSqliteSessionPrune({ databasePath, sessionRef }, { signal: storeAbort.signal }),
         sessionLimitBytes,
         () => pressure === "paused",
         async (sessionRef) => {
-          await recoverSqliteSessionPrune({ databasePath, sessionRef, sessionLimitBytes });
+          await recoverSqliteSessionPrune(
+            { databasePath, sessionRef, sessionLimitBytes },
+            { signal: storeAbort.signal },
+          );
         },
       );
       telemetry.queryPage = reader.queryPage;
       telemetry.aggregate = reader.aggregate;
       return {
-        runBackgroundCleanup: (input, log) =>
-          runSqliteCleanupWorker({ ...input, databasePath: db.$sqlite.name }, log),
+        runBackgroundCleanup: (input, log, options) => {
+          const signal = options?.signal
+            ? AbortSignal.any([storeAbort.signal, options.signal])
+            : storeAbort.signal;
+          return runSqliteCleanupWorker({ ...input, databasePath: db.$sqlite.name }, log, {
+            ...options,
+            signal,
+          });
+        },
         keys: new SqliteKeyStore(db),
         telemetry,
         storageStatus: async (cutoff) => {
-          stats ??= readSqliteStorage({
-            databasePath,
-            cutoff,
-            sessionLimitBytes,
-          });
+          stats ??= readSqliteStorage(
+            {
+              databasePath,
+              cutoff,
+              sessionLimitBytes,
+            },
+            { signal: storeAbort.signal },
+          );
           const pending = stats;
           try {
             return { ...(await pending), ...(await sample()) };
@@ -185,6 +202,7 @@ export async function createStore(opts: CreateStoreOptions): Promise<StoreSet> {
             maintenanceCacheBytes: runtimeMemoryBudget().sqliteMaintenanceCacheBytes,
           }),
         close: async () => {
+          storeAbort.abort(new DOMException("store closing", "AbortError"));
           clearInterval(timer);
           await reader.close();
           db.$sqlite.close();
