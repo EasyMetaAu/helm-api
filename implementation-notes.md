@@ -5,6 +5,12 @@
 >
 > **体积控制规则（必须遵守）**：本文件只保留**最近 10 条**可追踪记录。完整原文可经 git history 回溯。
 
+## 2026-12-24 · 优雅停机主动取消清理 Worker 并限制收尾超时（docs/10、12）
+
+- **问题根因**：部署期间若定时清理 `cleanup.worker` 刚好在 36 GB SQLite 库上按批次限速删表，旧容器收到 `SIGTERM` 先关闭 `:8080`（导致上游 502），随后在 `handle.dispose()` 的 `maintenanceQueue.closeAndWait()` 死等清理跑完；叠加 `stop_grace_period: 30m`，会阻塞新容器启动长达半小时。
+- **修复方案**：给 `runCleanup` / `runCleanupPass` / `pacedPrune` / `cleanup-worker` 贯通 `AbortSignal`；停机时先向清理 Worker 发送 `{ kind: "cancel" }`，在批次边界和休眠等待处立即中止（超过 5 秒宽限自动 `worker.terminate()`），且不写入虚假完成报告，下次启动按调度续跑。`handle.dispose()` 和 `index.ts` 增加受控超时上限 `HELM_SHUTDOWN_DISPOSE_MS`（默认 25 秒），优先保障 `writeQueue.stop()` 落盘和关闭数据库连接。
+- **配置调整**：`docker-compose.yml` 与 `.env.example` 的 `HELM_STOP_GRACE_PERIOD` 默认值从 `30m` 改为 `60s`，避免发布因后台维护长时间挂起；需长时间手工 `VACUUM` 时仍可在 `.env` 中按需调大。
+
 ## 2026-12-24 · 即梦只绑定账号，项目独立选画布（docs/04、06、07、11）
 
 - [即梦 API 接入指南](docs/integrations/dreamina.zh-CN.md)和公开的 `/docs` 说明项目后端如何选择或新建画布、保存 ID、校验访问权限及按次授权积分。OpenAPI 示例使用虚构画布 ID，不读取绑定或素材。实际命令和参数以已启用实例的鉴权接口 `GET /v1/dreamina/commands` 为准。
@@ -84,15 +90,9 @@ ChatGPT 图片接口独立于文本目录。自动模式为已取得模型目录
 
 ---
 
-## 2026-12-23 · 缩短 CI 等待时间，避免慢机器误报超时（docs/10、12）
-
-快速测试曾在全部用例通过、刚打印完汇总时撞上七分钟上限。现在分两组与类型检查、静态检查和完整构建并行跑，按托管机实际可用的 CPU 数分配进程。文件增减会改变分组，两组都构建 Admin 静态资源并生成 Portal 的 SvelteKit 配置，保证静态页面测试随时可跑。两组结果分别计入 `PR / verify`，任一组失败、取消或跳过都不能通过。
-
-Store 契约按遥测、记忆和其余接口拆成三个文件，两种数据库仍执行相同断言。需要反复建库的测试在各自进程里迁移一次空库，保留带 pgvector 的内存快照，每次从快照打开独立的 PGlite 实例。验证迁移本身的用例仍从头执行迁移。测试步骤的时限按预计耗时的约两倍设置，实际耗时以 GitHub 托管机为准。
-
----
-
 ## 更早历史总览
+
+2026-12-23 · 缩短 CI 等待时间：快速测试拆为两组并行并分别计入 `PR / verify`，Store 契约按领域拆为三文件且 PGlite 从迁移快照恢复，避免慢机器超时。
 
 2026-12-23 · 自动刷新保留当前内容并按已浏览深度分批重读，切换筛选后弃用旧响应。
 

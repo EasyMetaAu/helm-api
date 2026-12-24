@@ -464,4 +464,36 @@ describe("runCleanup", () => {
     // selectTelemetryOlderThan: called for page1, page2, page3 (empty terminator).
     expect(telemetry.selectTelemetryOlderThan).toHaveBeenCalledTimes(3);
   });
+
+  it("stops immediately on abort without running safety-horizon prune or remaining tables", async () => {
+    const controller = new AbortController();
+    const telemetry = telemetryFake({
+      pruneTelemetry: vi.fn(async () => {
+        controller.abort();
+        throw new DOMException("aborted", "AbortError");
+      }),
+    });
+    const oauthUsage = usageFake();
+    const log = vi.fn();
+
+    await expect(
+      runCleanup({
+        actions: [
+          { table: "telemetry", cutoffMs: 500, archive: false, safetyCutoffMs: 100 },
+          { table: "oauth_usage", cutoffMs: 500, archive: false },
+        ],
+        telemetry,
+        memory: memoryFake(),
+        oauthUsage,
+        runId: "run-abort",
+        now: clock(),
+        signal: controller.signal,
+        log,
+      }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+
+    expect(telemetry.pruneTelemetry).toHaveBeenCalledTimes(1);
+    expect(oauthUsage.pruneUsageOlderThan).not.toHaveBeenCalled();
+    expect(log).not.toHaveBeenCalledWith("cleanup.table.failed", expect.anything());
+  });
 });

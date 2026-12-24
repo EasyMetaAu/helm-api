@@ -25,6 +25,7 @@ export interface RunCleanupPassDeps {
   runId: string;
   now: () => number;
   trigger: CleanupTrigger;
+  signal?: AbortSignal;
   log?: (line: string, meta?: object) => void;
 }
 
@@ -42,6 +43,7 @@ export async function runCleanupPass(deps: RunCleanupPassDeps): Promise<StoredCl
     archiveSink: deps.archiveSink,
     runId: deps.runId,
     now: deps.now,
+    signal: deps.signal,
     log: deps.log,
   });
   const stored: StoredCleanupReport = { ...report, trigger: deps.trigger };

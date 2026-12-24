@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { type ClosableServer, closeServer } from "./shutdown.js";
+import { type ClosableServer, closeServer, runWithTimeout } from "./shutdown.js";
 
 // A fake http.Server: `closeCb` controls whether/when active connections "drain".
 function fakeServer(opts: { drainsImmediately: boolean }): ClosableServer & {
@@ -48,5 +48,23 @@ describe("closeServer", () => {
       },
     };
     await expect(closeServer(minimal, 5_000)).resolves.toBeUndefined();
+  });
+});
+
+describe("runWithTimeout", () => {
+  it("resolves with timedOut=false when work completes within the deadline", async () => {
+    await expect(runWithTimeout(Promise.resolve("ok"), 500)).resolves.toEqual({
+      timedOut: false,
+      value: "ok",
+    });
+  });
+
+  it("resolves with timedOut=true instead of hanging when work exceeds the deadline", async () => {
+    const never = new Promise<void>(() => {});
+    await expect(runWithTimeout(never, 10)).resolves.toEqual({ timedOut: true });
+  });
+
+  it("propagates rejections that happen before the deadline", async () => {
+    await expect(runWithTimeout(Promise.reject(new Error("boom")), 500)).rejects.toThrow("boom");
   });
 });

@@ -368,6 +368,7 @@ import {
   stampServingAccount,
   withServingAccountCapture,
 } from "./runtime/serving-account.js";
+import { runWithTimeout } from "./runtime/shutdown.js";
 import { createWriteQueue } from "./runtime/write-queue.js";
 
 export interface ServerHandle {
@@ -2881,6 +2882,7 @@ export async function buildServer(
   const archiveSink = new LocalVolumeSink(archiveDir);
   const archiveFs = createArchiveFsAccess(archiveDir);
   const maintenanceQueue = createSerializedMaintenanceQueue();
+  const shutdownAbort = new AbortController();
   let cleanupRunning = false;
   const executeCleanupPass = async (trigger: "scheduled" | "manual") => {
     const log = (line: string, meta?: object) =>
@@ -2889,7 +2891,9 @@ export async function buildServer(
     cleanupRunning = true;
     try {
       const report = store.runBackgroundCleanup
-        ? await store.runBackgroundCleanup({ ...input, archiveDir }, log)
+        ? await store.runBackgroundCleanup({ ...input, archiveDir }, log, {
+            signal: shutdownAbort.signal,
+          })
         : await runCleanupPass({
             ...input,
             telemetry,
@@ -2898,9 +2902,15 @@ export async function buildServer(
             config: store.config,
             archiveSink,
             now: Date.now,
+            signal: shutdownAbort.signal,
             log,
           });
       return report;
+    } catch (err) {
+      if (shutdownAbort.signal.aborted && err instanceof Error && err.name === "AbortError") {
+        logger.log("info", "cleanup.aborted", { trigger, runId: input.runId });
+      }
+      throw err;
     } finally {
       cleanupRunning = false;
     }
@@ -7337,6 +7347,14 @@ export async function buildServer(
       );
     },
     dispose: async () => {
+      const disposeRaw = Number(process.env.HELM_SHUTDOWN_DISPOSE_MS);
+      const disposeBudgetMs = Number.isFinite(disposeRaw) && disposeRaw > 0 ? disposeRaw : 25_000;
+      const backgroundDrainMs = Math.max(1_000, Math.floor(disposeBudgetMs * 0.6));
+      const flushDrainMs = Math.max(1_000, disposeBudgetMs - backgroundDrainMs);
+
+      // Signal any in-flight retention cleanup worker to stop cleanly at its next
+      // batch boundary instead of stalling container replacement for minutes.
+      shutdownAbort.abort(new DOMException("gateway shutting down", "AbortError"));
       runtimeStats.stop();
       const signalStopped = signalScheduler?.stop();
       const memoryStopped = memoryWorker?.stop();
@@ -7344,15 +7362,37 @@ export async function buildServer(
       cleanupScheduler?.stop();
       replayCleanupScheduler?.stop();
       vacuumScheduler?.stop();
-      await maintenanceQueue.closeAndWait();
-      await Promise.all([signalStopped, memoryStopped, backgroundStopped]);
+      const backgroundResult = await runWithTimeout(
+        Promise.allSettled([
+          maintenanceQueue.closeAndWait(),
+          signalStopped,
+          memoryStopped,
+          backgroundStopped,
+        ]),
+        backgroundDrainMs,
+      );
+      if (backgroundResult.timedOut) {
+        logger.log("warn", "gateway.shutdown_background_timeout", {
+          timeout_ms: backgroundDrainMs,
+        });
+      }
       // Drain the deferred write queue BEFORE closing the DB so a graceful shutdown
       // persists every buffered telemetry/payload/observe write (no loss on deploy).
-      await writeQueue.stop();
-      await distributedSemaphore?.shutdown();
-      // Close the underlying DB connection (sqlite file handle / pg pool). Best
-      // effort: a close error must not mask a clean shutdown.
-      await store.close().catch(() => {});
+      const writeResult = await runWithTimeout(writeQueue.stop(), flushDrainMs);
+      if (writeResult.timedOut) {
+        logger.log("warn", "gateway.shutdown_write_queue_timeout", {
+          timeout_ms: flushDrainMs,
+        });
+      }
+      await runWithTimeout(
+        Promise.allSettled([
+          distributedSemaphore?.shutdown(),
+          // Close the underlying DB connection (sqlite file handle / pg pool). Best
+          // effort: a close error must not mask a clean shutdown.
+          store.close().catch(() => {}),
+        ]),
+        Math.max(1_000, Math.min(5_000, flushDrainMs)),
+      );
     },
   };
 }

@@ -206,3 +206,54 @@ it("isolates portal and admin list queries and aggregates from the gateway event
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+it("cancels an in-flight SQLite cleanup worker promptly on AbortSignal without corrupting the DB", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "helm-cancel-cleanup-"));
+  const databasePath = join(dir, "helm.db");
+  const db = createSqliteDb(databasePath).$sqlite;
+  try {
+    const insert = db.prepare(
+      "INSERT INTO telemetry(id,request_id,api_key_id,decision_json,created_at) VALUES (?,?,?,'{}',1)",
+    );
+    db.transaction(() => {
+      for (let i = 1; i <= 4000; i++) {
+        insert.run(`old-${i}`, `old-${i}`, "k");
+      }
+    })();
+    const controller = new AbortController();
+    const startedAt = Date.now();
+    await expect(
+      runSqliteCleanupWorker(
+        {
+          databasePath,
+          archiveDir: join(dir, "archive"),
+          runId: "cancel-test",
+          trigger: "scheduled",
+          settings: RuntimeSettingsSchema.parse({
+            telemetry_retention_days: 1,
+            telemetry_cleanup_enabled: true,
+            payloads_cleanup_enabled: false,
+            memory_messages_cleanup_enabled: false,
+            oauth_usage_cleanup_enabled: false,
+            memory_jobs_cleanup_enabled: false,
+            memory_derived_cleanup_enabled: false,
+          }),
+        },
+        (message) => {
+          if (message === "cleanup.worker.started") {
+            setTimeout(() => controller.abort(), 20);
+          }
+        },
+        { signal: controller.signal, terminateGraceMs: 2_000 },
+      ),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(Date.now() - startedAt).toBeLessThan(10_000);
+    // Database remains readable and intact after cancellation.
+    const row = db.prepare("SELECT count(*) AS n FROM telemetry").get() as { n: number };
+    expect(row.n).toBeGreaterThanOrEqual(0);
+    expect(row.n).toBeLessThanOrEqual(4000);
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

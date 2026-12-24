@@ -164,6 +164,27 @@ describe("runCleanupPass", () => {
     const meta = (log as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as { error: string };
     expect(meta?.error).toBe("raw string error");
   });
+
+  it("propagates abort without persisting a completion report", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const config = configFake();
+    const deps = makeDeps({
+      settings: RuntimeSettingsSchema.parse({
+        telemetry_cleanup_enabled: true,
+        payloads_cleanup_enabled: false,
+        memory_messages_cleanup_enabled: false,
+        oauth_usage_cleanup_enabled: false,
+        memory_jobs_cleanup_enabled: false,
+        memory_derived_cleanup_enabled: false,
+      }),
+      config,
+      signal: controller.signal,
+    });
+
+    await expect(runCleanupPass(deps)).rejects.toMatchObject({ name: "AbortError" });
+    expect(config.set).not.toHaveBeenCalled();
+  });
 });
 
 describe("readLastCleanupReport", () => {

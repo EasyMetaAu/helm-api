@@ -79,9 +79,9 @@ describe("docker-compose contract", () => {
     expect(compose).toContain("/healthz");
   });
 
-  it("gives graceful shutdown enough time to drain maintenance and queued writes", () => {
+  it("gives graceful shutdown enough time to drain requests and queued writes without stalling deploys", () => {
     // biome-ignore lint/suspicious/noTemplateCurlyInString: Docker Compose interpolation is literal.
-    expect(compose).toContain("stop_grace_period: ${HELM_STOP_GRACE_PERIOD:-30m}");
+    expect(compose).toContain("stop_grace_period: ${HELM_STOP_GRACE_PERIOD:-60s}");
   });
 
   it("declares a single service (no extra Redis/DB containers in MVP)", () => {

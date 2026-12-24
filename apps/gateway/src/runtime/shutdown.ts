@@ -7,6 +7,37 @@ export interface ClosableServer {
   closeAllConnections?(): void;
 }
 
+export type TimedOutcome<T> = { timedOut: false; value: T } | { timedOut: true };
+
+// Bound a shutdown phase so a stuck background worker or slow teardown can never
+// wedge process exit indefinitely. Late rejections after the deadline are absorbed
+// so they do not trigger unhandledRejection noise during exit.
+export function runWithTimeout<T>(work: Promise<T>, timeoutMs: number): Promise<TimedOutcome<T>> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      resolve({ timedOut: true });
+    }, timeoutMs);
+    if (typeof timer.unref === "function") timer.unref();
+    work.then(
+      (value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve({ timedOut: false, value });
+      },
+      (err: unknown) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
 // Stop accepting new connections and WAIT for in-flight requests to finish before
 // resolving, so the caller can safely tear down the write queue + store afterwards.
 // Without this, SIGTERM would close the listener and immediately stop the queue /
