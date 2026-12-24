@@ -17,13 +17,13 @@ const common = {
   credit_ceiling: z.int().nonnegative(),
   aspect_ratio: z.enum(["1:1", "16:9", "9:16", "3:4", "4:3", "2:3", "3:2", "21:9"]).optional(),
 };
-const image = z.strictObject({
+export const dreaminaImageRequest = z.strictObject({
   ...common,
   n: z.literal(1).optional(),
   size: z.enum(["1K", "2K", "4K"]).optional(),
   response_format: z.literal("url").optional(),
 });
-const video = z.strictObject({
+export const dreaminaVideoRequest = z.strictObject({
   ...common,
   duration: z.int().positive().max(60).optional(),
   resolution: z.enum(["480P", "720P", "1080P"]).optional(),
@@ -91,7 +91,7 @@ export function validateDreaminaRequest(
   body: unknown,
   maxCredits: number,
 ) {
-  const parsed = (kind === "image" ? image : video).safeParse(body);
+  const parsed = (kind === "image" ? dreaminaImageRequest : dreaminaVideoRequest).safeParse(body);
   if (!parsed.success || parsed.data.credit_ceiling > maxCredits)
     throw new DreaminaError("invalid_request", "not_sent");
   return parsed.data;

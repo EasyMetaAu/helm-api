@@ -7,6 +7,7 @@ environment variables, and the OAuth subscription providers. 中文版：[refere
 - [Features](#features)
 - [MiniMax text, images, speech and video](#minimax-text-images-speech-and-video)
 - [Image generation](#image-generation)
+- [Dreamina canvases and models](#dreamina-canvases-and-models)
 - [Other endpoints](#other-endpoints)
 - [Configuration](#configuration)
 - [OAuth subscription providers](#oauth-subscription-providers-claude-promax-chatgpt-codex-github-copilot)
@@ -131,6 +132,12 @@ gemini-image:                       # request `model: "gemini-image"`
 ```
 
 Image lanes work for **any key** on the two dedicated endpoints (`/v1/images/generations`, `/v1beta/interactions`). On the Gemini `:generateContent` path, naming a lane follows the normal lane rule — it requires an `allow_custom_model` key — so for the broadest reach, point image SDKs at the dedicated endpoints.
+
+## Dreamina canvases and models
+
+When Helm binds only the Dreamina account, a trusted backend with an unrestricted Helm root key calls `POST /v1/dreamina/execute`. Use `canvas ls` to choose an existing canvas or `canvas create` to create one. Helm does not create a canvas automatically. Store the selected UUID with the project and enforce access in your backend.
+
+Send that UUID as `project_id` and the model from `model ls` as `dreamina_model`. Each new image or video generation requires a `credit_ceiling` and a fresh `Idempotency-Key`. See the [Dreamina API guide (中文)](integrations/dreamina.zh-CN.md).
 
 ## Other endpoints
 

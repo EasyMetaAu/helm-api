@@ -12,7 +12,7 @@ const text = z
   .min(1)
   .max(32000)
   .refine((v) => !v.includes("\0"));
-const input = z.strictObject({
+export const dreaminaCanvasRequest = z.strictObject({
   command: z.string().min(1).max(80),
   project_id: z.uuid().optional(),
   args: z
@@ -202,7 +202,7 @@ export async function runCanvasCommand(
   signal: AbortSignal,
   audit: (command: string, write: boolean) => void,
 ) {
-  const parsed = input.safeParse(raw);
+  const parsed = dreaminaCanvasRequest.safeParse(raw);
   if (!parsed.success) return invalid();
   const body = parsed.data;
   const { command, args, options } = body;

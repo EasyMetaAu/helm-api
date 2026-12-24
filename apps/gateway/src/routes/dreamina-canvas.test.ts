@@ -8,6 +8,7 @@ import { DreaminaConnection } from "../dreamina-connection.js";
 import { dreaminaImageChain, dreaminaVideoTarget, selectDreaminaMedia } from "../dreamina-media.js";
 import { registerDreaminaAdmin } from "./admin/dreamina.js";
 import { registerDreaminaCanvas } from "./dreamina-canvas.js";
+import { buildOpenApiDocument } from "./openapi.js";
 
 const project = randomUUID(),
   uid = "112233445566778899",
@@ -64,6 +65,8 @@ function fixture() {
     if (cmd.startsWith("space current"))
       return { kind: "personal", userId: owner, displayName: "test", credits: { available: "20" } };
     if (cmd.startsWith("canvas ls")) return { items: [{ projectId: project, name: "Studio" }] };
+    if (cmd.startsWith("canvas create"))
+      return { project: { projectId: a[a.indexOf("--project-id") + 1], name: a[2] } };
     if (cmd.startsWith("model ls"))
       return { items: [{ model: a.includes("image") ? image : video }] };
     if (cmd.startsWith("resource upload")) {
@@ -348,6 +351,44 @@ describe("Dreamina admin", () => {
   });
 });
 describe("Dreamina canvas", () => {
+  it("accepts the OpenAPI canvas examples and uses the selected project for node reads", async () => {
+    const f = fixture();
+    f.signedIn();
+    expect((await f.admin("bind", { accountId: uid })).status).toBe(200);
+    const paths = buildOpenApiDocument().paths as Record<
+      string,
+      {
+        post: {
+          requestBody: {
+            content: {
+              "application/json": { examples: Record<string, { value: Record<string, unknown> }> };
+            };
+          };
+        };
+      }
+    >;
+    const examples =
+      paths["/v1/dreamina/execute"]?.post.requestBody.content["application/json"].examples;
+    expect(examples).toBeDefined();
+    const list = await f.op(examples?.list?.value);
+    expect(await list.json()).toMatchObject({ data: { items: [{ projectId: project }] } });
+    const receipt = randomUUID();
+    const create = await f.op(examples?.create?.value, receipt);
+    expect(await create.json()).toMatchObject({
+      data: { project: { projectId: expect.any(String) } },
+    });
+    expect((await f.op(examples?.create?.value, receipt)).status).toBe(409);
+    const models = await f.op(examples?.models?.value);
+    expect(await models.json()).toMatchObject({ data: { items: [{ model: image }] } });
+    const videos = await f.op(examples?.videos?.value);
+    expect(await videos.json()).toMatchObject({ data: { items: [{ model: video }] } });
+    const nodes = await f.op({ ...examples?.nodes?.value, project_id: project });
+    expect(nodes.status).toBe(200);
+    expect(f.cli.mock.calls.at(-1)?.[0]).toEqual(
+      expect.arrayContaining(["node", "ls", "--project-id", project]),
+    );
+  });
+
   it("publishes a curated manifest for the privileged account only", async () => {
     const f = fixture();
     await f.bind();

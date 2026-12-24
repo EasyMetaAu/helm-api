@@ -101,6 +101,56 @@ describe("OpenAPI docs", () => {
     expect(doc.paths["/"]?.get.security).toEqual([]);
   });
 
+  it("documents authenticated Dreamina discovery, receipts and per-project generation", () => {
+    const { paths, components } = buildOpenApiDocument();
+    const secured = { security: [{ bearerAuth: [] }] };
+    const header = expect.arrayContaining([
+      expect.objectContaining({ name: "Idempotency-Key", in: "header" }),
+    ]);
+    expect(paths).toMatchObject({
+      "/v1/dreamina/commands": { get: secured },
+      "/v1/dreamina/execute": { post: { ...secured, parameters: header } },
+      "/v1/dreamina/operations/{operationId}": { get: secured },
+    });
+    for (const [kind, resource] of [
+      ["Image", "images"],
+      ["Video", "videos"],
+    ] as const) {
+      const name = `Dreamina${kind}GenerationRequest`;
+      expect(components).toMatchObject({
+        schemas: {
+          [name]: {
+            required: expect.arrayContaining([
+              "project_id",
+              "dreamina_model",
+              "credit_ceiling",
+              "prompt",
+              "model",
+            ]),
+            properties: { model: { const: `dreamina-${kind.toLowerCase()}` } },
+          },
+        },
+      });
+      expect(paths).toMatchObject({
+        [`/v1/${resource}/generations`]: {
+          post: {
+            ...secured,
+            parameters: header,
+            requestBody: {
+              content: {
+                "application/json": {
+                  schema: {
+                    anyOf: expect.arrayContaining([{ $ref: `#/components/schemas/${name}` }]),
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+    }
+  });
+
   it("GET /docs serves Swagger UI HTML", async () => {
     const app = createApp({ logger: { log: () => {} } });
     const res = await app.request("/docs");
