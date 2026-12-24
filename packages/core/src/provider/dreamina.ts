@@ -97,7 +97,11 @@ export function validateDreaminaRequest(
   return parsed.data;
 }
 
-export function dreaminaIdentity(p: ProviderConfig) {
+export function dreaminaIdentity(
+  p: Pick<ProviderConfig, "name" | "media_account_id"> & {
+    dreamina?: { profile: string; project_id?: string };
+  },
+) {
   if (!p.dreamina || !p.media_account_id) throw new Error("missing Dreamina account configuration");
   return createHash("sha256")
     .update(JSON.stringify([p.name, p.media_account_id, p.dreamina.profile, p.dreamina.project_id]))

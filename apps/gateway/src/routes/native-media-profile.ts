@@ -31,6 +31,7 @@ export function nativeMediaProfile(
       profile: "dreamina",
       clientAssignedRequestId: true,
       endpointIdentity: dreaminaIdentity(p),
+      dreaminaProjectId: p.dreamina.project_id,
       queryTtlMs: 24 * 60 * 60 * 1000,
       validate: (body, model) => validateDreaminaRequest("video", { ...body, model }, max),
       parseCreated: (body) => (typeof body.id === "string" ? body.id : null),

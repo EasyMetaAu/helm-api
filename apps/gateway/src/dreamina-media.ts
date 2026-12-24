@@ -1,17 +1,89 @@
-import { createDreaminaClient } from "@helm/core";
-import type { DreaminaConnection } from "./dreamina-connection.js";
+import { createDreaminaClient, type ResponsesRegistryRecord } from "@helm/core";
+import { type ProviderConfig, ProviderConfigSchema } from "@helm/shared";
+import { z } from "zod";
+import { ConnectionError, type DreaminaConnection, dreaminaModel } from "./dreamina-connection.js";
 import type { ResolveImageChain } from "./routes/image-chain.js";
+import { decodeMediaTaskBinding } from "./routes/media-task-binding.js";
+import type { MessagesIdentity } from "./routes/messages.js";
 import { nativeMediaProfile } from "./routes/native-media-profile.js";
 import type { VideoCreateTarget, VideosRouteDeps } from "./routes/videos.js";
 
-// Management bindings deliberately add only two media lanes. Read the encrypted
-// binding again on each selected request, including after reload or disconnect.
-export async function dreaminaImageChain(
+// Only the trusted project backend can choose arbitrary canvases in a personal account.
+export function canSelectCanvas(identity: MessagesIdentity) {
+  const caps = identity.caps;
+  return (
+    identity.role === "root" &&
+    caps?.allowedLanes == null &&
+    !caps?.blockedModels?.length &&
+    caps?.budget?.requests == null &&
+    caps?.budget?.tokens == null &&
+    caps?.budget?.spendUsd == null
+  );
+}
+
+type AccountBinding = Extract<
+  Awaited<ReturnType<DreaminaConnection["provider"]>>,
+  { accountOnly: true }
+>;
+function projectProvider(
+  account: AccountBinding,
+  project: string,
+  kind: "image" | "video",
+  model: string,
+) {
+  return ProviderConfigSchema.parse({
+    name: account.name,
+    type: account.type,
+    media_account_id: account.media_account_id,
+    dreamina: {
+      profile: account.dreamina.profile,
+      project_id: project,
+      max_credits: account.dreamina.max_credits ?? Number.MAX_SAFE_INTEGER,
+    },
+    models: [{ alias: `dreamina/${kind}`, provider_model: model }],
+  });
+}
+const selection = z.object({ project_id: z.uuid(), dreamina_model: dreaminaModel });
+export async function selectDreaminaMedia(
   connection: DreaminaConnection,
-): Promise<ReturnType<ResolveImageChain>> {
-  const p = await connection.provider();
-  const model = p?.models.find((m) => m.alias === "dreamina/image");
-  if (!p || !model) return { ok: false, status: 503 };
+  kind: "image" | "video",
+  body: Record<string, unknown>,
+  identity: MessagesIdentity,
+  signal: AbortSignal,
+): Promise<
+  | { ok: true; provider: ProviderConfig; body: Record<string, unknown> }
+  | { ok: false; status: 400 | 403 | 503; code: string }
+> {
+  try {
+    const p = await connection.provider();
+    if (!p) return { ok: false, status: 503, code: "provider_unavailable" };
+    if (!("accountOnly" in p)) return { ok: true, provider: p, body };
+    if (!canSelectCanvas(identity))
+      return { ok: false, status: 403, code: "unrestricted_root_required" };
+    const parsed = selection.safeParse(body);
+    if (!parsed.success)
+      return { ok: false, status: 400, code: "dreamina_project_and_model_required" };
+    const { project_id, dreamina_model } = parsed.data;
+    await connection.verify(p, signal);
+    await connection.requireProject(project_id, signal);
+    if (!(await connection.models(kind, signal)).includes(dreamina_model))
+      return { ok: false, status: 400, code: "invalid_dreamina_model" };
+    const { project_id: _project, dreamina_model: _model, ...payload } = body;
+    return {
+      ok: true,
+      provider: projectProvider(p, project_id, kind, dreamina_model),
+      body: payload,
+    };
+  } catch (e) {
+    if (e instanceof ConnectionError && e.status === 403)
+      return { ok: false, status: 403, code: e.code };
+    return { ok: false, status: 503, code: "provider_unavailable" };
+  }
+}
+
+export function dreaminaImageChain(p: ProviderConfig): ReturnType<ResolveImageChain> {
+  const model = p.models.find((m) => m.alias === "dreamina/image");
+  if (!model) return { ok: false, status: 503 };
   return {
     ok: true,
     isLane: true,
@@ -27,12 +99,9 @@ export async function dreaminaImageChain(
     ],
   };
 }
-export async function dreaminaVideoTarget(
-  connection: DreaminaConnection,
-): Promise<VideoCreateTarget | null> {
-  const p = await connection.provider();
-  const model = p?.models.find((m) => m.alias === "dreamina/video");
-  if (!p || !model) return null;
+export function dreaminaVideoTarget(p: ProviderConfig): VideoCreateTarget | null {
+  const model = p.models.find((m) => m.alias === "dreamina/video");
+  if (!model) return null;
   const generate = createDreaminaClient(p).videoGeneration;
   if (!generate) return null;
   return {
@@ -49,9 +118,16 @@ export async function dreaminaVideoTarget(
 }
 export async function dreaminaVideoPoll(
   connection: DreaminaConnection,
+  record: ResponsesRegistryRecord,
 ): ReturnType<VideosRouteDeps["resolver"]["poll"]> {
-  const p = await connection.provider();
-  if (!p) return null;
+  const current = await connection.provider();
+  const saved = decodeMediaTaskBinding(record);
+  if (!current || saved?.profile !== "dreamina") return null;
+  let p: ProviderConfig;
+  if ("accountOnly" in current) {
+    if (!saved.dreaminaProjectId) return null;
+    p = projectProvider(current, saved.dreaminaProjectId, "video", saved.providerModel);
+  } else p = current;
   const get = createDreaminaClient(p).videoRetrieve;
   if (!get) return null;
   return {

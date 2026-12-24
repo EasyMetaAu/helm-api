@@ -17,6 +17,7 @@ export const MediaTaskBindingSchema = z.strictObject({
   providerAccount: z.string().min(1),
   laneName: z.string().min(1).nullable(),
   profile: z.enum(["bailian", "minimax", "doubao", "dreamina"]),
+  dreaminaProjectId: z.uuid().optional(),
   endpointIdentity: z.string().regex(/^[a-f0-9]{64}$/),
   upstreamId: z.string().min(1).max(1024),
   state: z.enum(["queued", "in_progress", "done", "failed", "cancelled", "expired"]),

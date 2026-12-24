@@ -20,6 +20,8 @@ import type { Context, Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { AppEnv } from "../app.js";
 import { ArkAssetAccessError, type ArkAssetReference } from "../ark-asset-grants.js";
+import type { DreaminaConnection } from "../dreamina-connection.js";
+import { dreaminaVideoTarget, selectDreaminaMedia } from "../dreamina-media.js";
 import { clientPolicyRejection } from "../middleware/client-policy.js";
 import { type ConcurrencyGatePort, concurrencyReleaseGuard } from "../middleware/concurrency.js";
 import { estimateRequestTokens } from "../middleware/estimate-tokens.js";
@@ -98,6 +100,7 @@ export interface VideoCreateTarget {
 export type VideoCreateOperation = "generation" | "extension";
 
 export interface VideosRouteDeps {
+  dreamina?: DreaminaConnection;
   transcriptionAccounting?: TranscriptionAccounting;
   authorizeArkAssets?: (
     identity: MessagesIdentity,
@@ -408,7 +411,20 @@ export function registerMediaTaskRoutes(
     ) {
       return errorJson(c, 400, "video model is not available to this key", "model_not_found");
     }
-    const target = await deps.resolver.create(body, identity, operation);
+    let target: VideoCreateTarget | null;
+    if (deps.dreamina && kind === "video" && requestedModel === "dreamina-video") {
+      const selected = await selectDreaminaMedia(
+        deps.dreamina,
+        "video",
+        body,
+        identity,
+        requestSignal(c),
+      );
+      if (!selected.ok)
+        return errorJson(c, selected.status, selected.code.replaceAll("_", " "), selected.code);
+      body = selected.body;
+      target = dreaminaVideoTarget(selected.provider);
+    } else target = await deps.resolver.create(body, identity, operation);
     if (target === null) {
       if (
         kind === "video" &&

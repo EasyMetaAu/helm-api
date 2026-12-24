@@ -1,11 +1,11 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import type { ConfigStore } from "@helm/core";
 import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
 import type { AppEnv } from "../app.js";
 import { DreaminaConnection } from "../dreamina-connection.js";
-import { dreaminaImageChain, dreaminaVideoPoll, dreaminaVideoTarget } from "../dreamina-media.js";
+import { dreaminaImageChain, dreaminaVideoTarget, selectDreaminaMedia } from "../dreamina-media.js";
 import { registerDreaminaAdmin } from "./admin/dreamina.js";
 import { registerDreaminaCanvas } from "./dreamina-canvas.js";
 
@@ -133,6 +133,9 @@ function fixture() {
     key,
     log,
     finish,
+    signedIn: () => {
+      active = true;
+    },
     bad: () => {
       badUrl = true;
     },
@@ -185,6 +188,157 @@ describe("Dreamina admin", () => {
     });
     expect((await f.admin("disconnect", {})).status).toBe(200);
     expect(await restart.provider()).toBeUndefined();
+  });
+  it("binds a verified account alone, with no catalog dependency or implicit fixed canvas", async () => {
+    const f = fixture();
+    expect((await f.admin("bind", { accountId: uid })).status).toBe(409);
+    f.signedIn();
+    const status = await (await f.admin("status")).json();
+    expect(status).toMatchObject({ account: { accountId: uid, displayName: "test" } });
+    expect((await f.admin("bind", { accountId: "99" })).status).toBe(409);
+    expect((await f.admin("bind", { accountId: uid })).status).toBe(200);
+    expect(f.cli.mock.calls.some(([a]) => ["model", "canvas"].includes(a[0] ?? ""))).toBe(false);
+    expect(JSON.stringify([...f.store])).not.toContain(uid);
+    const restored = new DreaminaConnection(f.db, f.key, undefined, f.cli);
+    expect(await restored.status()).toMatchObject({
+      bound: true,
+      matches: true,
+      setup: { maxCredits: null },
+    });
+    expect((await f.admin("logout", {})).status).toBe(409);
+    expect((await f.op({ command: "canvas ls" })).status).toBe(200);
+    expect((await f.op({ command: "node ls" })).status).toBe(400);
+    expect((await f.op({ command: "node ls", project_id: randomUUID() })).status).toBe(403);
+    expect((await f.op({ command: "node ls", project_id: project })).status).toBe(200);
+    expect(f.cli.mock.calls.at(-1)?.[0]).toContain(project);
+    const cmd = {
+      command: "node run",
+      project_id: project,
+      options: { "node-id": ["node_1"] },
+      confirm: true,
+    };
+    expect((await f.op(cmd)).status).toBe(400);
+    expect((await f.op({ ...cmd, credit_ceiling: 400 })).status).toBe(200);
+    expect(
+      f.cli.mock.calls.some(
+        ([a]) => a[1] === "confirm" && a.includes("400") && a.includes(project),
+      ),
+    ).toBe(true);
+    f.switchAccount();
+    expect((await f.op({ command: "canvas ls" })).status).toBe(503);
+  });
+  it("scopes dynamic projects and refuses to change a legacy binding implicitly", async () => {
+    const f = fixture();
+    await f.bind();
+    expect((await f.op({ command: "node ls", project_id: randomUUID() })).status).toBe(403);
+    expect((await f.admin("bind", { accountId: uid })).status).toBe(409);
+    expect((await f.admin("disconnect", {})).status).toBe(200);
+    expect((await f.admin("bind", { accountId: uid, maxCredits: 5 })).status).toBe(200);
+    const other = randomUUID();
+    const impl = f.cli.getMockImplementation()!;
+    f.cli.mockImplementation(async (a) =>
+      a[0] === "canvas"
+        ? {
+            items: [
+              { projectId: project, name: "A" },
+              { projectId: other, name: "B" },
+            ],
+          }
+        : impl(a),
+    );
+    const read = (id: string) => f.op({ command: "node ls", project_id: id });
+    expect((await Promise.all([read(project), read(other)])).map((r) => r.status)).toEqual([
+      200, 200,
+    ]);
+    expect(
+      f.cli.mock.calls
+        .filter(([a]) => a[0] === "node")
+        .map(([a]) => a[a.indexOf("--project-id") + 1])
+        .sort(),
+    ).toEqual([project, other].sort());
+    expect(
+      (
+        await f.op({
+          command: "node run",
+          project_id: project,
+          options: { "node-id": ["a"] },
+          confirm: true,
+          credit_ceiling: 6,
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await f.op({
+          command: "workflow quote",
+          project_id: project,
+          options: { source: "group", "group-node-id": "node_3" },
+          confirm: true,
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await f.op({
+          command: "workflow run",
+          project_id: other,
+          options: { "quote-id": "quote_1" },
+          credit_ceiling: 3,
+          confirm: true,
+        })
+      ).status,
+    ).toBe(400);
+  });
+  it("keeps the same paid-write reservation across binding modes and recovers historical receipts", async () => {
+    const f = fixture();
+    await f.bind();
+    const id = randomUUID();
+    const cmd = {
+      command: "node run",
+      options: { "node-id": ["node_1"] },
+      confirm: true,
+      credit_ceiling: 2,
+    };
+    const first = await f.op(cmd, id);
+    expect(first.status).toBe(200);
+    const result = (await first.json()) as { operation_id: string; submit_ids: string[] };
+    await f.admin("disconnect", {});
+    expect((await f.admin("bind", { accountId: uid })).status).toBe(200);
+    expect((await f.op({ ...cmd, project_id: project }, id)).status).toBe(409);
+    const lookup = async (key: string) =>
+      f.app.request("/v1/dreamina/operations/" + key + "?project_id=" + project, {
+        headers: { Authorization: "Bearer test" },
+      });
+    expect(await (await lookup(id)).json()).toMatchObject({
+      operation_id: result.operation_id,
+      submit_ids: result.submit_ids,
+    });
+    const historical = randomUUID();
+    const hash = (...parts: string[]) =>
+      createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+    const oldScope = hash(hash("dreamina", uid, "helm", project), f.identity.keyId);
+    const oldSubmit = randomUUID();
+    f.store.set(
+      "dreamina.command." + hash(oldScope, historical),
+      JSON.stringify({ command: "node run", ids: [oldSubmit], expiresAt: Date.now() + 60000 }),
+    );
+    expect((await f.op({ ...cmd, project_id: project }, historical)).status).toBe(409);
+    expect(await (await lookup(historical)).json()).toMatchObject({ submit_ids: [oldSubmit] });
+    const other = randomUUID();
+    expect((await f.op({ ...cmd, project_id: project }, other)).status).toBe(200);
+    await f.admin("disconnect", {});
+    await f.bind();
+    expect((await f.op(cmd, other)).status).toBe(409);
+    expect(f.cli.mock.calls.some(([a]) => a[1] === "confirm")).toBe(false);
+  });
+  it("keeps disconnect available if a logged-in profile stops being a personal space", async () => {
+    const f = fixture();
+    await f.bind();
+    f.cli
+      .mockResolvedValueOnce({ loggedIn: true })
+      .mockRejectedValueOnce(Error("not a personal space"));
+    expect(await (await f.admin("status")).json()).toMatchObject({ bound: true, matches: false });
+    expect((await f.admin("disconnect", {})).status).toBe(200);
   });
   it("rejects untrusted authorization URLs", async () => {
     const f = fixture();
@@ -340,26 +494,26 @@ describe("Dreamina canvas", () => {
 
 it("makes the selected models immediately usable on the standard routes, and withdraws both on disconnect", async () => {
   const f = fixture();
-  expect((await dreaminaImageChain(f.connection)).ok).toBe(false);
+  const select = () =>
+    selectDreaminaMedia(f.connection, "image", {}, f.identity, new AbortController().signal);
+  expect((await select()).ok).toBe(false);
   await f.bind();
-  expect(await dreaminaImageChain(f.connection)).toMatchObject({
+  const selected = await select();
+  if (!selected.ok) throw Error("missing fixed binding");
+  expect(dreaminaImageChain(selected.provider)).toMatchObject({
     ok: true,
     isLane: true,
     laneName: "dreamina-image",
     targets: [{ providerModel: image }],
   });
-  const target = await dreaminaVideoTarget(f.connection);
+  const target = dreaminaVideoTarget(selected.provider);
   expect(target).toMatchObject({
     laneName: "dreamina-video",
     providerModel: video,
     nativeTask: { profile: "dreamina" },
   });
-  expect((await dreaminaVideoPoll(f.connection))?.nativeTask?.endpointIdentity).toBe(
-    target?.nativeTask?.endpointIdentity,
-  );
   await f.admin("disconnect", {});
-  expect(await dreaminaVideoPoll(f.connection)).toBeNull();
-  expect(await dreaminaVideoTarget(f.connection)).toBeNull();
+  expect((await select()).ok).toBe(false);
 });
 
 it("does not allow embedded director file reads or cross-project workflow cancellation", async () => {

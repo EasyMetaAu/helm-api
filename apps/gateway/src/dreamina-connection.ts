@@ -9,16 +9,20 @@ import { type ProviderConfig, ProviderConfigSchema } from "@helm/shared";
 import { z } from "zod";
 
 const STATE = "provider.dreamina.binding.v1";
-const model = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/);
+export const dreaminaModel = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/);
 export const DreaminaSetup = z
   .strictObject({
     accountId: z.string().regex(/^[1-9]\d{0,39}$/),
-    projectId: z.uuid(),
-    imageModel: model.optional(),
-    videoModel: model.optional(),
-    maxCredits: z.int().nonnegative(),
+    projectId: z.uuid().optional(),
+    imageModel: dreaminaModel.optional(),
+    videoModel: dreaminaModel.optional(),
+    maxCredits: z.int().nonnegative().nullable().default(null),
   })
-  .refine((v) => v.imageModel || v.videoModel);
+  .refine((v) =>
+    v.projectId
+      ? v.maxCredits !== null && !!(v.imageModel || v.videoModel)
+      : !v.imageModel && !v.videoModel,
+  );
 const binding = z.object({ revision: z.int(), setup: DreaminaSetup.nullable() });
 const account = z.object({
   userId: z.string().regex(/^[1-9]\d{0,39}$/),
@@ -80,10 +84,21 @@ export class DreaminaConnection {
     if (!this.key) throw new ConnectionError("encryption_required");
     return { raw, ...binding.parse(JSON.parse(decryptSecret(raw, this.key))) };
   }
-  async provider(): Promise<ProviderConfig | undefined> {
+  async provider() {
     if (this.fixed) return this.fixed;
     const { setup } = await this.read();
     if (!setup) return;
+    // An account has no execution target until a caller selects a canvas and model.
+    // Keep static providers and older fixed-canvas records strictly validated.
+    if (!setup.projectId)
+      return {
+        accountOnly: true as const,
+        name: "dreamina",
+        type: "dreamina",
+        media_account_id: setup.accountId,
+        dreamina: { profile: "helm", project_id: undefined, max_credits: setup.maxCredits },
+        models: [],
+      };
     return ProviderConfigSchema.parse({
       name: "dreamina",
       type: "dreamina",
@@ -106,7 +121,7 @@ export class DreaminaConnection {
       throw new DreaminaError("provider_unavailable", "not_sent");
     }
   }
-  async verify(p: ProviderConfig, signal?: AbortSignal) {
+  async verify(p: Pick<ProviderConfig, "media_account_id">, signal?: AbortSignal) {
     if ((await this.current(signal)).userId !== p.media_account_id)
       throw new DreaminaError("provider_unavailable", "not_sent");
   }
@@ -116,20 +131,30 @@ export class DreaminaConnection {
   async status() {
     const provider = await this.provider();
     const loggedIn = !this.challenge && (await this.loggedIn());
-    let matches = false;
-    if (loggedIn && provider) {
+    // A failed space check cannot authorize a new binding. Keep the old binding
+    // visible so the administrator can still disconnect it.
+    let owner: z.infer<typeof account> | undefined;
+    if (loggedIn) {
       try {
-        await this.verify(provider);
-        matches = true;
-      } catch {
-        matches = false;
+        owner = await this.current();
+      } catch (e) {
+        if (!provider || !(e instanceof DreaminaError)) throw e;
       }
     }
+    const matches = !!owner && !!provider && owner.userId === provider.media_account_id;
     return {
       enabled: true,
       configured: !!(this.fixed || this.key),
       fixed: !!this.fixed,
       loggedIn,
+      account:
+        owner && !this.fixed
+          ? {
+              accountId: owner.userId,
+              displayName: owner.displayName,
+              credits: owner.credits?.available,
+            }
+          : undefined,
       bound: !!provider,
       matches,
       ...(provider
@@ -184,8 +209,7 @@ export class DreaminaConnection {
       });
     return { loggedIn: false, challenge };
   }
-  async choices(signal?: AbortSignal) {
-    const owner = await this.current(signal);
+  private async canvases(signal?: AbortSignal, find?: string) {
     const canvases: z.infer<typeof page>["items"] = [];
     let cursor: string | undefined;
     for (let i = 0; i < 20; i++) {
@@ -196,15 +220,29 @@ export class DreaminaConnection {
         ),
       );
       canvases.push(...p.items);
+      if (find && p.items.some((c) => c.projectId === find)) break;
       if (!p.hasMore || !p.nextCursor || p.nextCursor === cursor) break;
       cursor = p.nextCursor;
     }
-    const list = async (kind: string) =>
-      models
-        .parse(await this.cli(["model", "ls", "--type", kind], signal))
-        .items.map((i) => i.model)
-        .filter((s) => model.safeParse(s).success);
-    const [images, videos] = await Promise.all([list("image"), list("video")]);
+    return canvases;
+  }
+  async requireProject(id: string, signal?: AbortSignal) {
+    if (!(await this.canvases(signal, id)).some((c) => c.projectId === id))
+      throw new ConnectionError("wrong_project", 403);
+  }
+  async models(kind: "image" | "video", signal?: AbortSignal) {
+    return models
+      .parse(await this.cli(["model", "ls", "--type", kind], signal))
+      .items.map((i) => i.model)
+      .filter((s) => dreaminaModel.safeParse(s).success);
+  }
+  async choices(signal?: AbortSignal) {
+    const owner = await this.current(signal);
+    const [canvases, images, videos] = await Promise.all([
+      this.canvases(signal),
+      this.models("image", signal),
+      this.models("video", signal),
+    ]);
     return {
       accountId: owner.userId,
       displayName: owner.displayName,
@@ -221,7 +259,17 @@ export class DreaminaConnection {
     this.mutation = true;
     try {
       const previous = await this.read();
-      if (setup) {
+      if (setup && !setup.projectId) {
+        if (
+          previous.setup &&
+          (previous.setup.projectId ||
+            previous.setup.accountId !== setup.accountId ||
+            (previous.setup.maxCredits !== null && setup.maxCredits === null))
+        )
+          throw new ConnectionError("disconnect_first", 409);
+        if (!(await this.loggedIn()) || (await this.current(signal)).userId !== setup.accountId)
+          throw new ConnectionError("selection_changed", 409);
+      } else if (setup) {
         const choice = await this.choices(signal);
         if (
           choice.accountId !== setup.accountId ||

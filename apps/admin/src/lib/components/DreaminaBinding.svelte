@@ -1,10 +1,9 @@
 <script lang="ts">
-  import { Modal, Select } from '@helm/ui';
+  import { Modal } from '@helm/ui';
   import { onMount, onDestroy } from 'svelte';
   import { accountPrivacy } from '$lib/account-privacy';
   import { t } from '$lib/i18n';
 
-  type Setup = { projectId: string; imageModel?: string; videoModel?: string; maxCredits: number };
   type State = {
     enabled: boolean;
     configured: boolean;
@@ -14,27 +13,14 @@
     matches?: boolean;
     waitFailed?: boolean;
     challenge?: { url: string; code: string };
-    setup?: Setup;
-  };
-  type Choices = {
-    accountId: string;
-    displayName?: string;
-    credits?: string;
-    canvases: { projectId: string; name: string }[];
-    images: string[];
-    videos: string[];
+    account?: { accountId: string; displayName?: string; credits?: string };
   };
   let enabled = $state(false),
     open = $state(false),
     busy = $state(false),
     error = $state(''),
     bound = $state(false);
-  let session = $state<State>(),
-    choices = $state<Choices>();
-  let projectId = $state(''),
-    imageModel = $state(''),
-    videoModel = $state(''),
-    maxCredits = $state(0);
+  let session = $state<State>();
   let confirmAction = $state<'disconnect' | 'logout'>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let generation = 0;
@@ -68,7 +54,6 @@
     open = false;
     busy = false;
     session = undefined;
-    choices = undefined;
     error = '';
     confirmAction = undefined;
   }
@@ -96,19 +81,9 @@
       if (id !== generation) return;
       session = next;
       bound = next.bound;
-      choices = undefined;
       if (next.challenge) {
         timer = setTimeout(() => void refresh(), 2200);
         return;
-      }
-      if (next.loggedIn && !next.fixed && next.configured) {
-        const list = await request<Choices>('choices');
-        if (id !== generation) return;
-        choices = list;
-        projectId = next.matches ? (next.setup?.projectId ?? '') : '';
-        imageModel = next.matches ? (next.setup?.imageModel ?? '') : '';
-        videoModel = next.matches ? (next.setup?.videoModel ?? '') : '';
-        maxCredits = next.matches ? (next.setup?.maxCredits ?? 0) : 0;
       }
     } catch {
       if (id === generation)
@@ -118,14 +93,8 @@
     }
   }
   function bind() {
-    if (!choices || !projectId || (!imageModel && !videoModel)) return;
-    void refresh('bind', {
-      accountId: choices.accountId,
-      projectId,
-      imageModel: imageModel || undefined,
-      videoModel: videoModel || undefined,
-      maxCredits,
-    });
+    if (session?.account && !session.bound)
+      void refresh('bind', { accountId: session.account.accountId });
   }
 </script>
 
@@ -175,19 +144,10 @@
             disabled={busy}
             onclick={() => void refresh('login', {})}>{$t('Start sign-in')}</button
           >
-        {:else if choices}
-          <button
-            type="button"
-            class="btn-primary"
-            disabled={busy ||
-              !projectId ||
-              (!imageModel && !videoModel) ||
-              !Number.isSafeInteger(maxCredits) ||
-              maxCredits < 0}
-            onclick={bind}
+        {:else if session?.configured && !session.fixed && session.loggedIn && session.account && !session.bound}
+          <button type="button" class="btn-primary" disabled={busy} onclick={bind}
+            >{$t('Bind account')}</button
           >
-            {session?.bound ? $t('Save changes') : $t('Bind account')}
-          </button>
         {/if}
       {/if}
     </div>
@@ -231,7 +191,7 @@
             {$t('Authorization failed. Start again to retry.')}
           </p>{/if}
         <p>
-          {$t('Sign in on the official Dreamina page, then choose a personal canvas and models.')}
+          {$t('Sign in on the official Dreamina page to bind your account.')}
         </p>
       {:else}
         {#if session.bound}
@@ -243,77 +203,25 @@
             </p>{/if}
         {/if}
         {#if session.fixed}<p>{$t('This binding is managed in providers.yaml.')}</p>
-        {:else if choices}
+        {:else if session.account}
           <div class="flex flex-wrap items-baseline justify-between gap-2">
             <span class="min-w-0 break-all font-semibold"
               >{$accountPrivacy
                 ? $t('Personal account')
-                : choices.displayName || choices.accountId}</span
+                : session.account.displayName || session.account.accountId}</span
             >
-            {#if choices.credits && !$accountPrivacy}<span class="text-caption text-ink-muted"
-                >{$t('Available credits')} · {choices.credits}</span
-              >{/if}
+            {#if session.account.credits && !$accountPrivacy}
+              <span class="text-caption text-ink-muted"
+                >{$t('Available credits')} · {session.account.credits}</span
+              >
+            {/if}
           </div>
-          <div class="flex min-w-0 flex-col gap-1">
-            <span class="field-label">{$t('Canvas')}</span>
-            <Select
-              fullWidth
-              aria-label={$t('Canvas')}
-              bind:value={projectId}
-              placeholder={$t('Select a canvas')}
-              options={choices.canvases.map((canvas, i) => ({
-                value: canvas.projectId,
-                label: $accountPrivacy ? $t('Canvas') + ' ' + (i + 1) : canvas.name,
-              }))}
-            />
-          </div>
-          {#if !choices.canvases.length}<p class="field-help">
-              {$t('Create a personal canvas in Dreamina, then refresh.')}
+          {#if !session.bound}<p class="field-help">
+              {$t(
+                'Each project chooses its canvas and model. Paid tasks require an explicit credit limit per request.',
+              )}
             </p>{/if}
-          <div class="grid min-w-0 gap-3 sm:grid-cols-2">
-            <div class="flex min-w-0 flex-col gap-1">
-              <span class="field-label">{$t('Image model')}</span>
-              <Select
-                fullWidth
-                aria-label={$t('Image model')}
-                bind:value={imageModel}
-                options={[
-                  { value: '', label: $t('Disabled') },
-                  ...choices.images.map((value) => ({ value, label: value })),
-                ]}
-              />
-            </div>
-            <div class="flex min-w-0 flex-col gap-1">
-              <span class="field-label">{$t('Video model')}</span>
-              <Select
-                fullWidth
-                aria-label={$t('Video model')}
-                bind:value={videoModel}
-                options={[
-                  { value: '', label: $t('Disabled') },
-                  ...choices.videos.map((value) => ({ value, label: value })),
-                ]}
-              />
-            </div>
-          </div>
-          <label class="flex flex-col gap-1"
-            ><span class="field-label">{$t('Credit limit per task')}</span>
-            <input class="input" type="number" min="0" step="1" bind:value={maxCredits} />
-            <span class="field-help"
-              >{$t(
-                'Zero blocks paid runs. Each request also needs an explicit credit limit.',
-              )}</span
-            >
-          </label>
-          {#if session.bound && session.matches}<p class="field-help">
-              {[
-                session.setup?.imageModel ? 'dreamina-image' : '',
-                session.setup?.videoModel ? 'dreamina-video' : '',
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            </p>{/if}
-        {:else if busy}<p role="status">{$t('Loading…')}</p>{/if}
+        {/if}
       {/if}
     </div>
   </Modal>

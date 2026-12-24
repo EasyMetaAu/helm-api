@@ -6,6 +6,8 @@ import { ProviderConfigSchema } from "@helm/shared";
 import { Hono } from "hono";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AppEnv } from "../app.js";
+import { DreaminaConnection } from "../dreamina-connection.js";
+import { dreaminaVideoPoll } from "../dreamina-media.js";
 import type { AtomicResponsesRegistryPort } from "../responses-registry.js";
 import { buildProviderClients, testStaticProviderKey } from "../server.js";
 import { registerImagesRoute } from "./images.js";
@@ -67,7 +69,7 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-function fixture() {
+function fixture(managed?: DreaminaConnection) {
   const p = ProviderConfigSchema.parse(config);
   const client = buildProviderClients([p], "https://unused.example", 1000).get(p.name);
   if (!client?.videoGeneration || !client.videoRetrieve || !client.imageGeneration)
@@ -111,6 +113,7 @@ function fixture() {
     writes: { enqueuePayload, enqueueTelemetry },
   } as unknown as RecordServedDeps;
   registerImagesRoute(app, {
+    dreamina: managed,
     auth,
     registry,
     settleBudget,
@@ -133,6 +136,7 @@ function fixture() {
     }),
   });
   registerVideosRoute(app, {
+    dreamina: managed,
     auth,
     registry,
     settleBudget,
@@ -151,10 +155,13 @@ function fixture() {
             videoGeneration(body, { signal, providerRequestId }),
         },
       }),
-      poll: async () => ({
-        nativeTask: nativeMediaProfile(p, "video"),
-        retrieve: (id, signal) => videoRetrieve(id, { signal }),
-      }),
+      poll: async (record) =>
+        managed
+          ? dreaminaVideoPoll(managed, record)
+          : {
+              nativeTask: nativeMediaProfile(p, "video"),
+              retrieve: (id, signal) => videoRetrieve(id, { signal }),
+            },
     },
   });
   const post = (path: string, fields: Record<string, unknown> = {}, id: string = receipt) =>
@@ -437,4 +444,61 @@ it("loads the opt-in YAML with the actual Helm catalog and resolver without enab
       true,
     );
   }
+});
+
+it("routes new account-only media per request and polls using the original canvas", async () => {
+  const other = randomUUID();
+  let raw: string | null = null;
+  const conn = new DreaminaConnection(
+    {
+      get: async () => raw,
+      set: async () => {},
+      compareAndSet: async (_, prev, next) => {
+        if (prev !== raw) return false;
+        raw = next;
+        return true;
+      },
+    },
+    Buffer.alloc(32, 1),
+    undefined,
+    async (a) => {
+      if (a[0] === "auth") return { loggedIn: true };
+      if (a[0] === "space") return { kind: "personal", userId: config.media_account_id };
+      if (a[0] === "canvas")
+        return {
+          items: [
+            { name: "A", projectId: project },
+            { name: "B", projectId: other },
+          ],
+        };
+      if (a[0] === "model")
+        return { items: [{ model: a.includes("image") ? "seedream_5.5" : "video_fixture" }] };
+      throw Error("unexpected command");
+    },
+  );
+  await conn.save({ accountId: config.media_account_id, maxCredits: null });
+  const { identity, post, get } = fixture(conn);
+  const first = { project_id: project, dreamina_model: "seedream_5.5" };
+  const second = { project_id: other, dreamina_model: "video_fixture" };
+  expect((await post(image, first)).status).toBe(403);
+  identity.role = "root";
+  identity.caps = {};
+  expect((await post(image)).status).toBe(400);
+  expect((await post(video, { ...second, project_id: randomUUID() })).status).toBe(403);
+  expect((await post(image, { ...first, dreamina_model: "bad" })).status).toBe(400);
+  expect(writes()).toHaveLength(0);
+  const res = await post(video, second);
+  expect(res.status).toBe(200);
+  const { request_id: id } = (await res.json()) as { request_id: string };
+  expect((await post(image, first)).status).toBe(200);
+  expect((await post(image, { ...first, project_id: other })).status).toBe(409);
+  expect((await get(id)).status).toBe(200);
+  expect(writes().map((a) => a[a.indexOf("--project-id") + 1])).toEqual([other, project]);
+  expect(
+    lines()
+      .filter((a) => a[0] === "resource")
+      .at(-1),
+  ).toContain(other);
+  await conn.save(null);
+  expect((await get(id)).status).toBeGreaterThanOrEqual(400);
 });

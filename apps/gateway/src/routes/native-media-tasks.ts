@@ -42,6 +42,7 @@ const ResultSchema = z.strictObject({
 export interface NativeMediaTaskProfile {
   profile: MediaTaskBinding["profile"];
   clientAssignedRequestId?: boolean;
+  dreaminaProjectId?: string;
   endpointIdentity: string;
   queryTtlMs: number;
   validate(body: Record<string, unknown>, model: string): Record<string, unknown>;
@@ -234,6 +235,7 @@ export async function createNativeMediaTask(
     laneName: target.laneName ?? null,
     profile: profile.profile,
     endpointIdentity: profile.endpointIdentity,
+    dreaminaProjectId: profile.dreaminaProjectId,
     upstreamId: profile.clientAssignedRequestId ? operationId : "pending",
     state: "queued",
     queryExpiresAt: startedAt + profile.queryTtlMs,

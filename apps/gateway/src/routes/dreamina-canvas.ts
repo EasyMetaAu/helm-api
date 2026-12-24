@@ -3,6 +3,7 @@ import type { Hono } from "hono";
 import type { AppEnv } from "../app.js";
 import { canvasCommands, canvasReceipt, runCanvasCommand } from "../dreamina-canvas.js";
 import { ConnectionError, type DreaminaConnection } from "../dreamina-connection.js";
+import { canSelectCanvas } from "../dreamina-media.js";
 import { clientPolicyRejection } from "../middleware/client-policy.js";
 import { concurrencyReleaseGuard } from "../middleware/concurrency.js";
 import { requestSignal } from "../middleware/limits.js";
@@ -35,16 +36,7 @@ export function registerDreaminaCanvas(
     const denied = clientPolicyRejection(c, identity);
     if (denied) return denied;
     // Account-wide canvas access is never granted by an ordinary generation lane.
-    const caps = identity.caps;
-    if (
-      identity.role !== "root" ||
-      caps?.allowedLanes != null ||
-      caps?.blockedModels?.length ||
-      caps?.budget?.requests != null ||
-      caps?.budget?.tokens != null ||
-      caps?.budget?.spendUsd != null
-    )
-      return error("unrestricted_root_required", 403);
+    if (!canSelectCanvas(identity)) return error("unrestricted_root_required", 403);
     const admission = await admitMedia(c, deps, identity);
     if (admission) return admission;
     if (c.req.method === "GET" && c.req.path === root + "/commands")
@@ -55,6 +47,7 @@ export function registerDreaminaCanvas(
           connection,
           identity.keyId,
           c.req.path.slice((root + "/operations/").length),
+          c.req.query("project_id"),
         );
         return value
           ? c.json(value)
