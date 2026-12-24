@@ -212,7 +212,7 @@
         <div
           class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-4"
         >
-          <code class="break-all text-lg font-semibold tracking-wider"
+          <code class="break-all text-section font-semibold tracking-wider"
             >{session.challenge.code}</code
           >
           <a
