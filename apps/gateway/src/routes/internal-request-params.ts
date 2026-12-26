@@ -18,6 +18,7 @@ const REQUEST_PARAM_KEYS = [
   "stream_options",
   "modalities",
   "reasoning_effort",
+  "enable_thinking",
   "user",
   "service_tier",
   "tool_choice",

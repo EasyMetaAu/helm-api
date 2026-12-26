@@ -7,6 +7,7 @@ import {
   toRegistryProviders,
 } from "@helm/core";
 import {
+  type CatalogEntry,
   ManagedProviderInputSchema,
   type ProviderConfig,
   ProviderConfigSchema,
@@ -76,11 +77,18 @@ export class ManagedProviders {
       this.document.providers.some((p) => p.input.id === id) || this.document.removed.includes(id)
     );
   }
+  // A private transport name must not become another, unpriced model namespace.
+  requiresRegisteredAlias(id: string, catalog: ReadonlyMap<string, CatalogEntry>) {
+    if (this.owns(id)) return true;
+    const provider = this.baseline.find((p) => p.name === id);
+    return provider?.models.some((m) => catalog.get(m.alias)?.capabilities.explicitOnly) ?? false;
+  }
   revision(id: string) {
     return this.document.providers.find((p) => p.input.id === id)?.revision ?? "legacy";
   }
   poolId(id: string) {
-    return this.baseline.find((p) => p.name === id)?.api_key_pool?.id ?? id;
+    const pool = this.baseline.find((p) => p.name === id)?.api_key_pool;
+    return pool?.isolate_on_takeover ? id : (pool?.id ?? id);
   }
   private effective(doc: Document): ProviderConfig[] {
     const overrides = new Map(
@@ -114,7 +122,20 @@ export class ManagedProviders {
     return [
       ...this.baseline
         .filter((p) => !doc.removed.includes(p.name))
-        .map((p) => overrides.get(p.name) ?? p),
+        .map((p) => {
+          const managed = overrides.get(p.name);
+          if (managed) return managed;
+          // A sibling may share the pool created when an env-only provider
+          // was taken over. Even before the first account is saved it must
+          // not resurrect that provider's old environment credential.
+          const pool = p.api_key_pool?.id;
+          if (pool && p.api_key_env && (overrides.has(pool) || doc.removed.includes(pool))) {
+            const owner = this.baseline.find((candidate) => candidate.name === pool);
+            if (owner && !owner.api_key_pool && owner.api_key_env === p.api_key_env)
+              return { ...p, api_key_env: undefined };
+          }
+          return p;
+        }),
       ...overrides.values(),
     ].filter((p, i, all) => all.findIndex((q) => q.name === p.name) === i);
   }
@@ -230,7 +251,11 @@ export class ManagedProviders {
         poolId: p.api_key_pool?.id ?? p.name,
         keyless: !p.api_key_env && !p.api_key_pool,
         managed: this.owns(p.name),
-        legacyCredentialAvailable: !!(p.api_key_env && process.env[p.api_key_env]),
+        legacyCredentialAvailable: !!(
+          !p.api_key_pool?.isolate_on_takeover &&
+          p.api_key_env &&
+          process.env[p.api_key_env]
+        ),
       }));
   }
 }

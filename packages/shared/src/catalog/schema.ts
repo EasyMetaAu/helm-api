@@ -50,6 +50,8 @@ export const ReasoningEffortCapabilitySchema = z
   .strict();
 
 export const CapabilitiesSchema = z.object({
+  // Reject a named request if key policy would replace this model with a lane.
+  explicitOnly: z.boolean().optional(),
   supportsTools: z.boolean(),
   // False forbids required/named tool selection; ordinary auto tool use still works.
   // Omitted preserves existing routing for catalogs without this distinction.
@@ -120,12 +122,15 @@ export const CapabilitiesSchema = z.object({
             .optional(),
           maxTokensField: z.literal("max_completion_tokens").optional(),
           toolReasoningEffort: z.literal("none").optional(),
+          enableThinking: z.boolean().optional(),
         })
         .optional(),
     })
     .optional(),
   maxContextTokens: z.number().int().nonnegative(),
   maxOutputTokens: z.number().int().nonnegative().nullable(),
+  // Lower output ceiling when the default thinking mode is switched off.
+  maxOutputTokensWithoutThinking: z.number().int().positive().optional(),
 });
 
 const NullablePriceSchema = z.number().nonnegative().nullable();

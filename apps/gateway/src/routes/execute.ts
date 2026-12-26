@@ -3596,9 +3596,20 @@ function stripInternal(
     }
   }
   if (req.response_format) body.response_format = req.response_format;
+  if (
+    targetProviderProtocol === "openai_chat" &&
+    caps?.requestCompatibility?.openaiChat?.enableThinking
+  ) {
+    // Default to the upstream switch when neither knob was supplied. A capped
+    // effort of "none" must win even over an explicit request to think.
+    if (req.enable_thinking !== undefined || req.reasoning_effort !== undefined) {
+      body.enable_thinking = req.enable_thinking !== false && req.reasoning_effort !== "none";
+    }
+  }
   if (req.max_tokens !== null) body.max_tokens = req.max_tokens;
   for (const key of FORWARDED_REQUEST_PARAM_KEYS) {
     const value = req[key];
+    if (key === "reasoning_effort" && body.enable_thinking === false) continue;
     if (key === "thinking" && Array.isArray(value)) {
       requestMutations.thinking_history_stripped_for_target = true;
       continue;

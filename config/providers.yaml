@@ -502,6 +502,23 @@ providers:
     models:
       - alias: openai-transcription/gpt-transcribe
         provider_model: gpt-transcribe
+  # Beijing Chat: replace the legacy host in base_url with the workspace API Host
+  # {WorkspaceId}.cn-beijing.maas.aliyuncs.com for production. Keep the path.
+  # Static text shares the existing Bailian key. Managing bailian-text gives
+  # it a separate pool for region-specific keys, leaving the media pool intact.
+  - name: bailian-text
+    type: openai
+    base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
+    api_key_env: BAILIAN_API_KEY
+    api_key_pool: { id: bailian, credential_type: compatible, strategy: manual_priority, isolate_on_takeover: true }
+    models:
+      - alias: bailian/qwen4-max
+        provider_model: qwen4-max
+      - alias: bailian/qwen3.7-plus
+        provider_model: qwen3.7-plus
+      - alias: bailian/qwen3.8-flash
+        provider_model: qwen3.8-flash
+
   # Optional native media providers. No client is created until its env key is set.
   # Replace media_account_id with an operator-owned stable account label before use.
   # Workspace-specific Ali endpoints must use the same account origin with /api/v1.
