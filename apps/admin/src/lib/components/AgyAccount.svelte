@@ -94,7 +94,7 @@
   <div class="flex flex-wrap items-center justify-between gap-2">
     <div class="min-w-0">
       <h3 class="break-all font-semibold">{label}</h3>
-      {#if usage?.email && !$accountPrivacy}<p class="break-all text-sm text-ink-muted">
+      {#if usage?.email && !$accountPrivacy}<p class="break-all text-body text-ink-muted">
           {usage.email}
         </p>{/if}
     </div>
@@ -177,7 +177,7 @@
       {:else}
         <p class="text-ink-muted">{$t('Quota unavailable')}</p>
       {/if}
-      {#if usage.capturedAt}<span class="text-xs text-ink-muted"
+      {#if usage.capturedAt}<span class="text-caption text-ink-muted"
           >{$t('Quota captured at')} {new Date(usage.capturedAt).toLocaleString()}</span
         >{/if}
     </div>
