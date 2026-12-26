@@ -2,7 +2,8 @@
   import { onMount } from 'svelte';
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
   import QuotaRows from '$lib/providers/QuotaRows.svelte';
-  import { t } from '$lib/i18n';
+  import { formatTimestamp } from '$lib/format';
+  import { locale, t } from '$lib/i18n';
   let { account }: { account: string } = $props();
   type Usage = {
     signedIn: boolean;
@@ -28,7 +29,9 @@
       key: JSON.stringify([w.group, w.id, w.window]),
       label: w.group + ' · ' + (w.window === 'weekly' ? $t('Weekly') : w.window),
       used: 100 - w.remaining,
-      resetText: w.reset ? $t('Resets at') + ' ' + new Date(w.reset).toLocaleString() : '',
+      resetText: w.reset
+        ? $t('Resets at') + ' ' + formatTimestamp(w.reset, $locale, { seconds: false })
+        : '',
     })),
   );
   const controller = new AbortController();
@@ -178,7 +181,8 @@
         <p class="text-ink-muted">{$t('Quota unavailable')}</p>
       {/if}
       {#if usage.capturedAt}<span class="text-caption text-ink-muted"
-          >{$t('Quota captured at')} {new Date(usage.capturedAt).toLocaleString()}</span
+          >{$t('Quota captured at')}
+          {formatTimestamp(usage.capturedAt, $locale, { seconds: false })}</span
         >{/if}
     </div>
   {/if}
