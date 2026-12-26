@@ -11,7 +11,8 @@
   // component only draws them.
   type QuotaRow = { key: string; label: string; used: number; resetText: string };
 
-  let { windows }: { windows: QuotaRow[] } = $props();
+  let { windows, showRemaining = false }: { windows: QuotaRow[]; showRemaining?: boolean } =
+    $props();
 </script>
 
 <ul
@@ -20,11 +21,16 @@
 >
   {#each windows as w (w.key)}
     {@const tone = quotaTone(w.used)}
+    {@const used = showRemaining ? Number(w.used.toFixed(2)) : wholePercent(w.used)}
     <li class="flex min-w-0 flex-col gap-2" data-testid="account-quota-row">
-      <div class="flex items-baseline justify-between gap-3">
-        <span class="min-w-0 truncate text-body font-medium text-ink-strong">{w.label}</span>
+      <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <span
+          class="min-w-0 text-body font-medium text-ink-strong {showRemaining
+            ? 'break-words'
+            : 'truncate'}">{w.label}</span
+        >
         <span class="shrink-0 text-title font-semibold tabular-nums text-ink"
-          >{$t('{n}% used', { n: wholePercent(w.used) })}</span
+          >{$t('{n}% used', { n: used })}</span
         >
       </div>
       <div
@@ -33,8 +39,8 @@
         aria-label={w.label}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={wholePercent(w.used)}
-        aria-valuetext={$t('{n}% used', { n: wholePercent(w.used) })}
+        aria-valuenow={used}
+        aria-valuetext={$t('{n}% used', { n: used })}
       >
         <div
           class="progress-bar {QUOTA_BAR_CLASS[tone]}"
@@ -42,8 +48,13 @@
           style:width="{barWidth(w.used)}%"
         ></div>
       </div>
-      {#if w.resetText}
-        <span class="text-caption text-ink-muted">{w.resetText}</span>
+      {#if showRemaining || w.resetText}
+        <div class="flex flex-wrap justify-between gap-x-3 text-caption text-ink-muted">
+          {#if showRemaining}
+            <span class="tabular-nums">{$t('Remaining')} {Number((100 - w.used).toFixed(2))}%</span>
+          {/if}
+          {#if w.resetText}<span>{w.resetText}</span>{/if}
+        </div>
       {/if}
     </li>
   {/each}

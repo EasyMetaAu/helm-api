@@ -10,6 +10,7 @@
       "apps/**/*.ts",
       "packages/**/*.ts",
       "scripts/ops/**/*.ts",
+      "scripts/agy-mcp*.ts",
       "scripts/sync-client-versions*.ts",
       "scripts/claude-protocol-review*.ts",
       "scripts/sync-claude-cli.ts",

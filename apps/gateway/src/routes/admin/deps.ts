@@ -481,6 +481,8 @@ export interface CleanupAccess {
 }
 
 export interface AdminApiDeps {
+  agy?: import("../../agy/routes.js").AgyAccounts;
+  agyAudit?: (action: string, status: number, account?: string) => void;
   dreamina?: import("../../dreamina-connection.js").DreaminaConnection;
   dreaminaAudit?: (action: string, status: number) => void;
   onApiKeyMutation?: () => Promise<void>;

@@ -1,0 +1,41 @@
+# Optional overlay for a single operator. Give every account its own two volumes.
+x-agy: &agy
+  image: helm-agy:1.6.4-local
+  platform: linux/amd64
+  read_only: true
+  init: true
+  restart: unless-stopped
+  tmpfs:
+    - /tmp:rw,nosuid,nodev,size=128m
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  pids_limit: 128
+  mem_limit: 1g
+services:
+  helm:
+    image: ${HELM_IMAGE:-helm-api:agy-local}
+    platform: linux/amd64
+    environment:
+      HELM_AGY_ACCOUNTS: primary,secondary
+    volumes:
+      - agy-primary-ipc:/run/agy/primary:ro
+      - agy-secondary-ipc:/run/agy/secondary:ro
+  agy-primary:
+    <<: *agy
+    environment:
+      HELM_AGY_ACCOUNT: primary
+    volumes:
+      - agy-primary-home:/home/helm
+      - agy-primary-ipc:/run/agy
+  agy-secondary:
+    <<: *agy
+    environment:
+      HELM_AGY_ACCOUNT: secondary
+    volumes:
+      - agy-secondary-home:/home/helm
+      - agy-secondary-ipc:/run/agy
+volumes:
+  agy-primary-home:
+  agy-secondary-home:
+  agy-primary-ipc:
+  agy-secondary-ipc:

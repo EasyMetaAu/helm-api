@@ -2,24 +2,12 @@ import { createDreaminaClient, type ResponsesRegistryRecord } from "@helm/core";
 import { type ProviderConfig, ProviderConfigSchema } from "@helm/shared";
 import { z } from "zod";
 import { ConnectionError, type DreaminaConnection, dreaminaModel } from "./dreamina-connection.js";
+import { isUnrestrictedRoot } from "./middleware/unrestricted-root.js";
 import type { ResolveImageChain } from "./routes/image-chain.js";
 import { decodeMediaTaskBinding } from "./routes/media-task-binding.js";
 import type { MessagesIdentity } from "./routes/messages.js";
 import { nativeMediaProfile } from "./routes/native-media-profile.js";
 import type { VideoCreateTarget, VideosRouteDeps } from "./routes/videos.js";
-
-// Only the trusted project backend can choose arbitrary canvases in a personal account.
-export function canSelectCanvas(identity: MessagesIdentity) {
-  const caps = identity.caps;
-  return (
-    identity.role === "root" &&
-    caps?.allowedLanes == null &&
-    !caps?.blockedModels?.length &&
-    caps?.budget?.requests == null &&
-    caps?.budget?.tokens == null &&
-    caps?.budget?.spendUsd == null
-  );
-}
 
 type AccountBinding = Extract<
   Awaited<ReturnType<DreaminaConnection["provider"]>>,
@@ -58,7 +46,7 @@ export async function selectDreaminaMedia(
     const p = await connection.provider();
     if (!p) return { ok: false, status: 503, code: "provider_unavailable" };
     if (!("accountOnly" in p)) return { ok: true, provider: p, body };
-    if (!canSelectCanvas(identity))
+    if (!isUnrestrictedRoot(identity))
       return { ok: false, status: 403, code: "unrestricted_root_required" };
     const parsed = dreaminaSelection.safeParse(body);
     if (!parsed.success)
