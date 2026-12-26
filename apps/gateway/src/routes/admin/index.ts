@@ -1,5 +1,6 @@
 import { consumeResponseTextWithinBudget, ResponseWorkCapacityError } from "@helm/core";
 import type { Hono } from "hono";
+import { registerAgyAdmin } from "../../agy/routes.js";
 import type { AppEnv } from "../../app.js";
 import { registerApiKeyPoolRoutes } from "./api-key-pools.js";
 import { registerArkAssetRoutes } from "./ark-assets.js";
@@ -48,6 +49,7 @@ export function registerAdminApi(app: Hono<AppEnv>, deps: AdminApiDeps): void {
       return c.json({ error: { code: "server_overloaded", message: error.message } }, 503);
     }
   });
+  registerAgyAdmin(app, deps.agy, deps.agyAudit);
   registerDreaminaAdmin(app, deps.dreamina, deps.dreaminaAudit);
   registerLanesRoutes(app, deps);
   registerModelsRoutes(app, deps);

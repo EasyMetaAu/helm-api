@@ -128,6 +128,7 @@ function stubOneKeyConnection({ keyless = false }: { keyless?: boolean } = {}): 
   vi.stubGlobal(
     'fetch',
     vi.fn(async (url: string) => {
+      if (url === '/admin/api/agy/accounts') return Response.json({ accounts: [] });
       if (url.startsWith('/admin/api/upstream/provider-usage'))
         return Response.json({ configured: false });
       if (url === '/admin/api/api-key-pools')
@@ -262,6 +263,7 @@ describe('providers page', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => {
+        if (url === '/admin/api/agy/accounts') return Response.json({ accounts: [] });
         if (url.startsWith('/admin/api/upstream/provider-usage'))
           return Response.json({ configured: false });
         if (url === '/admin/api/api-key-pools') return Response.json({ pools: [] });
@@ -332,6 +334,34 @@ describe('providers page', () => {
     expect(screen.queryByRole('region', { name: 'Provider connections' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Key providers' })).toBeNull();
     expect(screen.getAllByRole('table')).toHaveLength(1);
+  });
+
+  it('links to Agy account usage and includes it in the manual page refresh', async () => {
+    const original = vi.mocked(fetch).getMockImplementation()!;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === '/admin/api/agy/accounts') return Response.json({ accounts: ['work'] });
+        if (url.startsWith('/admin/api/agy/work/')) {
+          const remaining = init?.method === 'POST' ? 40 : 85;
+          return Response.json({
+            signedIn: true,
+            windows: [{ id: 'g', group: 'Gemini', window: '5h', remaining, reset: null }],
+          });
+        }
+        return original(url, init);
+      }),
+    );
+    renderPage();
+    const agy = within(await screen.findByTestId('agy-accounts'));
+    expect(await agy.findByText('15% used')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Antigravity CLI' })).toHaveAttribute(
+      'href',
+      '#agy-accounts',
+    );
+    await fireEvent.click(screen.getByTestId('refresh-now'));
+    expect(await agy.findByText('60% used')).toBeInTheDocument();
+    expect(screen.getByTestId('provider-account-row')).toBeInTheDocument();
   });
 
   it('lists shared key pools once and filters keyless connections without duplicating tables', async () => {
@@ -2570,6 +2600,7 @@ describe('providers list (v2)', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => {
+        if (url === '/admin/api/agy/accounts') return Response.json({ accounts: [] });
         if (url.startsWith('/admin/api/upstream/provider-usage'))
           return Response.json({ configured: false });
         if (url === '/admin/api/api-key-pools') return Response.json({ pools: [] });
@@ -2741,6 +2772,7 @@ describe('providers list: only what is configured', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => {
+        if (url === '/admin/api/agy/accounts') return Response.json({ accounts: [] });
         if (url.startsWith('/admin/api/upstream/provider-usage'))
           return Response.json({ configured: false });
         if (url === '/admin/api/api-key-pools') return Response.json({ pools });
@@ -2855,6 +2887,7 @@ describe('providers list: only what is configured', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (url: string) => {
+        if (url === '/admin/api/agy/accounts') return Response.json({ accounts: [] });
         if (url.startsWith('/admin/api/upstream/provider-usage')) return Response.json(upstream);
         if (url === '/admin/api/api-key-pools') return Response.json({ pools: [] });
         if (url === '/admin/api/providers')

@@ -204,6 +204,7 @@ import {
 } from "@helm/shared";
 import { fetch as undiciFetch } from "undici";
 import { agentCrewReader } from "./agentcrew-memory.js";
+import { AgyAccounts, registerAgy } from "./agy/routes.js";
 import { createApp } from "./app.js";
 import { ArkAssetGrants } from "./ark-asset-grants.js";
 import { ArkAssetLibrary } from "./ark-asset-library.js";
@@ -2720,6 +2721,10 @@ export async function buildServer(
   ]);
   await managedProviders.load();
   config.providers = managedProviders.providers();
+  const agy =
+    !standby && process.env.HELM_AGY_ACCOUNTS !== undefined
+      ? new AgyAccounts(process.env.HELM_AGY_ACCOUNTS)
+      : undefined;
   const fixedDreamina = config.providers.find((p) => p.type === "dreamina");
   const dreamina =
     !standby && (fixedDreamina || process.env.HELM_DREAMINA_ENABLED === "1")
@@ -5534,6 +5539,9 @@ export async function buildServer(
       });
     }
     registerAdminApi(app, {
+      agy,
+      agyAudit: (action, status, account) =>
+        logger.log("info", "agy.admin", { action, status, account }),
       dreamina,
       dreaminaAudit: (action, status) => logger.log("info", "dreamina.admin", { action, status }),
       arkAssetLibrary: ArkAssetLibrary.fromEnv(process.env),
@@ -6441,6 +6449,13 @@ export async function buildServer(
     !fixedDreamina && dreamina && !config.providers.some((p) => p.name === "dreamina")
       ? dreamina
       : undefined;
+  if (agy)
+    registerAgy(app, agy, {
+      auth: { resolve: resolveIdentity },
+      rateLimiter,
+      concurrencyGate,
+      log: (event, fields) => logger.log("info", event, fields),
+    });
   if (dreamina)
     registerDreaminaCanvas(app, dreamina, {
       auth: { resolve: resolveIdentity },

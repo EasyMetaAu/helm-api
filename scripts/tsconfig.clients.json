@@ -11,6 +11,9 @@
     "./sync-client-versions.test.ts",
     "./sync-claude-cli.ts",
     "./sync-codex-models.ts",
+    "./agy-mcp.ts",
+    "./agy-mcp-main.ts",
+    "./agy-mcp.test.ts",
     "./client-connect.ts",
     "./client-connect.test.ts"
   ]

@@ -22,6 +22,7 @@
     privacyStorageFailed,
   } from '$lib/account-privacy';
   import UpstreamProviderUsage from '$lib/components/UpstreamProviderUsage.svelte';
+  import AgyBinding from '$lib/components/AgyBinding.svelte';
   import DreaminaBinding from '$lib/components/DreaminaBinding.svelte';
   import ManagedProviders from '$lib/components/ManagedProviders.svelte';
   import ApiKeyPools from '$lib/components/ApiKeyPools.svelte';
@@ -91,6 +92,7 @@
   import type { ResetKind } from '$lib/anthropic-reset-kinds';
 
   let providerEditor = $state<ReturnType<typeof ManagedProviders>>();
+  let agy = $state<ReturnType<typeof AgyBinding>>();
   let keyManager = $state<ReturnType<typeof ApiKeyPools>>();
   let dialogs = $state<ReturnType<typeof OAuthAccountDialogs>>();
   let connections = $state<ManagedProviderView[]>([]);
@@ -1287,7 +1289,12 @@
     <RefreshControl
       {...REFRESH_STORAGE}
       onRefresh={async () => {
-        await Promise.all([refresh(), keyManager?.refreshView(), providerEditor?.load()]);
+        await Promise.all([
+          refresh(),
+          keyManager?.refreshView(),
+          providerEditor?.load(),
+          agy?.refresh(),
+        ]);
       }}
       onAutoRefresh={async () => {
         await Promise.all([autoRefresh(), keyManager?.refreshView(), providerEditor?.load()]);
@@ -1295,6 +1302,9 @@
     />
   {/snippet}
   {#snippet primary()}
+    {#if agy?.configured()}
+      <a class="btn-secondary" href="#agy-accounts">Antigravity CLI</a>
+    {/if}
     <DreaminaBinding />
     <button type="button" class="btn-primary" onclick={() => providerEditor?.start()}
       >{$t('Add provider')}</button
@@ -1537,6 +1547,8 @@
         </DataTable>
       </div>
     </Card>
+
+    <AgyBinding bind:this={agy} />
 
     <!-- The read-only snapshot of the upstream Helm sits below the list it does not drive. -->
     <UpstreamProviderUsage
