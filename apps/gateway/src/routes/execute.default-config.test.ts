@@ -176,6 +176,7 @@ function providerClients(client: ProviderClient): Map<string, ProviderClient> {
 describe("Bailian Beijing Chat", () => {
   const registry = buildRegistry();
   const plus = "bailian/qwen3.7-plus";
+  const max = "bailian/qwen4-max";
   const flash = "bailian/qwen3.8-flash";
   function run(
     input: Partial<InternalRequest>,
@@ -216,6 +217,7 @@ describe("Bailian Beijing Chat", () => {
   }
 
   it.each([
+    max,
     plus,
     flash,
   ])("pins %s even when a lane would otherwise be forced", async (requested_model) => {
@@ -232,6 +234,7 @@ describe("Bailian Beijing Chat", () => {
   });
 
   it.each([
+    max,
     plus,
     flash,
   ])("sends only %s with native thinking, tools, images and JSON", async (requested_model) => {
@@ -276,7 +279,9 @@ describe("Bailian Beijing Chat", () => {
       expect(out.decision.final.model_alias).toBe(requested_model);
       expect(out.decision.provider_attempts).toHaveLength(1);
       expect(out.decision.cost_breakdown.completion_usd).toBeCloseTo(
-        ((requested_model === plus ? 6000 : 2150) * 0.1489915510209763) / 1e6,
+        ((requested_model === max ? 25000 : requested_model === plus ? 6000 : 2150) *
+          0.1489915510209763) /
+          1e6,
         12,
       );
     }
@@ -292,7 +297,11 @@ describe("Bailian Beijing Chat", () => {
     expect(client.chatCompletion).toHaveBeenCalledTimes(1);
   });
 
-  it("streams a tool call and the final usage frame and maps none to off", async () => {
+  it.each([
+    max,
+    plus,
+    flash,
+  ])("streams a tool call and the final usage frame and maps none to off for %s", async (requested_model) => {
     const sent: Record<string, unknown>[] = [];
     const provider: ProviderClient = {
       chatCompletion: vi.fn(),
@@ -305,7 +314,7 @@ describe("Bailian Beijing Chat", () => {
     };
     const out = await run(
       {
-        requested_model: plus,
+        requested_model,
         stream: true,
         reasoning_effort: "none",
         tools: [{ type: "function", function: { name: "lookup" } }],
@@ -316,7 +325,7 @@ describe("Bailian Beijing Chat", () => {
     if (out.stream) for await (const chunk of out.stream) text += chunk;
     expect(sent).toMatchObject([
       {
-        model: "qwen3.7-plus",
+        model: requested_model.slice(8),
         enable_thinking: false,
         stream: true,
         stream_options: { include_usage: true },

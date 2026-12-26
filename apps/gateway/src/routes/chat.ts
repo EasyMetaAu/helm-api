@@ -24,6 +24,7 @@ import {
   runtimeMemoryBudget,
 } from "@helm/core";
 import {
+  type Capabilities,
   type HelmError,
   type InternalRequest,
   type MemoryDecision,
@@ -92,7 +93,9 @@ import { isUpstreamTimeout } from "./stream-error.js";
 // use()s auth, so `identity` is present.
 
 export interface ChatRouteDeps {
-  defaultsToThinking?: (model: string) => boolean;
+  thinkingCapabilities?: (
+    model: string,
+  ) => Pick<Capabilities, "maxOutputTokens" | "maxOutputTokensWithoutThinking"> | undefined;
   nativeMediaChat?: (c: Context<AppEnv>, raw: unknown) => Promise<Response | null>;
   /** Machine-derived request-body budget shared by every AI ingress surface. */
   memoryAdmission?: BodyMemoryAdmission;
@@ -593,18 +596,29 @@ export function registerChatRoutes(app: Hono<AppEnv>, deps: ChatRouteDeps): void
     });
 
     let internal = toInternalRequest(body, requestId, traceId, identity, sessionKey, memoryScope);
+    const thinking = deps.thinkingCapabilities?.(internal.requested_model);
     // A default-on model can consume reasoning tokens even without an effort
     // field. Apply the key ceiling to that implicit request as well.
     if (
       identity.caps.maxReasoningEffort &&
       internal.reasoning_effort === undefined &&
       internal.enable_thinking !== false &&
-      deps.defaultsToThinking?.(internal.requested_model)
+      thinking
     ) {
       internal.reasoning_effort = identity.caps.maxReasoningEffort;
     }
     internal = downgradeClientFastModeIfDisallowed(internal, identity.caps.allowFastMode);
     internal = clampClientReasoningEffortToKeyMax(internal, identity.caps.maxReasoningEffort);
+    if (thinking?.maxOutputTokensWithoutThinking !== undefined) {
+      const off = internal.enable_thinking === false || internal.reasoning_effort === "none";
+      const limit = off ? thinking.maxOutputTokensWithoutThinking : thinking.maxOutputTokens;
+      const requested = internal.max_completion_tokens ?? internal.max_tokens;
+      if (limit != null && requested != null && requested > limit)
+        throw invalidRequest(
+          `max_completion_tokens exceeds the current mode limit of ${limit}`,
+          traceId,
+        );
+    }
     // Per-candidate attempt timeout: a slow head model times out and the executor falls
     // back to the next candidate (instead of waiting out the global 90s connect timeout).
     // Honored ONLY from the trusted INTERNAL key — the classifier eval / memory self-HTTP

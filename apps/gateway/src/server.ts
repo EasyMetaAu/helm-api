@@ -5223,8 +5223,10 @@ export async function buildServer(
   };
 
   registerChatRoutes(app, {
-    defaultsToThinking: (model) =>
-      catalog.get(model)?.capabilities.requestCompatibility?.openaiChat?.enableThinking === true,
+    thinkingCapabilities: (model) => {
+      const caps = catalog.get(model)?.capabilities;
+      return caps?.requestCompatibility?.openaiChat?.enableThinking ? caps : undefined;
+    },
     nativeMediaChat: (c, raw) =>
       handleBailianAsrChat(c, raw, {
         budgetGate,
@@ -5431,6 +5433,8 @@ export async function buildServer(
         managedMutation(async () => {
           if (!oauthEncKey) throw new Error("Encrypted storage is unavailable");
           const previous = config.providers.find((p) => p.name === input.provider.id);
+          if (input.importLegacy && previous?.api_key_pool?.isolate_on_takeover)
+            throw new Error("This endpoint requires a separate managed credential");
           const legacy =
             input.importLegacy &&
             previous?.api_key_env &&

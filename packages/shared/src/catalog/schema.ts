@@ -129,6 +129,8 @@ export const CapabilitiesSchema = z.object({
     .optional(),
   maxContextTokens: z.number().int().nonnegative(),
   maxOutputTokens: z.number().int().nonnegative().nullable(),
+  // Lower output ceiling when the default thinking mode is switched off.
+  maxOutputTokensWithoutThinking: z.number().int().positive().optional(),
 });
 
 const NullablePriceSchema = z.number().nonnegative().nullable();

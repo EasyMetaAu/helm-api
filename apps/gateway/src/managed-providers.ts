@@ -87,7 +87,8 @@ export class ManagedProviders {
     return this.document.providers.find((p) => p.input.id === id)?.revision ?? "legacy";
   }
   poolId(id: string) {
-    return this.baseline.find((p) => p.name === id)?.api_key_pool?.id ?? id;
+    const pool = this.baseline.find((p) => p.name === id)?.api_key_pool;
+    return pool?.isolate_on_takeover ? id : (pool?.id ?? id);
   }
   private effective(doc: Document): ProviderConfig[] {
     const overrides = new Map(
@@ -250,7 +251,11 @@ export class ManagedProviders {
         poolId: p.api_key_pool?.id ?? p.name,
         keyless: !p.api_key_env && !p.api_key_pool,
         managed: this.owns(p.name),
-        legacyCredentialAvailable: !!(p.api_key_env && process.env[p.api_key_env]),
+        legacyCredentialAvailable: !!(
+          !p.api_key_pool?.isolate_on_takeover &&
+          p.api_key_env &&
+          process.env[p.api_key_env]
+        ),
       }));
   }
 }

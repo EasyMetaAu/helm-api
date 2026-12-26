@@ -14,6 +14,8 @@ export function apiKeyMatchesProvider(key: string, type: ApiKeyProviderType): bo
 export const ApiKeyPoolConfigSchema = z
   .object({
     credential_type: ApiKeyProviderTypeSchema.optional(),
+    // Only share the static connection. A managed endpoint gets its own keys.
+    isolate_on_takeover: z.boolean().optional(),
     id: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),
     strategy: z.enum(["round_robin", "manual_priority"]).default("round_robin"),
     reset_timezone: z

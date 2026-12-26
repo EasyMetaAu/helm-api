@@ -461,9 +461,40 @@ describe("POST /v1/chat/completions (routing pipeline)", () => {
     expect(harness.execute.mock.calls[0]?.[1]).toMatchObject({ enable_thinking: false });
   });
 
+  it.each([
+    [false, undefined, 131072, 200],
+    [false, undefined, 131073, 400],
+    [true, "none", 131073, 400],
+    [true, undefined, 262144, 200],
+    [undefined, undefined, 262145, 400],
+  ] as const)("applies the Max output budget for thinking=%s effort=%s limit=%i", async (enable_thinking, reasoning_effort, max_completion_tokens, expected) => {
+    const { deps: d, harness } = deps({
+      thinkingCapabilities: () => ({
+        maxOutputTokens: 262144,
+        maxOutputTokensWithoutThinking: 131072,
+      }),
+    });
+    harness.execute.mockResolvedValue(nonStreamOutcome({ ok: true }));
+    const app = buildApp(d, { record: { allow_custom_model: true } });
+    const res = await app.request("/v1/chat/completions", {
+      method: "POST",
+      headers: AUTH,
+      body: JSON.stringify({
+        ...NONSTREAM_BODY,
+        model: "bailian/qwen4-max",
+        enable_thinking,
+        reasoning_effort,
+        max_completion_tokens,
+      }),
+    });
+    expect(res.status).toBe(expected);
+    if (expected === 400) expect(harness.execute).not.toHaveBeenCalled();
+  });
+
   it("honors a no-thinking key on default-on models with or without an explicit switch", async () => {
     const { deps: d, harness } = deps({
-      defaultsToThinking: (model) => model === "bailian/qwen3.7-plus",
+      thinkingCapabilities: (model) =>
+        model === "bailian/qwen3.7-plus" ? { maxOutputTokens: 131072 } : undefined,
     });
     harness.execute.mockResolvedValue(nonStreamOutcome({ ok: true }));
     const app = buildApp(d, { record: { allow_custom_model: true, max_reasoning_effort: "none" } });

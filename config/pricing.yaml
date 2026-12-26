@@ -1184,6 +1184,14 @@ xai/grok-imagine-video:
 # Output includes thinking. Chat strips explicit cache breakpoints, so reads
 # use implicit rates. Input / output / implicit read / explicit write / explicit read.
 # https://help.aliyun.com/zh/model-studio/model-pricing (decimal K, whole request)
+# https://help.aliyun.com/zh/model-studio/qwen4-max (2026-12-26): 10 in / 30 out through 1M.
+# https://help.aliyun.com/zh/model-studio/context-cache publishes no Max hit price.
+# Deliberate upper bound: charge implicit cache hits at the full 10 CNY input rate.
+bailian/qwen4-max:
+  inputPerMTokUsd: 1.489915510209763
+  outputPerMTokUsd: 4.469746530629289
+  cacheReadPerMTokUsd: 1.489915510209763
+
 # https://help.aliyun.com/zh/model-studio/qwen3-7-plus
 # ≤256000: 2 / 8 / 0.4 / 2.5 / 0.2. Above: 6 / 24 / 1.2 / 7.5 / 0.6.
 # Temporary 20% off input/output for the rolling ID is not a list-price change.

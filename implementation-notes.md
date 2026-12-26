@@ -7,11 +7,11 @@
 
 ## 2026-12-26 · 百炼北京区文本直连（docs/04、05、06、07）
 
-用 `bailian/qwen3.7-plus` 和 `bailian/qwen3.8-flash` 指定模型，需允许自选模型。无权限、超额降级或供应商不可用时直接报错。两个型号均默认思考，Chat 可传布尔值 `enable_thinking`，也可用 `reasoning_effort: "none"` 关闭。Plus 使用官方稳定 ID，文档列出的等效快照为 2026-05-26，快照没有稳定 ID 的限时折扣。
+用 `bailian/qwen4-max`、`bailian/qwen3.7-plus` 或 `bailian/qwen3.8-flash` 指定模型，需允许自选模型。无权限、超额降级或供应商不可用时直接报错。三款默认思考，Chat 可传布尔值 `enable_thinking`，也可用 `reasoning_effort: "none"` 关闭。Max 思考时最多输出 262,144 个 token，关闭后上限为 131,072。Plus 稳定 ID 的等效快照为 2026-05-26，快照没有稳定 ID 的限时折扣。
 
-文本连接 `bailian-text` 和媒体连接分开，静态配置共用 `BAILIAN_API_KEY`。接管后核对加密池 `bailian` 内启用账号的模型白名单，按需加入两个上游原名。若文本连接已被接管，需同步管理端的北京区兼容地址与别名，并检查是否有覆盖目录的价格或能力。不把凭据写入 YAML。
+生产用[业务空间专属域名](https://help.aliyun.com/zh/model-studio/regions)，把 `https://{WorkspaceId}.cn-beijing.maas.aliyuncs.com/compatible-mode/v1` 的完整地址填入 `bailian-text` 的 `base_url`。静态默认域名仅供旧配置兼容。未单独接管文本连接时，北京区共用 `BAILIAN_API_KEY` 或已接管的 `bailian` 加密池。换区时在管理端编辑文本连接并填写目标地域密钥，`isolate_on_takeover` 会将其切到独立的 `bailian-text` 池。仅保存地址而未设置密钥会使文本连接不可用。保留原媒体地址和池，核对新账号允许三个上游型号及对应的区域价格。
 
-按北京区原价和现有百炼汇率估算美元成本。Plus 总输入超过 256,000 时整笔改用长档。Chat 现有适配器会去掉显式缓存标记，因此缓存读取使用隐式命中价。限时折扣和免费额度以账单为准。[Max 缓存说明](https://help.aliyun.com/zh/model-studio/context-cache)未列北京区准确单价，暂缓接入。
+按北京区原价和现有百炼汇率估算美元成本。Plus 总输入超过 256,000 时整笔改用长档。Chat 去掉显式缓存标记，因此缓存读取使用隐式命中价。[Max 缓存说明](https://help.aliyun.com/zh/model-studio/context-cache)未列北京区准确单价，命中部分按每百万 10 元的输入全价保守估算，可能高于实付。限时折扣和免费额度以账单为准。
 
 ## 2026-12-26 · Antigravity CLI 多账号绑定与 ACP 会话（docs/06、07、10、11）
 
