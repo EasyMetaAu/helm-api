@@ -203,6 +203,7 @@ export interface RouteDeps {
    *  absent (headless core / tests) → validation is skipped. Lane names are
    *  checked FIRST and never reach this. */
   isKnownModel?: (alias: string) => boolean;
+  isExplicitOnlyModel?: (alias: string) => boolean;
   /** Is this an IMAGE-GENERATION model (catalog `capabilities.outputImage`)? An
    *  image model is ALWAYS model-pinned to its exact alias — for ANY key, ahead of
    *  the model-alias glob shim and classification (plan() §0) — because it has no
@@ -728,6 +729,24 @@ async function plan(
 
   const previousResponseId = req.provider_raw?.previous_response_id;
   const statefulAlias = req.metadata.stateful_provider_alias;
+  if (deps.isExplicitOnlyModel?.(req.requested_model)) {
+    if (
+      !isExplicitRequestEligible(req, opts) ||
+      Object.hasOwn(deps.lanes, req.requested_model) ||
+      deps.isKnownModel?.(req.requested_model) === false ||
+      (previousResponseId && statefulAlias && statefulAlias !== req.requested_model)
+    ) {
+      return {
+        reject: makeHelmError({
+          error_class: "invalid_request",
+          message: "Requested model requires permitted direct access and cannot be substituted",
+          trace_id: correlationTraceId(req),
+        }),
+        selectedLane: req.requested_model,
+      };
+    }
+    return explicitModelDecision(req.requested_model);
+  }
   if (
     req.protocol === "openai_responses" &&
     typeof previousResponseId === "string" &&

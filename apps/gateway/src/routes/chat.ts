@@ -92,6 +92,7 @@ import { isUpstreamTimeout } from "./stream-error.js";
 // use()s auth, so `identity` is present.
 
 export interface ChatRouteDeps {
+  defaultsToThinking?: (model: string) => boolean;
   nativeMediaChat?: (c: Context<AppEnv>, raw: unknown) => Promise<Response | null>;
   /** Machine-derived request-body budget shared by every AI ingress surface. */
   memoryAdmission?: BodyMemoryAdmission;
@@ -592,6 +593,16 @@ export function registerChatRoutes(app: Hono<AppEnv>, deps: ChatRouteDeps): void
     });
 
     let internal = toInternalRequest(body, requestId, traceId, identity, sessionKey, memoryScope);
+    // A default-on model can consume reasoning tokens even without an effort
+    // field. Apply the key ceiling to that implicit request as well.
+    if (
+      identity.caps.maxReasoningEffort &&
+      internal.reasoning_effort === undefined &&
+      internal.enable_thinking !== false &&
+      deps.defaultsToThinking?.(internal.requested_model)
+    ) {
+      internal.reasoning_effort = identity.caps.maxReasoningEffort;
+    }
     internal = downgradeClientFastModeIfDisallowed(internal, identity.caps.allowFastMode);
     internal = clampClientReasoningEffortToKeyMax(internal, identity.caps.maxReasoningEffort);
     // Per-candidate attempt timeout: a slow head model times out and the executor falls

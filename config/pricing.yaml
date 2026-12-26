@@ -1179,6 +1179,34 @@ xai/grok-imagine-video:
   cacheWritePerMTokUsd: null
   videoOutputPerSecondUsd: 0.05
 
+# Beijing Chat, verified 2026-12-26. CNY per million tokens × the same
+# 2026-12-16 reporting FX as Bailian media (0.1489915510209763 USD/CNY).
+# Output includes thinking. Chat strips explicit cache breakpoints, so reads
+# use implicit rates. Input / output / implicit read / explicit write / explicit read.
+# https://help.aliyun.com/zh/model-studio/model-pricing (decimal K, whole request)
+# https://help.aliyun.com/zh/model-studio/qwen3-7-plus
+# ≤256000: 2 / 8 / 0.4 / 2.5 / 0.2. Above: 6 / 24 / 1.2 / 7.5 / 0.6.
+# Temporary 20% off input/output for the rolling ID is not a list-price change.
+bailian/qwen3.7-plus:
+  inputPerMTokUsd: 0.2979831020419526
+  outputPerMTokUsd: 1.1919324081678104
+  cacheReadPerMTokUsd: 0.059596620408390526
+  cacheWritePerMTokUsd: 0.37247887755244075
+  contextTiers:
+    - minPromptTokens: 256001
+      inputPerMTokUsd: 0.8939493061258579
+      outputPerMTokUsd: 3.5757972245034315
+      cacheReadPerMTokUsd: 0.17878986122517157
+      cacheWritePerMTokUsd: 1.1174366326573222
+
+# https://help.aliyun.com/zh/model-studio/qwen3-8-flash (verified 2026-12-26)
+# All lengths: 0.8 / 2.7 / 0.1 / 1.25 / 0.1.
+bailian/qwen3.8-flash:
+  inputPerMTokUsd: 0.11919324081678105
+  outputPerMTokUsd: 0.40227718775663607
+  cacheReadPerMTokUsd: 0.014899155102097631
+  cacheWritePerMTokUsd: 0.18623943877622037
+
 # Native media list prices. CNY reporting FX is the 2026-12-16 ECB USD/EUR divided by CNY/EUR.
 # Override per account before deployment when an operator rate is in use.
 # Native currency and billing units are preserved; USD token fields remain unknown.

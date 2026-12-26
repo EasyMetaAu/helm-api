@@ -173,6 +173,162 @@ function providerClients(client: ProviderClient): Map<string, ProviderClient> {
   return new Map(config.providers.map((p) => [p.name, client]));
 }
 
+describe("Bailian Beijing Chat", () => {
+  const registry = buildRegistry();
+  const plus = "bailian/qwen3.7-plus";
+  const flash = "bailian/qwen3.8-flash";
+  function run(
+    input: Partial<InternalRequest>,
+    provider: ProviderClient,
+    allow = true,
+    degrade = false,
+  ) {
+    const classify = vi.fn(() => {
+      throw new Error("Pinned model must not classify");
+    });
+    const execute = createExecute({
+      defaultProvider: stubProvider().client,
+      providers: new Map([["bailian-text", provider]]),
+      registry,
+      breaker: breaker(),
+      catalog,
+      now: clock(),
+      signal: new AbortController().signal,
+    });
+    return routeRequest(
+      req(input),
+      {
+        lanes,
+        modelAliases: config.model_aliases,
+        policies: { policies: [] },
+        isKnownModel: (name) => registry.resolve(name).ok,
+        isExplicitOnlyModel: (name) => catalog.get(name)?.capabilities.explicitOnly === true,
+        classify,
+        execute,
+        now: () => new Date(),
+        log: vi.fn(),
+      },
+      {
+        allowCustomModel: allow,
+        keyCaps: { allowedLanes: null, degradeLane: degrade ? "economy" : null },
+      },
+    );
+  }
+
+  it.each([
+    plus,
+    flash,
+  ])("pins %s even when a lane would otherwise be forced", async (requested_model) => {
+    const { client, calls } = stubProvider();
+    for (const [allow, degrade] of [
+      [false, false],
+      [true, true],
+    ] as const) {
+      const out = await run({ requested_model }, client, allow, degrade);
+      expect(out.decision.provider_attempts).toHaveLength(0);
+      expect(out.decision.final.status).not.toBe("ok");
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it.each([
+    plus,
+    flash,
+  ])("sends only %s with native thinking, tools, images and JSON", async (requested_model) => {
+    for (const enabled of [false, true, undefined]) {
+      const { client, calls } = stubProvider();
+      const tools = [
+        { type: "function", function: { name: "lookup", parameters: { type: "object" } } },
+      ];
+      const response_format = enabled
+        ? {
+            type: "json_schema",
+            json_schema: { name: "answer", strict: true, schema: { type: "object" } },
+          }
+        : { type: "json_object" };
+      const out = await run(
+        {
+          requested_model,
+          enable_thinking: enabled,
+          tools,
+          response_format,
+          messages: [
+            {
+              role: "user",
+              content: [
+                { type: "text", text: "Return JSON" },
+                { type: "image", url: "https://example.org/image.jpg" },
+              ],
+            },
+          ],
+        },
+        client,
+      );
+      expect(calls).toEqual([requested_model.slice(8)]);
+      const wire = vi.mocked(client.chatCompletion).mock.calls[0]?.[0];
+      expect(wire).toMatchObject({
+        tools,
+        response_format,
+        messages: [{ content: [{ type: "text" }, { type: "image_url" }] }],
+      });
+      if (enabled === undefined) expect(wire).not.toHaveProperty("enable_thinking");
+      else expect(wire?.enable_thinking).toBe(enabled);
+      expect(out.decision.final.model_alias).toBe(requested_model);
+      expect(out.decision.provider_attempts).toHaveLength(1);
+      expect(out.decision.cost_breakdown.completion_usd).toBeCloseTo(
+        ((requested_model === plus ? 6000 : 2150) * 0.1489915510209763) / 1e6,
+        12,
+      );
+    }
+  });
+
+  it("does not retry a failed pin on a lane or the default provider", async () => {
+    const { client } = stubProvider();
+    vi.mocked(client.chatCompletion).mockRejectedValue(new Error("unavailable"));
+    const out = await run({ requested_model: flash }, client);
+    expect(out.decision.lane.candidate_chain).toEqual([flash]);
+    expect(out.decision.final.status).toBe("error");
+    expect(out.decision.fallback_count).toBe(0);
+    expect(client.chatCompletion).toHaveBeenCalledTimes(1);
+  });
+
+  it("streams a tool call and the final usage frame and maps none to off", async () => {
+    const sent: Record<string, unknown>[] = [];
+    const provider: ProviderClient = {
+      chatCompletion: vi.fn(),
+      chatCompletionStream: async function* (body) {
+        sent.push(body);
+        yield 'data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"t1","type":"function","function":{"name":"lookup","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}\n\n';
+        yield 'data: {"choices":[],"usage":{"prompt_tokens":100,"completion_tokens":8,"prompt_tokens_details":{"cached_tokens":10}}}\n\n';
+        yield "data: [DONE]\n\n";
+      },
+    };
+    const out = await run(
+      {
+        requested_model: plus,
+        stream: true,
+        reasoning_effort: "none",
+        tools: [{ type: "function", function: { name: "lookup" } }],
+      },
+      provider,
+    );
+    let text = "";
+    if (out.stream) for await (const chunk of out.stream) text += chunk;
+    expect(sent).toMatchObject([
+      {
+        model: "qwen3.7-plus",
+        enable_thinking: false,
+        stream: true,
+        stream_options: { include_usage: true },
+      },
+    ]);
+    expect(sent[0]).not.toHaveProperty("reasoning_effort");
+    expect(text).toContain("lookup");
+    expect(text).toContain('"cached_tokens":10');
+    expect(text).toContain("[DONE]");
+  });
+});
+
 describe("default config activates capability filter + cost (alias-namespace alignment)", () => {
   it.each([
     ["claude-opus-5-5", "anthropic_messages", "opus"],

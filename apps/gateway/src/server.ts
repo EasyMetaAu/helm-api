@@ -4810,7 +4810,8 @@ export async function buildServer(
     // pool (fail-closed), bypassing the startup registry — so de-curation /
     // disconnect take effect immediately and never cross provider boundaries.
     knownOAuthPrefixes: ROUTABLE_OAUTH_IDS,
-    isManagedProvider: (name: string) => managedProviders.owns(name),
+    isManagedProvider: (name: string) =>
+      managedProviders.requiresRegisteredAlias(name, baseCatalog),
     isManagedAlias: (alias: string) => managedProviders.ownsAlias(alias),
     oauthAliases: availableOAuthAliases,
     oauthWireModels: () => oauthWireModelMap,
@@ -5147,6 +5148,7 @@ export async function buildServer(
           // resolvability rules so plan-time acceptance == execute-time routability.
           // Reads the LIVE oauthAliasSet/providerClients bindings (reassigned on
           // OAuth curation changes), exactly like the executor's oauthAliases thunk.
+          isExplicitOnlyModel: (alias) => catalog.get(alias)?.capabilities.explicitOnly === true,
           isKnownModel: (alias) => {
             if (isOAuthAliasAvailable(alias)) return true; // live curated OAuth set
             const slash = alias.indexOf("/");
@@ -5154,8 +5156,10 @@ export async function buildServer(
             // Un-curated subscription alias: fail closed (executor would skip it).
             if (prefix && ROUTABLE_OAUTH_IDS.has(prefix)) return false;
             if (registry.resolve(alias).ok) return true; // providers.yaml alias
+            if (catalog.get(alias)?.capabilities.explicitOnly) return false;
             // Structural `provider/...` fallback: the named client forwards the bare id.
-            if (prefix && managedProviders.owns(prefix)) return false;
+            if (prefix && managedProviders.requiresRegisteredAlias(prefix, baseCatalog))
+              return false;
             if (prefix && providerClients.has(prefix)) return true;
             return false; // bare unknown name: rejected (no Phase-0 silent fallback)
           },
@@ -5219,6 +5223,8 @@ export async function buildServer(
   };
 
   registerChatRoutes(app, {
+    defaultsToThinking: (model) =>
+      catalog.get(model)?.capabilities.requestCompatibility?.openaiChat?.enableThinking === true,
     nativeMediaChat: (c, raw) =>
       handleBailianAsrChat(c, raw, {
         budgetGate,

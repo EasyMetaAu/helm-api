@@ -1195,6 +1195,35 @@ ark/seed3d-2.0:
   maxContextTokens: 0
   maxOutputTokens: null
 
+# Beijing Chat, verified 2026-12-26. Max input 991808 (983616 with thinking).
+# https://help.aliyun.com/zh/model-studio/qwen-structured-output
+# https://help.aliyun.com/zh/model-studio/deep-thinking
+bailian/qwen3.7-plus:
+  explicitOnly: true
+  supportsTools: true
+  jsonOutput: schema
+  supportsVision: true
+  supportsStreaming: true
+  maxContextTokens: 1000000
+  maxOutputTokens: 131072
+  reasoningEffort:
+    openaiReasoning: { supported: false }
+  requestCompatibility:
+    openaiChat: { enableThinking: true }
+
+bailian/qwen3.8-flash:
+  explicitOnly: true
+  supportsTools: true
+  jsonOutput: schema
+  supportsVision: true
+  supportsStreaming: true
+  maxContextTokens: 1000000
+  maxOutputTokens: 131072
+  reasoningEffort:
+    openaiReasoning: { supported: true, levels: [none, minimal, low, medium, high, xhigh, max] }
+  requestCompatibility:
+    openaiChat: { enableThinking: true }
+
 # Native media: dedicated endpoints; no conversational fallback.
 
 bailian/qwen-image-3.0-pro:

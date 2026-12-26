@@ -446,6 +446,38 @@ describe("POST /v1/chat/completions (routing pipeline)", () => {
     expect(harness.log).toHaveBeenCalledOnce();
   });
 
+  it("validates the native thinking switch and preserves false through Chat ingress", async () => {
+    const { deps: d, harness } = deps();
+    harness.execute.mockResolvedValue(nonStreamOutcome({ ok: true }));
+    const app = buildApp(d, { record: { allow_custom_model: true } });
+    const post = (enable_thinking: unknown) =>
+      app.request("/v1/chat/completions", {
+        method: "POST",
+        headers: AUTH,
+        body: JSON.stringify({ ...NONSTREAM_BODY, model: "bailian/qwen3.7-plus", enable_thinking }),
+      });
+    expect((await post("false")).status).toBe(400);
+    expect((await post(false)).status).toBe(200);
+    expect(harness.execute.mock.calls[0]?.[1]).toMatchObject({ enable_thinking: false });
+  });
+
+  it("honors a no-thinking key on default-on models with or without an explicit switch", async () => {
+    const { deps: d, harness } = deps({
+      defaultsToThinking: (model) => model === "bailian/qwen3.7-plus",
+    });
+    harness.execute.mockResolvedValue(nonStreamOutcome({ ok: true }));
+    const app = buildApp(d, { record: { allow_custom_model: true, max_reasoning_effort: "none" } });
+    for (const enable_thinking of [true, undefined]) {
+      const res = await app.request("/v1/chat/completions", {
+        method: "POST",
+        headers: AUTH,
+        body: JSON.stringify({ ...NONSTREAM_BODY, model: "bailian/qwen3.7-plus", enable_thinking }),
+      });
+      expect(res.status).toBe(200);
+      expect(harness.execute.mock.calls.at(-1)?.[1]).toMatchObject({ reasoning_effort: "none" });
+    }
+  });
+
   it("downgrades client-requested Fast mode when the API key disallows it", async () => {
     const { deps: d, harness } = deps();
     harness.execute.mockResolvedValue(nonStreamOutcome({ ok: true }));

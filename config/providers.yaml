@@ -502,6 +502,19 @@ providers:
     models:
       - alias: openai-transcription/gpt-transcribe
         provider_model: gpt-transcribe
+  # Beijing Chat uses the same DashScope account as managed Bailian media.
+  # Match the managed pool defaults. A configured pool supersedes the env key.
+  - name: bailian-text
+    type: openai
+    base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
+    api_key_env: BAILIAN_API_KEY
+    api_key_pool: { id: bailian, credential_type: compatible, strategy: manual_priority }
+    models:
+      - alias: bailian/qwen3.7-plus
+        provider_model: qwen3.7-plus
+      - alias: bailian/qwen3.8-flash
+        provider_model: qwen3.8-flash
+
   # Optional native media providers. No client is created until its env key is set.
   # Replace media_account_id with an operator-owned stable account label before use.
   # Workspace-specific Ali endpoints must use the same account origin with /api/v1.
