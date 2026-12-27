@@ -81,6 +81,8 @@
   "A sign-in page opened in a new tab — approve access there.": "サインインページが新しいタブで開きました — そこでアクセスを承認してください。",
   "A value between 0 and 1. When Layer-1 rules are less confident than this, the request is passed to Layer-2 eval (if enabled).": "0から1までの値です。Layer-1ルールの信頼度がこれより低い場合、リクエストはLayer-2評価に渡されます（有効な場合）。",
   "Account": "アカウント",
+  "All Agy connections are in use. Disconnect an account or add another worker.": "Agy の接続数が上限に達しました。アカウントを切断するか、サーバーに Agy コンテナを追加してください。",
+  "Choose another account label.": "別のアカウント名を入力してください。",
   "Account label": "アカウントラベル",
   "Account strategy": "アカウント戦略",
   "Account usage strategy": "アカウント使用戦略",

@@ -13,6 +13,7 @@
     startDeviceCode,
     startManualPaste,
   } from '$lib/api/oauth.js';
+  import type { AgyConnections } from '$lib/providers/agy.svelte';
   import { t } from '$lib/i18n';
 
   // Connect-subscription dialog (issue #38). Mirrors CreateKeyDialog's shape so the
@@ -22,11 +23,13 @@
   // connect several accounts per provider; each is keyed by its label.
   let {
     providers,
+    agy,
     reconnect,
     onconnected,
     onclose,
   }: {
     providers: OAuthProviderStatus[];
+    agy?: AgyConnections;
     reconnect?: { providerId: string; account: string } | null;
     onconnected: () => void;
     onclose: () => void;
@@ -107,12 +110,18 @@
   // code to copy (no dead-localhost redirect), so its copy/paste wording differs from
   // the other manual-paste provider (Codex), which still pastes a redirect URL.
   let isAnthropic = $derived(providerId === 'anthropic');
+  let isAgy = $derived(providerId === 'agy');
+  // Bind the code to the exact worker that issued this challenge, even after a refresh.
+  let loginSlot = $state('');
+  let duplicate = $derived(isAgy && agy?.accounts.some((a) => a.name === account.trim()));
   let isXai = $derived(providerId === 'xai');
 
   // Suggest a unique label for the chosen provider: first is "default", then
   // account-2, account-3… (used when the operator leaves the field blank).
   let suggestion = $derived.by(() => {
-    const used = new Set(selected?.accounts.map((a) => a.account) ?? []);
+    const used = new Set(
+      isAgy ? agy?.accounts.map((a) => a.name) : selected?.accounts.map((a) => a.account),
+    );
     if (!used.has('default')) return 'default';
     let i = 2;
     while (used.has(`account-${i}`)) i += 1;
@@ -147,7 +156,8 @@
   async function start(): Promise<void> {
     if (busy || closed) return;
     error = null;
-    const proxy = buildProxy();
+    if (isAgy && (!agy?.free || duplicate)) return;
+    const proxy = isAgy ? null : buildProxy();
     if (proxy === false) {
       error = $t('Enter a proxy host and a port between 1 and 65535.');
       return;
@@ -165,7 +175,16 @@
         : []
       : [timezone.trim() || undefined, true];
     try {
-      if (selected?.flow === 'manual_paste') {
+      if (isAgy && agy?.free) {
+        loginSlot = agy.free;
+        const flow = await agy.start(loginSlot);
+        if (closed) return;
+        sessionId = flow.challenge;
+        authorizeUrl = flow.url;
+        account = acct;
+        step = 'manual';
+        window.open(authorizeUrl, '_blank', 'noopener,noreferrer');
+      } else if (selected?.flow === 'manual_paste') {
         const s = await startManualPaste(providerId, proxy ?? undefined, acct, ...bindOptions);
         if (closed) return;
         sessionId = s.sessionId;
@@ -196,7 +215,8 @@
       }
     } catch (e) {
       closePendingWindow();
-      if (!closed) error = msg(e);
+      if (!closed) error = isAgy ? $t('Authorization failed. Start again to retry.') : msg(e);
+      if (isAgy && !closed) void agy?.load();
     } finally {
       busy = false;
     }
@@ -206,11 +226,22 @@
     error = null;
     busy = true;
     try {
+      if (isAgy && agy) {
+        const code = paste.trim();
+        paste = '';
+        await agy.bind(loginSlot, sessionId, code, account);
+        onclose();
+        return;
+      }
       await completeManualPaste(providerId, { sessionId, redirectInput: paste.trim(), account });
       onconnected();
       onclose();
     } catch (e) {
-      error = msg(e);
+      if (isAgy) {
+        step = 'form';
+        error = $t('Authorization failed. Start again to retry.');
+        if (!closed) void agy?.load();
+      } else error = msg(e);
     } finally {
       busy = false;
     }
@@ -276,7 +307,12 @@
   {#if step === 'form'}
     <div class="flex justify-end gap-2">
       <button type="button" class="btn-secondary" onclick={close}>{$t('Cancel')}</button>
-      <button type="button" class="btn-primary" disabled={busy || !providerId} onclick={start}>
+      <button
+        type="button"
+        class="btn-primary"
+        disabled={busy || !providerId || (isAgy && (!agy?.free || duplicate))}
+        onclick={start}
+      >
         {busy ? $t('Starting…') : $t('Start sign-in')}
       </button>
     </div>
@@ -316,7 +352,8 @@
   {/if}
 {/snippet}
 
-<Modal closeLabel={$t('Close')}
+<Modal
+  closeLabel={$t('Close')}
   label={reconnect ? $t('Reconnect subscription') : $t('Connect a subscription')}
   onclose={close}
   fit
@@ -329,6 +366,7 @@
         <label class="flex flex-col gap-1 text-body">
           <span class="field-label">{$t('Provider')}</span>
           <Select
+            disabled={busy}
             bind:value={providerId}
             fullWidth
             aria-label={$t('Provider')}
@@ -339,7 +377,7 @@
               {isXai
                 ? $t('Authorize xAI with a one-time device code.')
                 : $t('Enter a one-time device code on GitHub to authorize.')}
-            {:else if isAnthropic}
+            {:else if isAnthropic || isAgy}
               {$t('Sign in in your browser, then paste the authorization code back here.')}
             {:else}
               {$t('Sign in in your browser, then paste the redirect URL back here.')}
@@ -358,22 +396,35 @@
           </p>
         {/if}
 
-        <label class="flex flex-col gap-1 text-body">
-          <span class="field-label">{$t('Account label')}</span>
-          <input
-            class="input"
-            type={$accountPrivacy ? 'password' : 'text'}
-            bind:value={account}
-            placeholder={suggestion}
-            autocomplete="off"
-          />
-          <span class="field-help">
-            {$t(
-              'A name to tell multiple accounts of the same provider apart (e.g. work, personal).',
-            )}
-          </span>
-        </label>
+        {#if isAgy && !agy?.free}
+          <p class="field-help" role="status">
+            {agy?.unavailable
+              ? $t('Unavailable')
+              : $t('All Agy connections are in use. Disconnect an account or add another worker.')}
+          </p>
+        {:else}
+          <label class="flex flex-col gap-1 text-body">
+            <span class="field-label">{$t('Account label')}</span>
+            <input
+              class="input"
+              type={$accountPrivacy ? 'password' : 'text'}
+              bind:value={account}
+              maxlength={isAgy ? 80 : undefined}
+              disabled={busy}
+              placeholder={suggestion}
+              autocomplete="off"
+            />
+            <span class="field-help">
+              {$t(
+                'A name to tell multiple accounts of the same provider apart (e.g. work, personal).',
+              )}
+            </span>
+          </label>
 
+          {#if duplicate}<p role="alert" class="text-caption text-danger-fg">
+              {$t('Choose another account label.')}
+            </p>{/if}
+        {/if}
         {#if selected?.flow === 'device_code' && providerId === 'github-copilot'}
           <label class="flex flex-col gap-1 text-body">
             <span class="field-label">{$t('GitHub Enterprise domain (optional)')}</span>
@@ -408,57 +459,59 @@
           </p>
         {/if}
 
-        <!-- Egress proxy (issue #38): collected up-front so the FIRST sign-in call
+        {#if !isAgy}
+          <!-- Egress proxy (issue #38): collected up-front so the FIRST sign-in call
            already tunnels through it — the operator's real IP is never exposed. -->
-        <div class="flex flex-col gap-2">
-          <label class="flex items-center gap-2 text-body">
-            <Checkbox bind:checked={useProxy} />
-            <span class="field-label">{$t('Use a proxy (optional)')}</span>
-          </label>
-          {#if useProxy}
-            <span class="field-help">
-              {$t(
-                "Routes the gateway's calls to this provider (token exchange, refresh, API traffic) and is saved to this account. The sign-in page you open in your browser is not proxied.",
-              )}
-            </span>
-            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <label class="flex flex-col gap-1 text-body">
-                <span class="field-label">{$t('Type')}</span>
-                <Select fullWidth bind:value={proxyType} options={PROXY_TYPE_OPTIONS} />
-              </label>
-              <label class="flex flex-col gap-1 text-body">
-                <span class="field-label">{$t('Host')}</span>
-                <input class="input" type="text" placeholder="10.0.0.1" bind:value={proxyHost} />
-              </label>
-              <label class="flex flex-col gap-1 text-body">
-                <span class="field-label">{$t('Port')}</span>
-                <input
-                  class="input"
-                  type="number"
-                  min="1"
-                  max="65535"
-                  placeholder="1080"
-                  bind:value={proxyPort}
-                />
-              </label>
-              <label class="flex flex-col gap-1 text-body">
-                <span class="field-label">{$t('Username (optional)')}</span>
-                <input class="input" type="text" autocomplete="off" bind:value={proxyUser} />
-              </label>
-              <label class="flex flex-col gap-1 text-body">
-                <span class="field-label">{$t('Password (optional)')}</span>
-                <input class="input" type="password" autocomplete="off" bind:value={proxyPass} />
-              </label>
-            </div>
-          {/if}
-        </div>
+          <div class="flex flex-col gap-2">
+            <label class="flex items-center gap-2 text-body">
+              <Checkbox bind:checked={useProxy} />
+              <span class="field-label">{$t('Use a proxy (optional)')}</span>
+            </label>
+            {#if useProxy}
+              <span class="field-help">
+                {$t(
+                  "Routes the gateway's calls to this provider (token exchange, refresh, API traffic) and is saved to this account. The sign-in page you open in your browser is not proxied.",
+                )}
+              </span>
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label class="flex flex-col gap-1 text-body">
+                  <span class="field-label">{$t('Type')}</span>
+                  <Select fullWidth bind:value={proxyType} options={PROXY_TYPE_OPTIONS} />
+                </label>
+                <label class="flex flex-col gap-1 text-body">
+                  <span class="field-label">{$t('Host')}</span>
+                  <input class="input" type="text" placeholder="10.0.0.1" bind:value={proxyHost} />
+                </label>
+                <label class="flex flex-col gap-1 text-body">
+                  <span class="field-label">{$t('Port')}</span>
+                  <input
+                    class="input"
+                    type="number"
+                    min="1"
+                    max="65535"
+                    placeholder="1080"
+                    bind:value={proxyPort}
+                  />
+                </label>
+                <label class="flex flex-col gap-1 text-body">
+                  <span class="field-label">{$t('Username (optional)')}</span>
+                  <input class="input" type="text" autocomplete="off" bind:value={proxyUser} />
+                </label>
+                <label class="flex flex-col gap-1 text-body">
+                  <span class="field-label">{$t('Password (optional)')}</span>
+                  <input class="input" type="password" autocomplete="off" bind:value={proxyPass} />
+                </label>
+              </div>
+            {/if}
+          </div>
+        {/if}
       </div>
     {/if}
   {:else if step === 'manual'}
     <ol class="ml-4 list-decimal text-body text-ink-body">
       <li>{$t('A sign-in page opened in a new tab — approve access there.')}</li>
       <li>
-        {isAnthropic
+        {isAnthropic || isAgy
           ? $t('Copy the authorization code shown on the page, and paste it below.')
           : $t('Copy the full URL it redirects to, and paste it below.')}
       </li>
@@ -467,18 +520,30 @@
       class="mt-1 inline-block text-caption text-blue-600 hover:underline"
       href={authorizeUrl}
       target="_blank"
-      rel="noopener"
+      rel="noopener noreferrer"
     >
       {$t("Didn't open? Reopen the sign-in page")}
     </a>
-    <textarea
-      class="input mt-2 font-mono text-caption"
-      rows="2"
-      bind:value={paste}
-      placeholder={isAnthropic
-        ? $t('Paste the authorization code')
-        : 'http://localhost/...?code=…&state=…'}
-    ></textarea>
+    {#if isAgy}
+      <input
+        class="input mt-2"
+        type="password"
+        autocomplete="off"
+        maxlength="4096"
+        bind:value={paste}
+        aria-label={$t('Paste the authorization code')}
+        placeholder={$t('Paste the authorization code')}
+      />
+    {:else}
+      <textarea
+        class="input mt-2 font-mono text-caption"
+        rows="2"
+        bind:value={paste}
+        placeholder={isAnthropic
+          ? $t('Paste the authorization code')
+          : 'http://localhost/...?code=…&state=…'}
+      ></textarea>
+    {/if}
   {:else}
     <p class="text-body text-ink-body">
       {$t('Enter this code at')}

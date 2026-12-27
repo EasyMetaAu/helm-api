@@ -81,6 +81,8 @@
   "A sign-in page opened in a new tab — approve access there.": "登录页面已在新标签页中打开 — 请在那里批准访问。",
   "A value between 0 and 1. When Layer-1 rules are less confident than this, the request is passed to Layer-2 eval (if enabled).": "取值在 0 到 1 之间。当第 1 层规则的置信度低于此值时，请求将交给第 2 层小模型复核（若已启用）。",
   "Account": "账号",
+  "All Agy connections are in use. Disconnect an account or add another worker.": "Agy 连接已满。请先断开一个账号，或在服务器上增加一个 Agy 容器。",
+  "Choose another account label.": "这个账号标签已被使用，请换一个。",
   "Account label": "账号标签",
   "Account strategy": "账号策略",
   "Account usage strategy": "账号使用策略",

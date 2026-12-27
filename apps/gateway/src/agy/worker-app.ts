@@ -1,12 +1,12 @@
 import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { environment, type Runtime, startAcp } from "./acp.js";
-import { command, parseModels, parseUsage } from "./contract.js";
+import { accountLabel, command, parseModels, parseUsage } from "./contract.js";
 
 function beginLogin(runtime: Runtime) {
   const child = spawn(runtime.cli, ["login", "--no-browser"], {
@@ -66,6 +66,12 @@ export function agyWorker(runtime: Runtime) {
   const { home, cli } = runtime;
   const dir = join(home, ".gemini", "antigravity-cli");
   mkdirSync(dir, { recursive: true, mode: 0o700 });
+  // Keep the display name on the same private volume as the CLI identity.
+  const labelPath = join(home, ".helm-account-label");
+  function readLabel() {
+    if (!existsSync(labelPath)) return undefined;
+    return accountLabel.safeParse(readFileSync(labelPath, "utf8")).data;
+  }
   // Each worker owns a dedicated CLI home. Never inherit host plugins or tool permissions.
   function configure() {
     writeFileSync(
@@ -146,8 +152,19 @@ export function agyWorker(runtime: Runtime) {
           return c.json({ error: { code: "login_expired" } }, 409);
         const flow = login;
         login = undefined;
-        if (!(await flow.finish(body.code)) || !(await identity()))
+        try {
+          // Never replace a previous label after a new sign-in has already succeeded.
+          rmSync(labelPath, { force: true });
+          if (body.label) writeFileSync(labelPath, body.label, { mode: 0o600, flag: "wx" });
+        } catch (e) {
+          flow.stop();
+          await flow.done;
+          throw e;
+        }
+        if (!(await flow.finish(body.code)) || !(await identity())) {
+          rmSync(labelPath, { force: true });
           return c.json({ error: { code: "login_failed" } }, 401);
+        }
         cache = undefined;
         return c.json({ signedIn: true });
       }
@@ -160,6 +177,7 @@ export function agyWorker(runtime: Runtime) {
         }
         if (await identity()) await run(["logout"]);
         if (await identity()) throw Error("logout_failed");
+        rmSync(labelPath, { force: true });
         cache = undefined;
         return c.json({ signedIn: false });
       }
@@ -197,12 +215,18 @@ export function agyWorker(runtime: Runtime) {
             cache = undefined;
             if (body.action === "quota")
               return c.json({ error: { code: "quota_unavailable" } }, 503);
-            return c.json({ signedIn: true, email, quotaUnavailable: true, windows: [] });
+            return c.json({
+              signedIn: true,
+              email,
+              label: readLabel(),
+              quotaUnavailable: true,
+              windows: [],
+            });
           }
         }
         if (body.action === "quota")
           return c.json({ windows: cache.windows, capturedAt: cache.capturedAt });
-        return c.json({ signedIn: true, ...cache });
+        return c.json({ signedIn: true, label: readLabel(), ...cache });
       }
       if (body.action === "models") {
         const models = parseModels(await run(["models"]));

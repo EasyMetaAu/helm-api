@@ -18,8 +18,10 @@
   let {
     windows,
     balances = [],
+    showRemaining = false,
   }: {
     windows: QuotaWindowRow[];
+    showRemaining?: boolean;
     balances?: Array<{ label: string; value: string; testid?: string }>;
   } = $props();
 
@@ -30,11 +32,12 @@
   <div data-testid="provider-quota-windows" class="flex flex-wrap items-start gap-x-6 gap-y-2">
     {#each bars.shown as w (w.key)}
       {@const tone = quotaTone(w.used)}
-      <div class="w-44 min-w-0">
+      {@const used = showRemaining ? Number(w.used.toFixed(2)) : wholePercent(w.used)}
+      <div class="min-w-0 {showRemaining ? 'w-60' : 'w-44'}">
         <div class="flex items-baseline justify-between gap-2 text-caption">
-          <span class="truncate text-ink-muted">{w.label}</span>
+          <span class="truncate text-ink-muted" title={w.label}>{w.label}</span>
           <span class="shrink-0 font-medium tabular-nums text-ink-body"
-            >{$t('{n}% used', { n: wholePercent(w.used) })}</span
+            >{$t('{n}% used', { n: used })}</span
           >
         </div>
         <div
@@ -43,8 +46,8 @@
           aria-label={w.label}
           aria-valuemin={0}
           aria-valuemax={100}
-          aria-valuenow={wholePercent(w.used)}
-          aria-valuetext={$t('{n}% used', { n: wholePercent(w.used) })}
+          aria-valuenow={used}
+          aria-valuetext={$t('{n}% used', { n: used })}
         >
           <div
             class="progress-bar {QUOTA_BAR_CLASS[tone]}"
@@ -52,7 +55,12 @@
             style="width:{barWidth(w.used)}%"
           ></div>
         </div>
-        {#if w.resetText}
+        {#if showRemaining}
+          <div class="text-caption text-ink-muted">
+            {$t('Remaining')}
+            {Number((100 - w.used).toFixed(2))}%
+          </div>
+        {:else if w.resetText}
           <div class="text-caption text-ink-muted">{w.resetText}</div>
         {/if}
       </div>

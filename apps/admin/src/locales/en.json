@@ -81,6 +81,8 @@
   "A sign-in page opened in a new tab — approve access there.": "A sign-in page opened in a new tab — approve access there.",
   "A value between 0 and 1. When Layer-1 rules are less confident than this, the request is passed to Layer-2 eval (if enabled).": "A value between 0 and 1. When Layer-1 rules are less confident than this, the request is passed to Layer-2 eval (if enabled).",
   "Account": "Account",
+  "All Agy connections are in use. Disconnect an account or add another worker.": "All Agy connections are in use. Disconnect an account or add another worker.",
+  "Choose another account label.": "Choose another account label.",
   "Account label": "Account label",
   "Account strategy": "Account strategy",
   "Account usage strategy": "Account usage strategy",
