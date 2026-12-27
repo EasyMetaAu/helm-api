@@ -476,6 +476,24 @@ describe('providers page', () => {
     }
   });
 
+  it('keeps the last Agy quota visible on a transient refresh error and recovers', async () => {
+    const { fetcher } = mockAgy({ primary: 'Work' });
+    renderPage();
+    await screen.findByText('Work');
+    const row = screen
+      .getAllByTestId('provider-account-row')
+      .find((r) => within(r).queryByText('Work'))!;
+    const refresh = async () =>
+      fireEvent.click(within(await openMenu(row)).getByRole('button', { name: 'Refresh' }));
+    fetcher.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    await refresh();
+    await screen.findByText('Stale quota snapshot');
+    expect(within(row).getByText(/Remaining 99.84%/)).toBeInTheDocument();
+    await refresh();
+    await screen.findByText('60% used');
+    expect(screen.queryByText('Stale quota snapshot')).toBeNull();
+  });
+
   it('masks Agy labels and addresses and refreshes all bound subscriptions', async () => {
     mockAgy({ primary: 'private-work', secondary: 'private-home' });
     setAccountPrivacy(true);

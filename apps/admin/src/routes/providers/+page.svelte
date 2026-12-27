@@ -828,6 +828,7 @@
           : '',
       }));
       const available = windows.length > 0;
+      const current = available && !account.stale;
       out.push({
         id: 'oauth:agy/' + account.slot,
         agySlot: account.slot,
@@ -839,10 +840,14 @@
         providerLabel: agyProvider.name,
         typeLabel: 'Antigravity CLI · OAuth',
         priority: null,
-        statusGroup: available ? 'ok' : 'attention',
+        statusGroup: current ? 'ok' : 'attention',
         status: {
-          tone: available ? 'ok' : 'warning',
-          label: available ? $t('Normal') : $t('Quota unavailable'),
+          tone: current ? 'ok' : 'warning',
+          label: account.stale
+            ? $t('Stale quota snapshot')
+            : available
+              ? $t('Normal')
+              : $t('Quota unavailable'),
           title: '',
           detail: '',
         },

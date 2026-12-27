@@ -6,7 +6,8 @@ import { promisify } from "node:util";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { environment, type Runtime, startAcp } from "./acp.js";
-import { accountLabel, command, parseModels, parseUsage } from "./contract.js";
+import { accountLabel, command, parseModels } from "./contract.js";
+import { usageCache } from "./usage-cache.js";
 
 function beginLogin(runtime: Runtime) {
   const child = spawn(runtime.cli, ["login", "--no-browser"], {
@@ -98,7 +99,7 @@ export function agyWorker(runtime: Runtime) {
     try {
       const result = await run(["login", "--status"]);
       const match = /Signed in as (\S+) \(Google OAuth\)/.exec(result);
-      if (!match) throw Error("unsupported_login");
+      if (!match?.[1]) throw Error("unsupported_login");
       return match[1];
     } catch (e) {
       if (typeof e === "object" && e && "stderr" in e && /not signed in/i.test(String(e.stderr)))
@@ -108,9 +109,7 @@ export function agyWorker(runtime: Runtime) {
   }
   let login: ReturnType<typeof beginLogin> | undefined;
   let active: ReturnType<typeof startAcp> | undefined;
-  let cache:
-    | { email: string; windows: ReturnType<typeof parseUsage>; capturedAt: number }
-    | undefined;
+  const usage = usageCache(home, identity, () => run(["usage", "--json"]));
   let locked = false;
   const app = new Hono();
   app.onError((_err, c) => c.json({ error: { code: "agy_unavailable" } }, 503));
@@ -145,6 +144,29 @@ export function agyWorker(runtime: Runtime) {
       });
     }
     if (locked) return busy();
+    if (body.action === "usage" || body.action === "refresh" || body.action === "quota") {
+      const result = await usage.get(body.action === "refresh");
+      if (!result) return c.json({ error: { code: "agy_unavailable" } }, 503);
+      if (!result.signedIn)
+        return body.action === "quota"
+          ? c.json({ error: { code: "login_required" } }, 401)
+          : c.json({ signedIn: false });
+      const { data, email, stale } = result;
+      if (body.action === "quota")
+        return data && !stale
+          ? c.json({ windows: data.windows, capturedAt: data.capturedAt })
+          : c.json({ error: { code: "quota_unavailable" } }, 503);
+      const account = { signedIn: true, email, label: readLabel() };
+      return data
+        ? c.json({
+            ...account,
+            windows: data.windows,
+            capturedAt: data.capturedAt,
+            stale: stale || undefined,
+          })
+        : c.json({ ...account, quotaUnavailable: true, windows: [] });
+    }
+    if (usage.busy) return busy();
     locked = true;
     try {
       if (body.action === "bind") {
@@ -153,6 +175,7 @@ export function agyWorker(runtime: Runtime) {
         const flow = login;
         login = undefined;
         try {
+          usage.clear();
           // Never replace a previous label after a new sign-in has already succeeded.
           rmSync(labelPath, { force: true });
           if (body.label) writeFileSync(labelPath, body.label, { mode: 0o600, flag: "wx" });
@@ -165,7 +188,6 @@ export function agyWorker(runtime: Runtime) {
           rmSync(labelPath, { force: true });
           return c.json({ error: { code: "login_failed" } }, 401);
         }
-        cache = undefined;
         return c.json({ signedIn: true });
       }
       if (body.action === "logout") {
@@ -175,10 +197,10 @@ export function agyWorker(runtime: Runtime) {
           await login.done;
           login = undefined;
         }
+        usage.clear();
         if (await identity()) await run(["logout"]);
         if (await identity()) throw Error("logout_failed");
         rmSync(labelPath, { force: true });
-        cache = undefined;
         return c.json({ signedIn: false });
       }
       const email = await identity();
@@ -195,39 +217,7 @@ export function agyWorker(runtime: Runtime) {
         });
         return c.json({ url: await flow.url, challenge: flow.challenge });
       }
-      if (!email) {
-        cache = undefined;
-        return body.action === "usage" || body.action === "refresh"
-          ? c.json({ signedIn: false })
-          : c.json({ error: { code: "login_required" } }, 401);
-      }
-      if (body.action === "usage" || body.action === "refresh" || body.action === "quota") {
-        if (
-          body.action === "refresh" ||
-          cache?.email !== email ||
-          Date.now() - cache.capturedAt >= 300000
-        ) {
-          try {
-            const windows = parseUsage(JSON.parse(await run(["usage", "--json"])));
-            cache = { windows, email, capturedAt: Date.now() };
-          } catch {
-            // An unavailable quota must not hide the signed-in identity or block sign-out.
-            cache = undefined;
-            if (body.action === "quota")
-              return c.json({ error: { code: "quota_unavailable" } }, 503);
-            return c.json({
-              signedIn: true,
-              email,
-              label: readLabel(),
-              quotaUnavailable: true,
-              windows: [],
-            });
-          }
-        }
-        if (body.action === "quota")
-          return c.json({ windows: cache.windows, capturedAt: cache.capturedAt });
-        return c.json({ signedIn: true, label: readLabel(), ...cache });
-      }
+      if (!email) return c.json({ error: { code: "login_required" } }, 401);
       if (body.action === "models") {
         const models = parseModels(await run(["models"]));
         return c.json({ models });
