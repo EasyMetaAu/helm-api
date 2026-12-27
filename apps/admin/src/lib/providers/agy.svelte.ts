@@ -6,6 +6,7 @@ type Usage = {
   email?: string;
   label?: string;
   capturedAt?: number;
+  stale?: boolean;
   windows?: {
     group: string;
     id: string;
@@ -21,6 +22,8 @@ export const agyProvider: OAuthProviderStatus = {
   flow: 'manual_paste',
   accounts: [],
 };
+
+class AgyRejected extends Error {}
 
 async function request<T>(
   slot: string,
@@ -39,6 +42,7 @@ async function request<T>(
         }
       : {}),
   });
+  if (!response.ok && response.status < 500 && response.status !== 409) throw new AgyRejected();
   if (!response.ok) throw Error('agy_unavailable');
   return response.json();
 }
@@ -91,8 +95,13 @@ export class AgyConnections {
         task.signal,
       );
       if (!task.signal.aborted) this.usage[slot] = data;
-    } catch {
-      if (!task.signal.aborted) this.usage[slot] = null;
+    } catch (error) {
+      if (task.signal.aborted) return;
+      const last = this.usage[slot];
+      this.usage[slot] =
+        last?.signedIn && last.windows?.length && !(error instanceof AgyRejected)
+          ? { ...last, stale: true }
+          : null;
     } finally {
       if (this.pending.get(slot) === task) this.pending.delete(slot);
     }

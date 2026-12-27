@@ -1,10 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getRequestListener } from "@hono/node-server";
 import { Hono } from "hono";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import type { AppEnv } from "../app.js";
 import { parseUsage } from "./contract.js";
 import { AgyAccounts, registerAgy, registerAgyAdmin } from "./routes.js";
@@ -12,6 +12,7 @@ import { agyWorker } from "./worker-app.js";
 
 const cleanup: (() => void)[] = [];
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const fn of cleanup.splice(0)) fn();
 });
 const bucket = { id: "gemini-5h", window: "5h", remaining_fraction: 0.8125 };
@@ -27,7 +28,11 @@ it("validates the official usage envelope and never guesses unavailable quota", 
   expect(() => new AgyAccounts("first,first")).toThrow();
 });
 
-async function fixture(lease = new AbortController(), offline = false) {
+async function fixture(
+  lease = new AbortController(),
+  offline = false,
+  setup?: (runtime: { home: string; account: string; cli: string }) => void,
+) {
   const dir = mkdtempSync(join(tmpdir(), "ag-"));
   const cli = join(dir, "agy");
   writeFileSync(
@@ -36,6 +41,8 @@ async function fixture(lease = new AbortController(), offline = false) {
 const fs=require('fs'),readline=require('readline'),[cmd,flag]=process.argv.slice(2);
 const input=readline.createInterface({input:process.stdin});
 const file=process.env.HOME+'/account';
+fs.appendFileSync(file+'.calls',cmd+' ');
+if(cmd==='login'&&fs.existsSync(file+'.error'))process.exit(2);
 if(cmd==='login'&&flag==='--no-browser'){
  console.log('  https://accounts.google.com/o/oauth2/v2/auth?state=demo');
  input.once('line',code=>{if(code==='test-code')fs.writeFileSync(file,'ok');process.exit(code==='test-code'?0:1)})
@@ -62,7 +69,7 @@ if(cmd==='login'&&flag==='--no-browser'){
 }else {
  if(cmd==='logout')fs.unlinkSync(file);
  if(!fs.existsSync(file)){console.error("Error: not signed in; run 'agy login' to sign in");process.exit(cmd==='logout'?0:1)}
- if(cmd==='login')console.log('Signed in as '+require('path').basename(process.env.HOME)+'@example.org (Google OAuth).');
+ if(cmd==='login')console.log('Signed in as '+(fs.existsSync(file+'.changed')?'changed':require('path').basename(process.env.HOME))+'@example.org (Google OAuth).');
  if(cmd==='usage'&&fs.existsSync(file+'.offline'))process.exit(1);
  if(cmd==='usage'){
  const sample=${JSON.stringify(usage)};
@@ -77,6 +84,7 @@ if(cmd==='login'&&flag==='--no-browser'){
   for (const account of ["one", "two"]) {
     const home = join(dir, account);
     mkdirSync(home);
+    if (account === "one") setup?.({ home, account, cli });
     if (offline) writeFileSync(join(home, "account.offline"), "");
     const server = createServer(getRequestListener(agyWorker({ account, home, cli }).fetch));
     await new Promise<void>((resolve) => server.listen(join(home, "worker.sock"), resolve));
@@ -246,4 +254,99 @@ it("keeps an optional OAuth label with the worker identity until logout without 
     (await request(`${base}bind`, { challenge: await login(), code: "test-code" })).status,
   ).toBe(200);
   expect(await (await request(`${base}usage`)).json()).not.toHaveProperty("label");
+});
+
+it("shares quota work across readers, caches CLI status and revalidates persisted snapshots", async () => {
+  let runtime!: Parameters<typeof agyWorker>[0];
+  const req = await fixture(undefined, false, (r) => {
+    runtime = r;
+    writeFileSync(join(r.home, "account"), "ok");
+  });
+  const file = join(runtime.home, "account");
+  const calls = () => readFileSync(`${file}.calls`, "utf8").trim().split(" ");
+  const base = "/admin/api/agy/one/";
+  const task = "/v1/agy/usage?account=one";
+  const [admin, api, refresh] = await Promise.all([
+    req(`${base}usage`),
+    req(task),
+    req(`${base}refresh`, {}),
+  ]);
+  expect([admin.status, api.status, refresh.status]).toEqual([200, 200, 200]);
+  const snapshot = (await admin.json()) as { capturedAt: number; windows: unknown[] };
+  const { windows, capturedAt } = snapshot;
+  expect(await api.json()).toEqual({ windows, capturedAt });
+  expect(await refresh.json()).toEqual(snapshot);
+  expect(await (await req(`${base}usage`)).json()).toEqual(snapshot);
+  expect(await (await req(task)).json()).toEqual({ windows, capturedAt });
+  expect(calls()).toEqual(["login", "usage"]);
+  const restarted = () =>
+    agyWorker(runtime).request("/", {
+      method: "POST",
+      body: JSON.stringify({ account: "one", action: "usage" }),
+    });
+  expect(await (await restarted()).json()).toEqual(snapshot);
+  expect(calls()).toEqual(["login", "usage", "login"]);
+  const now = vi.spyOn(Date, "now").mockReturnValue(capturedAt + 300000);
+  writeFileSync(`${file}.offline`, "");
+  expect(await (await req(`${base}usage`)).json()).toEqual({ ...snapshot, stale: true });
+  expect((await req(task)).status).toBe(503);
+  expect(calls().slice(3)).toEqual(["login", "usage"]);
+  rmSync(`${file}.offline`);
+  now.mockReturnValue(capturedAt + 301000);
+  expect(await (await req(`${base}refresh`, {})).json()).toEqual({
+    ...snapshot,
+    capturedAt: capturedAt + 301000,
+  });
+  expect((await req(`${base}logout`, {})).status).toBe(200);
+  expect(await (await req(`${base}usage`)).json()).toEqual({ signedIn: false });
+  expect((await req(task)).status).toBe(401);
+  writeFileSync(file, "ok");
+  writeFileSync(`${file}.offline`, "");
+  expect(await (await restarted()).json()).toMatchObject({ windows: [], quotaUnavailable: true });
+});
+
+it("keeps an empty slot cheap to read and invalidates it on binding", async () => {
+  let file = "";
+  const req = await fixture(undefined, false, (r) => {
+    file = join(r.home, "account");
+  });
+  const base = "/admin/api/agy/one/";
+  for (let i = 0; i < 2; i++)
+    expect(await (await req(`${base}usage`)).json()).toEqual({ signedIn: false });
+  expect(readFileSync(`${file}.calls`, "utf8")).toBe("login ");
+  const { challenge } = (await (await req(`${base}login`, {})).json()) as { challenge: string };
+  await req(`${base}bind`, { challenge, code: "test-code" });
+  const snapshot = (await (await req(`${base}usage`)).json()) as object;
+  expect(snapshot).toMatchObject({ signedIn: true, windows: [{ remaining: 81.25 }] });
+  writeFileSync(`${file}.error`, "");
+  expect(await (await req(`${base}refresh`, {})).json()).toEqual({ ...snapshot, stale: true });
+  expect((await req("/v1/agy/usage?account=one")).status).toBe(503);
+});
+
+it("backs off failed identity lookups and never restores another identity's quota", async () => {
+  let runtime!: Parameters<typeof agyWorker>[0];
+  const req = await fixture(undefined, false, (r) => {
+    runtime = r;
+    writeFileSync(join(r.home, "account"), "ok");
+  });
+  const file = join(runtime.home, "account");
+  writeFileSync(`${file}.error`, "");
+  const base = "/admin/api/agy/one/";
+  expect((await req(`${base}usage`)).status).toBe(503);
+  expect((await req(`${base}usage`)).status).toBe(503);
+  expect(readFileSync(`${file}.calls`, "utf8")).toBe("login ");
+  rmSync(`${file}.error`);
+  expect((await req(`${base}refresh`, {})).status).toBe(200);
+  writeFileSync(`${file}.changed`, "");
+  writeFileSync(`${file}.offline`, "");
+  const response = await agyWorker(runtime).request("/", {
+    method: "POST",
+    body: JSON.stringify({ account: "one", action: "usage" }),
+  });
+  expect(await response.json()).toEqual({
+    signedIn: true,
+    email: "changed@example.org",
+    windows: [],
+    quotaUnavailable: true,
+  });
 });
