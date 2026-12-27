@@ -81,6 +81,8 @@
   "A sign-in page opened in a new tab — approve access there.": "登入頁面已在新分頁中開啟 — 請在那裡核准存取。",
   "A value between 0 and 1. When Layer-1 rules are less confident than this, the request is passed to Layer-2 eval (if enabled).": "值介於 0 到 1 之間。當第 1 層規則的信心度低於此值時，請求將交由第 2 層小模型複核處理（若已啟用）。",
   "Account": "帳號",
+  "All Agy connections are in use. Disconnect an account or add another worker.": "Agy 連線已滿。請先中斷一個帳號的連線，或在伺服器上新增 Agy 容器。",
+  "Choose another account label.": "此帳號標籤已被使用，請換一個。",
   "Account label": "帳號標籤",
   "Account strategy": "帳號策略",
   "Account usage strategy": "帳號使用策略",

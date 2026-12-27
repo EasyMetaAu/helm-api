@@ -223,3 +223,27 @@ it("leaves logout available when a signed-in account cannot report quota", async
   expect((await req("/v1/agy/usage?account=one")).status).toBe(503);
   expect((await req("/admin/api/agy/one/logout", {})).status).toBe(200);
 });
+
+it("keeps an optional OAuth label with the worker identity until logout without exposing it to task clients", async () => {
+  const request = await fixture();
+  const base = "/admin/api/agy/one/";
+  const login = async () =>
+    ((await (await request(`${base}login`, {})).json()) as { challenge: string }).challenge;
+  const challenge = await login();
+  expect(
+    (await request(`${base}bind`, { challenge, code: "test-code", label: "bad\nlabel" })).status,
+  ).toBe(400);
+  expect(
+    (await request(`${base}bind`, { challenge, code: "test-code", label: "  工作  " })).status,
+  ).toBe(200);
+  expect(await (await request(`${base}usage`)).json()).toMatchObject({
+    signedIn: true,
+    label: "工作",
+  });
+  expect(await (await request("/v1/agy/usage?account=one")).json()).not.toHaveProperty("label");
+  expect((await request(`${base}logout`, {})).status).toBe(200);
+  expect(
+    (await request(`${base}bind`, { challenge: await login(), code: "test-code" })).status,
+  ).toBe(200);
+  expect(await (await request(`${base}usage`)).json()).not.toHaveProperty("label");
+});

@@ -4,7 +4,14 @@ const account = { account: slot };
 const owner = { owner: z.string().min(1) };
 const session = { ...owner, sessionId: z.uuid() };
 export const modelId = z.string().regex(/^[a-zA-Z0-9._-]{1,128}$/);
+export const accountLabel = z
+  .string()
+  .trim()
+  .min(1)
+  .max(80)
+  .refine((s) => !/\p{Cc}/u.test(s));
 export const binding = z.strictObject({
+  label: accountLabel.optional(),
   challenge: z.uuid(),
   code: z
     .string()

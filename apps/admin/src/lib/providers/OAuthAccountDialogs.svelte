@@ -5,6 +5,7 @@
   // be positioned against the frame) and calls the exported methods from its row menus.
   // Every irreversible action (disconnect, spending a reset credit) still goes through
   // its own confirmation dialog, exactly as before.
+  import { agyProvider, type AgyConnections } from './agy.svelte';
   import { Modal, Checkbox } from '@helm/ui';
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
   import { errorText } from '$lib/errors';
@@ -35,6 +36,7 @@
 
   let {
     providers,
+    agy,
     quotaFor,
     onchanged,
     ondisconnected,
@@ -42,6 +44,7 @@
     onnotice,
   }: {
     providers: OAuthProviderStatus[];
+    agy?: AgyConnections;
     /** The account's quota snapshot as the page shows it (Codex: without retired limits). */
     quotaFor: (providerId: string, account: string) => OAuthQuotaSnapshot | undefined;
     /** Something was saved: the page reloads its data. */
@@ -333,6 +336,11 @@
     onerror(null);
     disconnecting = true;
     try {
+      if (confirming.providerId === 'agy' && agy) {
+        await agy.disconnect(confirming.account);
+        confirming = null;
+        return;
+      }
       await logoutOAuth(confirming.providerId, confirming.account);
       confirming = null;
       await (ondisconnected ?? onchanged)();
@@ -344,13 +352,15 @@
   }
 
   function providerName(id: string): string {
+    if (id === 'agy') return agyProvider.name;
     return providers.find((p) => p.id === id)?.name ?? id;
   }
 </script>
 
 {#if showConnect}
   <ConnectProviderDialog
-    {providers}
+    providers={agy?.configured && !reconnecting ? [...providers, agyProvider] : providers}
+    {agy}
     reconnect={reconnecting}
     onconnected={() => {
       showConnect = false;
@@ -389,7 +399,8 @@
 {/if}
 
 {#if confirming}
-  <Modal closeLabel={$t('Close')}
+  <Modal
+    closeLabel={$t('Close')}
     label={$t('Confirm disconnect')}
     onclose={() => {
       if (!disconnecting) confirming = null;
@@ -399,7 +410,9 @@
     <p class="mt-3 text-body text-ink-body">
       {$t('Disconnect')}
       <code class="font-mono text-ink-strong"
-        >{displayAccount($accountPrivacy, confirming.providerId, confirming.account)}</code
+        >{confirming.providerId === 'agy' && !$accountPrivacy
+          ? agy?.accounts.find((a) => a.slot === confirming?.account)?.name
+          : displayAccount($accountPrivacy, confirming.providerId, confirming.account)}</code
       >
       {$t('from')}
       {providerName(confirming.providerId)}{$t('? Helm will forget its stored tokens.')}
@@ -419,7 +432,8 @@
 {/if}
 
 {#if confirmingReset}
-  <Modal closeLabel={$t('Close')}
+  <Modal
+    closeLabel={$t('Close')}
     label={$t('Confirm reset limit')}
     onclose={() => {
       if (!resettingLimit) confirmingReset = null;
@@ -468,7 +482,8 @@
 {/if}
 
 {#if confirmingAnthropicReset}
-  <Modal closeLabel={$t('Close')}
+  <Modal
+    closeLabel={$t('Close')}
     label={$t('Confirm {action}', {
       action: $t(RESET_KIND_ACTION[resetKind(confirmingAnthropicReset.grant)]),
     })}

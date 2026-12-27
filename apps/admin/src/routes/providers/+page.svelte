@@ -9,6 +9,7 @@
     type DataColumn,
     DataTable,
     EmptyState,
+    Modal,
     Page,
     Segmented,
     Select,
@@ -22,7 +23,8 @@
     privacyStorageFailed,
   } from '$lib/account-privacy';
   import UpstreamProviderUsage from '$lib/components/UpstreamProviderUsage.svelte';
-  import AgyBinding from '$lib/components/AgyBinding.svelte';
+  import { AgyConnections, agyProvider } from '$lib/providers/agy.svelte';
+  import QuotaRows from '$lib/providers/QuotaRows.svelte';
   import DreaminaBinding from '$lib/components/DreaminaBinding.svelte';
   import ManagedProviders from '$lib/components/ManagedProviders.svelte';
   import ApiKeyPools from '$lib/components/ApiKeyPools.svelte';
@@ -92,7 +94,8 @@
   import type { ResetKind } from '$lib/anthropic-reset-kinds';
 
   let providerEditor = $state<ReturnType<typeof ManagedProviders>>();
-  let agy = $state<ReturnType<typeof AgyBinding>>();
+  const agy = new AgyConnections();
+  let agyDetailSlot = $state<string>();
   let keyManager = $state<ReturnType<typeof ApiKeyPools>>();
   let dialogs = $state<ReturnType<typeof OAuthAccountDialogs>>();
   let connections = $state<ManagedProviderView[]>([]);
@@ -351,8 +354,16 @@
 
   onMount(() => {
     mounted = true;
+    void agy.load();
+    const timer = setInterval(() => {
+      if (!document.hidden) void agy.load();
+    }, 300000);
     document.addEventListener('visibilitychange', onVisibilityChange);
     scheduleProviderRevalidation();
+    return () => {
+      clearInterval(timer);
+      agy.destroy();
+    };
   });
 
   onDestroy(() => {
@@ -564,6 +575,7 @@
     usagePeriod: 'today' | 'day';
     href: string | null;
     open: (() => void) | null;
+    agySlot?: string;
     oauth?: { provider: OAuthProviderStatus; account: OAuthAccount };
     key?: (typeof keyEntries)[number];
     connection?: ManagedProviderView;
@@ -806,6 +818,66 @@
         oauth: { provider, account },
       });
     }
+    for (const account of agy.accounts) {
+      const windows = (account.windows ?? []).map((w) => ({
+        key: JSON.stringify([w.group, w.id, w.window]),
+        label: (w.window === 'weekly' ? $t('Weekly') : w.window) + ' · ' + w.group,
+        used: 100 - w.remaining,
+        resetText: w.reset
+          ? $t('Resets at') + ' ' + formatTimestamp(w.reset, $locale, { seconds: false })
+          : '',
+      }));
+      const available = windows.length > 0;
+      out.push({
+        id: 'oauth:agy/' + account.slot,
+        agySlot: account.slot,
+        family: familyOf(agyProvider.id, agyProvider.name),
+        kind: 'subscription',
+        name: account.name,
+        accountLabel: account.name,
+        accountTitle: [account.email, 'ACP · ' + account.slot].filter(Boolean).join('\n'),
+        providerLabel: agyProvider.name,
+        typeLabel: 'Antigravity CLI · OAuth',
+        priority: null,
+        statusGroup: available ? 'ok' : 'attention',
+        status: {
+          tone: available ? 'ok' : 'warning',
+          label: available ? $t('Normal') : $t('Quota unavailable'),
+          title: '',
+          detail: '',
+        },
+        reasonRaw: '',
+        reason: null,
+        remainingPercent: available ? Math.min(...windows.map((w) => 100 - w.used)) : null,
+        quota: null,
+        windows,
+        balances: account.capturedAt
+          ? [
+              {
+                label: $t('Quota captured at'),
+                value: formatTimestamp(account.capturedAt, $locale, { seconds: false }),
+              },
+            ]
+          : [],
+        tokens: 0,
+        requests: 0,
+        costUsd: undefined,
+        rpm: null,
+        usagePeriod: 'today',
+        href: null,
+        open: available
+          ? () => {
+              agyDetailSlot = account.slot;
+            }
+          : null,
+        searchText: [
+          agyProvider.name,
+          account.name,
+          account.email,
+          ...windows.map((w) => w.label),
+        ].join(' '),
+      });
+    }
     for (const entry of keyEntries) {
       const { pool, account, label } = entry;
       const usage = account ? pool.usage.find((u) => u.account === account.id) : undefined;
@@ -908,12 +980,14 @@
     }
     if ($accountPrivacy) {
       for (const row of out) {
-        const provider = row.oauth?.provider.id ?? row.key?.pool.id ?? row.connection?.id ?? '';
-        const id = row.oauth?.account.account ?? row.key?.account?.id ?? provider;
+        const provider = row.agySlot
+          ? agyProvider.id
+          : (row.oauth?.provider.id ?? row.key?.pool.id ?? row.connection?.id ?? '');
+        const id = row.agySlot ?? row.oauth?.account.account ?? row.key?.account?.id ?? provider;
         row.accountLabel = `#${accountAlias(provider, id)}`;
         row.name = row.accountLabel;
         row.accountTitle = row.accountLabel;
-        if (!row.oauth) {
+        if (!row.oauth && !row.agySlot) {
           const type = row.key?.pool.type ?? row.connection?.type ?? '';
           row.family = familyOf(type, type || $t('Provider'));
           row.providerLabel = row.family.label;
@@ -934,6 +1008,9 @@
     return out;
   });
 
+  const agyDetail = $derived(
+    agyDetailSlot ? allRows.find((r) => r.agySlot === agyDetailSlot) : undefined,
+  );
   const visibleRows = $derived(
     filterAndSortRows(allRows, $accountPrivacy ? { ...filters, q: privateQuery } : filters),
   );
@@ -1050,7 +1127,7 @@
   });
 
   const hasMenu = (row: ListRow): boolean =>
-    Boolean(row.oauth || row.key || (row.connection && !row.connection.keyless));
+    Boolean(row.agySlot || row.oauth || row.key || (row.connection && !row.connection.keyless));
 
   // A click on the quiet part of a row that has no page of its own (an API key account or a
   // connection) opens its editor, the same dialog the ⋯ menu's Manage opens.
@@ -1101,7 +1178,9 @@
 
 {#snippet quotaCell(row: ListRow)}
   <div data-testid="provider-quota-cell" class="flex min-w-0 flex-col gap-1.5 whitespace-normal">
-    {#if row.windows.length === 0 && row.balances.length === 0}
+    {#if row.agySlot && row.windows.length}
+      <QuotaBars windows={row.windows} showRemaining />
+    {:else if row.windows.length === 0 && row.balances.length === 0}
       {#if rowAction(row) === null}<span class="text-ink-muted" data-empty>—</span>{/if}
     {:else}
       <QuotaBars windows={row.windows} balances={row.balances} />
@@ -1168,7 +1247,22 @@
 
 <!-- The row menu: Test first, then the way to the account's page, then the rest. -->
 {#snippet rowMenu(row: ListRow)}
-  {#if row.oauth}
+  {#if row.agySlot}
+    {@const slot = row.agySlot}
+    {#if row.windows.length}
+      <button type="button" class="menu-item" onclick={() => (agyDetailSlot = slot)}
+        >{$t('Quota details')}</button
+      >
+    {/if}
+    <button type="button" class="menu-item" onclick={() => void agy.read(slot)}
+      >{$t('Refresh')}</button
+    >
+    <button
+      type="button"
+      class="menu-item text-danger-fg"
+      onclick={() => dialogs?.disconnect('agy', slot)}>{$t('Disconnect')}</button
+    >
+  {:else if row.oauth}
     {@const { provider, account } = row.oauth}
     <button type="button" class="menu-item" onclick={() => dialogs?.test(provider, account)}
       >{$t('Test')}</button
@@ -1293,7 +1387,7 @@
           refresh(),
           keyManager?.refreshView(),
           providerEditor?.load(),
-          agy?.refresh(),
+          agy.load(true),
         ]);
       }}
       onAutoRefresh={async () => {
@@ -1302,9 +1396,6 @@
     />
   {/snippet}
   {#snippet primary()}
-    {#if agy?.configured()}
-      <a class="btn-secondary" href="#agy-accounts">Antigravity CLI</a>
-    {/if}
     <DreaminaBinding />
     <button type="button" class="btn-primary" onclick={() => providerEditor?.start()}
       >{$t('Add provider')}</button
@@ -1319,7 +1410,7 @@
   <ManagedProviders
     bind:this={providerEditor}
     headless
-    oauthAvailable={overview.configured}
+    oauthAvailable={overview.configured || agy.configured}
     onloaded={(value) => {
       connections = value;
       connectionsLoaded = true;
@@ -1341,8 +1432,27 @@
   />
   <!-- Dialogs of subscription accounts live out here: a fixed dialog nested in the table's
        container-query frame would be positioned against the frame, not the window. -->
+  {#if agyDetail}
+    {@const title = $t('Quota details') + ' · ' + agyDetail.accountLabel}
+    <Modal label={title} closeLabel={$t('Close')} onclose={() => (agyDetailSlot = undefined)} fit>
+      <h2 class="section-header mb-4">{title}</h2>
+      <QuotaRows windows={agyDetail.windows} showRemaining />
+      {#each agyDetail.balances as fact (fact.label)}
+        <p class="mt-3 text-caption text-ink-muted">{fact.label} {fact.value}</p>
+      {/each}
+      <div class="mt-4 flex justify-end">
+        <button
+          type="button"
+          class="btn-secondary"
+          data-testid="agy-quota-close"
+          onclick={() => (agyDetailSlot = undefined)}>{$t('Close')}</button
+        >
+      </div>
+    </Modal>
+  {/if}
   <OAuthAccountDialogs
     bind:this={dialogs}
+    {agy}
     providers={overview.providers}
     quotaFor={(providerId, account) => {
       const raw = quotaByKey.get(keyOf(providerId, account));
@@ -1473,7 +1583,7 @@
           </div>
         {/if}
 
-        {#if (hasSubscriptions && (refreshStatusLabel(overview.refresh) || refreshProblem)) || error || resetNotice || (hasSubscriptions && !overview.configured)}
+        {#if (hasSubscriptions && (refreshStatusLabel(overview.refresh) || refreshProblem)) || agy.unavailable || error || resetNotice || (hasSubscriptions && !overview.configured)}
           <div class="flex flex-col gap-2 border-b border-border-hair px-[var(--space-card)] py-3">
             {#if hasSubscriptions && refreshStatusLabel(overview.refresh)}
               <p
@@ -1493,6 +1603,9 @@
                   ? $t('Failed')
                   : $t('Provider refresh failed: {error}', { error: $t(refreshProblem) })}
               </p>
+            {/if}
+            {#if agy.unavailable}
+              <Callout tone="warn">Antigravity CLI · {$t('Unavailable')}</Callout>
             {/if}
             {#if error}
               <Callout tone="danger">{$accountPrivacy ? $t('Failed') : $t(error)}</Callout>
@@ -1523,7 +1636,7 @@
           rowMenuClass="w-64"
           rowHasMenu={hasMenu}
           rowTestid={(row) =>
-            row.oauth
+            row.oauth || row.agySlot
               ? 'provider-account-row'
               : row.key
                 ? 'key-provider-row'
@@ -1547,8 +1660,6 @@
         </DataTable>
       </div>
     </Card>
-
-    <AgyBinding bind:this={agy} />
 
     <!-- The read-only snapshot of the upstream Helm sits below the list it does not drive. -->
     <UpstreamProviderUsage

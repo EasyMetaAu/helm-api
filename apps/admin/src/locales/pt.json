@@ -81,6 +81,8 @@
   "A sign-in page opened in a new tab — approve access there.": "Uma página de login foi aberta em uma nova aba; aprove o acesso lá.",
   "A value between 0 and 1. When Layer-1 rules are less confident than this, the request is passed to Layer-2 eval (if enabled).": "Um valor entre 0 e 1. Quando as regras Layer-1 têm menos confiança do que isso, a solicitação passa para Layer-2 eval (se estiver habilitado).",
   "Account": "Conta",
+  "All Agy connections are in use. Disconnect an account or add another worker.": "Todas as conexões do Agy estão em uso. Desconecte uma conta ou adicione outro contêiner do Agy.",
+  "Choose another account label.": "Escolha outro nome para a conta.",
   "Account label": "Rótulo da conta",
   "Account strategy": "Estratégia da conta",
   "Account usage strategy": "Estratégia de uso da conta",

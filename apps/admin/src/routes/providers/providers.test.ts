@@ -336,32 +336,156 @@ describe('providers page', () => {
     expect(screen.getAllByRole('table')).toHaveLength(1);
   });
 
-  it('links to Agy account usage and includes it in the manual page refresh', async () => {
+  function mockAgy(initial: Record<string, string> = {}) {
     const original = vi.mocked(fetch).getMockImplementation()!;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async (url: string, init?: RequestInit) => {
-        if (url === '/admin/api/agy/accounts') return Response.json({ accounts: ['work'] });
-        if (url.startsWith('/admin/api/agy/work/')) {
-          const remaining = init?.method === 'POST' ? 40 : 85;
-          return Response.json({
-            signedIn: true,
-            windows: [{ id: 'g', group: 'Gemini', window: '5h', remaining, reset: null }],
-          });
-        }
-        return original(url, init);
-      }),
-    );
+    const bound = new Map(Object.entries(initial));
+    const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/admin/api/agy/accounts')
+        return Response.json({ accounts: ['primary', 'secondary'] });
+      if (!url.startsWith('/admin/api/agy/')) return original(url, init);
+      const [, , , , slot, action] = url.split('/');
+      const body = JSON.parse(String(init?.body ?? '{}'));
+      if (action === 'login')
+        return Response.json({
+          challenge: 'session-' + slot,
+          url: 'https://accounts.google.com/auth',
+        });
+      if (action === 'bind') {
+        if (body.challenge !== 'session-' + slot || body.code !== 'good')
+          return new Response(null, { status: 401 });
+        bound.set(slot, body.label);
+      }
+      if (action === 'logout') bound.delete(slot);
+      const remaining = action === 'refresh' ? 40 : 99.84;
+      return Response.json(
+        bound.has(slot)
+          ? {
+              signedIn: true,
+              label: bound.get(slot),
+              email: slot + '@example.org',
+              capturedAt: 1798257600000,
+              windows:
+                slot === 'primary'
+                  ? [
+                      { id: 'a', group: 'Gemini', window: '5h', remaining, reset: null },
+                      {
+                        id: 'b',
+                        group: 'Gemini',
+                        window: 'weekly',
+                        remaining: 0,
+                        reset: '2026-12-30T00:00:00Z',
+                      },
+                    ]
+                  : [],
+            }
+          : { signedIn: false },
+      );
+    });
+    vi.stubGlobal('fetch', fetcher);
+    vi.stubGlobal('open', vi.fn());
+    return { fetcher, bound };
+  }
+
+  async function chooseAgy() {
+    await fireEvent.click(screen.getByRole('button', { name: 'Add provider' }));
+    await fireEvent.click(await screen.findByRole('button', { name: 'OAuth login' }));
+    const dialog = within(await screen.findByRole('dialog', { name: 'Connect a subscription' }));
+    await chooseValue(dialog.getByRole('combobox', { name: 'Provider' }), 'agy');
+    expect(dialog.queryByText('Use a proxy (optional)')).toBeNull();
+    return dialog;
+  }
+
+  it('adds Agy via OAuth one account at a time, hiding empty workers and releasing only the disconnected account', async () => {
+    const { bound, fetcher } = mockAgy();
     renderPage();
-    const agy = within(await screen.findByTestId('agy-accounts'));
-    expect(await agy.findByText('15% used')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Antigravity CLI' })).toHaveAttribute(
-      'href',
-      '#agy-accounts',
+    await waitFor(() =>
+      expect(fetcher.mock.calls.some(([url]) => url.endsWith('/secondary/usage'))).toBe(true),
     );
+    expect(screen.queryByText(/Antigravity|primary|secondary/)).toBeNull();
+    expect(screen.queryByTestId('agy-accounts')).toBeNull();
+    for (const name of ['Work', 'Personal']) {
+      const dialog = await chooseAgy();
+      await fireEvent.input(dialog.getByLabelText(/Account label/), { target: { value: name } });
+      await fireEvent.click(dialog.getByRole('button', { name: 'Start sign-in' }));
+      const code = await dialog.findByPlaceholderText('Paste the authorization code');
+      expect(code).toHaveAttribute('type', 'password');
+      expect(screen.getAllByTestId('provider-account-row')).toHaveLength(1 + bound.size);
+      await fireEvent.input(code, { target: { value: 'good' } });
+      await fireEvent.click(dialog.getByRole('button', { name: 'Finish' }));
+      await screen.findByText(name);
+      expect(screen.getAllByTestId('provider-account-row')).toHaveLength(1 + bound.size);
+    }
+    expect([...bound]).toEqual([
+      ['primary', 'Work'],
+      ['secondary', 'Personal'],
+    ]);
+    expect(startManualPaste).not.toHaveBeenCalled();
+    expect(screen.getAllByRole('table')).toHaveLength(1);
+    const row = screen
+      .getAllByTestId('provider-account-row')
+      .find((r) => within(r).queryByText('Work'))!;
+    expect(within(row).getByText('0.16% used')).toBeInTheDocument();
+    expect(within(row).getByText(/Remaining 99.84%/)).toBeInTheDocument();
+    expect(within(row).getByTestId('provider-quota-windows')).toBeInTheDocument();
+    expect(within(row).getByRole('progressbar', { name: '5h · Gemini' })).toBeInTheDocument();
+    expect(within(row).getByRole('progressbar', { name: 'Weekly · Gemini' })).toBeInTheDocument();
+    await fireEvent.click(
+      within(await openMenu(row)).getByRole('button', { name: 'Quota details' }),
+    );
+    const detail = within(await screen.findByRole('dialog', { name: 'Quota details · Work' }));
+    expect(detail.getByText(/Resets at/)).toBeInTheDocument();
+    expect(detail.getByText(/Quota captured at/)).toBeInTheDocument();
+    expect(detail.getByText(/Remaining 99.84%/)).toBeInTheDocument();
+    await fireEvent.click(detail.getByTestId('agy-quota-close'));
+    expect(screen.getByText('Quota unavailable')).toBeInTheDocument();
+    await fireEvent.click(within(await openMenu(row)).getByRole('button', { name: 'Refresh' }));
+    await screen.findByText('60% used');
+    expect(
+      fetcher.mock.calls.filter(([url]) => url.endsWith('/refresh')).map(([url]) => url),
+    ).toEqual(['/admin/api/agy/primary/refresh']);
+    const full = await chooseAgy();
+    expect(full.getByRole('button', { name: 'Start sign-in' })).toBeDisabled();
+    await fireEvent.click(full.getByRole('button', { name: 'Cancel' }));
+    await fireEvent.click(within(await openMenu(row)).getByRole('button', { name: 'Disconnect' }));
+    const confirm = within(await screen.findByRole('dialog', { name: 'Confirm disconnect' }));
+    expect(confirm.getByText('Work')).toBeInTheDocument();
+    await fireEvent.click(confirm.getByRole('button', { name: 'Disconnect' }));
+    await waitFor(() => expect(screen.queryByText('Work')).toBeNull());
+    expect(screen.getByText('Personal')).toBeInTheDocument();
+    expect([...bound]).toEqual([['secondary', 'Personal']]);
+    expect(logoutOAuth).not.toHaveBeenCalled();
+    expect((await chooseAgy()).getByRole('button', { name: 'Start sign-in' })).toBeEnabled();
+  });
+
+  it('keeps Agy out of the list on cancelled or failed authorization', async () => {
+    const { bound } = mockAgy();
+    renderPage();
+    for (const cancel of [true, false]) {
+      const dialog = await chooseAgy();
+      await fireEvent.click(dialog.getByRole('button', { name: 'Start sign-in' }));
+      const code = await dialog.findByPlaceholderText('Paste the authorization code');
+      if (!cancel) {
+        await fireEvent.input(code, { target: { value: 'bad' } });
+        await fireEvent.click(dialog.getByRole('button', { name: 'Finish' }));
+        await dialog.findByRole('alert');
+      }
+      await fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
+      expect(bound.size).toBe(0);
+      expect(screen.queryByText(/Antigravity|primary|secondary/)).toBeNull();
+      expect(screen.getAllByTestId('provider-account-row')).toHaveLength(1);
+    }
+  });
+
+  it('masks Agy labels and addresses and refreshes all bound subscriptions', async () => {
+    mockAgy({ primary: 'private-work', secondary: 'private-home' });
+    setAccountPrivacy(true);
+    renderPage();
+    await screen.findByText('Quota unavailable');
+    expect(screen.queryByText(/private-|@example/)).toBeNull();
+    expect(screen.getAllByTestId('provider-account-row')).toHaveLength(3);
     await fireEvent.click(screen.getByTestId('refresh-now'));
-    expect(await agy.findByText('60% used')).toBeInTheDocument();
-    expect(screen.getByTestId('provider-account-row')).toBeInTheDocument();
+    await screen.findByText('60% used');
+    expect(screen.queryByText(/private-|@example/)).toBeNull();
   });
 
   it('lists shared key pools once and filters keyless connections without duplicating tables', async () => {
