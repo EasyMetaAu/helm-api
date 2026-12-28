@@ -392,11 +392,16 @@ export async function persistSessionRequest(
     apiKeyId: string;
     decision: DecisionRecord;
     requestJson: string;
+    requestBytes?: number;
+    responseBytes?: number;
     responseId: string | null;
     responseJson: string | null;
     now: number;
   },
   log: (msg: string) => void,
+  split?: (
+    ...args: Parameters<typeof splitSessionRequestJson>
+  ) => Promise<ReturnType<typeof splitSessionRequestJson>>,
 ): Promise<void> {
   const session = args.decision.session;
   const get = deps.telemetry.getSessionByRef;
@@ -407,11 +412,16 @@ export async function persistSessionRequest(
   }
   if (!session?.label || !get || !upsert) return;
   try {
-    if (Buffer.byteLength(args.requestJson, "utf8") > captureBodyLimitBytes(deps)) {
+    const requestBytes = args.requestBytes ?? Buffer.byteLength(args.requestJson);
+    if (requestBytes > captureBodyLimitBytes(deps)) {
       log("session.capture_limited");
       return;
     }
+    const generation = deps.captureGeneration?.();
+    const isCurrent = () =>
+      sessionCaptureEnabled(deps) && deps.captureGeneration?.() === generation;
     const head = await get.call(deps.telemetry, session.ref);
+    if (!isCurrent()) return;
     // Self-contained checkpoints bound the history needed to restore a request.
     // A previous_response_id is a real dependency and must keep its explicit parent.
     const budget = deps.telemetry.sessionCaptureLimitBytes;
@@ -421,20 +431,22 @@ export async function persistSessionRequest(
         head.revisionCount >= PERSISTED_SESSION_MAX_REVISIONS ||
         (budget !== undefined &&
           head.storedBytes +
-            Buffer.byteLength(args.requestJson) +
-            Buffer.byteLength(args.responseJson ?? "") >
+            requestBytes +
+            (args.responseBytes ?? Buffer.byteLength(args.responseJson ?? "")) >
             budget));
-    const currentBase = splitSessionRequestJson(
-      args.requestJson,
+    const previous =
       !checkpoint && head?.eventHead && head.eventHead.requestId === head.headRequestId
         ? {
             eventKey: head.eventHead.eventKey,
             eventCount: head.eventHead.eventCount,
             eventHash: head.eventHead.eventHash,
           }
-        : undefined,
-    );
-    const previousResponseId = currentBase.previousResponseId;
+        : undefined;
+    let delta = split
+      ? await split(args.requestJson, previous)
+      : splitSessionRequestJson(args.requestJson, previous);
+    if (!isCurrent()) return;
+    const previousResponseId = delta.previousResponseId;
     let parentRequestId: string | null = null;
     let fidelity: "semantic" | "partial" = "semantic";
     if (previousResponseId !== null) {
@@ -445,8 +457,18 @@ export async function persistSessionRequest(
       if (parent?.responseBodyStored !== true) fidelity = "partial";
     } else {
       parentRequestId = checkpoint ? null : (head?.headRequestId ?? null);
+      // A prune may remove the parent while the worker is running. A
+      // retained suffix cannot become a standalone revision.
+      if (split && parentRequestId !== null) {
+        const latest = await get.call(deps.telemetry, session.ref);
+        if (!isCurrent()) return;
+        if (latest?.headRequestId !== parentRequestId) {
+          parentRequestId = null;
+          if (delta.retainCount > 0) delta = await split(args.requestJson);
+        }
+      }
     }
-    const delta = currentBase;
+    if (!isCurrent()) return;
     await upsert.call(deps.telemetry, {
       sessionRef: session.ref,
       accountId: args.accountId,
@@ -479,31 +501,35 @@ export async function queueOrPersistSessionRequest(
   log: (msg: string) => void,
 ): Promise<void> {
   if (!sessionCaptureEnabled(deps)) return;
-  if (Buffer.byteLength(args.requestJson, "utf8") > captureBodyLimitBytes(deps)) {
+  const requestBytes = args.requestBytes ?? Buffer.byteLength(args.requestJson);
+  if (requestBytes > captureBodyLimitBytes(deps)) {
     log("session.capture_limited");
     return;
   }
-  const responseJson =
-    args.responseJson !== null &&
-    Buffer.byteLength(args.responseJson, "utf8") > captureBodyLimitBytes(deps)
-      ? null
-      : args.responseJson;
-  if (args.responseJson !== null && responseJson === null) log("session.response_limited");
-  const boundedArgs = responseJson === args.responseJson ? args : { ...args, responseJson };
+  const responseBytes = args.responseJson === null ? 0 : Buffer.byteLength(args.responseJson);
+  const boundedArgs = { ...args, requestBytes, responseBytes };
+  if (responseBytes > captureBodyLimitBytes(deps)) {
+    log("session.response_limited");
+    boundedArgs.responseJson = null;
+    boundedArgs.responseBytes = 0;
+  }
   if (deps.writes && sessionCaptureEnabled(deps) && args.decision.session?.label) {
     const generation = deps.captureGeneration?.();
-    await deps.writes.enqueueSession(
-      () => {
-        if (
-          generation !== undefined &&
-          (deps.captureGeneration?.() !== generation || !sessionCaptureEnabled(deps))
-        )
-          return Promise.resolve();
-        return persistSessionRequest(deps, boundedArgs, log);
-      },
-      Buffer.byteLength(args.requestJson, "utf8") +
-        (responseJson === null ? 0 : Buffer.byteLength(responseJson, "utf8")),
-    );
+    await deps.writes.enqueueSession((split) => {
+      if (
+        generation !== undefined &&
+        (deps.captureGeneration?.() !== generation || !sessionCaptureEnabled(deps))
+      )
+        return Promise.resolve();
+      // Keep small requests inline; at a storage chunk or more the
+      // repeated parse and hash can monopolize the socket thread.
+      return persistSessionRequest(
+        deps,
+        boundedArgs,
+        log,
+        requestBytes >= 256 * 1024 ? split : undefined,
+      );
+    }, requestBytes + boundedArgs.responseBytes);
     return;
   }
   await persistSessionRequest(deps, boundedArgs, log);
@@ -760,6 +786,10 @@ export async function recordServed(
     apiKeyId: args.apiKeyId,
     decision,
     requestJson: args.requestJson,
+    requestBytes:
+      args.requestBodyBytes === undefined
+        ? (storageDecision.request_body_bytes ?? undefined)
+        : undefined,
     responseId: sessionResponse.responseId,
     responseJson: sessionResponse.responseJson,
     now: deps.now(),

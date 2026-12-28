@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
 import {
   restoreSessionRequestJson,
   restoreSessionRevisionJson,
@@ -342,4 +343,27 @@ describe("session request delta", () => {
       ),
     ).toThrow("session revision delta must be an array");
   });
+});
+
+it("serializes a verified history prefix only once, preserving the stored digest format", () => {
+  const prefix = [{ text: "前文 🌐" }, { output: "data" }];
+  const events = [...prefix, { text: "next" }];
+  const raw = JSON.stringify({ input: events });
+  const head = splitSessionRequestJson(JSON.stringify({ input: prefix }));
+  const spy = vi.spyOn(JSON, "stringify");
+  let count = 0;
+  const delta = (() => {
+    try {
+      const result = splitSessionRequestJson(raw, head);
+      count = spy.mock.calls.filter(([v]) => v?.text === prefix[0]?.text).length;
+      return result;
+    } finally {
+      spy.mockRestore();
+    }
+  })();
+  expect(count).toBe(1);
+  expect(delta.eventHash).toBe(createHash("sha256").update(JSON.stringify(events)).digest("hex"));
+  expect(delta.retainCount).toBe(2);
+  expect(splitSessionRequestJson(raw, delta).retainCount).toBe(3);
+  expect(splitSessionRequestJson(raw, { ...head, eventCount: -1 }).retainCount).toBe(0);
 });

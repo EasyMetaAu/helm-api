@@ -9414,3 +9414,54 @@ it.each([
   expect(cancel).toHaveBeenCalledOnce();
   expect(admission.reservedBytes).toBe(0);
 });
+
+it.each([
+  false,
+  true,
+])("forwards unchanged Codex bytes without serializing the transcript (Lite=%s)", async (lite) => {
+  const body = {
+    model: "gpt-6-astra",
+    store: false,
+    stream: true,
+    parallel_tool_calls: false,
+    ...(lite ? { reasoning: { context: "all_turns" } } : {}),
+    input: [
+      ...(lite ? [{ type: "additional_tools", role: "developer", tools: [] }] : []),
+      { type: "message", role: "user", content: [{ type: "input_text", text: "原文" }] },
+      { type: "reasoning", encrypted_content: "gAAAAAexample", summary: [] },
+    ],
+  };
+  const raw = JSON.stringify(body, null, 2);
+  let sent: RequestInit["body"];
+  const client = createCodexResponsesClient({
+    config: {
+      baseUrl: "https://example.com",
+      getAuthHeader: async () => `Bearer ${jwt("acct")}`,
+      resolveModelInfo: () => codexModelInfo({ use_responses_lite: lite }),
+    },
+    fetch: (async (_url: string, init?: RequestInit) => {
+      sent = init?.body;
+      return sseResponse([
+        { type: "response.completed", response: { status: "completed", usage: {} } },
+      ]);
+    }) as unknown as typeof fetch,
+  });
+  const spy = vi.spyOn(JSON, "stringify");
+  try {
+    for await (const _ of client.nativePassthroughStream?.({
+      protocol: "openai_responses",
+      body,
+      raw_body: raw,
+      headers: {},
+      mutations: {},
+    }) ?? []) {
+      /* drain */
+    }
+    expect(sent).toBe(raw);
+    expect(
+      spy.mock.calls.filter(([v]) => v?.input === body.input || v?.input?.[0] === body.input[0]),
+    ).toHaveLength(0);
+  } finally {
+    spy.mockRestore();
+  }
+});

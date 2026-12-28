@@ -2040,7 +2040,14 @@ function stripResponsesLiteImageDetails(input: unknown[]): unknown[] {
           ? "output"
           : null;
     const parts = field === null ? null : item[field];
-    if (field === null || !Array.isArray(parts)) return item;
+    if (
+      field === null ||
+      !Array.isArray(parts) ||
+      !parts.some(
+        (part) => isRecord(part) && part.type === "input_image" && part.detail !== undefined,
+      )
+    )
+      return item;
     return {
       ...item,
       [field]: parts.map((part: unknown) => {
@@ -2081,8 +2088,11 @@ function canonicalizeCodexNativeInput(
         { type: "message", role: "user", content: [{ type: "input_text", text: sourceInput }] },
       ];
     }
-    if (isRecord(next.reasoning)) next.reasoning = { ...next.reasoning, context: "all_turns" };
-    else if (forceStore && next.reasoning === undefined) next.reasoning = { context: "all_turns" };
+    if (isRecord(next.reasoning)) {
+      if (next.reasoning.context !== "all_turns")
+        next.reasoning = { ...next.reasoning, context: "all_turns" };
+    } else if (forceStore && next.reasoning === undefined)
+      next.reasoning = { context: "all_turns" };
     // Lite rejects non-empty reasoning `content` (max length 0). OpenAI items
     // keep their `gAAAAA` blob and drop content; leftover DeepSeek plaintext
     // is folded into `summary` so mixed history is not deleted.
@@ -2103,13 +2113,7 @@ function canonicalizeCodexNativeInput(
       // (`additional_tools` must only appear in the full request baseline).
       next.input = stripResponsesLiteImageDetails(originalInput);
       next.parallel_tool_calls = false;
-      if (JSON.stringify(next) === JSON.stringify(body)) return input;
-      if (!isNativePassthroughCarrier(input)) return next;
-      const carrier = cloneCarrierWithBody(input, next);
-      appendMutationList(carrier.mutations, "body_shims_applied", [
-        "codex_native_request_canonicalized",
-      ]);
-      return carrier;
+      return finish();
     }
     const first = originalInput[0];
     const alreadyHasAdditionalTools = isRecord(first) && first.type === "additional_tools";
@@ -2159,13 +2163,33 @@ function canonicalizeCodexNativeInput(
     if (modelInfo?.supports_parallel_tool_calls === false) next.parallel_tool_calls = false;
   }
 
-  if (JSON.stringify(next) === JSON.stringify(body)) return input;
-  if (!isNativePassthroughCarrier(input)) return next;
-  const carrier = cloneCarrierWithBody(input, next);
-  appendMutationList(carrier.mutations, "body_shims_applied", [
-    "codex_native_request_canonicalized",
-  ]);
-  return carrier;
+  return finish();
+
+  function finish(): NativePassthroughInput {
+    // All rewrites are copy-on-write. Lite also reassembles the array when
+    // its items are unchanged. Keep the original bytes in that case.
+    const items = next.input;
+    if (
+      Array.isArray(sourceInput) &&
+      Array.isArray(items) &&
+      items !== sourceInput &&
+      sourceInput.length === items.length &&
+      items.every((item, index) => item === sourceInput[index])
+    ) {
+      next.input = sourceInput;
+    }
+    if (
+      Object.keys(next).every((key) => next[key] === body[key]) &&
+      Object.keys(body).every((key) => body[key] === next[key])
+    )
+      return input;
+    if (!isNativePassthroughCarrier(input)) return next;
+    const carrier = cloneCarrierWithBody(input, next);
+    appendMutationList(carrier.mutations, "body_shims_applied", [
+      "codex_native_request_canonicalized",
+    ]);
+    return carrier;
+  }
 }
 
 export const CodexImageControllerModelSchema = z

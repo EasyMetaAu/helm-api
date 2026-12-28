@@ -52,6 +52,7 @@ import {
   createProviderRegistry,
   createRateLimiter,
   createSerializingClient,
+  createSessionDeltaWorker,
   createSignalCollector,
   createSpeechAccounting,
   createStore,
@@ -2699,7 +2700,12 @@ export async function buildServer(
   // wake trigger now. A no-op until the worker is wired, so a memory observe settling
   // before boot completes is harmless (the interval backstop still drains it).
   let wakeMemoryWorker: () => void = () => {};
+  const sessionWorker = createSessionDeltaWorker(() =>
+    logger.log("warn", "session.worker_fallback", {}),
+  );
   const writeQueue = createWriteQueue({
+    splitSession: sessionWorker.split,
+    coordinator: memoryCoordinator,
     telemetry,
     log: (message) => logger.log("warn", "writequeue", { message }),
     flushIntervalMs: Number.isFinite(flushMsEnv) && flushMsEnv > 0 ? flushMsEnv : 25,
@@ -7348,6 +7354,7 @@ export async function buildServer(
 
   const runtimeStats = startRuntimeStatsLogger({
     logger,
+    writeStats: () => ({ ...writeQueue.stats?.(), ...sessionWorker.stats() }),
     responsesPreflightPending: responsesWebSocketPreflightPending,
     oauthRefreshQueueDepth,
   });
@@ -7404,6 +7411,7 @@ export async function buildServer(
       // Drain the deferred write queue BEFORE closing the DB so a graceful shutdown
       // persists every buffered telemetry/payload/observe write (no loss on deploy).
       const writeResult = await runWithTimeout(writeQueue.stop(), flushDrainMs);
+      await sessionWorker.close();
       if (writeResult.timedOut) {
         logger.log("warn", "gateway.shutdown_write_queue_timeout", {
           timeout_ms: flushDrainMs,

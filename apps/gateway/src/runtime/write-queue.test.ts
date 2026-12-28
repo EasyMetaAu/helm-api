@@ -1,4 +1,5 @@
 import type { InsertPayloadInput, InsertTelemetryInput } from "@helm/core";
+import { createRuntimeMemoryCoordinator } from "@helm/core";
 import { describe, expect, it, vi } from "vitest";
 import { createWriteQueue, type WriteQueueTelemetry } from "./write-queue.js";
 
@@ -708,4 +709,82 @@ it("reports only the caller's buffered and committing telemetry as pending", asy
   await flush;
   expect(q.pendingRequests?.("k1", { requestId: "pending" })).toEqual([]);
   await q.stop();
+});
+
+it("admits the next producer as soon as one slot frees, before the tail finishes", async () => {
+  const queue = createWriteQueue({ telemetry: fakeSink(), log: vi.fn(), maxDepth: 2 });
+  let release!: () => void;
+  const gate = new Promise<void>((r) => {
+    release = r;
+  });
+  let running!: () => void;
+  const started = new Promise<void>((r) => {
+    running = r;
+  });
+  await queue.enqueueTask(async () => {});
+  await queue.enqueueSession(async () => {
+    running();
+    await gate;
+  }, 1);
+  let admitted = false;
+  const next = queue
+    .enqueueTask(async () => {})
+    .then(() => {
+      admitted = true;
+    });
+  try {
+    await started;
+    await new Promise<void>((r) => setImmediate(r));
+    expect(admitted).toBe(true);
+  } finally {
+    release();
+    await next;
+    await queue.stop();
+  }
+});
+
+it("holds bounded shared memory for a simultaneous finish of 60 large sessions, then returns it", async () => {
+  const coordinator = createRuntimeMemoryCoordinator({ capacityBytes: () => 3 * 1024 ** 3 });
+  const logs: string[] = [];
+  const queue = createWriteQueue({
+    telemetry: fakeSink(),
+    log: (msg) => logs.push(msg),
+    maxBytes: 336634839,
+    coordinator,
+  });
+  const order: number[] = [];
+  const writes = Array.from({ length: 60 }, (_, index) =>
+    queue.enqueueSession(
+      async () => {
+        order.push(index);
+      },
+      5 * 1024 ** 2,
+    ),
+  );
+  expect(coordinator.reservedBytes).toBe(40 * 30 * 1024 ** 2);
+  expect(queue.stats?.()).toMatchObject({
+    write_queue_depth: 10,
+    write_queue_waiting: 50,
+    write_queue_dropped: 0,
+  });
+  await Promise.all(writes);
+  await queue.stop();
+  expect(order).toEqual(Array.from({ length: 60 }, (_, index) => index));
+  expect(logs).toEqual([]);
+  expect(coordinator.reservedBytes).toBe(0);
+});
+
+it("keeps headroom for foreground work and reports refused producers under pressure", async () => {
+  const coordinator = createRuntimeMemoryCoordinator({ capacityBytes: () => 1000 });
+  const queue = createWriteQueue({
+    telemetry: fakeSink(),
+    log: vi.fn(),
+    maxBytes: 600,
+    coordinator,
+  });
+  const writes = Array.from({ length: 3 }, () => queue.enqueueSession(async () => {}, 100));
+  expect(queue.stats?.()?.write_queue_dropped).toBe(1);
+  await Promise.all(writes);
+  await queue.stop();
+  expect(coordinator.reservedBytes).toBe(0);
 });

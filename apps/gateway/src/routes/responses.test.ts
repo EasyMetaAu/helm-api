@@ -563,6 +563,40 @@ describe("POST /v1/responses (OpenAI Responses inbound)", () => {
     expect(memoryAdmission.pendingBytes).toBe(0);
   });
 
+  it("lets pending disconnects cancel a large body before translation and releases its lease", async () => {
+    const controller = new AbortController();
+    const memoryAdmission = createBodyMemoryAdmission({
+      activeRequestBytes: 1,
+      jsonAmplification: 1,
+    });
+    const release = vi.fn().mockResolvedValue(undefined);
+    const { deps, order } = makeDeps({
+      memoryAdmission,
+      concurrencyGate: { acquire: async () => ({ ok: true, release }) },
+    });
+    const app = buildApp(deps);
+    const body = JSON.stringify({ ...REQ, input: "x".repeat(2 * 1024 * 1024) });
+    const parse = JSON.parse;
+    const spy = vi.spyOn(JSON, "parse").mockImplementation((value, reviver) => {
+      if (value === body) setImmediate(() => controller.abort());
+      return parse(value, reviver);
+    });
+    try {
+      const result = await app.request("/v1/responses", {
+        method: "POST",
+        headers: AUTH,
+        body,
+        signal: controller.signal,
+      });
+      await result.text();
+      expect(order).toEqual(["auth"]);
+      expect(release).toHaveBeenCalledTimes(1);
+      expect(memoryAdmission.reservedBytes).toBe(0);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("accepts a body larger than the former hard body limit", async () => {
     const memoryAdmission = createBodyMemoryAdmission({
       activeRequestBytes: 60,
@@ -3672,6 +3706,7 @@ describe("POST /v1/responses (OpenAI Responses inbound)", () => {
       streamIR: events,
     });
     const app = buildApp(deps);
+    const parse = vi.spyOn(JSON, "parse");
 
     const res = await app.request("/v1/responses", {
       method: "POST",
@@ -3682,6 +3717,9 @@ describe("POST /v1/responses (OpenAI Responses inbound)", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/event-stream");
     const text = await res.text();
+    const deltaParses = parse.mock.calls.filter(([data]) => data === deltaData).length;
+    parse.mockRestore();
+    expect(deltaParses).toBe(1);
     // The verbatim data payloads (with their non-canonical spacing) reach the wire —
     // NOT the stub transformStreamOut shape (which would JSON.stringify the bag).
     expect(text).toContain(`event: response.output_text.delta\ndata: ${deltaData}`);
