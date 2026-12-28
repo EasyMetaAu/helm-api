@@ -29,6 +29,7 @@ describe("startRuntimeStatsLogger", () => {
       eventLoopDelay: () => histogram,
       responsesPreflightPending: () => 3,
       oauthRefreshQueueDepth: () => 2,
+      writeStats: () => ({ write_queue_dropped: 0, session_worker_completed: 12 }),
     });
 
     await vi.advanceTimersByTimeAsync(60_000);
@@ -44,6 +45,8 @@ describe("startRuntimeStatsLogger", () => {
       event_loop_delay_max_ms: 5,
       responses_preflight_pending: 3,
       oauth_refresh_queue_depth: 2,
+      write_queue_dropped: 0,
+      session_worker_completed: 12,
     });
     expect(histogram.enable).toHaveBeenCalledOnce();
     expect(histogram.percentile).toHaveBeenCalledWith(99);

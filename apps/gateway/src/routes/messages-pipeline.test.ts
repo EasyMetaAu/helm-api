@@ -2656,3 +2656,19 @@ it("measures only new UTF-8 fragments while reconstructing assistant text", () =
   expect(accumulator.limited).toBe(true);
   expect(accumulator.text).toBe("");
 });
+
+it("skips retained message byte accounting without deferred observation", async () => {
+  const text = "unused observation body";
+  const pipeline = createMessagesPipeline(async () => okResult({}));
+  const spy = vi.spyOn(Buffer, "byteLength");
+  try {
+    await pipeline.run(
+      irOf({ messages: [{ role: "user", content: text }] }),
+      IDENTITY,
+      new AbortController().signal,
+    );
+    expect(spy.mock.calls.filter(([value]) => value === text)).toHaveLength(0);
+  } finally {
+    spy.mockRestore();
+  }
+});

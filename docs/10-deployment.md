@@ -244,6 +244,14 @@ Configuration comes from **files** and **environment variables**, and env vars
     `HELM_WRITE_QUEUE_FLUSH_MS`, `HELM_WRITE_QUEUE_MAX_DEPTH`,
     `HELM_MEMORY_INJECT_TOKEN_BUDGET`, `HELM_SHUTDOWN_DRAIN_MS`, and
     `HELM_SHUTDOWN_DISPOSE_MS`.
+    The gateway keeps one ordered writer. A single lazy worker computes session
+    deltas for queued requests of 256 KiB or more. Waiting session producers
+    can reserve spare shared memory up to half the live capacity, subject to
+    the waiting count limit. Watch `runtime.stats` for `write_queue_depth`,
+    `write_queue_bytes`, `write_queue_waiting` and `write_queue_waiting_bytes`.
+    The counters `write_queue_dropped`, `session_worker_completed` and
+    `session_worker_fallbacks` are cumulative since startup. Drops count
+    refused write admissions across all record types, not failed commits.
   - HTTP egress tuning: `HELM_UNDICI_KEEPALIVE_MS`,
     `HELM_UNDICI_KEEPALIVE_MAX_MS`, and `HELM_UNDICI_CONNECTIONS`.
   - Anthropic preset OAuth execution uses `transport_profile: auto` by default,

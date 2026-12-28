@@ -1,8 +1,6 @@
-import { createRequire } from "node:module";
-import { pathToFileURL } from "node:url";
-import { Worker } from "node:worker_threads";
 import type { RuntimeSettings } from "@helm/shared";
 import type { CleanupTrigger, StoredCleanupReport } from "../../cleanup/run-pass.js";
+import { startModuleWorker } from "../../runtime/module-worker.js";
 import { toAbortError } from "./batched-prune.js";
 import type { StorageStats } from "./storage-pressure.js";
 
@@ -78,17 +76,7 @@ export function startSqliteWorker(
 ) {
   const source = import.meta.url.endsWith(".ts");
   const entry = new URL(`./${name}.${source ? "ts" : "js"}`, import.meta.url);
-  // TSC emits a native ESM entry for production. Source runs use the workspace TS loader.
-  return source
-    ? new Worker(
-        new URL(
-          `data:text/javascript,${encodeURIComponent(
-            `import api from ${JSON.stringify(pathToFileURL(createRequire(import.meta.url).resolve("tsx/esm/api")).href)}; api.register(); await import(${JSON.stringify(entry.href)});`,
-          )}`,
-        ),
-        { workerData: input, execArgv: ["--conditions=development"] },
-      )
-    : new Worker(entry, { workerData: input });
+  return startModuleWorker(entry, input);
 }
 function runWorker(
   input: SqliteCleanupInput | SessionPruneInput | StorageInput,

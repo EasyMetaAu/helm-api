@@ -2061,6 +2061,77 @@ describe("bounded session history", () => {
     responseJson: null,
     now: 1,
   };
+
+  it("reuses exact UTF-8 lengths through queued admission and checkpoint selection", async () => {
+    const { deps, write } = history(12);
+    const writes = createWriteQueue({ telemetry: deps.telemetry, log: vi.fn() });
+    const requestJson = '{"input":["中🌐"]}';
+    const responseJson = '{"output":["一"]}';
+    const spy = vi.spyOn(Buffer, "byteLength");
+    try {
+      await queueOrPersistSessionRequest(
+        { ...deps, writes },
+        { ...request, requestJson, responseJson },
+        vi.fn(),
+      );
+      await writes.stop();
+      expect(write).toHaveBeenCalledOnce();
+      for (const text of [requestJson, responseJson])
+        expect(spy.mock.calls.filter(([v]) => v === text)).toHaveLength(1);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("does not write a result after a capture mode change during a worker job", async () => {
+    const { deps, write } = history(0);
+    let generation = 1;
+    const splitSession = vi.fn(async (raw: string) => {
+      generation++;
+      return splitSessionRequestJson(raw);
+    });
+    const writes = createWriteQueue({ telemetry: deps.telemetry, log: vi.fn(), splitSession });
+    await queueOrPersistSessionRequest(
+      { ...deps, writes, captureGeneration: () => generation },
+      { ...request, requestJson: JSON.stringify({ input: ["a".repeat(300000)] }) },
+      vi.fn(),
+    );
+    await writes.stop();
+    expect(splitSession).toHaveBeenCalledOnce();
+    expect(write).not.toHaveBeenCalled();
+  });
+  it("stores a fresh checkpoint if the parent was pruned during async computation", async () => {
+    const { deps, write } = history(0);
+    const raw = JSON.stringify({ input: ["prior", "a".repeat(300000)] });
+    const previous = splitSessionRequestJson('{"input":["prior"]}');
+    deps.telemetry.getSessionByRef = vi
+      .fn()
+      .mockResolvedValueOnce({
+        headRequestId: "prior",
+        revisionCount: 1,
+        storedBytes: 10,
+        eventHead: { requestId: "prior", ...previous },
+      })
+      .mockResolvedValue(null);
+    const splitSession = vi.fn(async (...args: Parameters<typeof splitSessionRequestJson>) =>
+      splitSessionRequestJson(...args),
+    );
+    const writes = createWriteQueue({ telemetry: deps.telemetry, log: vi.fn(), splitSession });
+    await queueOrPersistSessionRequest(
+      { ...deps, writes, telemetry: { ...deps.telemetry, sessionCaptureLimitBytes: 1_000_000 } },
+      { ...request, requestJson: raw },
+      vi.fn(),
+    );
+    await writes.stop();
+    expect(splitSession).toHaveBeenCalled();
+    expect(write).toHaveBeenCalledWith(
+      expect.objectContaining({
+        retainCount: 0,
+        parentRequestId: null,
+        requestDeltaJson: splitSessionRequestJson(raw).eventsJson,
+      }),
+    );
+  });
   function history(storedBytes: number) {
     const { eventKey, eventCount, eventHash } = splitSessionRequestJson('{"messages":["one"]}');
     const write = vi.fn();

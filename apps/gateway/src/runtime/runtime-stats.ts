@@ -22,6 +22,7 @@ export function startRuntimeStatsLogger(args: {
   logger: Logger;
   responsesPreflightPending: () => number;
   oauthRefreshQueueDepth: () => number;
+  writeStats?: () => Record<string, number>;
   memoryUsage?: () => MemoryUsage;
   eventLoopDelay?: () => EventLoopDelay;
 }) {
@@ -32,6 +33,7 @@ export function startRuntimeStatsLogger(args: {
   const timer = setInterval(() => {
     const memory = (args.memoryUsage ?? process.memoryUsage)();
     args.logger.log("info", "runtime.stats", {
+      ...args.writeStats?.(),
       rss_bytes: memory.rss,
       heap_used_bytes: memory.heapUsed,
       heap_total_bytes: memory.heapTotal,

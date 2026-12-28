@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { setImmediate as yieldToIO } from "node:timers/promises";
 import {
   type BudgetCaps,
   type BudgetCheckResult,
@@ -558,15 +559,10 @@ function echoedSafetyIdentifier(body: unknown): string | null {
 function responseSnapshotFromStreamFrame(
   eventName: string,
   data: string,
+  parsed: unknown,
   progress: ReturnType<typeof createResponsesProgress>,
   elapsedMs: number,
 ): { responseId: string | null; status: string | null; safetyIdentifier: string | null } {
-  let parsed: unknown;
-  try {
-    parsed = data ? JSON.parse(data) : null;
-  } catch {
-    parsed = null;
-  }
   const record =
     typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : null;
   progress.observe(eventName, data, record, elapsedMs);
@@ -713,7 +709,7 @@ function streamTransportErrorCode(error: unknown): string | null {
   return code;
 }
 
-function scrubUntrustedRecoveryCode(data: string): string | null {
+function parseStreamFrame(data: string): { parsed: unknown; rewritten: string | null } {
   let changed = false;
   try {
     const parsed = JSON.parse(data, (key, value: unknown) => {
@@ -723,9 +719,9 @@ function scrubUntrustedRecoveryCode(data: string): string | null {
       }
       return value;
     }) as unknown;
-    return changed ? JSON.stringify(parsed) : null;
+    return { parsed, rewritten: changed ? JSON.stringify(parsed) : null };
   } catch {
-    return null;
+    return { parsed: null, rewritten: null };
   }
 }
 
@@ -1083,16 +1079,28 @@ export function registerResponsesRoute(app: Hono<AppEnv>, deps: ResponsesRouteDe
     try {
       const rawBody = admitted?.text ?? (await c.req.text());
       if (admitted !== null) c.set("requestMemoryRelease", admitted.release);
+      // Leave an I/O turn between large synchronous phases. Only use
+      // measured size, never a client-supplied Content-Length.
+      const large = admitted !== null && admitted.bytes.byteLength >= 2 * 1024 * 1024;
+      if (large) {
+        await yieldToIO();
+        requestSignal(c).throwIfAborted();
+      }
+      let native: unknown;
       try {
-        const native: unknown = JSON.parse(rawBody);
-        return {
-          native,
-          rawBody,
-          ...(admitted === null ? {} : { materialized: admitted.materialized }),
-        };
+        native = JSON.parse(rawBody);
       } catch {
         throw helmError("invalid_request", "malformed JSON request body", traceId);
       }
+      if (large) {
+        await yieldToIO();
+        requestSignal(c).throwIfAborted();
+      }
+      return {
+        native,
+        rawBody,
+        ...(admitted === null ? {} : { materialized: admitted.materialized }),
+      };
     } finally {
       if (trustedWebSocketSelfCall) markResponsesWebSocketRequestParsed(c.req.raw);
     }
@@ -1684,7 +1692,7 @@ export function registerResponsesRoute(app: Hono<AppEnv>, deps: ResponsesRouteDe
                     raw: (event as { raw?: string }).raw,
                   }
                 : { ...deps.transformer.transformStreamOut(event), raw: undefined };
-            const scrubbedData = scrubUntrustedRecoveryCode(frame.data);
+            const { parsed, rewritten: scrubbedData } = parseStreamFrame(frame.data);
             if (scrubbedData !== null) frame.data = scrubbedData;
             const raw = scrubbedData === null ? frame.raw : undefined;
             const serializedFrame = raw ?? `event: ${frame.event}\ndata: ${frame.data}\n\n`;
@@ -1697,6 +1705,7 @@ export function registerResponsesRoute(app: Hono<AppEnv>, deps: ResponsesRouteDe
             const snapshot = responseSnapshotFromStreamFrame(
               frame.event,
               frame.data,
+              parsed,
               progress,
               diagnostics.last_event_elapsed_ms,
             );

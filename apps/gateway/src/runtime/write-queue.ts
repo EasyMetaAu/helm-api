@@ -1,7 +1,10 @@
 import {
   type InsertPayloadInput,
   type InsertTelemetryInput,
+  type RuntimeMemoryCoordinator,
+  type RuntimeMemoryLease,
   runtimeMemoryBudget,
+  type splitSessionRequestJson,
   type TelemetryStore,
 } from "@helm/core";
 
@@ -12,7 +15,14 @@ export type WriteQueueTelemetry = Pick<
   "insert" | "insertMany" | "insertPayload" | "insertPayloads"
 >;
 
+type SplitSession = (
+  ...args: Parameters<typeof splitSessionRequestJson>
+) => Promise<ReturnType<typeof splitSessionRequestJson>>;
 export interface WriteQueueDeps {
+  splitSession?: SplitSession;
+  // Only a waiting session may borrow live headroom beyond the default
+  // waiting budget. Explicit limits and the admitted queue never grow.
+  coordinator?: RuntimeMemoryCoordinator;
   telemetry: WriteQueueTelemetry;
   // Structured-log sink (fail-open diagnostics). Never throws.
   log: (message: string) => void;
@@ -57,7 +67,7 @@ export interface WriteQueue {
   // Defer a session transcript write while charging the retained request body
   // against the same byte/depth budget. When full, admission waits for the bounded
   // backlog instead of retaining another closure or dropping the transcript.
-  enqueueSession(task: () => Promise<void>, bytes: number): Promise<void>;
+  enqueueSession(task: (split?: SplitSession) => Promise<void>, bytes: number): Promise<void>;
   // Defer a fail-open side-effect (memory observe, retention prune, …). Tasks run
   // sequentially in FIFO order, so callers can rely on inbound-before-outbound.
   // `wakeOnSettle` fires onTaskDrain after THIS task settles — set it only on the
@@ -77,6 +87,13 @@ export interface WriteQueue {
   stop(): Promise<void>;
   // Current backlog size (for tests / metrics).
   readonly depth: number;
+  stats?(): {
+    write_queue_depth: number;
+    write_queue_bytes: number;
+    write_queue_waiting: number;
+    write_queue_waiting_bytes: number;
+    write_queue_dropped: number;
+  };
 }
 
 // In-process deferred + batched write queue (perf). The four AI faces enqueue their
@@ -128,8 +145,10 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
   // request's async frame; it is not appended to the bounded write/task chains until
   // capacity is available.
   let admissionTail: Promise<void> = Promise.resolve();
+  let dropped = 0;
   let pendingAdmissions = 0;
   let pendingAdmissionBytes = 0;
+  let borrowedBytes = 0;
 
   const depth = (): number =>
     telemetryBuf.length + payloadBuf.length + inFlightDepth + pendingTasks;
@@ -257,6 +276,7 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
         for (const row of tBatch) pendingTelemetry.delete(row.decision.request_id);
         inFlightBytes -= flushedBytes;
         inFlightDepth -= flushedDepth;
+        notifyCapacity();
       });
     return writeChain;
   };
@@ -269,12 +289,23 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
     bufferedBytes + inFlightBytes + pendingSessionBytes + pendingTaskBytes + incomingBytes >
       maxBytes;
 
+  // admissionTail guarantees a single waiter. A released slot is usable
+  // even if an unrelated task later in the FIFO is still running.
+  let wakeProducer: (() => void) | undefined;
+  const notifyCapacity = () => {
+    const wake = wakeProducer;
+    wakeProducer = undefined;
+    wake?.();
+  };
+
   const waitForCapacity = async (incomingBytes: number): Promise<void> => {
     while (overBudget(incomingBytes) && depth() > 0) {
       // Backpressure stays on the producing request. Only already-admitted work lives
       // in the queue; waiting producers do not append closures behind a stalled writer.
-      const currentTaskTail = taskChain;
-      await Promise.all([doFlush(), currentTaskTail]);
+      void doFlush();
+      await new Promise<void>((resolve) => {
+        wakeProducer = resolve;
+      });
     }
     // One item may exceed the derived byte budget, but it is the only admitted item.
     // Its body already exists on the request path; admitting exactly one avoids a
@@ -282,7 +313,11 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
     // chain of oversized closures.
   };
 
-  const admit = async (incomingBytes: number, append: () => void): Promise<void> => {
+  const admit = async (
+    incomingBytes: number,
+    append: () => void,
+    session = false,
+  ): Promise<void> => {
     // The uncontended hot path is synchronous: the check and append are one JS turn.
     if (pendingAdmissions === 0 && (!overBudget(incomingBytes) || depth() === 0)) {
       append();
@@ -292,10 +327,22 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
     // The caller's suspended async frame retains `input` / `task` until it wins
     // admission. Do not turn a stalled store into an unbounded second queue.
     const pendingCost = Math.min(incomingBytes, maxPendingAdmissionBytes);
+    const full = pendingAdmissionBytes + pendingCost > maxPendingAdmissionBytes;
+    let borrowed: RuntimeMemoryLease | undefined;
     if (
-      pendingAdmissions >= maxPendingAdmissions ||
-      pendingAdmissionBytes + pendingCost > maxPendingAdmissionBytes
+      full &&
+      session &&
+      deps.coordinator &&
+      deps.maxPendingAdmissionBytes === undefined &&
+      pendingAdmissions < maxPendingAdmissions &&
+      // Preserve at least half the current shared capacity for foreground work.
+      deps.coordinator.reservedBytes + incomingBytes <= deps.coordinator.capacityBytes / 2
     ) {
+      const reservation = deps.coordinator.acquire(incomingBytes);
+      if (reservation.ok) borrowed = reservation.lease;
+    }
+    if (pendingAdmissions >= maxPendingAdmissions || (full && !borrowed)) {
+      dropped++;
       log("writequeue.admission_dropped");
       return;
     }
@@ -306,14 +353,18 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
       release = resolve;
     });
     pendingAdmissions++;
-    pendingAdmissionBytes += pendingCost;
+    if (borrowed) borrowedBytes += incomingBytes;
+    else pendingAdmissionBytes += pendingCost;
     await previous;
     try {
       if (overBudget(incomingBytes)) await waitForCapacity(incomingBytes);
       append();
     } finally {
       pendingAdmissions--;
-      pendingAdmissionBytes -= pendingCost;
+      if (borrowed) {
+        borrowedBytes -= incomingBytes;
+        borrowed.release();
+      } else pendingAdmissionBytes -= pendingCost;
       release();
     }
   };
@@ -368,28 +419,33 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
       });
     },
 
-    async enqueueSession(task: () => Promise<void>, bytes: number): Promise<void> {
+    async enqueueSession(task, bytes) {
       if (stopped) return;
       if (paused) {
         log("writequeue.paused");
         return;
       }
       const cost = retainedTaskCost(bytes);
-      await admit(cost, () => {
-        pendingTasks++;
-        pendingSessionBytes += cost;
-        taskChain = taskChain.then(async () => {
-          try {
-            await deferTask();
-            await task();
-          } catch {
-            log("writequeue.session_failed");
-          } finally {
-            pendingTasks--;
-            pendingSessionBytes -= cost;
-          }
-        });
-      });
+      await admit(
+        cost,
+        () => {
+          pendingTasks++;
+          pendingSessionBytes += cost;
+          taskChain = taskChain.then(async () => {
+            try {
+              await deferTask();
+              await task(deps.splitSession);
+            } catch {
+              log("writequeue.session_failed");
+            } finally {
+              pendingTasks--;
+              pendingSessionBytes -= cost;
+              notifyCapacity();
+            }
+          });
+        },
+        true,
+      );
     },
 
     async enqueueTask(
@@ -415,6 +471,7 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
           } finally {
             pendingTasks--;
             pendingTaskBytes -= cost;
+            notifyCapacity();
             // Fire the post-task hook (memory-worker wake) ONLY for tasks that opted in
             // — the turn's final/outbound observe. Waking after the inbound-only write
             // could drain the observer job before the assistant turn is persisted.
@@ -462,6 +519,15 @@ export function createWriteQueue(deps: WriteQueueDeps): WriteQueue {
       await taskChain;
     },
 
+    stats() {
+      return {
+        write_queue_depth: depth(),
+        write_queue_bytes: bufferedBytes + inFlightBytes + pendingSessionBytes + pendingTaskBytes,
+        write_queue_waiting: pendingAdmissions,
+        write_queue_waiting_bytes: pendingAdmissionBytes + borrowedBytes,
+        write_queue_dropped: dropped,
+      };
+    },
     get depth(): number {
       return depth();
     },

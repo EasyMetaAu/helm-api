@@ -844,7 +844,16 @@ export function createMessagesPipeline(
         identity.caps?.maxReasoningEffort,
       );
       const originalMessagesForMemory = [...(internal.messages as IRMessage[])];
-      const observeRetainedBytes = retainedRequestBytes(internal);
+      // Evaluate eligibility before injection changes the retained strings.
+      const memoryScope = memoryScopeFromMeta(ir.metadata, identity.accountId);
+      const observeRetainedBytes =
+        writes &&
+        memory &&
+        memoryScope.mode !== "off" &&
+        memoryScope.threadId &&
+        (memoryScope.projectId || memoryScope.resourceId)
+          ? retainedRequestBytes(internal)
+          : 0;
       // Deferred observe closures retain normalized request strings. Their exact
       // string-byte estimate is charged by WriteQueue with the runtime-derived JSON
       // amplification; inline mode remains unchanged.
@@ -873,8 +882,6 @@ export function createMessagesPipeline(
       // Memory scope rides ir.metadata, already stamped by the route from the
       // request headers. Inject runs before inbound observe so this turn cannot
       // be loaded as recent_raw and duplicated in the same upstream request.
-      const memoryScope = memoryScopeFromMeta(ir.metadata, identity.accountId);
-
       // Memory inject (docs/08 Phase 2, #217 Phase 4 TRAILING-REMINDER model): on
       // x-memory-mode=inject the assembler produces ONE memory TEXT BLOCK and the bridge
       // APPENDS it additively as a trailing <system-reminder> turn — never a full

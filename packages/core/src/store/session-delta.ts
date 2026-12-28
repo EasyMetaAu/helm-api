@@ -39,15 +39,28 @@ function array(value: unknown): unknown[] {
   return Array.isArray(value) ? value : [value];
 }
 
-function hashEvents(events: readonly unknown[], count = events.length): string {
-  const hash = createHash("sha256");
-  hash.update("[");
-  for (let index = 0; index < count; index++) {
-    if (index > 0) hash.update(",");
+// Hash the original JSON array once. Finalize a copy at the old boundary
+// before writing the comma, preserving the digest of existing session heads.
+function hashEvents(events: readonly unknown[], previous?: Omit<SessionEventHead, "requestId">) {
+  const hash = createHash("sha256").update("[");
+  let retainCount = 0;
+  for (let index = 0; index < events.length; index++) {
+    if (index > 0) {
+      if (
+        previous?.eventCount === index &&
+        hash.copy().update("]").digest("hex") === previous.eventHash
+      ) {
+        retainCount = index;
+      }
+      hash.update(",");
+    }
     hash.update(JSON.stringify(events[index]) ?? "null");
   }
-  hash.update("]");
-  return hash.digest("hex");
+  const eventHash = hash.update("]").digest("hex");
+  if (previous?.eventCount === events.length && previous.eventHash === eventHash) {
+    retainCount = events.length;
+  }
+  return { eventHash, retainCount };
 }
 
 // Split only the client event carrier; every other request field remains in the
@@ -62,14 +75,10 @@ export function splitSessionRequestJson(
   const hasPreviousResponse =
     typeof request.previous_response_id === "string" && request.previous_response_id.trim() !== "";
   const previousResponseId = hasPreviousResponse ? (request.previous_response_id as string) : null;
-  const retainCount =
-    !hasPreviousResponse &&
-    previousHead !== undefined &&
-    previousHead.eventKey === key &&
-    previousHead.eventCount <= current.length &&
-    hashEvents(current, previousHead.eventCount) === previousHead.eventHash
-      ? previousHead.eventCount
-      : 0;
+  const { eventHash, retainCount } = hashEvents(
+    current,
+    !hasPreviousResponse && previousHead?.eventKey === key ? previousHead : undefined,
+  );
   // Keep the carrier with an empty array so recovery can identify its protocol
   // shape without another column (and without a reserved JSON metadata field).
   const envelope = { ...request, [key]: [] };
@@ -81,6 +90,6 @@ export function splitSessionRequestJson(
     fidelity: "semantic",
     previousResponseId,
     eventCount: current.length,
-    eventHash: hashEvents(current),
+    eventHash,
   };
 }

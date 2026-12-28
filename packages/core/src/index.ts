@@ -2,8 +2,8 @@
 // protocol translation, and Store ports. MUST NOT import any web framework
 // (Hono / SvelteKit / Svelte). See CLAUDE.md principle 1.
 
+export { createSessionDeltaWorker } from "./store/session-delta-worker.js";
 export { classifyClient } from "./telemetry/client-kind.js";
-
 export const CORE_PACKAGE = "@helm/core" as const;
 
 // Re-export shared types that gateway/adapters need alongside core ports.
