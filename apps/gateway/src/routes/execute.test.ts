@@ -8461,6 +8461,58 @@ describe("createExecute — native protocol STREAMING passthrough (#217 Phase 2)
     }
   });
 
+  it("keeps a relayed Responses invalid_request as a terminal 400 before output", async () => {
+    const frame = {
+      type: "error",
+      code: "invalid_request",
+      status: 400,
+      error: { type: "upstream_error", code: "invalid_request", message: "unsupported tools" },
+    };
+    const relay = {
+      chatCompletion: vi.fn(),
+      chatCompletionStream: vi.fn(),
+      nativePassthroughStream: vi
+        .fn()
+        .mockImplementation(() => gen([`event: error\ndata: ${JSON.stringify(frame)}\n\n`])),
+    };
+    const cb = breaker();
+    const recordFailure = vi.spyOn(cb, "recordFailure");
+    const target = {
+      providerName: "relay",
+      providerModel: "gpt-sol",
+      targetProviderProtocol: "openai_responses",
+    } as const;
+    const execute = createExecute({
+      defaultProvider: relay,
+      providers: new Map([["relay", relay]]),
+      registry: protocolRegistry({ a: target, b: target }),
+      breaker: cb,
+      catalog: new Map(),
+      now: clock(),
+      signal: new AbortController().signal,
+      nativeProtocolPassthroughEnabled: () => true,
+    });
+    const out = await execute(
+      plan(["a", "b"]),
+      req({
+        protocol: "openai_responses",
+        stream: true,
+        native_request: createNativePassthroughCarrier({
+          protocol: "openai_responses",
+          body: { model: "auto", input: [], stream: true },
+          headers: {},
+        }),
+      }),
+    );
+    expect(out.final).toMatchObject({
+      status: "error",
+      error: { error_class: "invalid_request", http_status: 400, message: "unsupported tools" },
+    });
+    expect(out.attempts).toHaveLength(1);
+    expect(relay.nativePassthroughStream).toHaveBeenCalledTimes(1);
+    expect(recordFailure).not.toHaveBeenCalled();
+  });
+
   it("does not advance the chain after HTTP response.created then EOF", async () => {
     async function* acceptedThenEof(): AsyncGenerator<string> {
       yield 'event: response.created\ndata: {"type":"response.created"}\n\n';

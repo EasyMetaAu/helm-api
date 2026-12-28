@@ -5795,6 +5795,61 @@ describe("createCodexResponsesClient — native Responses WebSocket", () => {
     ]);
   });
 
+  it.each([
+    true,
+    false,
+  ])("handles repeated tool declarations on Lite and standard sockets (Lite=%s)", async (lite) => {
+    const connection = fakeConnection(
+      ["first", "second", "third"].map((id) => [
+        { type: "response.completed", response: { id, status: "completed" } },
+      ]),
+    );
+    const client = createCodexResponsesClient({
+      config: {
+        baseUrl: "https://chatgpt.com/backend-api/codex",
+        getAuthHeader: async () => `Bearer ${jwt("acct_ws_lite")}`,
+        responsesWebSocketConnector: async () => connection,
+        resolveModelInfo: () => codexModelInfo({ use_responses_lite: lite }),
+      },
+    });
+    const tools = [
+      { type: "function", name: "run", parameters: { type: "object" } },
+      { type: "namespace", name: "workspace", tools: [{ type: "function", name: "read" }] },
+      { type: "web_search", external_web_access: true },
+    ];
+    const output = { type: "function_call_output", call_id: "call-1", output: "done" };
+    async function send(body: Record<string, unknown>) {
+      const request = carrier("ws-tools", {
+        model: "gpt-6.2-sol",
+        stream: true,
+        store: false,
+        ...body,
+      });
+      for await (const _ of client.nativePassthroughStream?.(request) ?? []) {
+        // Drain the turn to make its response available for continuation.
+      }
+    }
+    await send({ input: [], tools });
+    await send({ previous_response_id: "first", input: [output], tools });
+    const [first, second] = connection.sent.map((text) => JSON.parse(text));
+    expect(second).toMatchObject({ previous_response_id: "first", input: [output] });
+    if (!lite) {
+      expect(second.tools).toEqual(tools);
+      return;
+    }
+    expect(first.input[0]).toMatchObject({ type: "additional_tools", tools });
+    expect(second).not.toHaveProperty("tools");
+    await expect(
+      send({ previous_response_id: "second", input: [output], tools: [] }),
+    ).rejects.toMatchObject({
+      providerRaw: {
+        error: { code: "response_create_not_sent" },
+        recovery: { safe_to_replay: true },
+      },
+    });
+    expect(connection.sent).toHaveLength(2);
+  });
+
   it("closes a named websocket session and reconnects on its next request", async () => {
     const first = fakeConnection([
       [
