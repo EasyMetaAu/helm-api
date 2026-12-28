@@ -91,7 +91,16 @@ function errorProviderRaw(data: string): Record<string, unknown> | null {
 }
 
 export function streamErrorFromData(classifier: PreOutputClassifier, data: string): UpstreamError {
-  return new UpstreamError("upstream_error", classifier.errorMessage(data), errorProviderRaw(data));
+  const raw = errorProviderRaw(data);
+  // A Responses WebSocket relay carries the rejected request's HTTP status in-band.
+  const status =
+    classifier === responsesClassifier &&
+    raw?.type === "error" &&
+    raw.status === 400 &&
+    asRecord(raw.error)?.code === "invalid_request"
+      ? 400
+      : null;
+  return new UpstreamError("upstream_error", classifier.errorMessage(data), raw, status);
 }
 
 function nonEmptyString(value: unknown): boolean {

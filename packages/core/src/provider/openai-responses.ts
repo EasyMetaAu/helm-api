@@ -20,6 +20,7 @@ import {
 // ⚠️ ToS: reverse-engineered first-party Codex client; the operator opts in (issue
 // #38 README disclaimer). Request/SSE shapes + identity ported from openclaw (MIT).
 
+import { hash } from "node:crypto";
 import { arch, platform, release } from "node:os";
 import {
   appendMutationList,
@@ -2394,7 +2395,10 @@ export function createCodexResponsesClient(deps: CodexResponsesClientDeps): Prov
   const turnStates = new Map<string, string>();
   const websocketMetadataFired = new WeakSet<CodexResponsesWebSocketConnection>();
   const websocketHttpFallbackSessions = new Set<string>();
-  const responseWebsocketSessions = new Map<string, string>();
+  const responseWebsocketSessions = new Map<
+    string,
+    { sessionId: string; liteToolsDigest?: string }
+  >();
   const recoveryHistory = new Map<string, CodexRecoveryHistory>();
   const websocketSessions = new Map<
     string,
@@ -3318,8 +3322,8 @@ export function createCodexResponsesClient(deps: CodexResponsesClientDeps): Prov
     recoveryHistory.get(sessionId)?.lease.release();
     recoveryHistory.delete(sessionId);
     websocketHttpFallbackSessions.delete(sessionId);
-    for (const [responseId, ownerSessionId] of responseWebsocketSessions) {
-      if (ownerSessionId === sessionId) responseWebsocketSessions.delete(responseId);
+    for (const [responseId, owner] of responseWebsocketSessions) {
+      if (owner.sessionId === sessionId) responseWebsocketSessions.delete(responseId);
     }
     const state = websocketSessions.get(sessionId);
     if (!state) return;
@@ -3512,7 +3516,11 @@ export function createCodexResponsesClient(deps: CodexResponsesClientDeps): Prov
     };
   }
 
-  function rememberResponseWebSocketSession(responseId: string, sessionId: string): void {
+  function rememberResponseWebSocketSession(
+    responseId: string,
+    sessionId: string,
+    liteToolsDigest: string | undefined,
+  ): void {
     // ponytail: recent branches only; raise this existing turn-state-sized bound if
     // clients prove they legitimately continue responses older than 128 turns.
     if (
@@ -3522,7 +3530,7 @@ export function createCodexResponsesClient(deps: CodexResponsesClientDeps): Prov
       const oldest = responseWebsocketSessions.keys().next().value;
       if (oldest !== undefined) responseWebsocketSessions.delete(oldest);
     }
-    responseWebsocketSessions.set(responseId, sessionId);
+    responseWebsocketSessions.set(responseId, { sessionId, liteToolsDigest });
   }
 
   return {
@@ -3653,6 +3661,9 @@ export function createCodexResponsesClient(deps: CodexResponsesClientDeps): Prov
         typeof previousResponseId === "string" && previousResponseId.trim().length > 0;
       const usingHttpFallback =
         sessionId !== undefined && websocketHttpFallbackSessions.has(sessionId);
+      const previous = hasPreviousResponseId
+        ? responseWebsocketSessions.get(previousResponseId.trim())
+        : undefined;
       let outboundBody = body;
       let preparedRequest:
         | {
@@ -3671,7 +3682,7 @@ export function createCodexResponsesClient(deps: CodexResponsesClientDeps): Prov
           !sessionId ||
           usingHttpFallback ||
           !websocketSessions.has(sessionId) ||
-          responseWebsocketSessions.get(previousResponseId.trim()) !== sessionId)
+          previous?.sessionId !== sessionId)
       ) {
         if (opts?.codexBufferedStreamRecovery)
           reportRecovery(false, "websocket_session_unavailable");
@@ -3684,6 +3695,28 @@ export function createCodexResponsesClient(deps: CodexResponsesClientDeps): Prov
         const { prepared, turnKey } =
           preparedRequest ??
           (await prepareRequest(outboundBody, modelInfo, "text/event-stream", true));
+        // Lite stores tools in the baseline additional_tools item. Codex can repeat
+        // the same declarations on every delta. Keep only a digest per response so
+        // branches inherit the right tools without retaining large schemas.
+        const first = Array.isArray(prepared.body.input) ? prepared.body.input[0] : undefined;
+        let liteToolsDigest = previous?.liteToolsDigest;
+        if (
+          !hasPreviousResponseId &&
+          isRecord(first) &&
+          first.type === "additional_tools" &&
+          Array.isArray(first.tools)
+        ) {
+          liteToolsDigest = hash("sha256", JSON.stringify(first.tools));
+        } else if (liteToolsDigest && Array.isArray(prepared.body.tools)) {
+          if (hash("sha256", JSON.stringify(prepared.body.tools)) !== liteToolsDigest) {
+            throw new CodexResponsesBeforeSendError(
+              "Responses Lite tools changed; send the full conversation input instead",
+              { reason: "lite_tools_changed" },
+            );
+          }
+          const { tools: _tools, ...delta } = prepared.body;
+          prepared.body = delta;
+        }
         const maxRetries = websocketRetryCount();
         let retries = 0;
         let retriedInvalidPreviousResponseId = false;
@@ -3910,7 +3943,7 @@ export function createCodexResponsesClient(deps: CodexResponsesClientDeps): Prov
                     throw event.error;
                   }
                   if (event.responseId !== null) {
-                    rememberResponseWebSocketSession(event.responseId, sessionId);
+                    rememberResponseWebSocketSession(event.responseId, sessionId, liteToolsDigest);
                   }
                   if (buffered) {
                     bufferedOutputObserved ||=

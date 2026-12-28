@@ -1402,6 +1402,13 @@ export function isUpstreamRequestRejection(err: unknown): boolean {
   if (isReasoningHistoryRejection(err)) return false;
   const type = upstreamErrorType(err.providerRaw);
   if (type === "invalid_request_error" || type === "invalid_params") return true;
+  if (
+    status === 400 &&
+    isRecord(err.providerRaw) &&
+    err.providerRaw.type === "error" &&
+    upstreamErrorCode(err.providerRaw) === "invalid_request"
+  )
+    return true;
   // 413 is "payload too large" by definition; some providers omit a typed body, so
   // also honor the unambiguous phrasings real upstreams use for shape errors.
   if (status === 413) return true;
