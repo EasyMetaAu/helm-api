@@ -37,6 +37,7 @@
   import AccountUsage from '$lib/providers/AccountUsage.svelte';
   import ProviderGroupHeader from '$lib/providers/ProviderGroupHeader.svelte';
   import QuotaBars from '$lib/providers/QuotaBars.svelte';
+  import type { QuotaWindowRow } from '$lib/providers/quota-bar';
   import { keyAccountStatus, subscriptionStatus } from '$lib/providers/account-status';
   import { planLabel, quotaLabels, titleFromSlug } from '$lib/providers/quota-labels';
   import {
@@ -567,7 +568,7 @@
     reason: string | null;
     quota: QuotaSummary | null;
     /** Every quota window, each with its own bar. */
-    windows: Array<{ key: string; label: string; used: number; resetText: string }>;
+    windows: Array<QuotaWindowRow & { resetAt?: string | null }>;
     /** Every balance-like fact the provider reports (credits, resets, limits). */
     balances: Array<{ label: string; value: string; testid?: string }>;
     costUsd: number | null | undefined;
@@ -823,9 +824,8 @@
         key: JSON.stringify([w.group, w.id, w.window]),
         label: (w.window === 'weekly' ? $t('Weekly') : w.window) + ' · ' + w.group,
         used: 100 - w.remaining,
-        resetText: w.reset
-          ? $t('Resets at') + ' ' + formatTimestamp(w.reset, $locale, { seconds: false })
-          : '',
+        resetAt: w.reset,
+        resetText: resetIn(w.reset ? Date.parse(w.reset) : null) || $t('Reset time unknown'),
       }));
       const available = windows.length > 0;
       const current = available && !account.stale;
@@ -1441,7 +1441,15 @@
     {@const title = $t('Quota details') + ' · ' + agyDetail.accountLabel}
     <Modal label={title} closeLabel={$t('Close')} onclose={() => (agyDetailSlot = undefined)} fit>
       <h2 class="section-header mb-4">{title}</h2>
-      <QuotaRows windows={agyDetail.windows} showRemaining />
+      <QuotaRows
+        windows={agyDetail.windows.map((w) => ({
+          ...w,
+          resetText: w.resetAt
+            ? $t('Resets at') + ' ' + formatTimestamp(w.resetAt, $locale, { seconds: false })
+            : w.resetText,
+        }))}
+        showRemaining
+      />
       {#each agyDetail.balances as fact (fact.label)}
         <p class="mt-3 text-caption text-ink-muted">{fact.label} {fact.value}</p>
       {/each}

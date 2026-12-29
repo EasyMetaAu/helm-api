@@ -336,7 +336,7 @@ describe('providers page', () => {
     expect(screen.getAllByRole('table')).toHaveLength(1);
   });
 
-  function mockAgy(initial: Record<string, string> = {}) {
+  function mockAgy(initial: Record<string, string> = {}, fiveHourReset: string | null = null) {
     const original = vi.mocked(fetch).getMockImplementation()!;
     const bound = new Map(Object.entries(initial));
     const fetcher = vi.fn(async (url: string, init?: RequestInit) => {
@@ -367,7 +367,7 @@ describe('providers page', () => {
               windows:
                 slot === 'primary'
                   ? [
-                      { id: 'a', group: 'Gemini', window: '5h', remaining, reset: null },
+                      { id: 'a', group: 'Gemini', window: '5h', remaining, reset: fiveHourReset },
                       {
                         id: 'b',
                         group: 'Gemini',
@@ -394,6 +394,34 @@ describe('providers page', () => {
     expect(dialog.queryByText('Use a proxy (optional)')).toBeNull();
     return dialog;
   }
+
+  it('shows each Agy reset countdown alongside its remaining percentage', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime('2026-12-25T08:00:00Z');
+      mockAgy({ primary: 'Work' }, '2026-12-25T18:15:00+08:00');
+      renderPage({ providers: [] });
+      const bars = await screen.findByTestId('provider-quota-windows');
+      expect(bars).toHaveTextContent(/Remaining 99\.84%\s*resets in 2h 15m/);
+      expect(bars).toHaveTextContent(/Remaining 0%\s*resets in 4d 16h/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('marks missing and past Agy reset times as unknown instead of guessing from the window', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime('2026-12-30T00:01:00Z');
+      mockAgy({ primary: 'Work' });
+      renderPage({ providers: [] });
+      const bars = await screen.findByTestId('provider-quota-windows');
+      expect(within(bars).getAllByText('Reset time unknown')).toHaveLength(2);
+      expect(bars).not.toHaveTextContent('resets in');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it('adds Agy via OAuth one account at a time, hiding empty workers and releasing only the disconnected account', async () => {
     const { bound, fetcher } = mockAgy();

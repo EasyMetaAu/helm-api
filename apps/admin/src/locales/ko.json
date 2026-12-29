@@ -1286,6 +1286,7 @@
   "Average RPM": "평균 분당 요청 수",
   "API key accounts": "API 키 계정",
   "Read-only": "읽기 전용",
+  "Reset time unknown": "초기화 시간 알 수 없음",
   "Resets at": "초기화 시간",
   "Cooldown": "대기 중",
   "Credits": "크레딧",
