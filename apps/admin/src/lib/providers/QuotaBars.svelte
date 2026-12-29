@@ -55,13 +55,15 @@
             style="width:{barWidth(w.used)}%"
           ></div>
         </div>
-        {#if showRemaining}
-          <div class="text-caption text-ink-muted">
-            {$t('Remaining')}
-            {Number((100 - w.used).toFixed(2))}%
+        {#if showRemaining || w.resetText}
+          <div class="flex flex-wrap justify-between gap-x-2 text-caption text-ink-muted">
+            {#if showRemaining}
+              <span class="tabular-nums"
+                >{$t('Remaining')} {Number((100 - w.used).toFixed(2))}%</span
+              >
+            {/if}
+            {#if w.resetText}<span>{w.resetText}</span>{/if}
           </div>
-        {:else if w.resetText}
-          <div class="text-caption text-ink-muted">{w.resetText}</div>
         {/if}
       </div>
     {/each}
