@@ -53,7 +53,7 @@
 >
   <span
     class="block max-w-72 truncate pl-7 font-medium text-ink-body @min-[96rem]/ui-table:max-w-[32rem]"
-    title={title || label}>{label}</span
+    use:tooltip={title || label}>{label}</span
   >
   <!-- The vendor's logo sits in the gutter the name leaves (the name stays the first child). -->
   <span class="absolute top-px left-0">
@@ -83,7 +83,7 @@
       >
     {/if}
     {#if detail}
-      <span class="min-w-0 truncate text-ink-muted" title={detail}>{detail}</span>
+      <span class="min-w-0 truncate text-ink-muted" use:tooltip={detail}>{detail}</span>
     {/if}
   </span>
   {#if note}
