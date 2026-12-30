@@ -199,6 +199,16 @@ async function clickTest(row: HTMLElement): Promise<void> {
 const rowName = (row: HTMLElement): string | undefined =>
   within(row).getByTestId('provider-account-cell').firstElementChild?.textContent ?? undefined;
 
+function hoverTooltip(target: Element): string {
+  target.dispatchEvent(new MouseEvent('mouseenter'));
+  const tip = screen.getByRole('tooltip');
+  expect(target).not.toHaveAttribute('title');
+  expect(target).toHaveAttribute('aria-describedby', tip.id);
+  target.dispatchEvent(new MouseEvent('mouseleave'));
+  expect(tip).not.toBeInTheDocument();
+  return tip.textContent ?? '';
+}
+
 describe('providers page', () => {
   it('masks account names, identifying tooltips and detail links while privacy mode (set in the header menu) is on', async () => {
     const data = provider();
@@ -213,6 +223,8 @@ describe('providers page', () => {
     await waitFor(() =>
       expect(row.innerHTML).not.toMatch(/acct-claude|stream-test@example.com|10\.0\.0\.1/),
     );
+    const masked = within(row).getByTestId('provider-account-cell').firstElementChild!;
+    expect(hoverTooltip(masked)).toBe(masked.textContent);
     expect(screen.getByTestId('privacy-hint')).toHaveTextContent('Privacy mode is on');
     expect(within(row).getByRole('link')).toHaveAttribute(
       'href',
@@ -224,11 +236,8 @@ describe('providers page', () => {
     renderPage({ providers: [data] });
     expect(screen.getByTestId('privacy-hint')).toBeInTheDocument();
     setAccountPrivacy(false);
-    await waitFor(() =>
-      expect(screen.getByText('acct-claude')).toHaveAttribute(
-        'title',
-        expect.stringContaining('stream-test@example.com'),
-      ),
+    expect(hoverTooltip(await screen.findByText('acct-claude'))).toContain(
+      'stream-test@example.com',
     );
     expect(screen.queryByTestId('privacy-hint')).not.toBeInTheDocument();
   });
@@ -587,10 +596,10 @@ describe('providers page', () => {
     renderPage();
     await screen.findAllByText('Home GPU'); // its own group header and its row
     expect(screen.getAllByTestId('key-provider-row')).toHaveLength(1);
-    expect(
-      within(screen.getByTestId('key-provider-row')).getByTestId('provider-account-cell')
-        .firstElementChild,
-    ).toHaveAttribute('title', expect.stringContaining('Shared by 2 connections'));
+    const cell = within(screen.getByTestId('key-provider-row')).getByTestId(
+      'provider-account-cell',
+    );
+    expect(hoverTooltip(cell.firstElementChild!)).toContain('Shared by 2 connections');
     expect(screen.getAllByRole('table')).toHaveLength(1);
     await fireEvent.click(screen.getByRole('radio', { name: 'No key required' }));
     expect(screen.queryByTestId('provider-account-row')).toBeNull();
@@ -721,13 +730,11 @@ describe('providers page', () => {
     expect(within(row).queryByRole('spinbutton', { name: 'Priority' })).not.toBeInTheDocument();
     expect(within(row).queryByRole('switch', { name: 'Fast mode' })).not.toBeInTheDocument();
     // Models and the proxy (the redacted address, never the password) are in the account tooltip.
-    expect(within(row).getByText('acct-claude')).toHaveAttribute(
-      'title',
-      expect.stringContaining('claude-haiku-4-5'),
-    );
-    expect(within(row).getByText('acct-claude')).toHaveAttribute(
-      'title',
-      expect.stringContaining('Via proxy: socks5://10.0.0.1:1080 · ••••'),
+    const details = hoverTooltip(within(row).getByText('acct-claude'));
+    expect(details).toContain('claude-haiku-4-5');
+    expect(details).toContain('Via proxy: socks5://10.0.0.1:1080 · ••••');
+    expect(hoverTooltip(within(row).getByText('Anthropic (Claude Pro/Max)'))).toBe(
+      'Anthropic (Claude Pro/Max)',
     );
   });
 
@@ -783,7 +790,7 @@ describe('providers page', () => {
     });
 
     const row = screen.getByTestId('provider-account-row');
-    const title = within(row).getByText('acct-codex').getAttribute('title') ?? '';
+    const title = hoverTooltip(within(row).getByText('acct-codex'));
     expect(title).toContain('lukin@example.com');
     expect(title).toContain('Plan: Plus');
     expect(title).toContain('ChatGPT ID: chatgpt-account-123');
@@ -829,10 +836,7 @@ describe('providers page', () => {
 
     const row = screen.getByTestId('provider-account-row');
     expect(within(row).getByTestId('provider-type-cell')).toHaveTextContent('Subscription · Plus');
-    expect(within(row).getByText('acct-codex')).toHaveAttribute(
-      'title',
-      expect.stringContaining('Plan: Plus'),
-    );
+    expect(hoverTooltip(within(row).getByText('acct-codex'))).toContain('Plan: Plus');
   });
 
   it('labels Codex quota windows by their real duration across plan shapes', () => {
@@ -919,10 +923,9 @@ describe('providers page', () => {
       quota: [],
     });
 
-    const title =
-      within(screen.getByTestId('provider-account-row'))
-        .getByText('acct-codex')
-        .getAttribute('title') ?? '';
+    const title = hoverTooltip(
+      within(screen.getByTestId('provider-account-row')).getByText('acct-codex'),
+    );
     expect(title).not.toContain('ChatGPT ID');
     expect(title).not.toContain('FedRAMP');
   });
@@ -1453,10 +1456,7 @@ describe('providers page', () => {
     });
     const row = screen.getByTestId('provider-account-row');
     expect(within(row).queryByText('m4')).not.toBeInTheDocument();
-    expect(within(row).getByText('acct-copilot')).toHaveAttribute(
-      'title',
-      expect.stringContaining('m1, m2, m3, m4, m5'),
-    );
+    expect(hoverTooltip(within(row).getByText('acct-copilot'))).toContain('m1, m2, m3, m4, m5');
   });
 
   it('shows the OAuth warning without hiding the unified add-provider entry', () => {
@@ -2537,7 +2537,7 @@ describe('providers page', () => {
       );
     });
 
-    it('cuts a long account name with an ellipsis (full value in the title), never mid-token', () => {
+    it('cuts a long account name with an ellipsis (full value in the tooltip), never mid-token', () => {
       fleet();
       for (const name of screen.getAllByTestId('provider-account-cell')) {
         const cls = name.firstElementChild!.className;
