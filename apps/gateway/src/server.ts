@@ -339,6 +339,7 @@ import {
   type ResponsesRouteDeps,
   registerResponsesRoute,
 } from "./routes/responses.js";
+import { createSpeechResults } from "./routes/speech-results.js";
 import { registerThreeDRoute } from "./routes/three-d.js";
 import { createTranscriptionResultStore } from "./routes/transcription-results.js";
 import { registerTtsRoute } from "./routes/tts.js";
@@ -6810,6 +6811,9 @@ export async function buildServer(
   );
 
   const audioSpeech: AudioSpeechRouteDeps = {
+    speechResults: transcriptionResultKey
+      ? createSpeechResults(responsesRegistry, transcriptionResultKey)
+      : undefined,
     accounting: createSpeechAccounting(store.budget, budgetConfig),
     auth: { resolve: resolveIdentity },
     concurrencyGate,

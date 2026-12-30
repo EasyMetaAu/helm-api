@@ -274,3 +274,90 @@ it("records actual upstream speech error details", async () => {
     }),
   );
 });
+
+describe("replayable speech", () => {
+  const operation_id = "tts_12345678-1234-4234-8234-123456789abc";
+  const request = { ...body, operation_id, output: "json" };
+  async function harness() {
+    const x = setup();
+    const { createSpeechResults } = await import("./speech-results.js");
+    const rows = new Map<string, import("./responses.js").ResponsesRegistryRecord>();
+    x.deps.speechResults = createSpeechResults(
+      {
+        putIfAbsent(row) {
+          if (rows.has(row.responseId)) return false;
+          rows.set(row.responseId, row);
+          return true;
+        },
+        get(id) {
+          return rows.get(id) ?? null;
+        },
+      },
+      Buffer.alloc(32, 1),
+    );
+    const spends = new Map<string, import("@helm/shared").MediaSpendRecord>();
+    x.deps.accounting = {
+      async reserve({ id, keyId, alias, model }) {
+        if (spends.has(id)) throw Error("duplicate");
+        const row = {
+          id,
+          keyId,
+          alias,
+          providerModel: model,
+          state: "reserved" as const,
+          reservedUsd: 0,
+          costUsd: null,
+          capacity: null,
+          windowMs: 10000,
+          admittedAtMs: 1,
+          anchorMs: null,
+          usage: null,
+        };
+        spends.set(id, row);
+        return row;
+      },
+      async settle(row) {
+        const done = { ...row, state: "settled" as const };
+        spends.set(row.id, done);
+        return done;
+      },
+      async get(id, key) {
+        const r = spends.get(id);
+        return r?.keyId === key ? r : null;
+      },
+    };
+    return { ...x, rows, spends };
+  }
+  it("replays only identical authorized audio without another spend", async () => {
+    const x = await harness();
+    const first = await x.call(request);
+    expect(first.status).toBe(200);
+    expect(await first.json()).toMatchObject({
+      audio: "AQI=",
+      accounting: { operationId: operation_id },
+    });
+    expect(JSON.stringify([...x.rows.values()])).not.toContain("AQI=");
+    expect(await (await x.call(request)).json()).toMatchObject({
+      audio: "AQI=",
+      accounting: { operationId: operation_id },
+    });
+    expect((await x.call({ ...request, input: "different" })).status).toBe(409);
+    x.identity.caps.blockedModels = ["speech-fast"];
+    expect((await x.call(request)).status).toBe(403);
+    delete x.identity.caps.blockedModels;
+    x.rows.clear();
+    expect((await x.call(request)).status).toBe(409);
+    expect(x.speech).toHaveBeenCalledTimes(1);
+    x.identity.keyId = "other";
+    expect((await x.call(request)).status).toBe(200);
+    expect(x.spends.size).toBe(2);
+  });
+  it("serializes racing sends and fails closed if results are disabled", async () => {
+    const x = await harness();
+    const responses = await Promise.all([x.call(request), x.call(request)]);
+    expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(x.speech).toHaveBeenCalledTimes(1);
+    expect((await setup().call(request)).status).toBe(503);
+    expect((await x.call({ ...request, operation_id: "bad" } as typeof body)).status).toBe(400);
+  });
+});

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   accumulateSpeechUsage,
   type BudgetCaps,
@@ -25,6 +26,7 @@ import {
 } from "@helm/shared";
 import type { Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { z } from "zod";
 import type { AppEnv } from "../app.js";
 import type { ConcurrencyGatePort } from "../middleware/concurrency.js";
 import { requestSignal } from "../middleware/limits.js";
@@ -33,6 +35,7 @@ import { clientErrorMessage } from "./client-error.js";
 import { errorDetailOf } from "./execute.js";
 import type { GeminiRateLimiterPort } from "./gemini.js";
 import type { MessagesIdentity } from "./messages.js";
+import { type createSpeechResults, speechIdPattern, speechStoreId } from "./speech-results.js";
 
 export interface SpeechSelection {
   defaultSampleRate?: number;
@@ -45,6 +48,7 @@ export interface SpeechSelection {
   customModel: boolean;
 }
 export interface AudioSpeechRouteDeps {
+  speechResults?: ReturnType<typeof createSpeechResults>;
   accounting?: SpeechAccounting;
   auth: { resolve(credential: string | null): Promise<MessagesIdentity | null> };
   resolve(
@@ -233,6 +237,9 @@ async function readBody(request: Request): Promise<unknown> {
     reader.releaseLock();
   }
 }
+const speechBody = MediaSpeechRequestSchema.extend({
+  operation_id: z.string().regex(speechIdPattern).optional(),
+});
 export function registerAudioSpeechRoute(app: Hono<AppEnv>, deps: AudioSpeechRouteDeps): void {
   app.get("/v1/audio/operations/:id", async (c) => {
     c.header("Cache-Control", "no-store");
@@ -244,9 +251,11 @@ export function registerAudioSpeechRoute(app: Hono<AppEnv>, deps: AudioSpeechRou
       return c.json({ error: { code: "client_not_allowed" } }, 403);
     if (!deps.accounting) return c.json({ error: { code: "media_accounting_unavailable" } }, 503);
     const id = c.req.param("id");
-    const storageId = transcriptionOperationIdPattern.test(id)
-      ? transcriptionOperationStoreId(id, identity.keyId)
-      : id;
+    const storageId = speechIdPattern.test(id)
+      ? speechStoreId(id, identity.keyId)
+      : transcriptionOperationIdPattern.test(id)
+        ? transcriptionOperationStoreId(id, identity.keyId)
+        : id;
     const record = await deps.accounting.get(storageId, identity.keyId);
     if (!record) return c.json({ error: { code: "operation_not_found" } }, 404);
     return c.json(
@@ -267,6 +276,7 @@ export function registerAudioSpeechRoute(app: Hono<AppEnv>, deps: AudioSpeechRou
     let handedOff = false;
     const abort = new AbortController();
     let spend: MediaSpendRecord | undefined;
+    let operationId: string | undefined;
     try {
       const identity = await admitSpeechIdentity(
         deps,
@@ -275,7 +285,7 @@ export function registerAudioSpeechRoute(app: Hono<AppEnv>, deps: AudioSpeechRou
         !!deps.accounting,
       );
       const requestBody = await readBody(c.req.raw);
-      const parsed = MediaSpeechRequestSchema.safeParse(requestBody);
+      const parsed = speechBody.safeParse(requestBody);
       if (!parsed.success)
         throw new SpeechAdmissionError(
           400,
@@ -300,17 +310,62 @@ export function registerAudioSpeechRoute(app: Hono<AppEnv>, deps: AudioSpeechRou
       );
       const sampleRateProvided =
         typeof requestBody === "object" && requestBody !== null && "sample_rate" in requestBody;
+      const { operation_id, ...params } = parsed.data;
+      operationId = operation_id;
+      if (operationId && params.output !== "json")
+        throw new SpeechAdmissionError(
+          422,
+          "unsupported_parameter",
+          "operation_id requires JSON output",
+        );
       const req = {
-        ...parsed.data,
+        ...params,
         model: selection.model,
         sample_rate: sampleRateProvided
           ? parsed.data.sample_rate
           : (selection.defaultSampleRate ?? parsed.data.sample_rate),
       };
+      const storeId = operationId
+        ? speechStoreId(operationId, identity.keyId)
+        : crypto.randomUUID();
+      const binding = operationId
+        ? createHash("sha256")
+            .update(
+              JSON.stringify([
+                params,
+                req.sample_rate,
+                selection.alias,
+                selection.model,
+                selection.lane,
+              ]),
+            )
+            .digest("hex")
+        : "";
+      const conflict = () =>
+        c.json({ error: { code: "operation_exists", operation_id: operationId } }, 409, {
+          "cache-control": "no-store",
+        });
+      if (operationId) {
+        if (!deps.accounting || !deps.speechResults)
+          throw new SpeechAdmissionError(
+            503,
+            "result_storage_unavailable",
+            "recoverable speech unavailable",
+          );
+        if (await deps.accounting.get(storeId, identity.keyId)) {
+          const body = await deps.speechResults.get(storeId, identity, binding);
+          if (!body) return conflict();
+          return c.body(body, 200, {
+            "content-type": "application/json",
+            "cache-control": "no-store",
+          });
+        }
+      }
+      const signal = operationId ? c.get("request_timeout")?.deadlineSignal : requestSignal(c);
       lease = await acquireSpeechLease(
         deps,
         identity,
-        AbortSignal.any([requestSignal(c), abort.signal, AbortSignal.timeout(120_000)]),
+        AbortSignal.any([...(signal ? [signal] : []), abort.signal, AbortSignal.timeout(120_000)]),
       );
       if (req.stream && !selection.client.streamSpeech)
         throw new SpeechAdmissionError(
@@ -321,16 +376,23 @@ export function registerAudioSpeechRoute(app: Hono<AppEnv>, deps: AudioSpeechRou
       const activeLease = lease;
       const requestId = c.get("request_id") ?? crypto.randomUUID();
       const traceId = c.get("trace_id") ?? requestId;
-      if (deps.accounting)
-        spend = await deps.accounting.reserve({
-          id: crypto.randomUUID(),
-          keyId: identity.keyId,
-          alias: selection.alias,
-          model: selection.model,
-          pricing: selection.pricing,
-          caps: identity.caps?.budget,
-          request: req,
-        });
+      if (deps.accounting) {
+        try {
+          spend = await deps.accounting.reserve({
+            id: storeId,
+            keyId: identity.keyId,
+            alias: selection.alias,
+            model: selection.model,
+            pricing: selection.pricing,
+            caps: identity.caps?.budget,
+            request: req,
+          });
+        } catch (error) {
+          if (operationId && (await deps.accounting.get(storeId, identity.keyId)))
+            return conflict();
+          throw error;
+        }
+      }
       let recorded = false;
       let onStreamAbort: (() => void) | undefined;
       const finish = async (
@@ -371,7 +433,7 @@ export function registerAudioSpeechRoute(app: Hono<AppEnv>, deps: AudioSpeechRou
               (status === "completed" && selection.model === "doubao-seed-tts-3.0"
                 ? estimateVoiceUsd(selection, voiceCharacters(req.input))
                 : null),
-            operationId: spend?.id,
+            operationId: operationId ?? spend?.id,
             errorDetail: error === undefined ? undefined : errorDetailOf(error),
           });
         } catch {
@@ -386,21 +448,33 @@ export function registerAudioSpeechRoute(app: Hono<AppEnv>, deps: AudioSpeechRou
           await finish("completed", result.usage);
           const accounting = spend
             ? {
-                operationId: spend.id,
+                operationId: operationId ?? spend.id,
                 state: spend.state,
                 reservedUsd: spend.reservedUsd,
                 costUsd: spend.costUsd,
                 costBasis: "list_price",
               }
             : undefined;
-          if (req.output === "json")
-            return c.json(
-              { ...result, audio: Buffer.from(result.audio).toString("base64"), accounting },
-              200,
-              {
-                "cache-control": "no-store",
-              },
-            );
+          if (req.output === "json") {
+            const body = JSON.stringify({
+              ...result,
+              audio: Buffer.from(result.audio).toString("base64"),
+              accounting,
+            });
+            if (operationId && deps.speechResults) {
+              try {
+                await deps.speechResults.save(storeId, identity, binding, body);
+              } catch {
+                c.get("logger")?.log("error", "media.speech_result_save_failed", {
+                  trace_id: traceId,
+                });
+              }
+            }
+            return c.body(body, 200, {
+              "content-type": "application/json",
+              "cache-control": "no-store",
+            });
+          }
           return c.body(result.audio as Uint8Array<ArrayBuffer>, 200, {
             "content-type": result.contentType,
             "cache-control": "no-store",
@@ -522,7 +596,7 @@ export function registerAudioSpeechRoute(app: Hono<AppEnv>, deps: AudioSpeechRou
                   "speech request failed",
                 ),
             trace_id: c.get("trace_id"),
-            ...(spend ? { operation_id: spend.id } : {}),
+            ...(spend ? { operation_id: operationId ?? spend.id } : {}),
             type: known ? "invalid_request_error" : "upstream_error",
             code: known ? error.code : spend ? "outcome_unknown" : "upstream_error",
             param: null,
