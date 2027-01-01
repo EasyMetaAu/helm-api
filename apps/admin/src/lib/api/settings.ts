@@ -181,8 +181,8 @@ function normalize(raw: Record<string, unknown>): RuntimeSettings {
 }
 
 // GET /admin/api/settings -> the live RuntimeSettings.
-export async function getSettings(): Promise<RuntimeSettings> {
-  const res = await fetch(BASE, { headers: { accept: 'application/json' } });
+export async function getSettings(request: typeof fetch = fetch): Promise<RuntimeSettings> {
+  const res = await request(BASE, { headers: { accept: 'application/json' } });
   return normalize(await asJson<Record<string, unknown>>(res));
 }
 

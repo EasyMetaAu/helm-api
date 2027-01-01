@@ -353,7 +353,7 @@
       {#if hiddenCount > 0}
         <button
           type="button"
-          class="-mt-1 self-start rounded px-1 text-body font-medium text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 {expanded
+          class="-mt-1 self-start rounded px-1 text-body font-medium text-link hover:underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand {expanded
             ? 'hidden'
             : ''}"
           data-testid="lane-chain-more"

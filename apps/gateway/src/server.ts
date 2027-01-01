@@ -7,6 +7,7 @@ import {
   type AnthropicSSEEvent,
   ApiKeyAccounts,
   AUTO_VACUUM_CHECK_INTERVAL_MS,
+  type anthropicPlatform,
   anthropicTransformer,
   type BudgetCaps,
   bootstrapRootKey,
@@ -289,6 +290,7 @@ import { createResponsesRegistry } from "./responses-registry.js";
 import { responsesWebSocketPreflightPending } from "./responses-websocket.js";
 import { readApiKeyPools } from "./routes/admin/api-key-pools.js";
 import { createArchiveFsAccess } from "./routes/admin/cleanup-fs.js";
+import { createClientPrivacy, registerClientPrivacy } from "./routes/admin/client-privacy.js";
 import type { OAuthMutationOptions } from "./routes/admin/deps.js";
 import { registerAdminApi } from "./routes/admin/index.js";
 import { registerManagedProviderRoutes } from "./routes/admin/managed-providers.js";
@@ -4637,7 +4639,19 @@ export async function buildServer(
     return next();
   });
   app.use("*", relayClientIdentityMiddleware());
-  app.use("*", outboundPrivacyMiddleware(config.runtime.outbound_privacy));
+  const clientPrivacy = await createClientPrivacy(
+    store.config,
+    config.runtime.outbound_privacy,
+    oauthEncKey ?? null,
+  );
+  app.use(
+    "*",
+    outboundPrivacyMiddleware(
+      config.runtime.outbound_privacy,
+      oauthEncKey ?? undefined,
+      clientPrivacy.current,
+    ),
+  );
 
   // Mandatory auth for the OpenAI chat surface (Hono middleware -> HelmError on
   // failure). Includes LiteLLM-compatible chat aliases; Anthropic /v1/messages
@@ -5103,10 +5117,12 @@ export async function buildServer(
     signal: AbortSignal,
     classifyOverrides?: { evalEnabled?: boolean; rulesThreshold?: number },
   ) => {
-    if (config.runtime.outbound_privacy !== "off") {
-      const privacy = outboundPrivacyContext.getStore();
+    const privacy = outboundPrivacyContext.getStore();
+    if (privacy || config.runtime.outbound_privacy !== "off") {
       if (!privacy) throw new OutboundPrivacyError();
-      req = privacy.mask(req);
+      // The ingress already masked provider_raw/native bytes. Only message
+      // content is added by Memory. Never rewrite routing or owner fields.
+      req = { ...req, messages: privacy.mask(req.messages) };
     }
     // Capture which OAuth subscription served this request: the pool's onSelect
     // fires synchronously inside routeRequest (selection + execute's first-chunk
@@ -5676,6 +5692,7 @@ export async function buildServer(
       onOAuthCredentialFailure: markOAuthCredentialFailure,
     });
 
+    registerClientPrivacy(app, clientPrivacy);
     // Admin SPA static hosting (/admin). MUST be mounted AFTER registerAdminApi so
     // the more-specific /admin/api/* routes win (Hono matches in registration
     // order); the static catch-all would otherwise return index.html for them. The
@@ -5725,6 +5742,8 @@ export async function buildServer(
     body: Record<string, unknown>,
     identity: MessagesIdentity,
     signal: AbortSignal,
+    platform?: ReturnType<typeof anthropicPlatform>,
+    clientUserAgent?: string,
   ) => {
     const model = String(body.model ?? "");
     const blocked = createBlockedModelMatcher(identity.caps?.blockedModels);
@@ -5766,6 +5785,17 @@ export async function buildServer(
         { ...body, model: target.providerModel },
         {
           signal,
+          ...(protocol === "anthropic_messages"
+            ? {
+                anthropicIdentityContext: {
+                  owner: [identity.accountId, identity.keyId] as [string, string],
+                  requestId: randomUUID(),
+                  sessionId: null,
+                  platform,
+                  clientUserAgent,
+                },
+              }
+            : {}),
           requestCompatibility: catalog.get(target.alias)?.capabilities.requestCompatibility,
         },
       );
@@ -5818,8 +5848,8 @@ export async function buildServer(
     // SAME process-wide gate as the chat middleware (issue #93): a key's
     // in-flight count spans every surface.
     concurrencyGate,
-    countTokens: (body, identity, signal) =>
-      countNativeTokens("anthropic_messages", body, identity, signal),
+    countTokens: (body, identity, signal, platform, clientUserAgent) =>
+      countNativeTokens("anthropic_messages", body, identity, signal, platform, clientUserAgent),
     auth: {
       resolve: async (credential): Promise<MessagesIdentity | null> => {
         if (credential === null) return null;

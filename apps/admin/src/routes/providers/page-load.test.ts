@@ -32,11 +32,15 @@ describe('providers page load', () => {
       },
     });
 
-    await expect(load({} as Parameters<typeof load>[0])).resolves.toMatchObject({
+    const request = vi.fn();
+    await expect(
+      load({ fetch: request } as unknown as Parameters<typeof load>[0]),
+    ).resolves.toMatchObject({
       configured: true,
       refresh: { state: 'idle' },
     });
     expect(getOAuthOverviewMock).toHaveBeenCalledOnce();
+    expect(getOAuthOverviewMock).toHaveBeenCalledWith(request);
   });
 
   it('returns a renderable cached-page fallback when the overview request fails', async () => {

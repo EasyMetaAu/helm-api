@@ -8,15 +8,17 @@ import { errorText } from '$lib/errors';
 // must never white-screen (DoD). READ-ONLY load; the page mutates a local working
 // copy and PUTs on Save. The lanes fetch is best-effort (its own catch) so a lanes
 // hiccup never blanks the whole settings page.
-export const load: PageLoad = async (): Promise<{
+export const load: PageLoad = async ({
+  fetch,
+}): Promise<{
   settings: RuntimeSettings | null;
   lanes: string[];
   loadError?: string;
 }> => {
   try {
     const [settings, lanes] = await Promise.all([
-      getSettings(),
-      listLanes()
+      getSettings(fetch),
+      listLanes(fetch)
         .then((ls) => ls.map((l) => l.name))
         .catch(() => [] as string[]),
     ]);

@@ -1,4 +1,4 @@
-import { wrapMemoryReminder } from "@helm/core";
+import { createOutboundPrivacy, outboundPrivacyContext, wrapMemoryReminder } from "@helm/core";
 import { describe, expect, it } from "vitest";
 import {
   appendMemoryToAnthropicBody,
@@ -199,4 +199,21 @@ describe("appendMemoryToGeminiBody", () => {
     expect(contents[1]).toBe(modelTurn);
     expect(contents[2]).toEqual({ role: "user", parts: [{ text: REMINDER }] });
   });
+});
+
+it("protects newly appended memory on every native carrier without altering the input", () => {
+  const memory = "Check /Users/somebody/project";
+  const privacy = createOutboundPrivacy("mask");
+  for (const append of [
+    appendMemoryToAnthropicBody,
+    appendMemoryToResponsesBody,
+    appendMemoryToGeminiBody,
+  ]) {
+    const output = outboundPrivacyContext.run(privacy, () => append({}, memory));
+    expect(JSON.stringify(output)).not.toContain("somebody");
+    expect(privacy.restore(output)).toEqual(append({}, memory));
+    expect(() =>
+      outboundPrivacyContext.run(createOutboundPrivacy("block"), () => append({}, memory)),
+    ).toThrow();
+  }
 });

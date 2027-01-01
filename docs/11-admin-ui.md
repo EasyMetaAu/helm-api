@@ -223,6 +223,11 @@ never diverge.
   Observability](07-observability.md) and [06 · Auth, API Keys & Rate
   Limits](06-auth-and-rate-limits.md).
 
+  **Claude Messages privacy** in **Privacy and content recording** has a
+  [separate editor](connection-routing-privacy.md#experimental-text-privacy-off-by-default).
+  Preview a draft on the **Test** tab before saving it independently of other
+  settings.
+
   `RuntimeSettingsSchema` also persists
   `native_protocol_passthrough` (default `true`), but the current page has no
   dedicated editor for that field; API clients performing a full settings PUT

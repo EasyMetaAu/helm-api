@@ -46,7 +46,7 @@
           <a
             data-testid="onboarding-{step.id}"
             data-done={step.done}
-            class="-mx-3 flex h-full min-h-11 items-start gap-3 rounded px-3 py-3 transition-colors hover:bg-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+            class="-mx-3 flex h-full min-h-11 items-start gap-3 rounded px-3 py-3 transition-colors hover:bg-canvas focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
             href={attentionHref(base, step.href)}
             onclick={() => step.id === 'lanes' && onlanes?.()}
           >

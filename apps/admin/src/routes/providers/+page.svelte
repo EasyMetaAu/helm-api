@@ -1558,7 +1558,7 @@
               {#if counts.attention > 0 && filters.status !== 'attention'}
                 <button
                   type="button"
-                  class="inline-flex items-center gap-1.5 text-caption text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+                  class="inline-flex items-center gap-1.5 text-caption text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
                   data-testid="provider-attention-link"
                   onclick={() => setFilters({ status: 'attention' })}
                 >

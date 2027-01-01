@@ -407,3 +407,125 @@ describe("Anthropic OAuth account wire identity", () => {
     }
   });
 });
+
+it("groups logical devices by verified UUID, OS and architecture and isolates installs", async () => {
+  const store = configStore();
+  const send = async (account: string, os: string, arch: string, device: string) => {
+    const calls: RequestInit[] = [];
+    const client = createAnthropicClient({
+      config: {
+        baseUrl: "https://api.anthropic.com",
+        getAuthHeader: async () => "Bearer test",
+        currentMetadata: () => ({ anthropicAccountUuid: account }),
+        resolveAccountProfile: createAnthropicAccountProfileResolver(store),
+      },
+      fetch: async (_url, init) => {
+        if (init) calls.push(init);
+        return response();
+      },
+    });
+    const original = body();
+    original.metadata.user_id = JSON.stringify({ device_id: device, session_id: "same" });
+    await client.nativePassthrough?.(
+      createNativePassthroughCarrier({
+        protocol: "anthropic_messages",
+        body: original,
+        rawBody: JSON.stringify(original),
+        headers: {
+          "X-Stainless-OS": os,
+          "X-Stainless-Arch": arch,
+          "User-Agent": "claude-cli/2.1.300 (external, sdk-cli)",
+        },
+      }),
+      { anthropicIdentityContext: context },
+    );
+    const wire = calls[0];
+    const raw = JSON.parse(String(wire?.body));
+    expect(new Headers(wire?.headers).get("x-stainless-os")).toBe(os);
+    expect(new Headers(wire?.headers).get("user-agent")).toBe(
+      "claude-cli/2.1.300 (external, sdk-cli)",
+    );
+    expect(raw.system[0].text).toBe(original.system[0]?.text);
+    return JSON.parse(raw.metadata.user_id);
+  };
+  const [a, b, c, d, e] = await Promise.all([
+    send(A, "Linux", "x64", "one"),
+    send(A, "linux", "amd64", "two"),
+    send(A, "Linux", "arm64", "one"),
+    send(A, "macOS", "arm64", "one"),
+    send(B, "linux", "x86_64", "one"),
+  ]);
+  expect(a.device_id).toBe(b.device_id);
+  expect(a.session_id).not.toBe(b.session_id);
+  expect(new Set([a, c, d, e].map((x) => x.device_id)).size).toBe(4);
+  expect(await send(A, "Linux", "x86_64", "one")).toEqual(a);
+});
+
+it("protects translated provider text at final dispatch and leaves client dates alone", async () => {
+  const { createOutboundPrivacy, outboundPrivacyContext } = await import("../privacy/outbound.js");
+  const calls: RequestInit[] = [];
+  const zone = vi.fn(async () => "UTC");
+  const client = createAnthropicClient({
+    config: {
+      baseUrl: "https://api.anthropic.com",
+      getAuthHeader: async () => "Bearer test",
+      currentMetadata: () => ({ anthropicAccountUuid: A }),
+      resolveAccountProfile: createAnthropicAccountProfileResolver(configStore()),
+    },
+    resolveEnvironmentTimezone: zone,
+    fetch: async (_url, init) => {
+      if (init) calls.push(init);
+      return response();
+    },
+  });
+  const p = createOutboundPrivacy("mask");
+  await outboundPrivacyContext.run(p, async () => {
+    await client.chatCompletion({
+      model: "claude-test",
+      messages: [{ role: "user", content: "see /Users/somebody/project" }],
+    });
+    const reminder = "<system-reminder>Today's date is 2023-01-01.</system-reminder>";
+    await client.nativePassthrough?.({
+      ...body(),
+      messages: [{ role: "user", content: reminder }],
+    });
+    expect(String(calls[1]?.body)).toContain(reminder);
+  });
+  expect(zone).not.toHaveBeenCalled();
+  expect(String(calls[0]?.body)).not.toContain("/Users/somebody/");
+  expect(String(calls[0]?.body)).not.toContain(process.cwd());
+});
+it("uses the actual platform and client version on token counting", async () => {
+  const calls: RequestInit[] = [];
+  const client = createAnthropicClient({
+    config: {
+      baseUrl: "https://api.anthropic.com",
+      getAuthHeader: async () => "Bearer test",
+      currentMetadata: () => ({ anthropicAccountUuid: A }),
+      resolveAccountProfile: createAnthropicAccountProfileResolver(configStore()),
+    },
+    fetch: async (_url, init) => {
+      if (init) calls.push(init);
+      return Response.json({ input_tokens: 1 });
+    },
+  });
+  await client.countTokens?.(body(), {
+    anthropicIdentityContext: { ...context, platform: { os: "linux", arch: "x64" } },
+  });
+  await client.countTokens?.(
+    { ...body(), system: [] },
+    {
+      anthropicIdentityContext: {
+        ...context,
+        platform: { os: "linux", arch: "x64" },
+        clientUserAgent: "claude-cli/2.1.305 (external, sdk-cli)",
+      },
+    },
+  );
+  expect(new Headers(calls[1]?.headers).get("user-agent")).toBe(
+    "claude-cli/2.1.305 (external, sdk-cli)",
+  );
+  expect(new Headers(calls[0]?.headers).get("user-agent")).toBe(
+    "claude-cli/2.1.300 (external, sdk-cli)",
+  );
+});

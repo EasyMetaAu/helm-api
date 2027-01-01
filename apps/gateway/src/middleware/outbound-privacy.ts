@@ -1,8 +1,10 @@
+import { createHmac, randomBytes } from "node:crypto";
 import {
   createOutboundPrivacy,
   OutboundPrivacyError,
   type OutboundPrivacyMode,
   outboundPrivacyContext,
+  type PrivacyOptions,
 } from "@helm/core";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../app.js";
@@ -63,8 +65,56 @@ async function* decodedBody(
   }
 }
 
-export function outboundPrivacyMiddleware(mode: OutboundPrivacyMode): MiddlewareHandler<AppEnv> {
+// This scope only separates aliases. Authentication and account selection
+// remain in their normal handlers. Missing caller identity gets a one-shot key.
+function aliasScope(headers: Headers, body: unknown, serverKey: Buffer): string | undefined {
+  const credential = headers.get("x-api-key") || headers.get("authorization");
+  if (!credential || !body || typeof body !== "object") return;
+  const meta = (body as Record<string, unknown>).metadata;
+  const raw =
+    meta && typeof meta === "object" ? (meta as Record<string, unknown>).user_id : undefined;
+  let id: unknown;
+  if (typeof raw === "string") {
+    try {
+      id = JSON.parse(raw);
+    } catch {
+      /* Application-defined opaque ID. */
+    }
+  }
+  const fields = id && typeof id === "object" ? (id as Record<string, unknown>) : {};
+  const session =
+    fields.session_id ?? headers.get("x-claude-code-session-id") ?? headers.get("x-session-id");
+  if (typeof session !== "string" || !session) return;
+  return createHmac("sha256", serverKey)
+    .update(
+      JSON.stringify([
+        "privacy.v1",
+        credential,
+        typeof fields.device_id === "string" ? fields.device_id : null,
+        session,
+      ]),
+    )
+    .digest("hex");
+}
+
+export function outboundPrivacyMiddleware(
+  boot: OutboundPrivacyMode,
+  serverKey: Buffer = randomBytes(32),
+  messages?: () => Promise<PrivacyOptions & { mode: OutboundPrivacyMode }>,
+): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
+    let policy: (PrivacyOptions & { mode: OutboundPrivacyMode }) | undefined;
+    if (messages && /^\/(?:v1\/)?messages(?:\/count_tokens)?$/.test(c.req.path)) {
+      try {
+        policy = await messages();
+      } catch {
+        return c.json(
+          { type: "error", error: { type: "api_error", message: "Privacy settings unavailable" } },
+          503,
+        );
+      }
+    }
+    const mode = policy?.mode ?? boot;
     if (
       mode === "off" ||
       (!textPath.test(c.req.path) &&
@@ -80,7 +130,7 @@ export function outboundPrivacyMiddleware(mode: OutboundPrivacyMode): Middleware
             type: "invalid_request_error",
             code: "outbound_privacy_unsupported",
             message:
-              "Outbound privacy supports self-contained text requests up to 1 MiB. Opaque context, media and stateful continuations are not supported.",
+              "Outbound privacy supports self-contained text requests up to 1 MiB. Unsupported signed content, media and stateful continuations are not supported.",
           },
         },
         400,
@@ -92,11 +142,17 @@ export function outboundPrivacyMiddleware(mode: OutboundPrivacyMode): Middleware
       c.req.header("x-codex-turn-state")
     )
       return reject();
-    const privacy = createOutboundPrivacy(mode);
+    let privacy: ReturnType<typeof createOutboundPrivacy>;
     try {
       const value: unknown = JSON.parse(
         await boundedBody(c.req.raw.body, c.get("request_timeout")?.signal ?? c.req.raw.signal),
       );
+      privacy = createOutboundPrivacy(mode, {
+        contacts: policy?.contacts,
+        projects: policy?.projects,
+        terms: policy?.terms,
+        scope: aliasScope(c.req.raw.headers, value, serverKey),
+      });
       const masked = privacy.mask(value);
       const headers = new Headers(c.req.raw.headers);
       headers.delete("content-length");
@@ -108,6 +164,12 @@ export function outboundPrivacyMiddleware(mode: OutboundPrivacyMode): Middleware
     // Includes classification and memory admission. The route masks again after
     // memory injection, using this same request's restoration authority.
     await outboundPrivacyContext.run(privacy, next);
+    if (privacy.count() > 0) {
+      c.get("logger")?.log("info", "privacy.masked", {
+        trace_id: c.get("trace_id"),
+        categories: privacy.categories(),
+      });
+    }
     if (!c.res.body) return;
     const headers = new Headers(c.res.headers);
     headers.delete("content-length");

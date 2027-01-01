@@ -227,7 +227,9 @@ it.each([true, false])(
     await fireEvent.click(screen.getByRole('button', { name: 'Test' }));
     expect(screen.getByRole('dialog').textContent).toContain('Selected key');
     await fireEvent.click(screen.getByRole('button', { name: 'Run test' }));
-    await screen.findByText(ok ? 'OK' : /insufficient_quota/);
+    const output = await screen.findByText(ok ? 'OK' : /insufficient_quota/);
+    expect(output.closest('form')).toHaveClass('[overflow-wrap:anywhere]');
+    if (!ok) expect(output).toHaveAttribute('role', 'alert');
     expect(fetchMock).toHaveBeenCalledWith(
       '/admin/api/api-key-pools/openai/accounts/selected/test',
       expect.objectContaining({ method: 'POST', body: JSON.stringify({ model: 'm' }) }),

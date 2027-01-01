@@ -270,7 +270,7 @@
                     bind:value={thresholdText}
                     oninput={() => (saved = false)}
                     class="input-sm w-28"
-                    class:border-red-300={!thresholdValid}
+                    class:border-danger={!thresholdValid}
                     aria-invalid={!thresholdValid}
                   />
                   {#if !thresholdValid}

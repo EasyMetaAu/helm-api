@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { errorText } from '$lib/errors';
-  import { Modal, Checkbox, Select } from '@helm/ui';
+  import { Modal, Checkbox, Segmented, Select } from '@helm/ui';
   import { PROXY_TYPE_OPTIONS } from '$lib/select-options';
   import { accountPrivacy, displayAccount } from '$lib/account-privacy';
   import { tooltip } from '$lib/tooltip';
@@ -344,7 +344,9 @@
         <h2 class="section-header">{$t('Manage account')}</h2>
         <p class="field-help">
           {providerName} ·
-          <code class="font-mono">{displayAccount($accountPrivacy, providerId, account)}</code>
+          <code class="font-mono [overflow-wrap:anywhere]"
+            >{displayAccount($accountPrivacy, providerId, account)}</code
+          >
         </p>
       </div>
       <button
@@ -413,9 +415,9 @@
 
 <!-- Each tab's Save (and its Saved / Clear / Pull companions) lives in the fixed footer. -->
 {#snippet footer()}
-  <div class="flex items-center justify-end gap-2">
+  <div class="flex flex-wrap items-center justify-end gap-2">
     {#if section === 'timezone'}
-      <button type="button" class="btn-primary-sm" disabled={timezoneBusy} onclick={saveTimezone}
+      <button type="button" class="btn-primary" disabled={timezoneBusy} onclick={saveTimezone}
         >{timezoneBusy ? $t('Saving…') : $t('Save')}</button
       >
       {#if timezoneSaved}<span class="badge-ok" role="status">{$t('Saved')}</span>{/if}
@@ -433,7 +435,7 @@
         {#if modelsSaved}
           <span class="badge-ok" role="status">{$t('Saved')}</span>
         {/if}
-        <button type="button" class="btn-primary-sm" disabled={modelsSaving} onclick={saveModels}
+        <button type="button" class="btn-primary" disabled={modelsSaving} onclick={saveModels}
           >{modelsSaving ? $t('Saving…') : $t('Save')}</button
         >
       {/if}
@@ -450,7 +452,7 @@
         {#if proxySaved}
           <span class="badge-ok" role="status">{$t('Saved')}</span>
         {/if}
-        <button type="button" class="btn-primary-sm" disabled={proxySaving} onclick={saveProxy}
+        <button type="button" class="btn-primary" disabled={proxySaving} onclick={saveProxy}
           >{proxySaving ? $t('Saving…') : $t('Save')}</button
         >
       {/if}
@@ -458,7 +460,7 @@
       {#if scheduleSaved}
         <span class="badge-ok" role="status">{$t('Saved')}</span>
       {/if}
-      <button type="button" class="btn-primary-sm" disabled={scheduleSaving} onclick={saveSchedule}
+      <button type="button" class="btn-primary" disabled={scheduleSaving} onclick={saveSchedule}
         >{scheduleSaving ? $t('Saving…') : $t('Save')}</button
       >
     {/if}
@@ -507,6 +509,13 @@
             'Only verified client environment fields are converted. Business times and generated responses stay unchanged.',
           )}
         </p>
+        {#if providerId === 'anthropic'}
+          <p class="field-help">
+            {$t(
+              'When Messages privacy is active, Helm keeps the client date instead of applying this time zone.',
+            )}
+          </p>
+        {/if}
       </div>
     {:else if section === 'models'}
       <div class="flex flex-col gap-3">
@@ -515,49 +524,27 @@
         {:else if modelsLoading}
           <p class="text-body text-ink-muted">{$t('Loading models…')}</p>
         {:else}
-          <fieldset class="flex flex-col gap-2">
-            <legend class="field-label">{$t('Model selection')}</legend>
-            <label
-              class="flex cursor-pointer items-start gap-2 rounded-md border border-border-frame px-3 py-2"
-            >
-              <input
-                type="radio"
-                name="models-mode"
-                value="auto"
-                class="mt-0.5 h-4 w-4"
-                bind:group={modelsMode}
-                onchange={() => (modelsSaved = false)}
-              />
-              <span class="min-w-0">
-                <span class="block text-body font-medium text-ink-body">{$t('Automatic')}</span>
-                <span class="field-help">
-                  {$t(
+          <div class="field items-start">
+            <span class="field-label">{$t('Model selection')}</span>
+            <Segmented
+              label={$t('Model selection')}
+              bind:value={modelsMode}
+              options={[
+                { value: 'auto', label: $t('Automatic') },
+                { value: 'manual', label: $t('Manual') },
+              ]}
+              onchange={() => (modelsSaved = false)}
+            />
+            <p class="field-help">
+              {modelsMode === 'auto'
+                ? $t(
                     'Always use this account’s remote model catalog and include newly available models automatically.',
-                  )}
-                </span>
-              </span>
-            </label>
-            <label
-              class="flex cursor-pointer items-start gap-2 rounded-md border border-border-frame px-3 py-2"
-            >
-              <input
-                type="radio"
-                name="models-mode"
-                value="manual"
-                class="mt-0.5 h-4 w-4"
-                bind:group={modelsMode}
-                onchange={() => (modelsSaved = false)}
-              />
-              <span class="min-w-0">
-                <span class="block text-body font-medium text-ink-body">{$t('Manual')}</span>
-                <span class="field-help">
-                  {$t(
+                  )
+                : $t(
                     'Use an explicit model list. New remote models are not added until you choose them.',
                   )}
-                </span>
-              </span>
-            </label>
-          </fieldset>
+            </p>
+          </div>
 
           {#if modelsMode === 'auto'}
             <div class="flex flex-col gap-2">
@@ -567,7 +554,9 @@
               {#if suggestions.length > 0}
                 <div class="flex flex-wrap gap-1.5">
                   {#each suggestions as model (model)}
-                    <span class="badge-neutral font-mono text-[10px]">{model}</span>
+                    <span class="badge-neutral max-w-full font-mono [overflow-wrap:anywhere]"
+                      >{model}</span
+                    >
                   {/each}
                 </div>
               {:else}
@@ -583,7 +572,7 @@
             <div class="flex flex-col gap-0.5">
               {#each models as _model, i (i)}
                 <div
-                  class="-mx-2 flex items-center gap-2 rounded-md px-2 py-1 transition-colors hover:bg-surface-300"
+                  class="-mx-2 flex items-center gap-2 rounded-control px-2 py-1 transition-colors hover:bg-surface-300"
                 >
                   <input
                     type="text"

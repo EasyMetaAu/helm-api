@@ -243,9 +243,13 @@
 {/if}
 
 {#if unavailableRevealKey}
-  <Modal closeLabel={$t('Close')} label={$t('Full key unavailable')} onclose={() => (unavailableRevealKey = null)}>
+  <Modal
+    closeLabel={$t('Close')}
+    label={$t('Full key unavailable')}
+    onclose={() => (unavailableRevealKey = null)}
+  >
     <h2 class="section-header">{$t('Full key unavailable')}</h2>
-    <p class="mt-2 text-body text-amber-800">
+    <p class="mt-2 text-body text-warning-fg">
       {$t(
         'This key was created before full-key recovery was enabled. Helm only stored a hash, so the old full value cannot be reconstructed.',
       )}
@@ -269,7 +273,7 @@
 {#if revealedKey && revealMode === 'reveal'}
   <Modal closeLabel={$t('Close')} label={$t('Full API key')} onclose={() => (revealedKey = null)}>
     <h2 class="section-header">{$t('Full API key')}</h2>
-    <p class="mt-2 text-body text-amber-800">
+    <p class="mt-2 text-body text-warning-fg">
       {$t('This value grants access as')}
       <code class="font-mono">{revealedKey.prefix}</code>{$t('. Keep it private.')}
     </p>
@@ -300,7 +304,11 @@
 {/if}
 
 {#if revealedKey && revealMode === 'share'}
-  <Modal closeLabel={$t('Close')} label={$t('Share with a teammate')} onclose={() => (revealedKey = null)}>
+  <Modal
+    closeLabel={$t('Close')}
+    label={$t('Share with a teammate')}
+    onclose={() => (revealedKey = null)}
+  >
     <h2 class="section-header">{$t('Share with a teammate')}</h2>
     <p class="mt-2 text-body text-ink-muted">
       {$t(
@@ -326,13 +334,14 @@
 {/if}
 
 {#if confirmingRotate}
-  <Modal closeLabel={$t('Close')}
+  <Modal
+    closeLabel={$t('Close')}
     label={$t('Rotate key')}
     onclose={() => (confirmingRotate = null)}
     dismissible={rotating !== confirmingRotate}
   >
     <h2 class="section-header">{$t('Rotate key')}</h2>
-    <p class="mt-2 text-body text-amber-800">
+    <p class="mt-2 text-body text-warning-fg">
       {$t('Rotate key')}
       <code class="font-mono">{confirmingRotatePrefix}</code>{$t(
         '? The current value stops working immediately. Key id, name, caps, and request history stay in place.',
@@ -357,17 +366,18 @@
 {/if}
 
 {#if rotatedKey}
-  <Modal closeLabel={$t('Close')}
+  <Modal
+    closeLabel={$t('Close')}
     label={$t('Replacement key created')}
     onclose={() => (rotatedKey = null)}
     dismissible={false}
   >
     <h2 class="section-header">{$t('Replacement key created')}</h2>
-    <p class="mt-2 text-body text-amber-800">
+    <p class="mt-2 text-body text-warning-fg">
       {$t('Copy this new API key. It replaces the previous value for the same key.')}
     </p>
     {#if rotatedKey.recoverable === false}
-      <p class="mt-1 text-body text-amber-800">
+      <p class="mt-1 text-body text-warning-fg">
         {$t('Key reveal encryption is not configured, so this value cannot be recovered later.')}
       </p>
     {/if}
@@ -393,13 +403,14 @@
 {/if}
 
 {#if confirmingRevoke}
-  <Modal closeLabel={$t('Close')}
+  <Modal
+    closeLabel={$t('Close')}
     label={$t('Confirm revoke')}
     onclose={() => (confirmingRevoke = null)}
     dismissible={revoking !== confirmingRevoke}
   >
     <h2 class="section-header">{$t('Confirm revoke')}</h2>
-    <p class="mt-2 text-body text-amber-800">
+    <p class="mt-2 text-body text-warning-fg">
       {$t('Revoke key')}
       <code class="font-mono">{confirmingPrefix}</code>{$t(
         '? This cannot be undone. Use Disable for a temporary pause.',
@@ -424,13 +435,14 @@
 {/if}
 
 {#if confirmingDelete}
-  <Modal closeLabel={$t('Close')}
+  <Modal
+    closeLabel={$t('Close')}
     label={$t('Confirm delete')}
     onclose={() => (confirmingDelete = null)}
     dismissible={deleting !== confirmingDelete}
   >
     <h2 class="section-header">{$t('Confirm delete')}</h2>
-    <p class="mt-2 text-body text-amber-800">
+    <p class="mt-2 text-body text-warning-fg">
       {$t('Delete key')}
       <code class="font-mono">{confirmingDeletePrefix}</code>{$t(
         '? This permanently removes the revoked key. Past request logs keep an anonymized reference.',

@@ -126,3 +126,194 @@ describe("request-scoped reversible outbound privacy", () => {
     expect(out).toEqual(["not even SSE"]);
   });
 });
+
+describe("environment privacy", () => {
+  const options = { scope: "scope-one", contacts: true, terms: ["ProjectOrchid"] };
+  const home = "/Users/小明/Projects/ProjectOrchid";
+  it("preserves OS path syntax and scopes stable aliases without a shared restoration table", () => {
+    const one = createOutboundPrivacy("mask", options);
+    const input = {
+      system: home,
+      messages: [{ content: "cwd: " + home }],
+      input: { cwd: home, command: "cd " + home },
+    };
+    const out = one.mask(input);
+    expect(out.system).toMatch(/^\/Users\/[a-z0-9]+\/Projects\/[a-z0-9]+$/);
+    expect(out.system).not.toContain("小明");
+    expect(out.input.cwd).toBe(out.system);
+    expect(one.mask(out)).toEqual(out);
+    expect(one.restore(out)).toEqual(input);
+    const same = createOutboundPrivacy("mask", options);
+    expect(same.restore(out)).toEqual(out);
+    expect(same.mask(input)).toEqual(out);
+    const other = createOutboundPrivacy("mask", { ...options, scope: "different" });
+    expect(other.mask(input).system).not.toBe(out.system);
+    expect(other.restore(out)).toEqual(out);
+  });
+  it.each([
+    ["/home/alice/a", "alice"],
+    ["C:\\Users\\Ada Lee", "Ada Lee"],
+    ["+12025550171", "2025550171"],
+    ["file:///Users/小明/资料", "小明"],
+    ["C:\\Users\\Ada Lee\\Desktop", "Ada Lee"],
+    [JSON.stringify({ path: "C:\\Users\\Ada Lee\\src" }), "Ada Lee"],
+    ["/mnt/c/Users/dan/work", "dan"],
+    ["/Users/Ada Lee/project", "Ada Lee"],
+    ["User: alice\nHostname: desk-mac", "alice"],
+    ["ssh alice@desk-mac", "desk-mac"],
+    ["password=opaque-pass;", "opaque-pass"],
+    ["x@example.org +1-202-555-0171", "example.org"],
+    ["+86 13800138000", "13800138000"],
+  ])("round-trips %s", (text, privatePart) => {
+    const p = createOutboundPrivacy("mask", options);
+    const out = p.mask(text);
+    expect(out).not.toContain(privatePart);
+    expect(p.restore(out)).toBe(text);
+  });
+  it("does not change identifiers, expand remote image links or touch ordinary code", () => {
+    const p = createOutboundPrivacy("mask", options);
+    const alias = p.mask("/home/alice/project").split("/")[2];
+    const link = "![test](https://example.org/" + alias + ")";
+    expect(p.restore({ text: link })).toEqual({ text: link });
+    expect(p.mask("const alice = '/Users/Shared/file'; https://test.dev/home/alice")).toBe(
+      "const alice = '/Users/Shared/file'; https://test.dev/home/alice",
+    );
+    expect(() => p.mask({ model: home })).toThrow();
+    expect(() => createOutboundPrivacy("block").mask(home)).toThrow();
+  });
+  it("preserves clean thinking, rejects sensitive sealed text and re-masks a signed turn's tool arguments", () => {
+    const p = createOutboundPrivacy("mask", options);
+    const signed = { type: "thinking", thinking: "public", signature: "opaque-signature" };
+    const answer = {
+      role: "assistant",
+      content: [signed, { type: "tool_use", id: "call_1", input: { path: home } }],
+    };
+    const out = p.mask({ messages: [answer] });
+    expect(out.messages[0]?.content[0]).toEqual(signed);
+    expect(JSON.stringify(out)).not.toContain("小明");
+    expect(createOutboundPrivacy("mask", options).mask(p.restore(out))).toEqual(out);
+    expect(() => p.mask({ ...signed, thinking: home })).toThrow();
+  });
+  it("restores fragmented tool JSON on its own channel and leaves streamed external addresses masked", async () => {
+    const p = createOutboundPrivacy("mask", options);
+    const path = p.mask(home);
+    const args = JSON.stringify({ path });
+    const link = "![img](https://example.com" + path + ")";
+    async function* chunks() {
+      for (let i = 0; i < Math.max(link.length, args.length); i++) {
+        for (const [index, s] of [args, link].entries()) {
+          if (s[i])
+            yield "data: " +
+              JSON.stringify({
+                type: "content_block_delta",
+                index,
+                delta: index
+                  ? { type: "text_delta", text: s[i] }
+                  : { type: "input_json_delta", partial_json: s[i] },
+              }) +
+              "\n\n";
+        }
+      }
+    }
+    const received = ["", ""];
+    for await (const part of p.restoreStream(chunks())) {
+      const event = JSON.parse(part.slice(6));
+      received[event.index] += event.delta.text ?? event.delta.partial_json;
+    }
+    expect(JSON.parse(received[0] ?? "")).toEqual({ path: home });
+    expect(received[1]).toBe(link);
+  });
+});
+
+it("does not swallow a plain final z or restore aliases in long remote URLs", async () => {
+  const p = createOutboundPrivacy("mask");
+  const a = p.mask("/home/rin/work");
+  const url = "https://test.example/" + "a".repeat(700) + a;
+  expect(p.restore(url)).toBe(url);
+  async function* chunks() {
+    for (const s of [url.slice(0, 27), url.slice(27, 680), url.slice(680), " quiz"]) {
+      yield "data: " +
+        JSON.stringify({
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "text_delta", text: s },
+        }) +
+        "\n\n";
+    }
+    yield 'data: {"type":"content_block_stop","index":0}\n\n';
+    yield 'data: {"type":"message_stop"}\n\n';
+  }
+  let result = "";
+  for await (const part of p.restoreStream(chunks()))
+    result += JSON.parse(part.slice(6)).delta?.text ?? "";
+  expect(result).toBe(url + " quiz");
+});
+it("never rewrites account assertions or double masks nested labels", () => {
+  const p = createOutboundPrivacy("mask", { terms: ["uuid"], contacts: true });
+  expect(() => p.mask({ metadata: { user_id: JSON.stringify({ account_uuid: "a" }) } })).toThrow();
+  for (const text of [
+    "user: /Users/alice/project",
+    "USERNAME=/home/alice",
+    "ssh alice@desk.example",
+  ]) {
+    const out = p.mask(text);
+    expect(p.mask(out)).toBe(out);
+    expect(p.restore(out)).toBe(text);
+  }
+  expect(p.mask("user: please read README")).toBe("user: please read README");
+});
+
+it("masks declared environment zones while preserving dates, calendar text and shell commands", () => {
+  const p = createOutboundPrivacy("mask");
+  const data = {
+    system: " - Timezone: America/Los_Angeles\nLocal time zone: Asia/Shanghai\nTZ=Etc/GMT+4",
+    content:
+      "<environment_context>\n<current_date>2027-01-01</current_date>\n<timezone>Asia/Shanghai</timezone>\n</environment_context>",
+    user: "Schedule for 10:00 Asia/Shanghai. Run TZ=Europe/Paris date",
+  };
+  const masked = p.mask(data);
+  expect(masked.system).not.toMatch(/America|Shanghai|Etc/);
+  expect(masked.content).not.toContain("Asia/Shanghai");
+  expect(masked.content).toContain("2027-01-01");
+  expect(masked.user).toBe(data.user);
+  expect(p.mask(masked)).toEqual(masked);
+  expect(p.restore(masked)).toEqual(data);
+  expect(p.categories()).toEqual({ timezone: 3 });
+  expect(() => createOutboundPrivacy("block").mask(data)).toThrow();
+});
+it("preserves signed reasoning containing an alias from the previous turn", () => {
+  const options = { scope: "signed-scope" };
+  const old = createOutboundPrivacy("mask", options).mask("inspect /home/someone/src");
+  const seal = { type: "thinking", signature: "sig", thinking: old };
+  expect(createOutboundPrivacy("mask", options).mask(seal)).toEqual(seal);
+});
+
+it("keeps aliases out of relative image requests including fragmented HTML attributes", async () => {
+  const p = createOutboundPrivacy("mask");
+  const path = p.mask("/home/alice/x");
+  const img = '<img src="' + path + '">';
+  expect(p.restore(img)).toEqual(img);
+  expect(p.restore("![test](" + path + ")")).toEqual("![test](" + path + ")");
+  async function* fragments() {
+    for (const text of img)
+      yield "data: " +
+        JSON.stringify({
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "text_delta", text },
+        }) +
+        "\n\n";
+  }
+  let out = "";
+  for await (const chunk of p.restoreStream(fragments()))
+    out += JSON.parse(chunk.slice(6)).delta.text;
+  expect(out).toBe(img);
+});
+it("does not exempt credentials just because they look like an alias", () => {
+  const token = "zqhp" + "a".repeat(24) + "q";
+  expect(() => createOutboundPrivacy("block").mask({ password: token })).toThrow();
+  const p = createOutboundPrivacy("mask");
+  const result = p.mask({ password: token });
+  expect(result.password).not.toBe(token);
+  expect(p.restore(result).password).toBe(token);
+});

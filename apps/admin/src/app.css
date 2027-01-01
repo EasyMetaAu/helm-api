@@ -33,6 +33,6 @@
   /* A permission a key has (not a restriction on it): muted text, an outline, no fill, so the
      filled `.badge-neutral` tags next to it are the ones that catch the eye. */
   .badge-quiet {
-    @apply inline-flex items-center rounded border border-slate-200 px-2 py-0.5 text-xs font-medium text-ink-muted;
+    @apply inline-flex items-center rounded border border-border-frame px-2 py-0.5 text-caption font-medium text-ink-muted;
   }
 }

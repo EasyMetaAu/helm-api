@@ -119,7 +119,7 @@
 {/snippet}
 
 {#snippet footer()}
-  <div class="flex justify-end gap-2">
+  <div class="flex flex-wrap justify-end gap-2">
     {#if running}
       <button type="button" class="btn-secondary" onclick={stop}>{$t('Stop')}</button>
     {:else}
@@ -132,17 +132,25 @@
 {/snippet}
 
 <!-- The reply grows the dialog body, the ONE scroll area; the title and buttons stay put. -->
-<Modal closeLabel={$t('Close')} label={$t('Test connection')} onclose={close} dismissible={!running} fit {header} {footer}>
+<Modal
+  closeLabel={$t('Close')}
+  label={$t('Test connection')}
+  onclose={close}
+  dismissible={!running}
+  fit
+  {header}
+  {footer}
+>
   <div class="flex flex-col gap-3">
     <!-- Which account is under test (read-only context). -->
-    <div class="flex items-baseline gap-4 text-body">
+    <div class="flex flex-wrap items-baseline gap-x-4 gap-y-2 text-body">
       <div class="flex flex-col gap-1">
         <span class="field-label">{$t('Provider')}</span>
         <span class="text-ink-body">{providerName}</span>
       </div>
       <div class="flex flex-col gap-1">
         <span class="field-label">{$t('Account')}</span>
-        <code class="font-mono text-caption text-ink-strong"
+        <code class="font-mono text-caption text-ink-strong [overflow-wrap:anywhere]"
           >{displayAccount($accountPrivacy, provider, account)}</code
         >
       </div>
@@ -185,7 +193,7 @@
 
     <!-- Result: status pill + latency + live char count, then the streamed reply. -->
     <div class="flex flex-col gap-1">
-      <div class="flex items-center justify-between text-caption">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-caption">
         <span class="flex items-center gap-2">
           {#if status === 'idle'}
             <span class="text-ink-muted">{$t('Ready')}</span>

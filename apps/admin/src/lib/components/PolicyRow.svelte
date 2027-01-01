@@ -178,7 +178,7 @@
     >
     <button
       type="button"
-      class="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 fine:min-h-8"
+      class="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand fine:min-h-8"
       aria-expanded={expanded}
       aria-controls={bodyId}
       data-testid="policy-toggle"

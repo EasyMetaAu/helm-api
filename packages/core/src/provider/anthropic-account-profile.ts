@@ -18,16 +18,78 @@ const AccountProfileSchema = z.object({
   clientVersion: VersionSchema,
 });
 export type AnthropicAccountProfile = z.infer<typeof AccountProfileSchema>;
+const PlatformSchema = z.object({
+  os: z.enum([
+    "linux",
+    "macos",
+    "windows",
+    "freebsd",
+    "openbsd",
+    "android",
+    "ios",
+    "aix",
+    "sunos",
+    "netbsd",
+  ]),
+  arch: z.enum([
+    "arm64",
+    "x64",
+    "arm",
+    "x86",
+    "ppc64",
+    "s390x",
+    "riscv64",
+    "mips",
+    "mipsel",
+    "loong64",
+  ]),
+});
+type Platform = z.infer<typeof PlatformSchema>;
+
+// SDK labels are advisory. Never use them as credentials or create unbounded store keys.
+export function anthropicPlatform(os?: string | null, arch?: string | null): Platform | undefined {
+  const system = os?.trim().toLowerCase();
+  const cpu = arch?.trim().toLowerCase();
+  const result = PlatformSchema.safeParse({
+    os: system === "darwin" ? "macos" : system === "win32" ? "windows" : system,
+    arch:
+      cpu === "aarch64"
+        ? "arm64"
+        : cpu === "amd64" || cpu === "x86_64"
+          ? "x64"
+          : cpu === "ia32" || cpu === "i386" || cpu === "i686"
+            ? "x86"
+            : cpu,
+  });
+  return result.success ? result.data : undefined;
+}
+
+export function anthropicSourcePlatform(input: NativePassthroughInput) {
+  return anthropicPlatform(header(input, "x-stainless-os"), header(input, "x-stainless-arch"));
+}
+
+// Count requests carry no native carrier. Accept the conventional CLI
+// declaration only, never arbitrary client headers or comments in its place.
+const ClientUserAgentSchema = z
+  .string()
+  .max(96)
+  .regex(/^claude-cli\/\d{1,6}\.\d{1,6}\.\d{1,6} \(external, [a-z][a-z0-9_-]{0,31}\)$/);
+export function anthropicClientUserAgent(value?: string) {
+  return ClientUserAgentSchema.safeParse(value).data;
+}
 export const AnthropicIdentityContextSchema = z.object({
   owner: z.tuple([z.string().min(1), z.string().min(1)]),
   requestId: z.string().min(1),
   sessionId: z.string().nullable(),
   clientVersion: z.string().nullable().optional(),
+  platform: PlatformSchema.optional(),
+  clientUserAgent: ClientUserAgentSchema.optional(),
 });
 export type AnthropicIdentityContext = z.infer<typeof AnthropicIdentityContextSchema>;
 export type AnthropicAccountProfileResolver = (
   accountUuid: string,
   offeredVersion: string | null,
+  platform?: Platform,
 ) => Promise<AnthropicAccountProfile>;
 
 function latestVersion(versions: readonly (string | null | undefined)[]): string {
@@ -49,18 +111,23 @@ export function createAnthropicAccountProfileResolver(
   config: ConfigStore | undefined,
   initialDeviceId?: string,
 ): AnthropicAccountProfileResolver {
-  return async (accountUuid, offeredVersion) => {
+  return async (accountUuid, offeredVersion, platform) => {
     const uuid = AnthropicAccountUuidSchema.parse(accountUuid);
     if (!config?.compareAndSet)
       throw new Error("Anthropic account profile requires atomic storage");
-    const key = `oauth.anthropic_client_profile.v1.${uuid}`;
+    // A v1 record has no platform evidence. Preserve it for unclassified callers;
+    // the first classified client must not claim it on behalf of other installations.
+    const group = platform === undefined ? undefined : PlatformSchema.parse(platform);
+    const key = group
+      ? `oauth.anthropic_client_profile.v2.${uuid}.${group.os}.${group.arch}`
+      : `oauth.anthropic_client_profile.v1.${uuid}`;
     for (let attempt = 0; attempt < 8; attempt++) {
       const previous = await config.get(key);
       const stored = previous === null ? null : AccountProfileSchema.parse(JSON.parse(previous));
       const clientVersion = latestVersion([stored?.clientVersion, offeredVersion]);
       if (stored?.clientVersion === clientVersion) return stored;
       let deviceId = stored?.deviceId;
-      if (deviceId === undefined && initialDeviceId !== undefined) {
+      if (!group && deviceId === undefined && initialDeviceId !== undefined) {
         const seed = DeviceIdSchema.parse(initialDeviceId);
         // A renamed/replaced account can reuse a legacy label. Claim its old
         // device for one verified UUID so another account cannot inherit it.
@@ -151,6 +218,8 @@ export function applyAnthropicAccountProfile(
   const original = source ?? body;
   const client = identity(original);
   const meta = record(original.metadata);
+  const platform = anthropicSourcePlatform(input) ?? context?.platform;
+  const installation = platform && typeof client?.device_id === "string" ? client.device_id : null;
   const candidates = [
     client?.session_id,
     ...SESSION_HEADERS.map((name) => header(input, name)),
@@ -163,7 +232,13 @@ export function applyAnthropicAccountProfile(
   const requestId = context?.requestId ?? fallbackRequestId;
   const sessionKey = session ?? requestId;
   const scopedId = (kind: string, id: unknown): string => {
-    const namespace = JSON.stringify([accountUuid, context?.owner ?? [], kind, id]);
+    const namespace = JSON.stringify([
+      accountUuid,
+      context?.owner ?? [],
+      ...(installation ? [installation] : []),
+      kind,
+      id,
+    ]);
     const bytes = createHash("sha256")
       .update(profile.deviceId)
       .update(namespace)
@@ -176,7 +251,7 @@ export function applyAnthropicAccountProfile(
   };
   const sessionId = scopedId("session", sessionKey);
   const rewriteBilling = (text: string): string =>
-    text.startsWith("x-anthropic-billing-header:")
+    !platform && text.startsWith("x-anthropic-billing-header:")
       ? text
           .replace(
             BILLING_VERSION,
@@ -210,8 +285,7 @@ export function applyAnthropicAccountProfile(
   // copied so concurrent account attempts never overwrite the caller's values.
   appendMutationList(input.mutations, "body_shims_applied", [
     "anthropic_account_identity",
-    "anthropic_client_version",
-    "anthropic_client_entrypoint",
+    ...(platform ? [] : ["anthropic_client_version", "anthropic_client_entrypoint"]),
   ]);
   const headers = { ...input.headers };
   for (const [key, value] of Object.entries(headers)) {
@@ -231,7 +305,7 @@ export function applyAnthropicAccountProfile(
       (lower === "x-client-request-id" || lower === "x-request-id")
     ) {
       headers[key] = scopedId("request", [requestId, value]);
-    } else if (lower === "user-agent" && typeof value === "string") {
+    } else if (!platform && lower === "user-agent" && typeof value === "string") {
       headers[key] = updateAnthropicUserAgent(value, profile.clientVersion);
     }
     if (headers[key] !== value) appendMutationList(input.mutations, "headers_overwritten", [lower]);

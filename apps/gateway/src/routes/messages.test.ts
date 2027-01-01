@@ -342,13 +342,27 @@ describe("POST /v1/messages (Anthropic inbound)", () => {
 
     const res = await app.request("/v1/messages/count_tokens", {
       method: "POST",
-      headers: AUTH,
+      headers: {
+        ...AUTH,
+        "X-Stainless-OS": "Darwin",
+        "X-Stainless-Arch": "aarch64",
+        "User-Agent": "claude-cli/2.1.305 (external, sdk-cli)",
+      },
       body: JSON.stringify(REQ_BODY),
     });
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ input_tokens: 42 });
-    expect(countTokens).toHaveBeenCalledWith(REQ_BODY, IDENTITY, expect.any(AbortSignal));
+    expect(countTokens).toHaveBeenCalledWith(
+      REQ_BODY,
+      IDENTITY,
+      expect.any(AbortSignal),
+      {
+        os: "macos",
+        arch: "arm64",
+      },
+      "claude-cli/2.1.305 (external, sdk-cli)",
+    );
     expect(harness.order).toEqual(["auth"]);
     expect(harness.order).not.toContain("route");
   });
