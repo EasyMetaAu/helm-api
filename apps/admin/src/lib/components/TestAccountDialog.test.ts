@@ -24,9 +24,7 @@ function setup() {
 
 describe('TestAccountDialog', () => {
   beforeEach(() => {
-    stream.events = [
-      { type: 'error', error: `codex responses stream error: ${'x'.repeat(200)}` },
-    ];
+    stream.events = [{ type: 'error', error: `codex responses stream error: ${'x'.repeat(200)}` }];
   });
 
   it('wraps long upstream errors inside the modal', async () => {
@@ -47,15 +45,18 @@ describe('TestAccountDialog', () => {
     expect(footer).toContainElement(screen.getByRole('button', { name: 'Run test' }));
     expect(within(footer).getByRole('button', { name: 'Close' })).toBeInTheDocument();
     expect(body).toContainElement(screen.getByTestId('test-response'));
+    expect(within(body).getByText('account@example.com')).toHaveClass('[overflow-wrap:anywhere]');
     expect(body.className).toContain('overflow-y-auto');
     // The reply grows the one scroll area; it never gets a scrollbar of its own.
-    expect(body.querySelectorAll('.overflow-auto, .overflow-y-auto, [class*="max-h-"]')).toHaveLength(
-      0,
-    );
+    expect(
+      body.querySelectorAll('.overflow-auto, .overflow-y-auto, [class*="max-h-"]'),
+    ).toHaveLength(0);
   });
 
   it('shows the verbatim upstream payload in a raw Disclosure, not a bare <details>', async () => {
-    stream.events = [{ type: 'error', error: 'rate limited', upstreamStatus: 429, providerRaw: { code: 'x' } }];
+    stream.events = [
+      { type: 'error', error: 'rate limited', upstreamStatus: 429, providerRaw: { code: 'x' } },
+    ];
     setup();
     await fireEvent.click(screen.getByRole('button', { name: 'Run test' }));
     const fold = await screen.findByTestId('test-error-detail');

@@ -332,7 +332,7 @@
     <div class="flex items-center justify-between gap-3">
       {#if deviceStatus === 'waiting'}
         <span class="inline-flex items-center gap-2 text-caption text-ink-muted" role="status">
-          <span class="h-2 w-2 animate-pulse rounded-full bg-blue-500"></span>
+          <span class="h-2 w-2 animate-pulse rounded-full bg-info"></span>
           {$t('Waiting for authorization…')}
         </span>
         <button type="button" class="btn-secondary" onclick={close}>{$t('Cancel')}</button>
@@ -386,10 +386,7 @@
         </label>
 
         {#if isXai}
-          <p
-            class="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-caption leading-relaxed text-amber-900"
-            role="note"
-          >
+          <p class="alert-warn px-3 py-2 text-caption leading-relaxed" role="note">
             {$t(
               'Experimental: use only with your own subscription. xAI does not publish a third-party OAuth contract for this flow.',
             )}
@@ -517,7 +514,7 @@
       </li>
     </ol>
     <a
-      class="mt-1 inline-block text-caption text-blue-600 hover:underline"
+      class="mt-1 inline-block text-caption link-inline"
       href={authorizeUrl}
       target="_blank"
       rel="noopener noreferrer"
@@ -547,7 +544,7 @@
   {:else}
     <p class="text-body text-ink-body">
       {$t('Enter this code at')}
-      <a class="text-blue-600 hover:underline" href={verificationUri} target="_blank" rel="noopener"
+      <a class="link-inline" href={verificationUri} target="_blank" rel="noopener"
         >{verificationUri}</a
       >:
     </p>

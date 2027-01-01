@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ClientPrivacy from './ClientPrivacy.svelte';
   import { errorText } from '$lib/errors';
   import {
     Modal,
@@ -697,6 +698,7 @@
                 />
               {/snippet}
             </SettingRow>
+            <ClientPrivacy />
           </div>
           <Callout tone="warn">
             {$t(
@@ -982,7 +984,8 @@
     </CardGrid>
 
     {#if confirmingClean}
-      <Modal closeLabel={$t('Close')}
+      <Modal
+        closeLabel={$t('Close')}
         label={$t('Clean now')}
         onclose={() => (confirmingClean = false)}
         dismissible={!cleaning}
@@ -1008,7 +1011,8 @@
     {/if}
 
     {#if confirmingVacuum}
-      <Modal closeLabel={$t('Close')}
+      <Modal
+        closeLabel={$t('Close')}
         label={$t('Compact database')}
         onclose={() => (confirmingVacuum = false)}
         dismissible={!vacuuming}

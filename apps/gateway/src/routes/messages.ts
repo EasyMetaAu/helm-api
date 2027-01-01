@@ -1,5 +1,7 @@
 import {
   type ApiKeyRecord,
+  anthropicClientUserAgent,
+  anthropicPlatform,
   type BudgetCaps,
   type DecisionRecord,
   extractBillingHeaderIdentity,
@@ -224,6 +226,8 @@ export interface MessagesRouteDeps {
     body: Record<string, unknown>,
     identity: MessagesIdentity,
     signal: AbortSignal,
+    platform?: ReturnType<typeof anthropicPlatform>,
+    clientUserAgent?: string,
   ): Promise<Record<string, unknown>>;
   auth: {
     /** Resolve the request credential to an identity, or null when invalid.
@@ -414,7 +418,19 @@ export function registerMessagesRoute(app: Hono<AppEnv>, deps: MessagesRouteDeps
     requestBodyMaterialized?.();
     if (deps.countTokens !== undefined) {
       try {
-        return c.json(await deps.countTokens(obj, identity, requestSignal(c)));
+        const platform = anthropicPlatform(
+          c.req.header("x-stainless-os"),
+          c.req.header("x-stainless-arch"),
+        );
+        return c.json(
+          await deps.countTokens(
+            obj,
+            identity,
+            requestSignal(c),
+            platform,
+            anthropicClientUserAgent(c.req.header("user-agent")),
+          ),
+        );
       } catch (error) {
         const status = error instanceof UpstreamError ? error.upstreamStatus : null;
         if (status !== null && status >= 400 && status < 500 && ![404, 405, 429].includes(status)) {

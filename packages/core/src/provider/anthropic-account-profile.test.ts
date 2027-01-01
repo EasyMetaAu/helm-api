@@ -70,3 +70,16 @@ describe("persisted Anthropic account profile", () => {
     await expect(resolve(B, null)).rejects.toThrow(/atomic/i);
   });
 });
+
+it("keeps legacy identity for unknown platforms and allocates known platform slots atomically", async () => {
+  const config = store();
+  const resolve = createAnthropicAccountProfileResolver(config, "a".repeat(64));
+  const legacy = await resolve(A, null);
+  const group = { os: "linux", arch: "arm64" } as const;
+  const results = await Promise.all(Array.from({ length: 8 }, () => resolve(A, null, group)));
+  expect(new Set(results.map((p) => p.deviceId)).size).toBe(1);
+  expect(results[0]?.deviceId).not.toBe(legacy.deviceId);
+  expect(await resolve(A, null)).toEqual(legacy);
+  expect(await createAnthropicAccountProfileResolver(config)(A, null, group)).toEqual(results[0]);
+  await expect(resolve(A, null, { os: "arbitrary", arch: "x64" } as never)).rejects.toThrow();
+});

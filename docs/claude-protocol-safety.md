@@ -24,19 +24,23 @@ OAuth 登录与刷新从认证响应的 `account.uuid` 保存 `anthropicAccountU
 - 声明的身份非法、不匹配或无法验证时在本地拒绝；校验通过后才建立所选账号的出站设备与会话身份。身份拒绝不计为上游健康故障。
 - 网关将身份拒绝返回为 `invalid_request`，停止外层模型/provider fallback；遥测没有虚构的上游 HTTP 状态。
 
-**已有账号的迁移：**网关管理的 Anthropic 订阅路径必须有经认证响应验证的账户 UUID，缺失时拒绝发送，直到重新连接或正常刷新返回真实 UUID。不会自动请求账户 profile。首次建立档案时沿用旧网关按账号生成的设备值，并持久保存；原生路径过去直接透传客户端设备值，升级后统一到该账号档案，因此这类请求的出站设备值会改变一次。
+**已有账号的迁移**　网关管理的 Anthropic 订阅路径要求认证响应已验证账号 UUID。缺失时须重新连接或正常刷新，不会自动请求账号 profile。旧档案没有平台证据，仍留给无法识别平台的请求。已识别平台第一次使用新档案时，出站逻辑设备与派生会话值会改变一次。升级前请保留配置数据库备份，避免不同版本的实例同时处理同一会话。
 
 空账户字段或普通 opaque `user_id` 仍可进入订阅路由，出站时改用已验证账号的 JSON 身份；它们不提供历史所属账户的证明。API key 路径不套用订阅身份改写。 官方 Anthropic API Key 出站另行删除独立的 Claude Code CLI／Claude Agent SDK 身份与 billing system 标记、CLI 专用 Header 和 OAuth beta，防止把订阅客户端标记带入付费 API；业务 system、metadata 与消息历史不变。第三方 relay 不自动执行该清理。
 
 ## 账号设备、业务会话与版本
 
-每个经验证的账号 UUID 在 `config_kv` 保存一份 `oauth.anthropic_client_profile.v1.<uuid>` 档案，包含逻辑设备 ID 和最高客户端版本。设备值与令牌刷新、客户端设备、进程重启无关；档案建立后，修改内部账号名称或轮换加密密钥也不改变设备值。档案随配置数据库备份；丢失档案后不能承诺恢复原值。损坏档案拒绝发送，不静默生成替代值。旧设备值另用同表的 `oauth.anthropic_legacy_device_owner.v1.<device>` 记录首次归属，防止账号名称被另一个真实账号复用时继承旧设备；后者建立独立随机设备。更新复用单表原子比较写入，不新增数据表。
+Helm 按已验证订阅账号、客户端操作系统和 CPU 架构复用逻辑设备。该规则独立于正文脱敏开关，不改变账号池、鉴权、配额或出口选择。
 
-出站会话由账号设备命名空间、经鉴权的租户/API key 所有者和业务会话共同决定。原始会话优先读取 `metadata.user_id.session_id`、会话 Header 和请求会话字段，再使用网关 thread ID；全部缺失时只在同一请求及其重试内稳定。不同账号或不同所有者不共用上游会话；同一业务会话 A→B→A 对应 A1→B1→A1，正文与 Header 的 session ID 同步。不会把账号全部请求合并成一个会话。已存在的 `session_id`、`session-id`、`x-session-id` 和 `x-claude-code-session-id` 同步到出站会话。已审查的 Agent/父 Agent Header 在同一业务会话内使用同一套账号映射以保留引用关系；Prompt ID 按原 prompt 映射，请求 ID 按本次网关请求映射，重试保持一致。未出现的 Agent/Prompt 字段不补造，幂等键不改写。
+- 同时识别到 `X-Stainless-OS` 和 `X-Stainless-Arch` 时，在 `config_kv` 中使用 `oauth.anthropic_client_profile.v2.<uuid>.<os>.<arch>`。例如 `Darwin` 与 `macOS`、`amd64` 与 `x86_64` 分别归为同一类。同一订阅的两台 Linux x64 共用一个逻辑设备，Linux arm64 和 macOS arm64 各有自己的值。
+- 缺失或不认识任一字段时沿用 `oauth.anthropic_client_profile.v1.<uuid>`。不从提示词、出口或网关主机猜测平台。此时无法保证不同平台分开。旧网关设备首次归属仍由 `oauth.anthropic_legacy_device_owner.v1.<device>` 保护。
+- 新分组首次使用时随机分配设备值，通过单表原子比较写入处理并发。更换客户端版本、令牌刷新及进程重启不改变已有分组的设备。损坏的档案会阻止发送，丢失配置数据库可能改变设备值。平台由客户端声明，不用于证明设备归属。
 
-Claude Code 版本按数字比较，取发布内置版本、账号持久版本、入站有效版本的最大值。入站来源包括 Claude UA、billing 文本及转换前保留的请求上下文；接受三段稳定版本，不接受预发布或任意字符串。较高版本通过原子更新保存，旧请求不能降低存储值；已开始发送的并发请求不会被追溯修改。内置快照目前为 `2.1.330`，运行时不联网查询发布版本；接受较高的客户端自报版本不代表已审核该版本的协议兼容性。
+出站会话按账号设备、经鉴权的租户/API key 所有者和业务会话隔离。识别到平台且提供安装标识时，还会纳入原始 `metadata.user_id.device_id`。缺少安装标识的客户端应使用独立的凭证或业务会话。原始会话优先读取 `metadata.user_id.session_id`、会话 Header 和请求会话字段，再使用网关 thread ID；全部缺失时只在同一请求及其重试内稳定。不同账号或不同所有者不共用上游会话；同一业务会话 A→B→A 对应 A1→B1→A1，正文与 Header 的 session ID 同步。不会把账号全部请求合并成一个会话。已存在的 `session_id`、`session-id`、`x-session-id` 和 `x-claude-code-session-id` 同步到出站会话。已审查的 Agent/父 Agent Header 在同一业务会话内使用同一套账号映射以保留引用关系；Prompt ID 按原 prompt 映射，请求 ID 按本次网关请求映射，重试保持一致。未出现的 Agent/Prompt 字段不补造，幂等键不改写。
 
-按部署方要求，订阅出站 billing 的 `cc_entrypoint` 与 Claude UA 中的入口统一为 `cli`，同时统一 `cc_version` 和 `claude-cli/<version>`。只修改这些明确字段，保留已有构建后缀和其余归因信息。该入口是网关规范化标记：官方 CLI 的 `-p`、非 TTY 等非交互调用本来也可能报告 `sdk-cli`；`cli`/`sdk-cli` 不是订阅或 API key 的计费开关。修改标记不会把实际非交互执行变为交互执行，也不会升级实际客户端。订阅路径继续使用所选账号的 OAuth 凭证。
+平台已识别时，原生请求保留实际 User-Agent、入口、billing 版本及允许透传的 SDK 字段。令牌计数请求可沿用标准 Claude CLI 的 User-Agent。转换路径不会合成客户端的 Stainless 环境。版本更新不拆分设备。
+
+兼容路径继续按数字比较内置、历史和入站有效版本，使用最高版本并将原有 `cc_entrypoint` 和 Claude UA 入口规范为 `cli`。这不改变客户端实际运行方式。启用[正文隐私策略](connection-routing-privacy.md#experimental-text-privacy-off-by-default)后，Anthropic 适配器跳过出口日期改写和转换时的网关工作环境注入。
 
 原生 JSON、SSE、转换请求、token counting 和 401 刷新重试共用发送前处理。原生缓存正文会重新序列化，避免 Header 更新但仍发出旧 `raw_body`；业务正文和客户端 Header 对象不被原地覆盖，审计账本记录指定改写。
 

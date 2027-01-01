@@ -107,8 +107,8 @@ function toServerBody(lane: Lane): Record<string, unknown> {
 }
 
 // GET /admin/api/lanes -> [{ name, ...lane }]
-export async function listLanes(): Promise<Lane[]> {
-  const res = await fetch(BASE, { headers: { accept: 'application/json' } });
+export async function listLanes(request: typeof fetch = fetch): Promise<Lane[]> {
+  const res = await request(BASE, { headers: { accept: 'application/json' } });
   const rows = await asJson<Record<string, unknown>[]>(res);
   return rows.map(normalizeLane);
 }

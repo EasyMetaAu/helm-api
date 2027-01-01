@@ -215,8 +215,8 @@ const OBSERVABILITY_TIMEOUT_MS = 10_000;
 
 // GET /oauth/overview -> one cache-only page snapshot. The gateway guarantees this
 // route never performs provider discovery, token refresh, or quota pulls.
-export async function getOAuthOverview(): Promise<OAuthOverview> {
-  const res = await fetch(`${BASE}/overview?tzOffsetMinutes=${clientTzOffsetMinutes()}`, {
+export async function getOAuthOverview(request: typeof fetch = fetch): Promise<OAuthOverview> {
+  const res = await request(`${BASE}/overview?tzOffsetMinutes=${clientTzOffsetMinutes()}`, {
     headers: { accept: 'application/json' },
     signal: AbortSignal.timeout(OBSERVABILITY_TIMEOUT_MS),
   });

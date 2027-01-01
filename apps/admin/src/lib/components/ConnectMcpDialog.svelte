@@ -139,7 +139,7 @@
 >
   <div class="flex flex-col gap-4 py-1">
     {#if plaintextKey}
-      <p data-testid="connect-secret-note" class="text-body text-amber-700">
+      <p data-testid="connect-secret-note" class="text-body text-warning-fg">
         {$t('These snippets include your API key. Copy what you need now and keep it private.')}
       </p>
     {/if}

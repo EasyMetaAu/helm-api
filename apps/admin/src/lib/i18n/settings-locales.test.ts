@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
 import en from '../../locales/en.json';
+import es from '../../locales/es.json';
+import pt from '../../locales/pt.json';
+import privacy from '../../routes/settings/ClientPrivacy.svelte?raw';
 import ja from '../../locales/ja.json';
 import ko from '../../locales/ko.json';
 import zhHans from '../../locales/zh-hans.json';
@@ -29,6 +32,17 @@ const translatedLocales = {
 } as const;
 
 describe('settings locale coverage', () => {
+  it.each(Object.entries({ en, ...translatedLocales, es, pt }))(
+    '%s includes the masking editor, test results and recovery messages',
+    (_locale, dict: Record<string, string>) => {
+      const keys = new Set(
+        Array.from(privacy.matchAll(/\$t\(\s*'([^']+)'/g), (match) => match[1]!),
+      );
+      expect(keys.has('Custom terms')).toBe(true);
+      for (const key of keys) expect(dict[key], key).toBeTruthy();
+    },
+  );
+
   it.each(Object.entries(translatedLocales))(
     '%s translates settings strings instead of falling back to English',
     (_locale, dict: Record<string, string>) => {

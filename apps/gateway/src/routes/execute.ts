@@ -15,6 +15,7 @@ import {
   type AccountPriorityCursor,
   AnthropicIdentityError,
   anthropicRequestAccountUuid,
+  anthropicSourcePlatform,
   applyForcedAnthropicThinking,
   applyForcedReasoningToNativeBody,
   CodexCapacityRetryExhaustedError,
@@ -1763,6 +1764,7 @@ export function createExecute(deps: ExecuteAdapterDeps) {
       owner: [req.account_id, req.api_key_id] as [string, string],
       requestId: req.request_id,
       sessionId: req.metadata.thread_id,
+      platform: anthropicSourcePlatform(req.native_request ?? {}),
       clientVersion: offeredAnthropicClientVersion(req.native_request ?? {}, {
         metadata: req.metadata,
       }),

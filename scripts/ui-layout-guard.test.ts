@@ -263,6 +263,20 @@ describe("ui layout guard: hard zero", () => {
     ).toEqual([]);
   });
 
+  it("keeps admin controls, focus states and feedback on the shared palette and radii", () => {
+    // Include class: directives, focus/hover variants and admin-only recipes.
+    // The UI package defines the underlying colours. Its surface-300 and other
+    // numbered semantic roles remain available to consumers.
+    const raw = /\b(?:(?:text|bg|border|divide|ring|outline|fill|stroke|accent)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}|rounded-md|text-\[\d+(?:\.\d+)?(?:px|rem)\]|text-(?:xs|sm|base|lg|xl|2xl|3xl))(?![\w-])/g;
+    const hits = [...walk("apps/admin/src"), "apps/admin/src/app.css"].flatMap((file) => {
+      const source = readFileSync(join(root, file), "utf8");
+      return matches(source, raw).map(({ index, text }) =>
+        file + ":" + source.slice(0, index).split("\n").length + "  " + text,
+      );
+    });
+    expect(hits).toEqual([]);
+  });
+
   it("keeps ink colours out of every border, ring and outline in helm.css", () => {
     const css = readFileSync(join(root, "packages/ui/src/styles/helm.css"), "utf8");
     const hits = [

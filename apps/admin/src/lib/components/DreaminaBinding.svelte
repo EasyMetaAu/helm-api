@@ -107,7 +107,7 @@
       void refresh();
     }}
   >
-    {#if bound}<span aria-hidden="true" class="inline-block h-2 w-2 rounded-full bg-emerald-500"
+    {#if bound}<span aria-hidden="true" class="inline-block h-2 w-2 rounded-full bg-success"
       ></span>{/if}
     {$t('Dreamina CLI')}
   </button>
@@ -195,7 +195,7 @@
         </p>
       {:else}
         {#if session.bound}
-          {#if session.matches}<strong role="status" class="text-emerald-600"
+          {#if session.matches}<strong role="status" class="text-success-fg"
               >{$t('Account bound')}</strong
             >
           {:else}<p class="alert-error" role="alert">

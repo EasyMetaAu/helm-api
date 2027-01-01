@@ -1,11 +1,19 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { randomBytes } from "node:crypto";
+import {
+  aliasLength,
+  aliasStart,
+  environmentMask,
+  linkContext,
+  OutboundPrivacyError,
+  type PrivacyOptions,
+} from "./environment.js";
+
+export { OutboundPrivacyError } from "./environment.js";
+
 import type { RuntimeConfig } from "@helm/shared";
 import { nextSSEFrameBoundary } from "../protocol/streaming.js";
 
 export type OutboundPrivacyMode = RuntimeConfig["outbound_privacy"];
-const secrets =
-  /\b(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16})\b/g;
 const opaque = new Set([
   "previous_response_id",
   "cachedContent",
@@ -28,6 +36,13 @@ const identifiers = new Set([
   "name",
   "type",
   "id",
+  "user_id",
+  "account_uuid",
+  "device_id",
+  "session_id",
+  "tool_use_id",
+  "prompt_cache_key",
+  "previous_response_id",
   "call_id",
   "tool_call_id",
   "url",
@@ -38,47 +53,52 @@ const identifiers = new Set([
 ]);
 const schemas = new Set(["parameters", "input_schema", "response_format", "json_schema"]);
 
-export class OutboundPrivacyError extends Error {
-  constructor() {
-    super(
-      "Outbound privacy cannot safely process this request or stream; nothing further was forwarded.",
-    );
-  }
-}
-
-export function createOutboundPrivacy(mode: OutboundPrivacyMode) {
-  // Random, per-request namespace. Neither secrets nor restoration authority can
-  // cross concurrent requests, keys, sessions, or tenants. Never persisted.
-  const prefix = `{{HELM_${randomBytes(16).toString("hex")}_`;
-  const values = new Map<string, string>();
-  const tokens = new Map<string, string>();
-  const replace = (text: string): string =>
-    text.replace(secrets, (value) => {
-      if (mode === "block") throw new OutboundPrivacyError();
-      let token = tokens.get(value);
-      if (!token) {
-        if (values.size >= 1024) throw new OutboundPrivacyError();
-        token = `${prefix}${values.size}}}`;
-        tokens.set(value, token);
-        values.set(token, value);
-      }
-      return token;
-    });
-  const restoreText = (text: string): string => {
-    if (!text.includes(prefix)) return text;
-    return text.replace(/\{\{HELM_[a-f0-9]{32}_\d+\}\}/g, (token) => values.get(token) ?? token);
-  };
+export function createOutboundPrivacy(mode: OutboundPrivacyMode, options: PrivacyOptions = {}) {
+  const {
+    mask: replace,
+    restore: restoreText,
+    values,
+    put,
+    categories,
+    cleanSignedText,
+  } = environmentMask(options, mode === "block");
   function maskNode(value: unknown, key = "", schema = false): unknown {
     if (opaque.has(key) && value !== null && value !== undefined && value !== "")
       throw new OutboundPrivacyError();
     if (typeof value === "string") {
-      if (!value.match(secrets)) return value;
-      if (schema || identifiers.has(key)) throw new OutboundPrivacyError();
-      return replace(value);
+      const masked =
+        value && /^(password|passwd|api[_-]?key|access[_-]?token|hostname|username)$/i.test(key)
+          ? put(
+              value,
+              /^hostname$/i.test(key)
+                ? "hostname"
+                : /^username$/i.test(key)
+                  ? "username"
+                  : "secret",
+            )
+          : replace(value);
+      if (masked !== value && (schema || identifiers.has(key))) throw new OutboundPrivacyError();
+      return masked;
     }
     if (Array.isArray(value)) return value.map((item) => maskNode(item, key, schema));
     if (!value || typeof value !== "object") return value;
-    const type = (value as Record<string, unknown>).type;
+    const record = value as Record<string, unknown>;
+    const type = record.type;
+    if (
+      type === "thinking" &&
+      typeof record.signature === "string" &&
+      record.signature &&
+      typeof record.thinking === "string"
+    ) {
+      // Anthropic verifies this text. Never change it or let a decorated block
+      // smuggle other fields past the ordinary checks.
+      if (
+        !cleanSignedText(record.thinking) ||
+        Object.keys(record).some((k) => !["type", "thinking", "signature"].includes(k))
+      )
+        throw new OutboundPrivacyError();
+      return value;
+    }
     if (
       typeof type === "string" &&
       [
@@ -96,7 +116,7 @@ export function createOutboundPrivacy(mode: OutboundPrivacyMode) {
       throw new OutboundPrivacyError();
     return Object.fromEntries(
       Object.entries(value).map(([name, child]) => {
-        if (name.match(secrets)) throw new OutboundPrivacyError();
+        if (replace(name) !== name) throw new OutboundPrivacyError();
         return [name, maskNode(child, name, schema || schemas.has(name))];
       }),
     );
@@ -120,6 +140,8 @@ export function createOutboundPrivacy(mode: OutboundPrivacyMode) {
     mask<T>(value: T): T {
       return mode === "off" ? value : (maskNode(value) as T);
     },
+    count: () => values.size,
+    categories,
     restore<T>(value: T): T {
       return mode === "off" ? value : (restoreNode(value) as T);
     },
@@ -129,23 +151,42 @@ export function createOutboundPrivacy(mode: OutboundPrivacyMode) {
         return;
       }
       let buffer = "";
-      const tails = new Map<string, string>();
-      function fragment(text: string, channel: string): string {
-        const joined = (tails.get(channel) ?? "") + text;
+      // Keep a short ambiguous prefix ("z", "zq", "zqh") in its original
+      // frame until more text arrives. A completed word like "quiz" at a
+      // block boundary must be emitted, not mistaken for a truncated alias.
+      const tails = new Map<string, { text: string; literal: boolean }>();
+      const pending: Array<() => string> = [];
+      let pendingBytes = 0;
+      function finish(prefix = "") {
+        for (const [key, tail] of tails) {
+          if (!key.startsWith(prefix)) continue;
+          if (tail.text.length >= aliasStart.length) throw new OutboundPrivacyError();
+          tail.literal = true;
+          tails.delete(key);
+        }
+      }
+      const before = new Map<string, string>();
+      function fragment(text: string, channel: string) {
+        const joined = (tails.get(channel)?.text ?? "") + text;
         tails.delete(channel);
         // A known placeholder can be split at any byte of its ASCII spelling.
         // Hold only its unfinished suffix, independently for each semantic lane.
         let held = 0;
-        for (let n = 1; n <= Math.min(joined.length, prefix.length + 8); n++) {
+        for (let n = 1; n <= Math.min(joined.length, aliasLength - 1); n++) {
           const suffix = joined.slice(-n);
-          if (prefix.startsWith(suffix) || (suffix.startsWith(prefix) && !suffix.endsWith("}}")))
-            held = n;
+          if (aliasStart.startsWith(suffix) || /^zqhp[0-9a-f]{0,24}$/.test(suffix)) held = n;
         }
-        if (held) {
-          if (tails.size >= 256) throw new OutboundPrivacyError();
-          tails.set(channel, joined.slice(-held));
-        }
-        return restoreText(held ? joined.slice(0, -held) : joined);
+
+        const visible = held ? joined.slice(0, -held) : joined;
+        const prev = before.get(channel) ?? "";
+        if (!before.has(channel) && before.size >= 1024) throw new OutboundPrivacyError();
+        before.set(channel, linkContext(prev, visible));
+        const restored = restoreText(visible, prev);
+        if (!held) return restored;
+        if (tails.size >= 256) throw new OutboundPrivacyError();
+        const tail = { text: joined.slice(-held), literal: false };
+        tails.set(channel, tail);
+        return { toJSON: () => restored + (tail.literal ? tail.text : "") };
       }
       function transform(value: unknown, channel: string, path = "", key = ""): unknown {
         if (opaque.has(key) || identifiers.has(key)) return value;
@@ -174,15 +215,15 @@ export function createOutboundPrivacy(mode: OutboundPrivacyMode) {
           ]),
         );
       }
-      function frame(wire: string): string {
+      function frame(wire: string): () => string {
         const lines = wire.split(/\r\n|\r|\n/);
         const data = lines
           .filter((line) => line.startsWith("data:"))
           .map((line) => line.slice(5).trimStart())
           .join("\n");
         if (!data || data === "[DONE]") {
-          if (data === "[DONE]" && tails.size) throw new OutboundPrivacyError();
-          return wire;
+          if (data === "[DONE]") finish();
+          return () => wire;
         }
         let event: unknown;
         try {
@@ -198,7 +239,8 @@ export function createOutboundPrivacy(mode: OutboundPrivacyMode) {
           JSON.stringify(event).includes('"thinking_delta"') ||
           JSON.stringify(event).includes('"signature_delta"')
         )
-          return wire;
+          return () => wire;
+        if (kind === "content_block_stop") finish(`content_block_delta:${record.index ?? ""}:`);
         const isDelta = kind === "chat" || kind.endsWith("delta");
         const channel = `${kind}:${record.item_id ?? record.index ?? ""}:${record.output_index ?? ""}:${record.content_index ?? ""}`;
         const result = isDelta ? transform(event, channel) : restoreNode(event);
@@ -208,11 +250,12 @@ export function createOutboundPrivacy(mode: OutboundPrivacyMode) {
           ) &&
           tails.size
         )
-          throw new OutboundPrivacyError();
-        return [
-          ...lines.filter((line) => !line.startsWith("data:")),
-          `data: ${JSON.stringify(result)}`,
-        ].join("\n");
+          finish();
+        return () =>
+          [
+            ...lines.filter((line) => !line.startsWith("data:")),
+            `data: ${JSON.stringify(result)}`,
+          ].join("\n");
       }
       for await (const chunk of source) {
         buffer += chunk;
@@ -220,13 +263,22 @@ export function createOutboundPrivacy(mode: OutboundPrivacyMode) {
         for (;;) {
           const boundary = nextSSEFrameBoundary(buffer);
           if (!boundary) break;
-          yield frame(buffer.slice(0, boundary.index)) +
-            buffer.slice(boundary.index, boundary.index + boundary.length);
+          const render = frame(buffer.slice(0, boundary.index));
+          const end = buffer.slice(boundary.index, boundary.index + boundary.length);
+          pending.push(() => render() + end);
+          pendingBytes += boundary.index + boundary.length;
+          if (pendingBytes > 1024 * 1024 || pending.length > 2048) throw new OutboundPrivacyError();
+          if (!tails.size) {
+            for (const emit of pending) yield emit();
+            pending.length = 0;
+            pendingBytes = 0;
+          }
           buffer = buffer.slice(boundary.index + boundary.length);
         }
       }
-      if (buffer.trim()) yield frame(buffer);
-      if (tails.size) throw new OutboundPrivacyError();
+      if (buffer.trim()) pending.push(frame(buffer));
+      finish();
+      for (const emit of pending) yield emit();
     },
   };
 }

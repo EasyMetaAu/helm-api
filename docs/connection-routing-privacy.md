@@ -70,46 +70,68 @@ the account; strong stateful continuations cannot silently switch accounts.
 
 ## Experimental text privacy, off by default
 
-Configure `runtime.outbound_privacy` in `config/runtime.yaml`, or set
-`HELM_OUTBOUND_PRIVACY` to `off`, `mask` or `block`. Invalid values reject startup.
+Set `runtime.outbound_privacy` in `config/runtime.yaml` or use
+`HELM_OUTBOUND_PRIVACY`. The options are `off`, `mask` and `block`. Invalid
+values prevent startup. The global policy applies to self-contained HTTP text
+requests for Chat, Messages, Responses and Gemini and their token counts.
 
-- `off`: existing request and response behavior.
-- `mask`: replace detected token-shaped secrets before text inference and
-  restore them in the caller's ordinary response text/tool argument values.
-- `block`: reject requests containing those values instead of forwarding them.
+For Messages alone, open **Settings → Privacy and content recording → Claude
+Messages privacy → Configure masking**. The status beside the button includes
+the server minimum. In **Settings**, select **Mask and restore** or **Block
+request**. Select **Use server policy** to remove the additional restriction.
 
-The first version recognizes `sk-…`, GitHub token forms and AWS `AKIA…` access
-key IDs. It is **not** a general password, PII, binary-content or encoded-secret
-detector. A value outside these patterns may be sent unchanged.
+Use **Test** with synthetic data to check the draft on the gateway. Preview
+does not call a model or save changes. Editing the sample or the settings
+clears the previous result. **Save** in this dialog applies only to Messages
+privacy. If another administrator has changed the policy, **Reload settings**
+discards the stale draft and opens the latest version. This setting covers
+`/v1/messages`, `/v1/messages/count_tokens` and their unversioned aliases.
+It does not control [subscription device grouping](claude-protocol-safety.md).
+Existing deployments retain their server policy until an administrator opts in.
 
-The supported HTTP surface is self-contained text Chat, Messages, Responses and
-Gemini generation, with their supported token-count helpers. Bodies are bounded
-to 1 MiB. The request is masked before entering the route, and checked again
-after memory injection but before classification/eval and provider execution.
-Original native body bytes are masked along with normalized content. Capture
-and new session history see placeholders rather than the original detected
-values. The response is restored only at the client HTTP boundary.
+The admin API uses `/admin/api/settings/client-privacy` for GET and PUT and
+`/preview` beneath that path for POST. Preview always demonstrates masking,
+even when the form selects blocking. It returns the transformed sample, counts
+and a round-trip check. The setting lives in `privacy.messages.v1` in the
+configuration store. Each request checks for changes across replicas. Stale
+saves return 409. Invalid stored settings or undecryptable terms prevent
+startup or block new Messages requests until repaired.
 
-Restoration maps live only in that request's memory. Each request uses a random
-namespace, so one key/request cannot resolve another request's placeholders.
-No mapping is saved in telemetry, payloads, caches or recovery files. Repeated
-values are stable within one request; **they are not stable across requests**,
-which can reduce prompt-cache reuse. Previously captured masked payloads cannot
-be restored after the request ends.
+- Masking covers common macOS, Linux, WSL and Windows home usernames, explicit
+  user and host labels, common SSH forms, labelled passwords and API tokens,
+  `sk-`, GitHub tokens and AWS access key IDs. Standalone time zone labels
+  and `<timezone>` tags are masked. The Anthropic adapter skips gateway
+  environment injection and egress-based date changes while privacy is active.
+- Email and phone patterns, selected project directory segments and up to 32
+  case-sensitive literal terms are optional. Terms use `HELM_OAUTH_ENC_KEY`
+  for storage. Save an empty list to clear them before replacing the key,
+  then supply them again. GET returns only their count.
+- Blocking rejects detected values. Both active modes reject unsupported
+  content, including media, opaque continuations and protected fields requiring
+  edits. Plain signed Claude thinking with the expected fields and no detected
+  cleartext is passed through unchanged. The gateway cannot validate upstream
+  signatures. Global privacy also blocks unsupported inference APIs, WebSockets,
+  admin replay and provider tests. A Messages-only policy does not cover them.
 
-When enabled, unsupported media APIs (including TTS and 3D), response lifecycle
-and compact operations, WebSocket/stateful continuations, opaque/signed input
-blocks, uploaded files and media content are rejected. Admin provider test and
-replay operations that bypass the normal text boundary are also rejected. This
-is deliberately a limited HTTP text feature, not whole-process outbound DLP:
-existing stored data and independent background memory/embedding jobs are not
-retroactively protected. Do not enable it for a workload that requires these
-unsupported operations. It does not scan local credentials or the Keychain.
+The gateway limits request and non-streaming JSON response bodies to 1 MiB.
+It masks the request before routing and protects injected memory and the final
+Anthropic body. The privacy log records a trace ID and distinct counts per
+category. Ordinary response text and tool inputs are restored only at the
+caller HTTP boundary. SSE processing tracks each text or tool channel across
+fragments. Incomplete placeholders or malformed streams can interrupt the
+response. Signed content and recognized remote image destinations keep aliases.
 
-Stream restoration handles network fragmentation and independent text/tool
-delta channels. Signed/encrypted output is left untouched. Malformed streams
-and incomplete placeholders fail rather than claiming success. Downstream
-cancellation cancels the upstream reader before waiting for generator cleanup.
+Stable aliases use a keyed digest scoped to the presented credential,
+installation ID when supplied, and session. Without a credential or session
+they are specific to a single request. Without a configured server key,
+stability is limited to a single process lifetime. Changing the key changes
+aliases. Each request can restore only values it saw itself. No reverse map is
+persisted. A prior alias without its original in the current input stays masked.
+
+Pattern matching can miss arbitrary home layouts, encoded data or unlabelled
+values. It can also mask ordinary text resembling a label. No model is downloaded.
+The feature does not sanitize arbitrary headers, previously stored history or
+independent background jobs. Keep existing access and retention controls.
 
 ## A reversible local connection helper
 

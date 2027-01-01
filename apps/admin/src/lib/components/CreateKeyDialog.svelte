@@ -205,7 +205,8 @@
   </div>
 {/snippet}
 
-<Modal closeLabel={$t('Close')}
+<Modal
+  closeLabel={$t('Close')}
   label={$t('Create API key')}
   {onclose}
   dismissible={!revealed}
@@ -214,7 +215,7 @@
 >
   {#if revealed}
     <h2 class="section-header">{$t('Your new API key')}</h2>
-    <p class="mt-1 text-body text-amber-700">
+    <p class="mt-1 text-body text-warning-fg">
       {#if revealed.recoverable === false}
         {$t(
           'Copy it now — key reveal encryption is not configured, so it cannot be recovered later.',
@@ -294,7 +295,7 @@
           )}</span
         >
         {#if role === 'root'}
-          <span class="text-caption text-amber-700"
+          <span class="text-caption text-warning-fg"
             >{$t(
               'Root keys are for the bootstrap/management plane only — do not feed production traffic.',
             )}</span

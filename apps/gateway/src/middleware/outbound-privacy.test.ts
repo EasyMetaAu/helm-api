@@ -101,3 +101,67 @@ describe("privacy across the HTTP inference boundary", () => {
     expect(upstream).not.toHaveBeenCalled();
   });
 });
+
+it("round trips signed Claude traffic while isolating sessions, API keys and installations", async () => {
+  const app = new Hono<AppEnv>();
+  const seen: string[] = [];
+  app.use("*", outboundPrivacyMiddleware("mask"));
+  app.post("/v1/messages", async (c) => {
+    const body = await c.req.json();
+    seen.push(body.system);
+    return c.json({ content: [{ type: "tool_use", id: "a", input: { path: body.system } }] });
+  });
+  for (const [key, device, session] of [
+    ["a", "one", "same"],
+    ["a", "one", "same"],
+    ["b", "one", "same"],
+    ["a", "two", "same"],
+    ["a", "one", "different"],
+  ] as const) {
+    const response = await app.request("/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": key },
+      body: JSON.stringify({
+        system: "/Users/alice/code",
+        metadata: { user_id: JSON.stringify({ device_id: device, session_id: session }) },
+        messages: [
+          {
+            role: "assistant",
+            content: [{ type: "thinking", thinking: "ok", signature: "signed" }],
+          },
+        ],
+      }),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      content: [{ input: { path: "/Users/alice/code" } }],
+    });
+  }
+  expect(seen[0]).toBe(seen[1]);
+  expect(new Set(seen).size).toBe(4);
+  expect(seen.join("")).not.toContain("alice");
+});
+
+it("audits distinct counts with no originals or aliases", async () => {
+  const app = new Hono<AppEnv>();
+  const log = vi.fn();
+  app.use("*", async (c, next) => {
+    c.set("logger", { log });
+    c.set("trace_id", "trace");
+    await next();
+  });
+  app.use("*", outboundPrivacyMiddleware("mask"));
+  app.post("/v1/messages", async (c) => c.json(await c.req.json()));
+  const res = await app.request("/v1/messages", {
+    method: "POST",
+    body: JSON.stringify({
+      system: "/Users/alice/code /Users/alice/other\nHostname: office-mac\npassword=private",
+    }),
+  });
+  expect(res.status).toBe(200);
+  expect(log).toHaveBeenCalledWith("info", "privacy.masked", {
+    trace_id: "trace",
+    categories: { username: 1, hostname: 1, secret: 1 },
+  });
+  expect(JSON.stringify(log.mock.calls)).not.toMatch(/alice|office-mac|private|zqhp/);
+});

@@ -2,6 +2,8 @@
 
 Claude、ChatGPT/Codex、Grok 订阅账号在发送推理请求时，可按账号出口时区更新已确认的客户端环境信息。绑定订阅号时可填写 IANA 时区，例如 `America/Los_Angeles`；账号管理中的「时区」页可修改，清空后恢复自动识别。美国有多个时区，不能将所有美国 IP 映射成同一个时区。
 
+启用 [Messages 正文脱敏或拦截](connection-routing-privacy.md#experimental-text-privacy-off-by-default) 后，Anthropic 适配器跳过下面的出口时区解析与日期改写。明确标注的环境时区（如独立的 `Timezone: Asia/Shanghai` 行或 `<timezone>` 标签）按隐私规则处理。用户正文中的会议时间及普通日期不作时区转换。
+
 ## 识别顺序
 
 1. 使用账号的手动时区覆盖。写入时校验 IANA 名称，并与代理设置一同保存在已有的加密配置中；刷新 OAuth token 不会覆盖它。

@@ -1,4 +1,4 @@
-import { wrapMemoryReminder } from "@helm/core";
+import { outboundPrivacyContext, wrapMemoryReminder } from "@helm/core";
 
 // native-memory-inject (#217 Phase 4 TRAILING-REMINDER model). When memory inject runs
 // AND the request is native-passthrough eligible, the pipeline must add the assembled
@@ -24,11 +24,18 @@ import { wrapMemoryReminder } from "@helm/core";
 
 type Body = Record<string, unknown>;
 
+// Memory is appended after the ingress privacy pass. Only mask the new
+// reminder. The rest of the carrier includes protocol and routing metadata.
+function privateReminder(memoryBlock: string) {
+  const reminder = wrapMemoryReminder(memoryBlock);
+  return outboundPrivacyContext.getStore()?.mask(reminder) ?? reminder;
+}
+
 // Anthropic: append the memory reminder as a trailing `{ role:"user" }` turn on
 // `messages`. `system` and every existing turn are kept VERBATIM (by reference). When
 // `messages` is absent the reminder becomes the lone turn. Returns a NEW body.
 export function appendMemoryToAnthropicBody(body: Body, memoryBlock: string): Body {
-  const reminder = { role: "user", content: wrapMemoryReminder(memoryBlock) };
+  const reminder = { role: "user", content: privateReminder(memoryBlock) };
   const messages = Array.isArray(body.messages) ? body.messages : [];
   return { ...body, messages: [...messages, reminder] };
 }
@@ -41,7 +48,7 @@ export function appendMemoryToAnthropicBody(body: Body, memoryBlock: string): Bo
 //   - absent / empty → the reminder becomes the input string.
 // Returns a NEW body — the input is never mutated.
 export function appendMemoryToResponsesBody(body: Body, memoryBlock: string): Body {
-  const reminderText = wrapMemoryReminder(memoryBlock);
+  const reminderText = privateReminder(memoryBlock);
   const input = body.input;
   if (Array.isArray(input)) {
     return { ...body, input: [...input, { role: "user", content: reminderText }] };
@@ -60,7 +67,7 @@ export function appendMemoryToResponsesBody(body: Body, memoryBlock: string): Bo
 // (trailing user turn, system-level field untouched) so memory rides AFTER the cached
 // prefix on the Gemini native-passthrough path too.
 export function appendMemoryToGeminiBody(body: Body, memoryBlock: string): Body {
-  const reminder = { role: "user", parts: [{ text: wrapMemoryReminder(memoryBlock) }] };
+  const reminder = { role: "user", parts: [{ text: privateReminder(memoryBlock) }] };
   const contents = Array.isArray(body.contents) ? body.contents : [];
   return { ...body, contents: [...contents, reminder] };
 }

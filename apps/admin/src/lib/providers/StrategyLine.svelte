@@ -43,7 +43,7 @@
   <p class="min-w-0 text-caption text-ink-muted" data-testid="strategy-description">{summary}</p>
   <button
     type="button"
-    class="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-muted hover:bg-canvas hover:text-ink-body focus-visible:ring-2 focus-visible:ring-slate-400 focus-visible:outline-none"
+    class="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-muted hover:bg-canvas hover:text-ink-body focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
     aria-label={$t('Details')}
     use:tooltip={description}
   >

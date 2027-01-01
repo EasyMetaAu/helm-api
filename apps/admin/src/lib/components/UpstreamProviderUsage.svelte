@@ -412,7 +412,7 @@
       <div class="border-t border-border-hair px-[var(--space-card)] py-2.5">
         <button
           type="button"
-          class="text-caption text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+          class="text-caption text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
           data-testid="upstream-idle-toggle"
           onclick={() => setShowAll(!showAll)}
         >

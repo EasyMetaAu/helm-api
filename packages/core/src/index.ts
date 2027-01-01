@@ -367,6 +367,7 @@ export {
   createBlockedModelMatcher,
   isDecisionsModelBlocked,
 } from "./model-blocking.js";
+export { type PrivacyOptions, PrivacyOptionsSchema } from "./privacy/environment.js";
 export {
   createOutboundPrivacy,
   OutboundPrivacyError,
@@ -540,6 +541,9 @@ export {
 } from "./provider/anthropic.js";
 export {
   type AnthropicAccountProfileResolver,
+  anthropicClientUserAgent,
+  anthropicPlatform,
+  anthropicSourcePlatform,
   createAnthropicAccountProfileResolver,
   offeredAnthropicClientVersion,
 } from "./provider/anthropic-account-profile.js";

@@ -26,8 +26,8 @@ vi.mock('$lib/api/oauth.js', () => ({
 }));
 it('is a fixed-height dialog: title and tabs on top, Save at the bottom, ONE scroll area', async () => {
   render(ManageAccountDialog, {
-    providerId: 'xai',
-    providerName: 'Grok',
+    providerId: 'anthropic',
+    providerName: 'Claude',
     account: 'work',
     onsaved: vi.fn(),
     onclose: vi.fn(),
@@ -38,17 +38,25 @@ it('is a fixed-height dialog: title and tabs on top, Save at the bottom, ONE scr
   const footer = within(dialog).getByTestId('modal-footer');
   expect(dialog.className).toMatch(/\bh-\[min\(46rem/);
   expect(header).toContainElement(screen.getByRole('tablist'));
+  const modes = await within(body).findByRole('radiogroup', { name: 'Model selection' });
+  expect(modes).toHaveClass('segmented');
+  expect(within(modes).getByRole('radio', { name: 'Automatic' })).toBeChecked();
+  await fireEvent.keyDown(within(modes).getByRole('radio', { name: 'Automatic' }), {
+    key: 'ArrowRight',
+  });
+  expect(within(modes).getByRole('radio', { name: 'Manual' })).toBeChecked();
   expect(body.className).toContain('overflow-y-auto');
   for (const name of ['Proxy', 'Schedule', 'Timezone', 'Models']) {
     await fireEvent.click(screen.getByRole('tab', { name }));
+    if (name === 'Timezone') expect(within(body).getByText(/Messages privacy/)).toBeInTheDocument();
     // Every tab keeps its Save button in the fixed footer, never inside the scroll area.
     await waitFor(() =>
       expect(within(footer).getByRole('button', { name: 'Save' })).toBeInTheDocument(),
     );
     expect(within(body).queryByRole('button', { name: 'Save' })).toBeNull();
-    expect(body.querySelectorAll('.overflow-auto, .overflow-y-auto, [class*="max-h-"]')).toHaveLength(
-      0,
-    );
+    expect(
+      body.querySelectorAll('.overflow-auto, .overflow-y-auto, [class*="max-h-"]'),
+    ).toHaveLength(0);
   }
 });
 

@@ -1,6 +1,8 @@
 import {
   type AnthropicAccountProfileResolver,
   type AnthropicIdentityContext,
+  anthropicClientUserAgent,
+  anthropicSourcePlatform,
   applyAnthropicAccountProfile,
   offeredAnthropicClientVersion,
   updateAnthropicUserAgent,
@@ -44,6 +46,7 @@ import {
   nativePassthroughBody,
 } from "@helm/shared";
 import { anthropicBilledCostFromUsage } from "../catalog/cost.js";
+import { outboundPrivacyContext } from "../privacy/outbound.js";
 import {
   type AnthropicToolNameMap,
   createAnthropicToolNameMap,
@@ -1742,6 +1745,7 @@ export function createAnthropicClient(deps: AnthropicClientDeps): ProviderClient
     identityContext?: AnthropicIdentityContext,
     identityRequestId = randomUUID(),
   ): Promise<AnthropicRequestResult> {
+    const privacy = outboundPrivacyContext.getStore();
     let wireInput = await applyEnvironmentTimezone(
       normalizeAnthropicModelParameters(
         cfg.fastMode === true && compatibility?.supportsFastMode !== false && endpointUrl === url
@@ -1749,7 +1753,7 @@ export function createAnthropicClient(deps: AnthropicClientDeps): ProviderClient
           : input,
         compatibility,
       ),
-      deps.resolveEnvironmentTimezone,
+      privacy ? undefined : deps.resolveEnvironmentTimezone,
     );
     if (officialPaidApi) wireInput = prepareOfficialPaidInput(wireInput);
     let body = nativePassthroughBody(wireInput);
@@ -1767,9 +1771,11 @@ export function createAnthropicClient(deps: AnthropicClientDeps): ProviderClient
         throw new AnthropicIdentityError(
           "Anthropic OAuth account identity is missing; reconnect the account",
         );
+      const platform = anthropicSourcePlatform(input) ?? identityContext?.platform;
       const profile = await cfg.resolveAccountProfile(
         verified.data,
         offeredAnthropicClientVersion(input, sourceIdentity, identityContext?.clientVersion),
+        platform,
       );
       const resolved = applyAnthropicAccountProfile(
         wireInput,
@@ -1782,10 +1788,16 @@ export function createAnthropicClient(deps: AnthropicClientDeps): ProviderClient
       wireInput = resolved.input;
       body = nativePassthroughBody(wireInput);
       providerHeaders["X-Claude-Code-Session-Id"] = resolved.sessionId;
-      providerHeaders["User-Agent"] = updateAnthropicUserAgent(
-        providerHeaders["User-Agent"] ?? "",
-        profile.clientVersion,
-      );
+      const countAgent =
+        endpointUrl === countTokensUrl && platform
+          ? anthropicClientUserAgent(identityContext?.clientUserAgent)
+          : undefined;
+      if (countAgent) providerHeaders["User-Agent"] = countAgent;
+      else if (!platform)
+        providerHeaders["User-Agent"] = updateAnthropicUserAgent(
+          providerHeaders["User-Agent"] ?? "",
+          profile.clientVersion,
+        );
     }
     const prepared = prepareNativePassthroughRequest(wireInput, providerHeaders, {
       mergeHeaders: includeClaudeCliRuntimeHeaders ? ["anthropic-beta"] : [],
@@ -1815,9 +1827,10 @@ export function createAnthropicClient(deps: AnthropicClientDeps): ProviderClient
       normalizedBody = target;
     }
     // Strict thinking normalization can re-add temperature; apply the model gate last.
-    const finalBody = nativePassthroughBody(
+    const normalized = nativePassthroughBody(
       normalizeAnthropicModelParameters(normalizedBody ?? strictPrepared.body, compatibility),
     );
+    const finalBody = privacy ? privacy.mask(normalized) : normalized;
     const wireBody = strictClaudeCliFingerprint
       ? serializeAnthropicBody(finalBody, { strictClaudeCliFingerprint: true })
       : finalBody !== prepared.body
@@ -1950,7 +1963,7 @@ export function createAnthropicClient(deps: AnthropicClientDeps): ProviderClient
     async chatCompletion(req, opts) {
       const model = String((req as Record<string, unknown>).model ?? "");
       const translatedBody = openaiToAnthropicRequest(req, {
-        claudeCodeSystem: !officialPaidApi,
+        claudeCodeSystem: !officialPaidApi && !outboundPrivacyContext.getStore(),
         metadataUserId: cfg.metadataUserId,
         compatibility: opts?.requestCompatibility?.anthropic,
       });
@@ -1979,7 +1992,7 @@ export function createAnthropicClient(deps: AnthropicClientDeps): ProviderClient
       const model = String((req as Record<string, unknown>).model ?? "");
       const translatedBody = {
         ...openaiToAnthropicRequest(req, {
-          claudeCodeSystem: !officialPaidApi,
+          claudeCodeSystem: !officialPaidApi && !outboundPrivacyContext.getStore(),
           metadataUserId: cfg.metadataUserId,
           compatibility: opts?.requestCompatibility?.anthropic,
         }),

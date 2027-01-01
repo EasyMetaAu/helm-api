@@ -21,9 +21,9 @@ export type ProvidersPageData = OAuthOverview & { loadError?: string };
 
 // The initial render is one cache-only gateway read. Provider discovery, token
 // renewal, and quota pulls only run behind POST /oauth/refresh.
-export const load: PageLoad = async (): Promise<ProvidersPageData> => {
+export const load: PageLoad = async ({ fetch }): Promise<ProvidersPageData> => {
   try {
-    return await getOAuthOverview();
+    return await getOAuthOverview(fetch);
   } catch (error) {
     return {
       configured: false,

@@ -605,7 +605,8 @@
 {/snippet}
 
 {#if adding}
-  <Modal closeLabel={$t('Close')}
+  <Modal
+    closeLabel={$t('Close')}
     label={$t('Add API keys')}
     fit
     header={addHeader}
@@ -678,7 +679,8 @@
 {/snippet}
 
 {#if editing}
-  <Modal closeLabel={$t('Close')}
+  <Modal
+    closeLabel={$t('Close')}
     label={$t('Edit API key account')}
     fit
     header={editHeader}
@@ -867,7 +869,8 @@
   </Modal>
 {/if}
 {#if deleting}
-  <Modal closeLabel={$t('Close')}
+  <Modal
+    closeLabel={$t('Close')}
     label={$t('Delete API key account')}
     onclose={() => {
       if (!busy) deleting = null;
@@ -904,7 +907,7 @@
 {/snippet}
 
 {#snippet testFooter()}
-  <div class="flex justify-end gap-2">
+  <div class="flex flex-wrap justify-end gap-2">
     <button type="button" class="btn-secondary" onclick={closeTest}>{$t('Close')}</button>
     <button
       type="submit"
@@ -916,17 +919,24 @@
 {/snippet}
 
 {#if testTarget}
-  <Modal closeLabel={$t('Close')} label={$t('Test API key')} fit header={testHeader} footer={testFooter} onclose={closeTest}>
+  <Modal
+    closeLabel={$t('Close')}
+    label={$t('Test API key')}
+    fit
+    header={testHeader}
+    footer={testFooter}
+    onclose={closeTest}
+  >
     <form
       id="api-key-test-form"
-      class="space-y-4"
+      class="space-y-4 [overflow-wrap:anywhere]"
       onsubmit={(event) => {
         event.preventDefault();
         void testAccount();
       }}
     >
       <div>
-        <p class="font-medium text-ink-strong">
+        <p class="text-body font-medium text-ink-strong">
           {displayAccount(
             $accountPrivacy,
             testTarget.pool.id,
@@ -966,8 +976,8 @@
             <span class="text-caption text-ink-muted tabular-nums">{testResult.durationMs} ms</span>
           </div>
           {#if testResult.ok}<pre
-              class="rounded-lg border border-border-frame bg-canvas p-3 text-body whitespace-pre-wrap break-words">{testResult.response}</pre>
-          {:else}<p class="alert-error">
+              class="rounded-container border border-border-frame bg-canvas p-3 font-mono text-caption whitespace-pre-wrap text-ink-body">{testResult.response}</pre>
+          {:else}<p class="alert-error" role="alert">
               {$accountPrivacy ? $t('Test failed') : testResult.error}{testResult.upstreamStatus
                 ? ` · HTTP ${testResult.upstreamStatus}`
                 : ''}
@@ -1003,7 +1013,8 @@
 {/snippet}
 
 {#if batchPool}
-  <Modal closeLabel={$t('Close')}
+  <Modal
+    closeLabel={$t('Close')}
     label={$t('Batch test and recover')}
     fit
     header={batchHeader}
