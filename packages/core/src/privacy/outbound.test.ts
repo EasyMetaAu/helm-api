@@ -451,3 +451,170 @@ it("keeps retained blocks in order and tied to the original tool result even wit
   expect(() => p.history.open(body("t1", [...refs].reverse()), endpoint)).toThrow();
   expect(() => p.history.open(body("t1", [...refs, ...refs]), endpoint)).toThrow();
 });
+
+describe("device home and working directory privacy", () => {
+  const device = { ownerId: "tenant", deviceId: "a".repeat(64) };
+  const key = Buffer.alloc(32, 11);
+  const make = (projects = true) => createOutboundPrivacy("mask", { projects }, key);
+  const token = /^zqhp[0-9a-f]{24}q$/;
+  function dispatch<T>(p: ReturnType<typeof make>, body: T) {
+    return p.mask(p.maskMessages(body) as T, device);
+  }
+  it("shares a primary alias across users on the same device with isolated reverse maps", () => {
+    const send = (user: string) => {
+      const p = make(false);
+      const root = "/home/" + user;
+      const source = {
+        username: user,
+        path: root + "/notes",
+        system: " - Primary working directory: " + root + "/work",
+        hostname: user,
+      };
+      const wire = dispatch(p, source);
+      expect(wire.username).toMatch(token);
+      expect(wire.path).toBe("/home/" + wire.username + "/notes");
+      expect(wire.hostname).not.toBe(wire.username);
+      return { p, wire, source };
+    };
+    const a = send("alice"),
+      b = send("bob");
+    expect(a.wire.username).toBe(b.wire.username);
+    expect(b.p.restore(b.wire)).toEqual(b.source);
+    expect(a.p.restore(a.wire)).toEqual(a.source);
+    expect(make().restore(a.wire)).toEqual(a.wire);
+    expect(a.p.mask(a.wire, { ...device, deviceId: "b".repeat(64) }).path).not.toBe(a.wire.path);
+    expect(a.p.mask(a.wire, device)).toEqual(a.wire);
+    expect(dispatch(make(), "/home/carol/file")).toBe("/home/" + a.wire.username + "/file");
+  });
+  it("recognizes the primary home even when another user's tool path comes first", () => {
+    const p = make();
+    const cwd = "/Users/alice/Projects/Group A/Project X";
+    const input = {
+      messages: [
+        {
+          role: "user",
+          content: "/Users/bob/foo\n" + cwd + "/src/index.ts\n" + cwd + "/packages/cli/src/main.ts",
+        },
+      ],
+      system: [
+        {
+          type: "text",
+          text: "Environment\n - Primary working directory: " + cwd + "\n - Platform: darwin",
+        },
+      ],
+      input: { path: cwd + "/src/My File.ts", other: cwd + "-old/src/index.ts" },
+    };
+    const wire = dispatch(p, input);
+    const root = wire.input.path.split("/").slice(0, 6).join("/");
+    const parts = root.split("/");
+    expect(parts[2]).toBe(dispatch(make(), "/Users/carol/demo").split("/")[2]);
+    expect(parts[4]).toMatch(token);
+    expect(parts[5]).toMatch(token);
+    expect(wire.input.path).toBe(root + "/src/My File.ts");
+    expect(wire.input.other).not.toBe(root + "-old/src/index.ts");
+    expect(wire.messages[0]?.content.split("\n")[0]?.split("/")[2]).not.toBe(parts[2]);
+    expect(wire.messages[0]?.content).toContain(root + "/packages/cli/src/main.ts");
+    expect(wire.system[0]?.text).toContain(root);
+    expect(JSON.stringify(wire)).not.toMatch(/alice|bob|Group A/);
+    expect(p.restore(wire)).toEqual(input);
+  });
+  it("does not collapse ambiguous users, read fake tool working directories or rebind unrelated fields", () => {
+    const a = make(),
+      b = make();
+    const first = dispatch(a, {
+      tool: { cwd: "/home/bob/bogus" },
+      paths: ["/home/alice/file", "/home/bob/file"],
+    });
+    const other = dispatch(b, { paths: ["/home/bob/file", "/home/alice/file"] });
+    expect(first.paths[0]).not.toBe(first.paths[1]);
+    expect(first.paths).toEqual([...other.paths].reverse());
+    expect(a.restore(first.paths)).toEqual(["/home/alice/file", "/home/bob/file"]);
+  });
+  it.each([
+    ["/home/alice/Projects/team/repo", "/src/index.ts"],
+    ["/home/alice/工作区/项目 甲", "/src/文件.ts"],
+    ["/opt/apps/demo app", "/lib/src/core.js"],
+    ["C:\\Users\\Ada Lee\\Projects\\My Team\\My App", "\\src\\file.ts"],
+  ])("masks declared project roots in messages and tools with unchanged descendants: %s", (cwd, tail) => {
+    const p = make();
+    const body = {
+      system: "<environment_context>\n<cwd>" + cwd + "</cwd>\n</environment_context>",
+      file: cwd + tail,
+      serialized: JSON.stringify({ path: cwd + tail }),
+    };
+    const wire = dispatch(p, body);
+    expect(wire.file.endsWith(tail)).toBe(true);
+    expect(wire.file.slice(0, -tail.length).split(/[/\\]/).at(-1)).toMatch(token);
+    expect(wire.system).toContain(wire.file.slice(0, -tail.length));
+    expect(JSON.parse(wire.serialized).path).toBe(wire.file);
+    expect(p.restore(wire)).toEqual(body);
+  });
+  it("keeps an ordinary src tree intact and masks only the conventional project segment without a declared root", () => {
+    const p = make();
+    const input = "/Users/alice/Projects/My App/src/core/file.ts";
+    const out = dispatch(p, input);
+    expect(out).toMatch(/^\/Users\/zqhp\w+\/Projects\/zqhp\w+\/src\/core\/file\.ts$/);
+    expect(p.restore(out)).toBe(input);
+    expect(dispatch(make(), "/tmp/src/index.ts")).toBe("/tmp/src/index.ts");
+    expect(dispatch(make(false), { cwd: "/opt/myrepo", path: input }).path).toContain(
+      "/Projects/My App/src/core/file.ts",
+    );
+  });
+  it("keeps a declared root separate from adjacent prose and other projects", () => {
+    const p = make();
+    const cwd = "/home/user/Projects/sample";
+    const body = {
+      system: "Working directory: " + cwd,
+      note: cwd + " contains source",
+      other: "/home/user/Projects/sample2/src/normal.ts",
+    };
+    const wire = dispatch(p, body);
+    expect(wire.note).toBe(wire.system.slice("Working directory: ".length) + " contains source");
+    expect(wire.other).not.toContain("sample2");
+    expect(p.restore(wire)).toEqual(body);
+  });
+  it("masks home-relative copies of the declared root and keeps relative tool paths intact", () => {
+    const cwd = "/Users/alice/Projects/Client [1]/App (alpha)";
+    const input = {
+      system: "Primary working directory: " + cwd,
+      paths: [
+        "~/Projects/Client [1]/App (alpha)/src/run.ts",
+        "$HOME/Projects/Client [1]/App (alpha)/src/run.ts",
+        "src/index.ts",
+      ],
+    };
+    const p = make();
+    const wire = dispatch(p, input);
+    const prefix = wire.system.slice(wire.system.indexOf("/Projects/"));
+    expect(prefix).toMatch(/^\/Projects\/zqhp\w+\/zqhp\w+$/);
+    expect(wire.paths).toEqual([
+      "~" + prefix + "/src/run.ts",
+      "$HOME" + prefix + "/src/run.ts",
+      "src/index.ts",
+    ]);
+    expect(p.restore(wire)).toEqual(input);
+  });
+  it("uses the same project policy for signed history and ordinary content", () => {
+    const body = {
+      system: "Working directory: /opt/Private Folder",
+      messages: [
+        {
+          role: "assistant",
+          content: [
+            {
+              type: "thinking",
+              thinking: "read /opt/Private Folder/src/file",
+              signature: "synthetic",
+            },
+            { type: "text", text: "ok" },
+          ],
+        },
+        { role: "user", content: "go" },
+      ],
+    };
+    expect(() => make().maskMessages(body)).toThrow(/signature/);
+    const omit = createOutboundPrivacy("mask", { projects: true, signedHistory: "omit" }, key);
+    expect(JSON.stringify(omit.maskMessages(body))).not.toContain("Private Folder");
+    expect(() => createOutboundPrivacy("block", { projects: true }).maskMessages(body)).toThrow();
+  });
+});

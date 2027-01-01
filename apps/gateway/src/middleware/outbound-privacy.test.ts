@@ -172,7 +172,8 @@ it("keeps the same home on the resolved Claude device across sessions, counts an
   );
   const store = new Map<string, string>();
   const uuid = "11111111-1111-4111-8111-111111111111";
-  const sample = "/home/alice/Projects/demo\nHostname: buildbox\nTimezone: Asia/Shanghai";
+  const directory = (user: string) => "/home/" + user + "/Projects/Team One/demo";
+  const file = (user: string) => directory(user) + "/src/index.ts";
   const send = async (
     session: string | undefined,
     {
@@ -181,7 +182,9 @@ it("keeps the same home on the resolved Claude device across sessions, counts an
       account = uuid,
       tenant = "owner",
       key = 1,
+      user = "alice",
     }: {
+      user?: string;
       count?: boolean;
       arch?: "x64" | "arm64";
       account?: string;
@@ -189,6 +192,7 @@ it("keeps the same home on the resolved Claude device across sessions, counts an
       key?: number;
     } = {},
   ) => {
+    const sample = file(user) + "\nHostname: buildbox\nTimezone: Asia/Shanghai";
     // Recreate the middleware and resolver for each request, sharing only persisted state.
     const app = new Hono<AppEnv>();
     app.use(
@@ -259,6 +263,7 @@ it("keeps the same home on the resolved Claude device across sessions, counts an
       body: JSON.stringify({
         model: "claude-test",
         max_tokens: 8,
+        system: " - Primary working directory: " + directory(user),
         metadata: { user_id: JSON.stringify({ device_id: "client", session_id: session }) },
         messages: [{ role: "user", content: sample }],
       }),
@@ -267,11 +272,14 @@ it("keeps the same home on the resolved Claude device across sessions, counts an
     expect(await res.json()).toMatchObject({ content: [{ input: { path: sample } }] });
     expect(ingress).toMatch(/^\/home\/zqhp/);
     expect(sent).toMatch(/^\/home\/zqhp/);
-    expect(ingress + sent).not.toMatch(/alice|demo|buildbox|Shanghai/);
+    expect(ingress + sent).not.toMatch(/alice|bob|Team One|demo|buildbox|Shanghai/);
+    expect(sent).toContain("/src/index.ts");
     return { sent, device };
   };
   const first = await send("first");
   expect(await send("second")).toEqual(first);
+  expect(await send("third", { user: "bob" })).toEqual(first);
+  expect(await send(undefined, { user: "bob", count: true })).toEqual(first);
   expect(await send(undefined, { count: true })).toEqual(first);
   const arm = await send("first", { arch: "arm64" });
   const other = await send("first", { account: "22222222-2222-4222-8222-222222222222" });

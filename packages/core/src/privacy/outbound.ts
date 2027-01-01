@@ -61,6 +61,7 @@ export function createOutboundPrivacy(
 ) {
   const {
     mask: replace,
+    prepareDirectories,
     restore: restoreText,
     values,
     put,
@@ -151,10 +152,12 @@ export function createOutboundPrivacy(
     // late memory injection, generic chat input or arbitrary tool argument.
     maskMessages(value: unknown) {
       if (mode === "off") return value;
+      prepareDirectories(value);
       return maskNode(mode === "mask" ? history.prepare(value) : value);
     },
     mask<T>(value: T, device?: { ownerId: string; deviceId: string }): T {
       if (mode === "off") return value;
+      prepareDirectories(value);
       const bind =
         serverKey && device?.ownerId && device.deviceId
           ? forDevice(serverKey, device.ownerId, device.deviceId)

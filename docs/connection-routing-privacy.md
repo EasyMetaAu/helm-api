@@ -154,14 +154,27 @@ At ingress, aliases are scoped to the presented credential, installation ID
 when supplied, and session. Missing credentials or session IDs give the
 request a fresh scope. The admin preview always uses a fresh scope.
 
-For Claude subscriptions, Helm binds home usernames, hostnames, declared
-environment time zones and enabled project folder names to the resolved
-logical device just before dispatch. Within one Helm account, the same value
-on the same device gets the same alias across sessions and token counts,
-even without a session ID. Changing subscriptions or platforms selects the
-corresponding device. Returning to the original device restores its aliases.
-This makes repeated environment text linkable within that scope. Passwords,
-contact matches and custom terms keep their ingress scope.
+For Claude subscriptions, each Helm account and logical device has one
+primary home username alias across sessions and token counts. Two requests
+with different primary usernames share that alias but each restores its own
+original name. Helm checks the system environment's `HOME` or `USERPROFILE`,
+then the declared working directory. With neither hint, a single distinct
+home in the request qualifies. If several homes remain ambiguous, each gets
+a separate alias. Secondary usernames, hostnames, environment time zones and
+project names keep per-value aliases on that device. Changing subscriptions
+or platforms selects the corresponding device. This makes repeated environment
+text linkable within that scope. Passwords, contact matches and custom terms
+keep their ingress scope.
+
+With **Project folder names** enabled, a declared working directory such as
+`/Users/alice/Projects/Team A/Repo B` masks both `Team A` and `Repo B` while
+preserving `src/index.ts` below it. Helm recognizes top-level `cwd` and system
+text containing `Primary working directory:`, `Working directory:`, `cwd:` or
+`<cwd>`. For other absolute working directories it masks the final folder.
+Without a matching declared root, only the direct child of `Projects`,
+`Workspace`, `workspace` or `repos` is inferred. Deeper names may remain visible.
+The name `src` alone no longer marks a workspace. The admin preview shows
+pattern matching and restoration with a fresh scope on each invocation.
 
 Changing the server key changes aliases. Without a configured key they last
 at most until process restart. Each request can restore only values it saw
