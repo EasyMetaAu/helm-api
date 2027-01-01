@@ -108,6 +108,7 @@ export function claudeHistory(options: PrivacyOptions) {
       )
         return body;
       const check = environmentMask(options, false);
+      check.prepareDirectories(body);
       return visit(body, (block, role, closed, tool) => {
         if (!record(block)) return block;
         if (role === "user" && block.type === "image") {

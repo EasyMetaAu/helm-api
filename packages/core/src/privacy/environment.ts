@@ -1,5 +1,6 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { z } from "zod";
+import { directoryContext, homes, reserved } from "./directories.js";
 
 const historyChoice = z.enum(["reject", "omit", "original"]).optional();
 export const PrivacyOptionsSchema = z.strictObject({
@@ -23,10 +24,6 @@ export type PrivacyOptions = z.input<typeof PrivacyOptionsSchema>;
 
 const secrets =
   /\b(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[0-9A-Z]{16})\b/g;
-const homes =
-  /(^|[^\p{L}\p{N}_./\\~-])((?:file:\/\/)?(?:\/mnt\/[a-z])?\/(?:Users|home)\/|[A-Za-z]:(?:\\{1,4}|\/)Users(?:\\{1,4}|\/))([\p{L}\p{M}\p{N}_-][\p{L}\p{M}\p{N}_.@+-]{0,127}(?: [\p{L}\p{M}\p{N}_.@+-]{1,128}){0,5}(?=[/\\]|["\x27]|$)|[\p{L}\p{M}\p{N}_.@+-]{1,128})/gu;
-const projects =
-  /([/\\](?:Projects|Workspace|workspace|repos|src)[/\\])([\p{L}\p{M}\p{N}_.+-]{1,128})/gu;
 const labels =
   /(\b(?:hostname|username|logname|password|passwd|api[_-]?key|access[_-]?token)["']?[ \t]*[:=][ \t]*["']?)([^\s"'\\,;<>}{]{1,256})/gi;
 // Only explicit environment fields. Do not alter dates, inline calendar
@@ -41,7 +38,6 @@ const login =
 const ssh = /(\b(?:ssh|scp|sftp|rsync)\s+)([a-z_][a-z0-9_.-]{0,63})@([a-z0-9._-]{1,253})/gi;
 const contact =
   /[\p{L}\p{N}_.+-]{1,64}@[\p{L}\p{N}.-]{1,180}\.[a-z]{2,20}\b|(?<!\d)(?:\+?86[ -]?)?1[3-9]\d{9}(?!\d)|\+\d{8,15}\b|\+\d{1,3}(?:[ -]\d{2,4}){2,4}\b/giu;
-const reserved = /^(?:shared|public|default|all users|\.\.?)$/i;
 const alias = /zqhp[a-f0-9]{24}q/g;
 const remote = /(?:https?:|\/\/|!\[[^\]\n]*\]\(|\bsrc\s*=)/i;
 // Carry only URL status and an unfinished scheme across event boundaries.
@@ -95,6 +91,13 @@ export function environmentMask(options: PrivacyOptions, block: boolean) {
   const values = new Map<string, string>();
   const tokens = new Map<string, string>();
   const environment = new Map<string, string>();
+  const primaryTokens = new Set<string>();
+  let directories: ReturnType<typeof directoryContext> | undefined;
+  function prepareDirectories(body: unknown) {
+    // Freeze the original client hints before any memory injection or retry.
+    directories ??= directoryContext(body, hideProjects);
+    return directories;
+  }
   const deviceValues = new Map<string, string>();
   const issued = (token: string) => values.has(token) || deviceValues.has(token);
   const custom = terms.length
@@ -118,7 +121,8 @@ export function environmentMask(options: PrivacyOptions, block: boolean) {
       category === "hostname" ||
       category === "timezone" ||
       category === "project";
-    const input = stable ? "\0env\0" + s : s;
+    const primary = category === "username" && directories?.primary === s;
+    const input = primary ? "\0home\0" + s : stable ? "\0env\0" + s : s;
     const known = tokens.get(input);
     if (known) return known;
     if (values.size >= 1024 || /[\p{Cc}"\\]/u.test(s)) throw new OutboundPrivacyError();
@@ -127,6 +131,7 @@ export function environmentMask(options: PrivacyOptions, block: boolean) {
     values.set(token, s);
     tokens.set(input, token);
     if (stable) environment.set(token, s);
+    if (primary) primaryTokens.add(token);
     counts[category] = (counts[category] ?? 0) + 1;
     return token;
   };
@@ -143,10 +148,12 @@ export function environmentMask(options: PrivacyOptions, block: boolean) {
         if (value === undefined) return token;
         const known = translated.get(token);
         if (known) return known;
-        const bound = aliasFor(deviceKey, value);
+        const primary = primaryTokens.has(token);
+        const bound = aliasFor(deviceKey, primary ? "\0primary-home.v1" : value);
         if (values.has(bound) || (deviceValues.has(bound) && deviceValues.get(bound) !== value))
           throw new OutboundPrivacyError();
         deviceValues.set(bound, value);
+        if (primary) primaryTokens.add(bound);
         translated.set(token, bound);
         return bound;
       });
@@ -154,7 +161,13 @@ export function environmentMask(options: PrivacyOptions, block: boolean) {
   const loginPair = (_: string, start: string, user: string, host: string) =>
     start + put(user, "username") + "@" + put(host, "hostname");
   function mask(text: string) {
-    let out = text
+    let out = (
+      directories?.maskProjects(text, (name) => {
+        // On later passes a known alias can be followed by ordinary prose.
+        const first = name.split(" ", 1)[0];
+        return first && issued(first) ? name : put(name, "project");
+      }) ?? text
+    )
       .replace(zoneLine, (_, label: string, v: string) => label + put(v, "timezone"))
       .replace(zoneTag, (_, label: string, v: string) => label + put(v, "timezone"))
       .replace(
@@ -176,8 +189,6 @@ export function environmentMask(options: PrivacyOptions, block: boolean) {
         (_, start: string, root: string, name: string) =>
           start + root + (reserved.test(name) ? name : put(name, "username")),
       );
-    if (hideProjects)
-      out = out.replace(projects, (_, base: string, name: string) => base + put(name, "project"));
     out = out.replace(ssh, loginPair).replace(secrets, (value) => put(value, "secret"));
     // Do not mistake a numeric run in a generated alias for a phone number,
     // or a substring for a custom term. Never mask an alias a second time.
@@ -212,6 +223,7 @@ export function environmentMask(options: PrivacyOptions, block: boolean) {
   }
   return {
     mask,
+    prepareDirectories,
     restore,
     values,
     put,

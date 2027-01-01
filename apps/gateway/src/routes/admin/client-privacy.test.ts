@@ -56,6 +56,15 @@ describe("client privacy settings", () => {
       categories: { username: 1, project: 1, custom: 1 },
       roundTrip: true,
     });
+    const cwd = "/Users/alice/Projects/Team A/Project X";
+    const projected = await send(path + "/preview", {
+      ...next,
+      sample: " - Primary working directory: " + cwd + "\n" + cwd + "/src/index.ts",
+    });
+    const result = (await projected.json()) as { masked: string };
+    expect(result).toMatchObject({ roundTrip: true, categories: { username: 1, project: 2 } });
+    expect(result.masked).not.toMatch(/alice|Team A|Project X/);
+    expect(result.masked).toContain("/src/index.ts");
     expect(config.m.size).toBe(0);
     expect((await send(path, { ...next, mode: "typo" }, "PUT")).status).toBe(400);
     expect((await send(path, next, "PUT")).status).toBe(200);
