@@ -317,3 +317,137 @@ it("does not exempt credentials just because they look like an alias", () => {
   expect(result.password).not.toBe(token);
   expect(p.restore(result).password).toBe(token);
 });
+
+it("binds only environment values to a device and restores split tool paths within one request", async () => {
+  const make = (scope: string) =>
+    createOutboundPrivacy(
+      "mask",
+      {
+        scope,
+        projects: true,
+        contacts: true,
+        terms: ["Orchid"],
+      },
+      Buffer.alloc(32, 3),
+    );
+  const device = { ownerId: "owner", deviceId: "a".repeat(64) };
+  const second = { ...device, deviceId: "b".repeat(64) };
+  const path = "/Users/alice/Projects/demo";
+  const env = { path, second: "/Users/bob/Projects/test", username: "alice", hostname: "studio" };
+  const sensitive = { password: "alice", contact: "user@example.org", term: "Orchid" };
+  const first = make("one");
+  const ingress = first.mask({ ...env, ...sensitive });
+  const wire = first.mask(ingress, device);
+  const next = make("two");
+  expect(next.restore(wire)).toEqual(wire);
+  const later = next.mask({ ...env, ...sensitive }, device);
+  expect(later.path).toBe(wire.path);
+  expect(later.hostname).toBe(wire.hostname);
+  expect(later.username).toBe(wire.username);
+  expect(wire.path.split("/")[2]).toBe(wire.username);
+  expect(wire.second.split("/")[2]).not.toBe(wire.username);
+  expect(wire.password).not.toBe(wire.username);
+  for (const key of ["password", "contact", "term"] as const) {
+    expect(later[key]).not.toBe(wire[key]);
+  }
+  expect(first.mask(ingress, second).path).not.toBe(wire.path);
+  expect(first.mask(ingress, device)).toEqual(wire);
+  expect(first.mask(wire, device)).toEqual(wire);
+  expect(first.mask(wire, second)).toEqual(first.mask(ingress, second));
+  expect(first.mask(ingress)).toEqual(ingress);
+  expect(first.restore(wire)).toEqual({ ...env, ...sensitive });
+  expect(first.restore("https://example.org" + wire.path)).toBe("https://example.org" + wire.path);
+  const signed = { type: "thinking", signature: "signed", thinking: ingress.path };
+  expect(first.mask(signed, device)).toEqual(signed);
+  expect(first.restore(signed)).toEqual(signed);
+  async function* frames() {
+    for (const part of [wire.path.slice(0, 17), wire.path.slice(17)]) {
+      yield "data: " +
+        JSON.stringify({
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "input_json_delta", partial_json: part },
+        }) +
+        "\n\n";
+    }
+  }
+  let result = "";
+  for await (const frame of first.restoreStream(frames())) {
+    result += JSON.parse(frame.slice(6)).delta.partial_json;
+  }
+  expect(result).toBe(path);
+});
+
+it("can omit historical images and completed sensitive thinking without breaking tool pairs", () => {
+  const image = {
+    type: "image",
+    source: { type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" },
+  };
+  const thinking = {
+    type: "thinking",
+    thinking: "read /home/alice/work",
+    signature: "private-signature",
+  };
+  const tool = { type: "tool_use", id: "id", name: "Read", input: { path: "/home/alice/work" } };
+  const request = {
+    messages: [
+      { role: "user", content: [image] },
+      { role: "assistant", content: [thinking, tool] },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "id", content: [image] }] },
+      { role: "assistant", content: [{ type: "text", text: "done" }] },
+      { role: "user", content: "continue" },
+    ],
+  };
+  const options = { images: "omit", signedHistory: "omit" } as const;
+  const p = createOutboundPrivacy("mask", options);
+  const out = p.maskMessages(request) as { messages: { content: unknown }[] };
+  expect(JSON.stringify(out)).not.toMatch(/iVBOR|alice|private-signature/);
+  expect(out.messages[0]?.content).toEqual([
+    { type: "text", text: expect.stringMatching(/image.*omitted/i) },
+  ]);
+  expect(out.messages[1]?.content).toEqual([
+    { ...tool, input: { path: expect.stringContaining("zqhp") } },
+  ]);
+  expect(out.messages[2]?.content).toMatchObject([
+    { type: "tool_result", tool_use_id: "id", content: [{ type: "text" }] },
+  ]);
+  expect(() => p.maskMessages({ messages: request.messages.slice(0, 3) })).toThrow(
+    /signed|signature/,
+  );
+  expect(() => createOutboundPrivacy("block", options).maskMessages(request)).toThrow();
+  expect(() => createOutboundPrivacy("mask").maskMessages(request)).toThrow();
+  expect(() =>
+    createOutboundPrivacy("mask", { images: "original" }).maskMessages({
+      messages: [{ role: "user", content: [{ ...image, secret: "private" }] }],
+    }),
+  ).toThrow();
+  expect(() =>
+    createOutboundPrivacy("mask", { images: "original" }).maskMessages({
+      messages: [
+        {
+          role: "user",
+          content: [{ type: "image", source: { type: "url", url: "https://example.org" } }],
+        },
+      ],
+    }),
+  ).toThrow();
+});
+
+it("keeps retained blocks in order and tied to the original tool result even with custom terms", () => {
+  const p = createOutboundPrivacy("mask", { images: "original", terms: ["private"] });
+  const picture = (data: string) => ({
+    type: "image",
+    source: { type: "base64", media_type: "image/png", data },
+  });
+  const blocks = [picture("iVBORw0KGgo="), picture("aW1hZ2U=")];
+  const body = (id: string, content: unknown[]) => ({
+    messages: [{ role: "user", content: [{ type: "tool_result", tool_use_id: id, content }] }],
+  });
+  const safe = p.maskMessages(body("t1", blocks)) as ReturnType<typeof body>;
+  const refs = safe.messages[0]!.content[0]!.content;
+  const endpoint = "https://api.anthropic.com/v1/messages";
+  expect(p.history.open(p.mask(safe), endpoint)).toEqual(body("t1", blocks));
+  expect(() => p.history.open(body("t2", refs), endpoint)).toThrow();
+  expect(() => p.history.open(body("t1", [...refs].reverse()), endpoint)).toThrow();
+  expect(() => p.history.open(body("t1", [...refs, ...refs]), endpoint)).toThrow();
+});

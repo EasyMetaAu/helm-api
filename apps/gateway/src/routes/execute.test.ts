@@ -10741,3 +10741,125 @@ describe("createExecute — account-bound Claude translation", () => {
     expect(failed).not.toHaveBeenCalled();
   });
 });
+
+it("streams retained Claude history with a large inline screenshot only through native subscription dispatch", async () => {
+  const { createOutboundPrivacy, outboundPrivacyContext } = await import("@helm/core");
+  const model = "claude-opus-4-8";
+  const alias = "anthropic/" + model;
+  const privacy = createOutboundPrivacy("mask", { images: "original", signedHistory: "original" });
+  const image = {
+    type: "image",
+    source: {
+      type: "base64",
+      media_type: "image/png",
+      data: Buffer.alloc(1100000, 42).toString("base64"),
+    },
+  };
+  const thinking = { type: "thinking", thinking: "/home/somebody/private", signature: "synthetic" };
+  const body = privacy.maskMessages({
+    model,
+    max_tokens: 100,
+    stream: true,
+    messages: [
+      { role: "user", content: "read /home/somebody/log" },
+      {
+        role: "assistant",
+        content: [
+          thinking,
+          { type: "tool_use", id: "t", name: "Read", input: { path: "/home/somebody/log" } },
+        ],
+      },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "t", content: [image] }] },
+    ],
+  }) as Record<string, unknown>;
+  expect(JSON.stringify(body).length).toBeLessThan(2000);
+  const frames = [
+    {
+      type: "message_start",
+      message: {
+        id: "msg_test",
+        type: "message",
+        role: "assistant",
+        model,
+        content: [],
+        usage: { input_tokens: 1, output_tokens: 0 },
+      },
+    },
+    { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "ok" } },
+    { type: "content_block_stop", index: 0 },
+    { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 1 } },
+    { type: "message_stop" },
+  ]
+    .map((e) => "event: " + e.type + "\ndata: " + JSON.stringify(e) + "\n\n")
+    .join("");
+  const sent: string[] = [];
+  const provider = createAnthropicClient({
+    config: {
+      baseUrl: "https://api.anthropic.com",
+      getAuthHeader: async () => "Bearer synthetic",
+      currentMetadata: () => ({ anthropicAccountUuid: "11111111-1111-4111-8111-111111111111" }),
+      resolveAccountProfile: async () => ({ deviceId: "a".repeat(64), clientVersion: "2.1.357" }),
+    },
+    fetch: async (_url, init) => {
+      sent.push(String(init?.body));
+      return new Response(frames, { headers: { "content-type": "text/event-stream" } });
+    },
+  });
+  const relay = {
+    chatCompletion: vi.fn(),
+    chatCompletionStream: vi.fn(),
+    nativePassthroughStream: vi.fn(),
+  };
+  const execute = createExecute({
+    defaultProvider: relay,
+    providers: new Map<string, ProviderClient>([
+      ["relay", relay],
+      ["anthropic", provider],
+    ]),
+    registry: protocolRegistry({
+      other: { providerName: "relay", providerModel: model, targetProviderProtocol: "openai_chat" },
+    }),
+    knownOAuthPrefixes: new Set(["anthropic"]),
+    oauthAliases: () => new Set([alias]),
+    oauthProviderProtocols: new Map([
+      [
+        "anthropic",
+        {
+          targetProviderProtocol: "anthropic_messages",
+          providerRequiresCompatibilityRewrite: false,
+        },
+      ],
+    ]),
+    breaker: breaker(),
+    catalog: new Map(),
+    now: clock(),
+    signal: new AbortController().signal,
+    nativeProtocolPassthroughEnabled: () => true,
+  });
+  await outboundPrivacyContext.run(privacy, async () => {
+    const out = await execute(
+      plan(["other", alias]),
+      req({
+        protocol: "anthropic_messages",
+        stream: true,
+        native_request: createNativePassthroughCarrier({
+          protocol: "anthropic_messages",
+          body,
+          headers: {},
+        }),
+      }),
+    );
+    for await (const _ of out.stream ?? []) {
+    }
+    expect(out.final.status).toBe("ok");
+    expect(out.nativePassthrough).toBe(true);
+  });
+  expect(relay.chatCompletionStream).not.toHaveBeenCalled();
+  expect(relay.nativePassthroughStream).not.toHaveBeenCalled();
+  expect(sent).toHaveLength(1);
+  const { messages } = JSON.parse(sent[0]!);
+  expect(messages[2].content[0].content[0].source.data === image.source.data).toBe(true);
+  expect(messages[1].content[0]).toEqual(thinking);
+  expect(messages[1].content[1].input.path).not.toContain("somebody");
+});

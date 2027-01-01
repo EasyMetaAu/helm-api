@@ -46,7 +46,7 @@ import {
   nativePassthroughBody,
 } from "@helm/shared";
 import { anthropicBilledCostFromUsage } from "../catalog/cost.js";
-import { outboundPrivacyContext } from "../privacy/outbound.js";
+import { OutboundPrivacyError, outboundPrivacyContext } from "../privacy/outbound.js";
 import {
   type AnthropicToolNameMap,
   createAnthropicToolNameMap,
@@ -1763,6 +1763,7 @@ export function createAnthropicClient(deps: AnthropicClientDeps): ProviderClient
       includeClaudeCliRuntimeHeaders,
       sourceIdentity,
     });
+    let privacyDevice: { ownerId: string; deviceId: string } | undefined;
     if (hasDynamic && cfg.resolveAccountProfile) {
       const verified = AnthropicAccountUuidSchema.safeParse(
         cfg.currentMetadata?.().anthropicAccountUuid,
@@ -1777,6 +1778,9 @@ export function createAnthropicClient(deps: AnthropicClientDeps): ProviderClient
         offeredAnthropicClientVersion(input, sourceIdentity, identityContext?.clientVersion),
         platform,
       );
+      if (privacy && identityContext) {
+        privacyDevice = { ownerId: identityContext.owner[0], deviceId: profile.deviceId };
+      }
       const resolved = applyAnthropicAccountProfile(
         wireInput,
         profile,
@@ -1830,7 +1834,12 @@ export function createAnthropicClient(deps: AnthropicClientDeps): ProviderClient
     const normalized = nativePassthroughBody(
       normalizeAnthropicModelParameters(normalizedBody ?? strictPrepared.body, compatibility),
     );
-    const finalBody = privacy ? privacy.mask(normalized) : normalized;
+    const protectedBody = privacy ? privacy.mask(normalized, privacyDevice) : normalized;
+    const retained = privacy?.history.pending === true;
+    // A configured API-key client can share the official URL. Require the
+    // authenticated subscription profile for this attempt before opening.
+    if (retained && !privacyDevice) throw new OutboundPrivacyError("destination");
+    const finalBody = retained ? privacy.history.open(protectedBody, endpointUrl) : protectedBody;
     const wireBody = strictClaudeCliFingerprint
       ? serializeAnthropicBody(finalBody, { strictClaudeCliFingerprint: true })
       : finalBody !== prepared.body
@@ -1839,10 +1848,9 @@ export function createAnthropicClient(deps: AnthropicClientDeps): ProviderClient
     const wireHeaders = strictClaudeCliFingerprint
       ? orderClaudeCliHeaders(prepared.headers)
       : prepared.headers;
-    // The exact Anthropic-native bytes POSTed upstream — for the translate path this is
-    // the OpenAI→Anthropic re-serialization, for native passthrough the verbatim body
-    // (model patched). Surfaced before the first fetch so the gateway captures it.
-    capture?.(wireBody);
+    // Normally capture the exact outbound bytes. Retained blocks must
+    // stay out of payload capture even when explicitly allowed upstream.
+    capture?.(retained ? JSON.stringify(protectedBody) : wireBody);
     // Retry only failures proving the POST was not sent; no response bytes alone
     // does not prove the provider has not accepted and billed the request.
     // a timeout becomes a non-transient UpstreamError and a client abort rethrows as-is.
@@ -1861,6 +1869,7 @@ export function createAnthropicClient(deps: AnthropicClientDeps): ProviderClient
                   method: "POST",
                   headers: wireHeaders,
                   body: wireBody,
+                  ...(retained ? { redirect: "error" as const } : {}),
                   signal: t.signal,
                 });
               } catch (err) {

@@ -11,7 +11,7 @@ import {
 } from "@helm/core";
 import type { ResponsesToolTranslationCapture } from "@helm/shared";
 import { effectiveMemoryProjectId } from "@helm/shared";
-import type { Context, Hono } from "hono";
+import type { Context, Hono, MiddlewareHandler } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { AppEnv } from "../app.js";
@@ -205,7 +205,21 @@ export interface MessagesRateLimiterPort {
   check(probe: RateLimitProbe): Promise<RateLimitResult>;
 }
 
+declare module "hono" {
+  interface ContextVariableMap {
+    messagesInput: {
+      identity: MessagesIdentity;
+      native: unknown;
+      requestJson: string;
+      materialized?: () => void;
+      reserveRewrite?: (bytes: number) => void;
+    };
+  }
+}
+
 export interface MessagesRouteDeps {
+  /** Run only after authentication, admission and a single JSON parse. */
+  privacy?: MiddlewareHandler<AppEnv>;
   /** Machine-derived request-body budget shared by every AI ingress surface. */
   memoryAdmission?: BodyMemoryAdmission;
   rateLimiter?: MessagesRateLimiterPort;
@@ -366,103 +380,8 @@ export function registerMessagesRoute(app: Hono<AppEnv>, deps: MessagesRouteDeps
     return c.json({ status: "ok" });
   });
 
-  app.post("/v1/messages/count_tokens", async (c) => {
+  const authenticate: MiddlewareHandler<AppEnv> = async (c, next) => {
     const traceId = c.get("trace_id");
-    const identity = await resolveIdentity(c);
-    if (identity === null) {
-      return sendError(c, {
-        error_class: "auth_error",
-        message: "missing or invalid API key",
-        trace_id: traceId,
-      });
-    }
-    const denied = clientPolicyRejection(c, identity, "anthropic");
-    if (denied) return denied;
-
-    let native: unknown;
-    let requestBodyMaterialized: (() => void) | undefined;
-    try {
-      const admitted =
-        deps.memoryAdmission === undefined
-          ? null
-          : await readAdmittedRequestBody(c.req.raw, deps.memoryAdmission);
-      const requestJson = admitted?.text ?? (await c.req.text());
-      if (admitted !== null) {
-        c.set("requestMemoryRelease", admitted.release);
-        requestBodyMaterialized = admitted.materialized;
-      }
-      native = JSON.parse(requestJson);
-    } catch (error) {
-      if (error instanceof RequestAdmissionError) return sendAdmissionError(c, error);
-      return sendError(c, {
-        error_class: "invalid_request",
-        message: "malformed JSON request body",
-        trace_id: traceId,
-      });
-    }
-    const obj = native && typeof native === "object" ? (native as Record<string, unknown>) : null;
-    if (obj === null || typeof obj.model !== "string" || obj.model.length === 0) {
-      return sendError(c, {
-        error_class: "invalid_request",
-        message: "model parameter is required",
-        trace_id: traceId,
-      });
-    }
-    if (!Array.isArray(obj.messages) || obj.messages.length === 0) {
-      return sendError(c, {
-        error_class: "invalid_request",
-        message: "messages parameter is required",
-        trace_id: traceId,
-      });
-    }
-    requestBodyMaterialized?.();
-    if (deps.countTokens !== undefined) {
-      try {
-        const platform = anthropicPlatform(
-          c.req.header("x-stainless-os"),
-          c.req.header("x-stainless-arch"),
-        );
-        return c.json(
-          await deps.countTokens(
-            obj,
-            identity,
-            requestSignal(c),
-            platform,
-            anthropicClientUserAgent(c.req.header("user-agent")),
-          ),
-        );
-      } catch (error) {
-        const status = error instanceof UpstreamError ? error.upstreamStatus : null;
-        if (status !== null && status >= 400 && status < 500 && ![404, 405, 429].includes(status)) {
-          return c.json(
-            {
-              type: "error",
-              error: {
-                type:
-                  status === 401
-                    ? "authentication_error"
-                    : status === 403
-                      ? "permission_error"
-                      : status === 404
-                        ? "not_found_error"
-                        : "invalid_request_error",
-                message: (error as UpstreamError).message,
-              },
-            },
-            status as ContentfulStatusCode,
-          );
-        }
-        // Missing/unsupported counters (404/405), throttling and outages retain
-        // the estimate; request/authentication/permission errors above stay errors.
-      }
-    }
-    return c.json({ input_tokens: estimateAnthropicInputTokens(native), estimated: true });
-  });
-
-  app.post("/v1/messages", async (c) => {
-    const traceId = c.get("trace_id");
-    const requestId = c.get("request_id");
-
     // 1) Auth FIRST (docs/02 pipeline: Auth precedes the Protocol Adapter). A
     //    missing/invalid key never reaches the translator or the pipeline.
     const identity = await resolveIdentity(c);
@@ -476,11 +395,13 @@ export function registerMessagesRoute(app: Hono<AppEnv>, deps: MessagesRouteDeps
     const denied = clientPolicyRejection(c, identity, "anthropic");
     if (denied) return denied;
 
-    const captureRecord =
-      deps.record === undefined
-        ? undefined
-        : withRequestContentMode(deps.record, identity.caps?.requestContentMode);
+    c.set("messagesInput", { identity, native: undefined, requestJson: "" });
+    return next();
+  };
 
+  const meter: MiddlewareHandler<AppEnv> = async (c, next) => {
+    const traceId = c.get("trace_id");
+    const { identity } = c.get("messagesInput");
     // 1b) Rate limit AFTER auth (needs the resolved key_id) and BEFORE translate/
     //     route (cut off cost before classification/eval). Mirrors the OpenAI chat
     //     middleware but emits the ANTHROPIC envelope. No-op when the limiter
@@ -549,33 +470,109 @@ export function registerMessagesRoute(app: Hono<AppEnv>, deps: MessagesRouteDeps
       c.set("concurrencyRelease", acquired.release);
     }
 
-    // 2) Protocol Adapter (inbound): native Anthropic → IR, then stamp trace_id
-    //    so it propagates through the whole pipeline (CLAUDE.md / docs/02). A
-    //    malformed JSON body is a CLIENT error → 400 invalid_request (docs/07,
-    //    principle 2 fail-closed), raised after auth but before translate/route so
-    //    it never 5xx's as an upstream fault.
-    let requestJson = "";
-    let native: unknown;
-    let requestBodyMaterialized: (() => void) | undefined;
+    return next();
+  };
+
+  const readBody: MiddlewareHandler<AppEnv> = async (c, next) => {
+    const input = c.get("messagesInput");
     try {
       const admitted =
-        deps.memoryAdmission === undefined
-          ? null
-          : await readAdmittedRequestBody(c.req.raw, deps.memoryAdmission);
-      requestJson = admitted?.text ?? (await c.req.text());
-      if (admitted !== null) {
+        deps.memoryAdmission &&
+        (await readAdmittedRequestBody(c.req.raw, deps.memoryAdmission, requestSignal(c)));
+      if (admitted) {
         c.set("requestMemoryRelease", admitted.release);
-        requestBodyMaterialized = admitted.materialized;
+        input.materialized = admitted.materialized;
+        input.reserveRewrite = admitted.reserveRewrite;
       }
-      native = JSON.parse(requestJson);
+      input.requestJson = admitted?.text ?? (await c.req.text());
+      input.native = JSON.parse(input.requestJson);
     } catch (error) {
       if (error instanceof RequestAdmissionError) return sendAdmissionError(c, error);
       return sendError(c, {
         error_class: "invalid_request",
         message: "malformed JSON request body",
+        trace_id: c.get("trace_id"),
+      });
+    }
+    return deps.privacy ? deps.privacy(c, next) : next();
+  };
+
+  app.post("/v1/messages/count_tokens", authenticate, readBody, async (c) => {
+    const traceId = c.get("trace_id");
+    const { identity, native, materialized } = c.get("messagesInput");
+    const obj = native && typeof native === "object" ? (native as Record<string, unknown>) : null;
+    if (obj === null || typeof obj.model !== "string" || obj.model.length === 0) {
+      return sendError(c, {
+        error_class: "invalid_request",
+        message: "model parameter is required",
         trace_id: traceId,
       });
     }
+    if (!Array.isArray(obj.messages) || obj.messages.length === 0) {
+      return sendError(c, {
+        error_class: "invalid_request",
+        message: "messages parameter is required",
+        trace_id: traceId,
+      });
+    }
+    materialized?.();
+    if (deps.countTokens !== undefined) {
+      try {
+        const platform = anthropicPlatform(
+          c.req.header("x-stainless-os"),
+          c.req.header("x-stainless-arch"),
+        );
+        return c.json(
+          await deps.countTokens(
+            obj,
+            identity,
+            requestSignal(c),
+            platform,
+            anthropicClientUserAgent(c.req.header("user-agent")),
+          ),
+        );
+      } catch (error) {
+        const status = error instanceof UpstreamError ? error.upstreamStatus : null;
+        if (status !== null && status >= 400 && status < 500 && ![404, 405, 429].includes(status)) {
+          return c.json(
+            {
+              type: "error",
+              error: {
+                type:
+                  status === 401
+                    ? "authentication_error"
+                    : status === 403
+                      ? "permission_error"
+                      : status === 404
+                        ? "not_found_error"
+                        : "invalid_request_error",
+                message: (error as UpstreamError).message,
+              },
+            },
+            status as ContentfulStatusCode,
+          );
+        }
+        // Missing/unsupported counters (404/405), throttling and outages retain
+        // the estimate; request/authentication/permission errors above stay errors.
+      }
+    }
+    return c.json({ input_tokens: estimateAnthropicInputTokens(native), estimated: true });
+  });
+
+  app.post("/v1/messages", authenticate, meter, readBody, async (c) => {
+    const traceId = c.get("trace_id");
+    const requestId = c.get("request_id");
+    const {
+      identity,
+      native,
+      requestJson,
+      materialized: requestBodyMaterialized,
+    } = c.get("messagesInput");
+    const captureRecord =
+      deps.record === undefined
+        ? undefined
+        : withRequestContentMode(deps.record, identity.caps?.requestContentMode);
+
     const sessionCaptureScope = {
       accountId: identity.accountId,
       apiKeyId: identity.keyId,

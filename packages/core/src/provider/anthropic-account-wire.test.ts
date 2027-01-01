@@ -529,3 +529,97 @@ it("uses the actual platform and client version on token counting", async () => 
     "claude-cli/2.1.300 (external, sdk-cli)",
   );
 });
+
+it("only opens explicitly retained Claude history at official dispatch and never in captured bodies", async () => {
+  const { createOutboundPrivacy, outboundPrivacyContext } = await import("../privacy/outbound.js");
+  const rawImage = {
+    type: "image",
+    source: {
+      type: "base64",
+      media_type: "image/png",
+      data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    },
+  };
+  const signed = {
+    type: "thinking",
+    thinking: "cd /home/sensitive-user/src",
+    signature: "immutable-signature",
+  };
+  const input = {
+    ...body(),
+    messages: [
+      { role: "user", content: [rawImage, { type: "text", text: "inspect /home/example/work" }] },
+      {
+        role: "assistant",
+        content: [
+          signed,
+          { type: "tool_use", name: "Read", id: "t1", input: { path: "/home/example/work" } },
+        ],
+      },
+      { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: [rawImage] }] },
+    ],
+  };
+  const calls: RequestInit[] = [];
+  const captured: string[] = [];
+  const client = (baseUrl: string) =>
+    createAnthropicClient({
+      config: {
+        baseUrl,
+        getAuthHeader: async () => "Bearer synthetic",
+        currentMetadata: () => ({ anthropicAccountUuid: A }),
+        resolveAccountProfile: createAnthropicAccountProfileResolver(configStore()),
+      },
+      fetch: async (url, init) => {
+        if (init) calls.push(init);
+        return String(url).includes("count_tokens")
+          ? Response.json({ input_tokens: 3 })
+          : response();
+      },
+    });
+  const p = createOutboundPrivacy("mask", { images: "original", signedHistory: "original" });
+  const safe = p.maskMessages(input) as Record<string, unknown> & { messages: unknown[] };
+  expect(JSON.stringify(safe)).not.toMatch(
+    /iVBOR|sensitive-user|immutable-signature|example\/work/,
+  );
+  const opts = {
+    anthropicIdentityContext: context,
+    captureUpstream: (wire: string) => {
+      captured.push(wire);
+    },
+  };
+  await outboundPrivacyContext.run(p, async () => {
+    const official = client("https://api.anthropic.com");
+    const staticClient = createAnthropicClient({
+      config: { baseUrl: "https://api.anthropic.com", apiKey: "test-only" },
+      fetch: async (_url, init) => {
+        if (init) calls.push(init);
+        return response();
+      },
+    });
+    await expect(staticClient.nativePassthrough?.(safe, opts)).rejects.toThrow(/privacy/i);
+    await official.nativePassthrough?.(safe, opts);
+    await official.countTokens?.(safe, opts);
+    await expect(client("https://other.example").nativePassthrough?.(safe, opts)).rejects.toThrow(
+      /privacy/i,
+    );
+    await expect(
+      official.nativePassthrough?.({ ...safe, messages: safe.messages.slice(1) }, opts),
+    ).rejects.toThrow(/privacy/i);
+  });
+  expect(calls).toHaveLength(2);
+  expect(captured).toHaveLength(1);
+  expect(captured.join("")).not.toMatch(/iVBOR|sensitive-user|immutable-signature|example\/work/);
+  for (const call of calls) {
+    const { messages } = JSON.parse(String(call.body));
+    expect(messages[0].content[0]).toEqual(rawImage);
+    expect(messages[1].content[0]).toEqual(signed);
+    expect(messages[2].content[0]).toEqual({
+      type: "tool_result",
+      tool_use_id: "t1",
+      content: [rawImage],
+    });
+    expect(messages[1].content[1].input.path).not.toContain("example");
+    expect(p.restore(messages[1].content[1].input.path)).toBe("/home/example/work");
+    expect(call.redirect).toBe("error");
+  }
+});
