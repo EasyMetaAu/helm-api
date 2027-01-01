@@ -116,7 +116,7 @@ export function buildOpenApiDocument(buildInfo?: BuildInfo): JsonSchema {
     schema: component(z.uuidv4().lowercase()),
   };
   const dreaminaMedia =
-    "仅绑定即梦账号时，由可信后端使用不受限的 Helm root key。传入画布 UUID `project_id`、" +
+    "仅绑定账号时，普通 Key 省略 `project_id`，Helm 自动为每把 Key 建立并复用独立画布。仅不受限的 root Key 可指定已有画布。传入" +
     "从 `model ls` 选取的 `dreamina_model` 和本次允许使用的最高积分 `credit_ceiling`。" +
     "须提供 `Idempotency-Key`。0 仍可能写入节点或执行免费任务。旧固定绑定省略画布和型号。";
   const dreaminaAuth = {
@@ -162,8 +162,8 @@ export function buildOpenApiDocument(buildInfo?: BuildInfo): JsonSchema {
           url: "https://github.com/EasyMetaAu/helm-api/blob/main/docs/integrations/dreamina.zh-CN.md",
         },
         description:
-          "即梦 CLI（可选）。后台只绑定个人账号。项目后端自行选择或创建画布，保存画布 ID 并在后续请求复用。" +
-          "Helm 不会自动为项目建画布或隔离同一账号的画布。仅限可信后端使用不受限的 Helm root key，" +
+          "绑定个人账号后，普通 Key 可按通道和额度查询型号、生成图片与视频。省略 project_id 时按 Key 隔离画布，账号积分共享。" +
+          "跨画布命令仅限可信后端使用不受限的 Helm root key，" +
           "后端须校验项目访问权限，勿将密钥交给浏览器。",
       },
       {
@@ -532,11 +532,11 @@ export function buildOpenApiDocument(buildInfo?: BuildInfo): JsonSchema {
       "/v1/dreamina/commands": {
         get: {
           ...dreaminaAuth,
-          summary: "查看即梦命令和参数",
+          summary: "查看当前 Key 可执行的即梦命令和参数",
           responses: {
             "200": { description: "`commands[]` 列出命令、位置参数、选项、是否写入及画布要求。" },
             "401": { description: "缺少有效的 Helm API key" },
-            "403": { description: "需要不受限的 Helm root key" },
+            "403": { description: "当前客户端无权访问" },
           },
         },
       },
@@ -545,6 +545,7 @@ export function buildOpenApiDocument(buildInfo?: BuildInfo): JsonSchema {
           ...dreaminaAuth,
           summary: "选择或创建画布、查询模型、执行画布命令",
           description:
+            '普通 Key 仅支持 `{"command":"model ls","options":{"type":"video"}}`，也可将 type 换为 image。生成时直接调用标准接口，省略 project_id。\n\n以下步骤仅用于不受限的 root Key。\n' +
             "1. 选择已有画布用 `canvas ls`，读取 `data.items[].projectId`。新建用 `canvas create`，读取 `data.project.projectId`。两者选一。\n" +
             "2. 将选中的 UUID 保存在业务项目中。账号级命令不传画布。调用 `node ls` 等画布命令时用顶层 `project_id` 传回该 UUID。\n" +
             "3. 用 `model ls` 查询 `image` 或 `video` 的 `data.items[].model`。把型号作为 `dreamina_model`，连同 `project_id` 和单次积分上限 `credit_ceiling` 发给 `POST /v1/images/generations` 或 `POST /v1/videos/generations`。\n\n" +
@@ -688,6 +689,7 @@ export function buildOpenApiDocument(buildInfo?: BuildInfo): JsonSchema {
             },
             "400": errorResponse("Invalid image generation request"),
             "401": errorResponse("Missing or invalid API key"),
+            "403": errorResponse("Key cannot use this lane or select this canvas"),
             "404": errorResponse("Model is not a configured image model"),
             "503": errorResponse("Image provider unavailable (missing credential)"),
           },
@@ -843,7 +845,7 @@ export function buildOpenApiDocument(buildInfo?: BuildInfo): JsonSchema {
             "Starts one asynchronous, account-pinned SuperGrok OAuth video task. " +
             "A native text-only task needs only `model: grok-imagine-video` and `prompt`; " +
             "the paid create is attempted once. Seedance uses model seedance-video or seedance-video-flash with Ark content items; its request_id is a Helm-owned UUID retained for seven days. Enrolled asset:// references require an administrator grant bound to this Helm key and the current Ark credential. Unknown USD pricing rejects spend-capped keys." +
-            "\n\n即梦文生视频使用 `model: dreamina-video`，保存返回的 `request_id`。" +
+            "\n\n即梦使用 `model: dreamina-video`，保存返回的 `request_id`。图生视频传 `first_frame_png_base64`（首帧 PNG 的纯 Base64，编码后最多 8 MiB，最多 1600 万像素），省略时为文生视频。" +
             dreaminaMedia,
           parameters: [dreaminaKey],
           security: [{ bearerAuth: [] }],
@@ -874,6 +876,7 @@ export function buildOpenApiDocument(buildInfo?: BuildInfo): JsonSchema {
             },
             "400": errorResponse("Invalid video generation request"),
             "401": errorResponse("Missing or invalid API key"),
+            "403": errorResponse("Key cannot use this lane or select this canvas"),
             "404": errorResponse("Model is not a configured video model"),
             "503": errorResponse("Video provider unavailable or create outcome unknown"),
           },

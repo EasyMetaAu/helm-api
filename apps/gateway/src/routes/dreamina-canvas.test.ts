@@ -389,7 +389,7 @@ describe("Dreamina canvas", () => {
     );
   });
 
-  it("publishes a curated manifest for the privileged account only", async () => {
+  it("only lists permitted model discovery for ordinary keys", async () => {
     const f = fixture();
     await f.bind();
     const manifest = () =>
@@ -413,7 +413,7 @@ describe("Dreamina canvas", () => {
     );
     expect(names).not.toContain("auth desktop");
     f.identity.role = "user";
-    expect((await manifest()).status).toBe(403);
+    expect(await (await manifest()).json()).toMatchObject({ commands: [{ command: "model ls" }] });
     expect((await f.op({ command: "node ls" })).status).toBe(403);
     expect((await f.op({ command: "node ls" }, randomUUID(), "bad")).status).toBe(401);
     expect(f.cli).not.toHaveBeenCalled();
@@ -625,4 +625,26 @@ it("rejects raw command access with key limits or an unavailable config store", 
     ).status,
   ).toBe(503);
   expect(f.cli.mock.calls.some(([a]) => a[0] === "node")).toBe(false);
+});
+
+it("filters ordinary model discovery by type, lane and blocked model without exposing the account", async () => {
+  const f = fixture();
+  f.signedIn();
+  await f.connection.save({ accountId: uid, maxCredits: null });
+  f.identity.role = "user";
+  f.identity.caps = { allowedLanes: ["dreamina-video"] };
+  const query = { command: "model ls", options: { type: "video" } };
+  expect(await (await f.op(query)).json()).toEqual({ data: { items: [{ model: video }] } });
+  expect((await f.op({ ...query, options: { type: "image" } })).status).toBe(403);
+  for (const body of [
+    { command: "canvas ls" },
+    { command: "canvas create", confirm: true },
+    { command: "resource upload" },
+    { ...query, project_id: project },
+    { ...query, options: { type: "video", refresh: true } },
+  ])
+    expect((await f.op(body)).status).toBe(403);
+  f.identity.caps = { blockedModels: [video] };
+  expect(await (await f.op(query)).json()).toEqual({ data: { items: [] } });
+  expect(f.cli.mock.calls.some(([a]) => a[0] === "canvas" || a[0] === "resource")).toBe(false);
 });

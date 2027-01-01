@@ -423,7 +423,7 @@ export function registerMediaTaskRoutes(
       if (!selected.ok)
         return errorJson(c, selected.status, selected.code.replaceAll("_", " "), selected.code);
       body = selected.body;
-      target = dreaminaVideoTarget(selected.provider);
+      target = dreaminaVideoTarget(selected.provider, selected.prepareCanvas);
     } else target = await deps.resolver.create(body, identity, operation);
     if (target === null) {
       if (
@@ -465,7 +465,7 @@ export function registerMediaTaskRoutes(
         return errorJson(c, 400, "media extension unsupported", "invalid_request");
       try {
         body = {
-          ...target.nativeTask.validate(body, target.providerModel),
+          ...(await target.nativeTask.validate(body, target.providerModel)),
           model: requestedModel,
         };
       } catch {

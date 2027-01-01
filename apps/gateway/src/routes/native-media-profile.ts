@@ -12,7 +12,7 @@ import {
   validateBailianTranscription,
   validateBailianVideo,
   validateDoubaoTranscription,
-  validateDreaminaRequest,
+  validateDreaminaVideo,
   validateMiniMaxVideo,
 } from "@helm/core";
 import type { ProviderConfig } from "@helm/shared";
@@ -33,7 +33,7 @@ export function nativeMediaProfile(
       endpointIdentity: dreaminaIdentity(p),
       dreaminaProjectId: p.dreamina.project_id,
       queryTtlMs: 24 * 60 * 60 * 1000,
-      validate: (body, model) => validateDreaminaRequest("video", { ...body, model }, max),
+      validate: (body, model) => validateDreaminaVideo({ ...body, model }, max),
       parseCreated: (body) => (typeof body.id === "string" ? body.id : null),
       normalize: (body) => body,
     };

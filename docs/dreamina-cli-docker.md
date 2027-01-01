@@ -11,7 +11,7 @@
 | 查询视频 | `GET /v1/videos/{request_id}` | 完成时返回 `status: done` 和 `video.url` |
 | 找回视频任务号 | `GET /v1/videos/operations/{原幂等键}` | 返回提交状态，有可恢复任务时附带 `request_id` |
 
-镜像内置后台授权入口，无预置登录态或绑定。新绑定由可信项目后端使用不受限的 Helm root key 选择画布并调用标准媒体接口和扩展 API。旧固定画布的标准接口仍按原有通道授权。当前仅支持个人空间。
+镜像内置后台授权入口，无预置登录态或绑定。新绑定允许普通 Key 直接生成，默认按 Key 隔离画布。只有不受限的 Helm root key 可指定画布或执行管理命令。旧固定画布的标准接口仍按原有通道授权。当前仅支持个人空间。
 
 | 管理员能力 | 端点 | 用途 |
 | --- | --- | --- |
@@ -77,7 +77,7 @@ volumes:
 1. 在配置好的测试实例执行 `docker compose up -d --no-deps helm`。用 `GET /healthz` 与 `GET /version` 核对版本 `0.30.178-dreamina-canvas`。登录 Helm 后台，打开 **提供商 → 即梦 CLI → 开始登录**。
 2. 点击 **前往即梦授权**，核对设备验证码并在即梦官网确认。后台调用官方 `auth wait`，最多等 5 分钟。关闭弹窗后可重新打开查看进度。已有有效登录态时直接进入下一步。
 3. 确认当前个人账号，点击 **绑定账号**。无需填写画布、模型或积分。登录和绑定都不会产生生成费用。新绑定允许付费，默认没有账号级积分上限。付费任务仍需调用方明确给出该次任务的积分上限。
-4. 项目后端通过 `canvas ls` 选择已有画布，或用 `canvas create` 新建。先[保存画布 ID 并查询型号](integrations/dreamina.zh-CN.md)，后续请求即可复用。切换项目不改变共享 CLI 默认值。请在项目后端校验用户对画布的访问权限，勿将 root key 发给前端。
+4. 普通 Key 直接[查型号并生成](integrations/dreamina.zh-CN.md#普通-key-直接生成)，无需管理画布。需要指定画布的可信项目后端通过 `canvas ls` 选择已有画布，或用 `canvas create` 新建。先[保存画布 ID 并查询型号](integrations/dreamina.zh-CN.md)，后续请求即可复用。切换项目不改变共享 CLI 默认值。请在项目后端校验用户对画布的访问权限，勿将 root key 发给前端。
 5. 旧版固定画布绑定和 YAML 保留原模型、额度及通道权限，不自动扩大权限。需转为按项目选择时，先取回旧任务结果，再断开连接并绑定同一账号。断开连接后仍可单独退出 CLI 登录。服务端已提交的任务可能继续执行。
 
 后台仅在登录过程中展示官方授权链接和用户验证码，设备密钥留在服务器。CLI 自行管理登录凭据，Helm 用已有加密密钥在 ConfigStore 中保存绑定信息。建议固定单一服务实例和持久化主目录。若有多副本，需保证设备授权、状态查询和执行均使用同一 CLI 登录环境。本地开发使用回环地址，远程管理请启用 HTTPS。
@@ -110,7 +110,7 @@ volumes:
 
 即梦通道没有降级模型。请求额度耗尽时返回 429。网关对首次获准提交的幂等键预留一次请求额度，即使上游随后超时也保留这次计数。重查同一任务不重复扣减请求次数。
 
-**以下 curl 仅适用于旧固定画布。** 仅绑定账号时请使用[按项目选择画布的图片和视频示例](integrations/dreamina.zh-CN.md#生成图片或视频)。项目后端预先通过安全方式设置 `HELM_API_KEY`，下例使用本机测试实例。每个新任务生成一个小写 UUID v4，发送前记下它。重试同一任务时保留原值和原始请求体。
+**以下 curl 仅适用于旧固定画布。** 仅绑定账号时请使用[普通 Key 调用示例](integrations/dreamina.zh-CN.md#普通-key-直接生成)。项目后端预先通过安全方式设置 `HELM_API_KEY`，下例使用本机测试实例。每个新任务生成一个小写 UUID v4，发送前记下它。重试同一任务时保留原值和原始请求体。
 
 ```sh
 base=http://127.0.0.1:8080
@@ -146,10 +146,10 @@ curl -sS -H "Authorization: Bearer $HELM_API_KEY" "$base/v1/videos/operations/$v
 
 以上两个标准接口均要求 `model`、`prompt` 和 `credit_ceiling`。提示词去掉首尾空白后长度为 1 到 8000，不允许 `{{` 引用、空字符或附加 CLI 参数。客户端不能改动账号或 profile。
 
-**仅绑定账号时**，项目后端使用不受限的 root key，另传顶层 `project_id`（即梦画布 UUID）和 `dreamina_model`（对应类型的上游型号）。例如以下文生图请求体，文生视频将 `model` 改为 `dreamina-video`，并选择视频型号。网关核对个人账号、画布可见性和型号后才提交。查询视频使用原画布，无需重新选择。
+**仅绑定账号时**，普通 Key 传入 `dreamina_model`（对应类型的上游型号），省略 `project_id`。不受限的 root key 还可指定 `project_id`（即梦画布 UUID）。例如以下文生图请求体，文生视频将 `model` 改为 `dreamina-video`，并选择视频型号。网关核对个人账号、画布可见性和型号后才提交。查询视频使用原画布，无需重新选择。
 
 ```json
-{"model":"dreamina-image","project_id":"<画布 UUID>","dreamina_model":"seedream_5.5","prompt":"白色背景上的红色方块","credit_ceiling":0}
+{"model":"dreamina-image","dreamina_model":"seedream_5.5","prompt":"白色背景上的红色方块","credit_ceiling":0}
 ```
 
 
@@ -158,6 +158,7 @@ curl -sS -H "Authorization: Bearer $HELM_API_KEY" "$base/v1/videos/operations/$v
 | `aspect_ratio` | `1:1`、`16:9`、`9:16`、`3:4`、`4:3`、`2:3`、`3:2`、`21:9` |
 | 图片 `size` | `1K`、`2K`、`4K` |
 | 图片 `n`、`response_format` | 分别只接受 `1`、`url` |
+| 视频 `first_frame_png_base64` | 可选。PNG 首帧的纯 Base64，编码后最多 8 MiB、最多 1600 万像素。仅用于支持首帧的型号 |
 | 视频 `resolution`、`duration` | `480P`、`720P`、`1080P`，时长为 1 到 60 的整数秒 |
 
 具体参数组合还受账号与模型限制。服务只返回 HTTPS 成品链接，不代存文件。链接可能带临时签名，请及时获取并避免记录或分享。提示词会作为 CLI 的进程参数传递，应限制容器内的进程查看权限。
@@ -174,7 +175,7 @@ curl -sS -H "Authorization: Bearer $HELM_API_KEY" "$base/v1/videos/operations/$v
 
 ## 6. 管理员扩展 API
 
-扩展命令可访问绑定账号的画布内容和素材，**只允许持有不受通道、模型、请求数、令牌或美元额度限制的 Helm root key 的受信任服务使用**。保留客户端策略、限流、并发和请求内存检查。不要把 root key 交给浏览器、普通用户或第三方。提交授权与 CLI 凭据在服务端处理。
+普通 Key 可查询命令列表和获准的图片或视频型号（`model ls`）。其余扩展命令可访问绑定账号的画布内容和素材，**只允许持有不受通道、模型、请求数、令牌或美元额度限制的 Helm root key 的受信任服务使用**。保留客户端策略、限流、并发和请求内存检查。不要把 root key 交给浏览器、普通用户或第三方。提交授权与 CLI 凭据在服务端处理。
 
 ### 发现命令与只读查询
 
