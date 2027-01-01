@@ -169,3 +169,31 @@ it('refreshes the summary on discarding a conflicting draft', async () => {
   );
   expect(screen.queryByRole('dialog')).toBeNull();
 });
+
+it('requires separate opt-ins for original images and signed history and discloses their scope', async () => {
+  const { api, dialog } = await open({ ...saved, mode: 'mask' });
+  const pictures = dialog.getByRole('combobox', { name: 'Images' });
+  const history = dialog.getByRole('combobox', { name: 'Sensitive thinking history' });
+  expect(pictures).toHaveTextContent('Reject request');
+  expect(history).toHaveTextContent('Reject request');
+  expect(dialog.getByText(/1 MiB/)).toBeInTheDocument();
+  await chooseValue(pictures, 'original');
+  expect(dialog.getByText(/pixels and metadata/)).toBeInTheDocument();
+  await chooseValue(history, 'omit');
+  expect(dialog.getByText(/active tool round/)).toBeInTheDocument();
+  api.mockResolvedValueOnce(
+    Response.json({ ...saved, mode: 'mask', images: 'original', signedHistory: 'omit' }),
+  );
+  await fireEvent.click(dialog.getByTestId('privacy-save'));
+  await screen.findByTestId('privacy-saved');
+  expect(JSON.parse(api.mock.calls[1]?.[1].body)).toMatchObject({
+    images: 'original',
+    signedHistory: 'omit',
+  });
+});
+
+it('keeps the global minimum strict for history', async () => {
+  const { dialog } = await open({ ...saved, mode: 'mask', minimum: 'mask' });
+  expect(dialog.queryByRole('combobox', { name: 'Images' })).toBeNull();
+  expect(dialog.queryByRole('combobox', { name: 'Sensitive thinking history' })).toBeNull();
+});

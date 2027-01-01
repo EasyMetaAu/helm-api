@@ -30,6 +30,7 @@ import {
   offeredAnthropicClientVersion,
   openaiTransformer,
   optimizeVisualContext,
+  outboundPrivacyContext,
   PoolSelectionUnavailableError,
   type PriorityAccount,
   PriorityCursorCancelled,
@@ -1984,6 +1985,15 @@ export function createExecute(deps: ExecuteAdapterDeps) {
         target,
         enabled: nativeProtocolPassthroughEnabled?.() === true,
       });
+      if (
+        outboundPrivacyContext.getStore()?.history.pending &&
+        (!passthrough.passthrough_used ||
+          target.targetProviderProtocol !== "anthropic_messages" ||
+          target.providerName !== "anthropic" ||
+          !isOAuthSubscriptionAlias(alias))
+      ) {
+        return skip("private_history_requires_claude");
+      }
       if (req.provider_raw?.generate === false && !passthrough.passthrough_used) {
         return skip("responses_generate_false_requires_native_passthrough");
       }

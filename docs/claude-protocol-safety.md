@@ -36,6 +36,10 @@ Helm 按已验证订阅账号、客户端操作系统和 CPU 架构复用逻辑�
 - 缺失或不认识任一字段时沿用 `oauth.anthropic_client_profile.v1.<uuid>`。不从提示词、出口或网关主机猜测平台。此时无法保证不同平台分开。旧网关设备首次归属仍由 `oauth.anthropic_legacy_device_owner.v1.<device>` 保护。
 - 新分组首次使用时随机分配设备值，通过单表原子比较写入处理并发。更换客户端版本、令牌刷新及进程重启不改变已有分组的设备。损坏的档案会阻止发送，丢失配置数据库可能改变设备值。平台由客户端声明，不用于证明设备归属。
 
+开启[正文脱敏](connection-routing-privacy.md#experimental-text-privacy-off-by-default)后，网关在入口先保护原文。订阅调度完成后，按 Helm 账号和最终选中的逻辑设备为用户名、主机名、环境时区和已启用的项目目录名生成稳定别名。普通请求和计数请求使用同一规则。新开会话不改变相同原值的别名，不同用户名仍有各自的别名。轮换服务端密钥会改变别名。管理端预览未选择订阅设备，每次独立生成示例。
+
+Messages 和计数请求按共享内存预算处理，超过 1 MiB 仍可脱敏。历史图片和带敏感原文的签名思考默认拒绝。管理员可分别选择用文字代替图片、仅省略已结束轮次的敏感思考，或允许原件发给 Claude。原件选项会暴露相应的图片内容、元数据或签名原文。网关使用请求内引用，仅在发往官方原生订阅接口前恢复原件，不修改签名。活动工具轮次保留调用和结果的配对。具体适用范围见[长会话与截图](connection-routing-privacy.md#long-claude-conversations-and-screenshots)。
+
 出站会话按账号设备、经鉴权的租户/API key 所有者和业务会话隔离。识别到平台且提供安装标识时，还会纳入原始 `metadata.user_id.device_id`。缺少安装标识的客户端应使用独立的凭证或业务会话。原始会话优先读取 `metadata.user_id.session_id`、会话 Header 和请求会话字段，再使用网关 thread ID；全部缺失时只在同一请求及其重试内稳定。不同账号或不同所有者不共用上游会话；同一业务会话 A→B→A 对应 A1→B1→A1，正文与 Header 的 session ID 同步。不会把账号全部请求合并成一个会话。已存在的 `session_id`、`session-id`、`x-session-id` 和 `x-claude-code-session-id` 同步到出站会话。已审查的 Agent/父 Agent Header 在同一业务会话内使用同一套账号映射以保留引用关系；Prompt ID 按原 prompt 映射，请求 ID 按本次网关请求映射，重试保持一致。未出现的 Agent/Prompt 字段不补造，幂等键不改写。
 
 平台已识别时，原生请求保留实际 User-Agent、入口、billing 版本及允许透传的 SDK 字段。令牌计数请求可沿用标准 Claude CLI 的 User-Agent。转换路径不会合成客户端的 Stainless 环境。版本更新不拆分设备。

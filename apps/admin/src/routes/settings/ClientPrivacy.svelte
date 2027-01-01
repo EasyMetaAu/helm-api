@@ -4,7 +4,10 @@
   import { t } from '$lib/i18n';
 
   type Mode = 'off' | 'mask' | 'block';
+  type HistoryChoice = 'reject' | 'omit' | 'original';
   type Policy = {
+    images?: HistoryChoice;
+    signedHistory?: HistoryChoice;
     revision: string | null;
     mode: Mode;
     minimum: Mode;
@@ -63,6 +66,8 @@
     !!draft &&
       (draft.mode !== current?.mode ||
         draft.contacts !== current?.contacts ||
+        (draft.images ?? 'reject') !== (current?.images ?? 'reject') ||
+        (draft.signedHistory ?? 'reject') !== (current?.signedHistory ?? 'reject') ||
         draft.projects !== current?.projects ||
         terms !== undefined),
   );
@@ -81,7 +86,7 @@
   }
 
   function edit(policy?: Policy) {
-    draft = policy ? { ...policy } : undefined;
+    draft = policy ? { images: 'reject', signedHistory: 'reject', ...policy } : undefined;
     tab = 'settings';
     words = '';
     clear = false;
@@ -116,6 +121,8 @@
             : JSON.stringify({
                 revision: draft.revision,
                 mode: draft.mode,
+                images: draft.images === 'reject' ? undefined : draft.images,
+                signedHistory: draft.signedHistory === 'reject' ? undefined : draft.signedHistory,
                 projects: draft.projects,
                 contacts: draft.contacts,
                 terms,
@@ -296,10 +303,74 @@
           {/if}
           <p id="{uid}-help" class="field-help">
             {$t(
-              'Protect home usernames, hostnames, secrets and declared environment time zones. Only text up to 1 MiB is supported.',
+              'Protect usernames, hosts, secrets and environment time zones. Requests over 1 MiB use available gateway memory.',
             )}
           </p>
         </div>
+        {#if policy.mode === 'mask' && policy.minimum === 'off'}
+          <div class="field">
+            <label class="field-label" for="{uid}-images">{$t('Images')}</label>
+            <Select
+              id="{uid}-images"
+              data-testid="privacy-images"
+              fullWidth
+              disabled={busy}
+              bind:value={policy.images}
+              onchange={resetResult}
+              options={[
+                { value: 'reject', label: $t('Reject request') },
+                { value: 'omit', label: $t('Replace with a text placeholder') },
+                { value: 'original', label: $t('Send originals to Claude') },
+              ]}
+            />
+            {#if policy.images === 'original'}
+              <Callout tone="warn"
+                >{$t(
+                  'Claude receives unmasked pixels and metadata from inline images, including past screenshots.',
+                )}</Callout
+              >
+            {:else if policy.images === 'omit'}
+              <p class="field-help">
+                {$t('Claude cannot see images in this request or its history.')}
+              </p>
+            {/if}
+          </div>
+          <div class="field">
+            <label class="field-label" for="{uid}-history">{$t('Sensitive thinking history')}</label
+            >
+            <Select
+              id="{uid}-history"
+              data-testid="privacy-history"
+              fullWidth
+              disabled={busy}
+              bind:value={policy.signedHistory}
+              onchange={resetResult}
+              options={[
+                { value: 'reject', label: $t('Reject request') },
+                { value: 'omit', label: $t('Omit from completed turns') },
+                { value: 'original', label: $t('Send originals to Claude') },
+              ]}
+            />
+            {#if policy.signedHistory === 'original'}
+              <Callout tone="warn"
+                >{$t(
+                  'Claude receives signed thinking unchanged. This can include private paths and secrets.',
+                )}</Callout
+              >
+            {:else if policy.signedHistory === 'omit'}
+              <p class="field-help">
+                {$t('Sensitive thinking in an active tool round still blocks the request.')}
+              </p>
+            {/if}
+          </div>
+          {#if policy.images === 'original' || policy.signedHistory === 'original'}
+            <p class="field-help">
+              {$t(
+                'Originals require a native Claude subscription route. Text preview does not test these options.',
+              )}
+            </p>
+          {/if}
+        {/if}
         <div class="setting-rows">
           <SettingRow title={$t('Email and phone numbers')}>
             {#snippet control({ id, label })}

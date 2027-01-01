@@ -204,7 +204,14 @@ export function requestAdmissionError(admission?: RequestAdmissionSnapshot) {
 export async function readAdmittedRequestBody(
   request: Request,
   admission: BodyMemoryAdmission,
-): Promise<{ text: string; bytes: Uint8Array; materialized: () => void; release: () => void }> {
+  signal: AbortSignal = request.signal,
+): Promise<{
+  text: string;
+  bytes: Uint8Array;
+  materialized: () => void;
+  release: () => void;
+  reserveRewrite: (wireBytes: number) => void;
+}> {
   const declared = Number(request.headers.get("content-length"));
   const initialBytes =
     request.headers.has("transfer-encoding") || !Number.isFinite(declared) || declared < 0
@@ -233,13 +240,13 @@ export async function readAdmittedRequestBody(
   };
   try {
     reader = request.body?.getReader();
-    request.signal.addEventListener("abort", cancel, { once: true });
-    if (request.signal.aborted) cancel();
-    request.signal.throwIfAborted();
+    signal.addEventListener("abort", cancel, { once: true });
+    if (signal.aborted) cancel();
+    signal.throwIfAborted();
     if (reader) {
       for (;;) {
         const next = await reader.read();
-        request.signal.throwIfAborted();
+        signal.throwIfAborted();
         if (next.done) break;
         bytes += next.value.byteLength;
         const resized = lease.resize(bytes);
@@ -271,6 +278,11 @@ export async function readAdmittedRequestBody(
     return {
       text: body.toString("utf8"),
       bytes: body,
+      reserveRewrite(wireBytes) {
+        // The parsed input is still live while building its masked replacement.
+        const resized = lease.resize(bytes + wireBytes);
+        if (!resized.ok) throw requestAdmissionError(resized.admission);
+      },
       materialized: lease.materialized,
       release: lease.release,
     };
@@ -278,7 +290,7 @@ export async function readAdmittedRequestBody(
     lease.release();
     throw error;
   } finally {
-    request.signal.removeEventListener("abort", cancel);
+    signal.removeEventListener("abort", cancel);
     reader?.releaseLock();
   }
 }

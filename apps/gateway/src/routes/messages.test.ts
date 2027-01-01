@@ -1242,3 +1242,195 @@ describe("native token-counter errors", () => {
     expect(body.error).toBeDefined();
   });
 });
+
+describe("Claude privacy with admitted bodies", () => {
+  const sample = "/Users/long-user/work";
+  const text = "plain text\n".repeat(105000) + sample;
+  const encoded = JSON.stringify({ ...REQ_BODY, messages: [{ role: "user", content: text }] });
+  const appFor = async (over: Parameters<typeof makeDeps>[0] = {}, capacity = 16 << 20) => {
+    const { outboundPrivacyMiddleware } = await import("../middleware/outbound-privacy.js");
+    const memoryAdmission = createBodyMemoryAdmission({
+      activeRequestBytes: 1024,
+      jsonAmplification: 1,
+      capacityBytes: () => capacity,
+    });
+    let calls = 0;
+    const { deps, harness } = makeDeps({ ...over, memoryAdmission });
+    deps.privacy = outboundPrivacyMiddleware("off", Buffer.alloc(32, 7), async () => {
+      calls++;
+      return { mode: "mask", contacts: false, projects: false, terms: [] };
+    });
+    return { app: buildApp(deps), harness, memoryAdmission, calls: () => calls };
+  };
+
+  it.each([
+    false,
+    true,
+  ])("uses masked JSON for large generation and count requests (chunked=%s)", async (chunked) => {
+    let seen = "";
+    const inspect = (value: unknown) => {
+      seen = (value as { messages: { content: string }[] }).messages[0]?.content ?? "";
+      return fakeIR(false);
+    };
+    const { app, harness, memoryAdmission, calls } = await appFor({
+      transformRequestOut: inspect,
+      countTokens: async (value) => {
+        inspect(value);
+        return { input_tokens: 123 };
+      },
+      nativePassthrough: true,
+      collect: async () => ({
+        ...ANTHROPIC_RESPONSE,
+        content: [{ type: "text", text: seen.slice(seen.lastIndexOf("\n") + 1) }],
+      }),
+    });
+    for (const path of ["/v1/messages", "/v1/messages/count_tokens"]) {
+      seen = "";
+      const request = chunked
+        ? new Request("http://localhost" + path, {
+            method: "POST",
+            headers: AUTH,
+            duplex: "half",
+            body: new ReadableStream({
+              start(controller) {
+                for (let i = 0; i < encoded.length; i += 32768)
+                  controller.enqueue(Buffer.from(encoded.slice(i, i + 32768)));
+                controller.close();
+              },
+            }),
+          } as RequestInit)
+        : new Request("http://localhost" + path, {
+            method: "POST",
+            headers: { ...AUTH, "content-length": String(Buffer.byteLength(encoded)) },
+            body: encoded,
+          });
+      const res = await app.request(request);
+      expect(res.status).toBe(200);
+      expect(seen.length).toBeGreaterThan(1024 * 1024);
+      expect(seen.endsWith(sample)).toBe(false);
+      expect(seen.slice(-50)).toContain("/Users/zqhp");
+      if (path === "/v1/messages") {
+        expect(await res.json()).toMatchObject({ content: [{ text: sample }] });
+        const meta = harness.pipelineSawIR?.metadata as { native_request: { raw_body: string } };
+        expect(meta.native_request.raw_body.includes("long-user")).toBe(false);
+      } else expect(await res.json()).toMatchObject({ input_tokens: 123 });
+      expect(memoryAdmission.reservedBytes).toBe(0);
+    }
+    expect(calls()).toBe(2);
+  });
+
+  it("restores text only at the SSE boundary and keeps large originals out of request capture", async () => {
+    const { anthropicTransformRequestOut, outboundPrivacyContext } = await import("@helm/core");
+    const { outboundPrivacyMiddleware } = await import("../middleware/outbound-privacy.js");
+    const { record, insertPayload } = makeRecord({ capturePayloads: true });
+    const memoryAdmission = createBodyMemoryAdmission({
+      activeRequestBytes: 1024,
+      jsonAmplification: 1,
+      capacityBytes: () => 16 << 20,
+    });
+    const pixels = Buffer.alloc(1100000, 42).toString("base64");
+    const input = {
+      ...REQ_BODY,
+      stream: true,
+      messages: [
+        { role: "user", content: sample },
+        {
+          role: "assistant",
+          content: [
+            {
+              type: "thinking",
+              thinking: "cd /home/old-user/secret",
+              signature: "private-signature",
+            },
+            { type: "tool_use", name: "Read", id: "t", input: { path: sample } },
+          ],
+        },
+        {
+          role: "user",
+          content: [
+            {
+              type: "tool_result",
+              tool_use_id: "t",
+              content: [
+                {
+                  type: "image",
+                  source: { type: "base64", media_type: "image/png", data: pixels },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    let alias = "";
+    let pending = false;
+    const { deps, harness } = makeDeps({
+      record,
+      memoryAdmission,
+      nativePassthrough: true,
+      transformRequestOut: (value) => {
+        pending = outboundPrivacyContext.getStore()?.history.pending === true;
+        alias = (value as { messages: { content: string }[] }).messages[0]!.content;
+        return anthropicTransformRequestOut(value);
+      },
+      streamEvents: async function* () {
+        for (const text of [alias.slice(0, 15), alias.slice(15)]) {
+          yield {
+            event: "content_block_delta",
+            data: JSON.stringify({
+              type: "content_block_delta",
+              index: 0,
+              delta: { type: "text_delta", text },
+            }),
+          };
+        }
+        yield { event: "message_stop", data: JSON.stringify({ type: "message_stop" }) };
+      },
+    });
+    deps.privacy = outboundPrivacyMiddleware("off", Buffer.alloc(32, 7), async () => ({
+      mode: "mask",
+      images: "original",
+      signedHistory: "original",
+    }));
+    const response = await buildApp(deps).request("/v1/messages", {
+      method: "POST",
+      headers: AUTH,
+      body: JSON.stringify(input),
+    });
+    expect(response.status).toBe(200);
+    expect(pending).toBe(true);
+    expect(alias).toMatch(/^\/Users\/zqhp/);
+    const restored = (await response.text())
+      .split("\n")
+      .filter((l) => l.startsWith("data:"))
+      .map((l) => JSON.parse(l.slice(5)).delta?.text ?? "")
+      .join("");
+    expect(restored).toBe(sample);
+    expect(insertPayload).toHaveBeenCalledOnce();
+    const seen = JSON.stringify([harness.pipelineSawIR, insertPayload.mock.calls]);
+    expect(seen.length).toBeLessThan(20000);
+    expect(seen).not.toMatch(/old-user|long-user|private-signature|KioqKioq/);
+    expect(memoryAdmission.reservedBytes).toBe(0);
+  });
+
+  it("authenticates before reading, and rejects under pressure without forwarding or retaining a lease", async () => {
+    const unauthorized = await appFor({ authed: false });
+    const init = { method: "POST", headers: AUTH, body: encoded };
+    expect((await unauthorized.app.request("/v1/messages", init)).status).toBe(401);
+    expect(unauthorized.calls()).toBe(0);
+    const busy = await appFor({}, 4096);
+    for (const path of ["/v1/messages", "/v1/messages/count_tokens"]) {
+      expect((await busy.app.request(path, init)).status).toBe(503);
+      expect(busy.memoryAdmission.reservedBytes).toBe(0);
+    }
+    expect(busy.harness.pipelineSawIR).toBeNull();
+    const short = JSON.stringify({
+      ...REQ_BODY,
+      messages: [{ role: "user", content: "/home/x ".repeat(100) }],
+    });
+    const expanded = await appFor({}, short.length * 2);
+    expect((await expanded.app.request("/v1/messages", { ...init, body: short })).status).toBe(503);
+    expect(expanded.harness.pipelineSawIR).toBeNull();
+    expect(expanded.memoryAdmission.reservedBytes).toBe(0);
+  });
+});

@@ -109,3 +109,30 @@ it("refreshes policy across replicas and rejects stale page versions", async () 
   expect((await b.current()).mode).toBe("mask");
   expect(await a.save({ ...old, mode: "off" })).toBe(409);
 });
+
+it("requires explicit per-category choices and respects the server floor and block policy", async () => {
+  const db = store();
+  const config = await createClientPrivacy(db, "off", null);
+  expect(await config.current()).toMatchObject({ images: "reject", signedHistory: "reject" });
+  const app = new Hono<AppEnv>();
+  registerClientPrivacy(app, config);
+  const next = {
+    mode: "mask",
+    contacts: false,
+    projects: false,
+    revision: null,
+    images: "original",
+    signedHistory: "omit",
+  };
+  const put = (body: unknown) => app.request(path, { method: "PUT", body: JSON.stringify(body) });
+  expect((await put({ ...next, images: "any" })).status).toBe(400);
+  expect((await put(next)).status).toBe(200);
+  expect(await config.current()).toMatchObject({ images: "original", signedHistory: "omit" });
+  for (const floor of ["mask", "block"] as const) {
+    const strict = await createClientPrivacy(db, floor, null);
+    expect(await strict.current()).toMatchObject({ images: "reject", signedHistory: "reject" });
+  }
+  const revision = (await config.view()).revision;
+  expect((await put({ ...next, revision, mode: "block" })).status).toBe(200);
+  expect(await config.current()).toMatchObject({ images: "reject", signedHistory: "reject" });
+});

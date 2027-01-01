@@ -8,6 +8,7 @@ import {
 } from "@helm/core";
 import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../app.js";
+import { RequestAdmissionError } from "../runtime/memory-admission.js";
 
 const textPath =
   /^(?:\/(?:v1\/)?(?:chat\/completions|messages(?:\/count_tokens)?|responses(?:\/input_tokens)?)|\/openai\/v1\/responses|\/engines\/[^/]+\/chat\/completions|\/openai\/deployments\/[^/]+\/chat\/completions|\/(?:v1beta\/)?models\/[^/]+:(?:generateContent|streamGenerateContent|countTokens))$/;
@@ -37,7 +38,7 @@ async function boundedBody(
       signal?.throwIfAborted();
       if (chunk.done) return text + decoder.decode();
       bytes += chunk.value.byteLength;
-      if (bytes > maxBody) throw new OutboundPrivacyError();
+      if (bytes > maxBody) throw new OutboundPrivacyError("request_size");
       text += decoder.decode(chunk.value, { stream: true });
     }
   } finally {
@@ -122,18 +123,18 @@ export function outboundPrivacyMiddleware(
         !(inferenceNamespace.test(c.req.path) && c.req.method !== "GET"))
     )
       return next();
-    const reject = () =>
+    const reject = (error = new OutboundPrivacyError()) =>
       c.json(
         {
           type: "error",
           error: {
             type: "invalid_request_error",
             code: "outbound_privacy_unsupported",
-            message:
-              "Outbound privacy supports self-contained text requests up to 1 MiB. Unsupported signed content, media and stateful continuations are not supported.",
+            reason: error.reason,
+            message: error.message,
           },
         },
-        400,
+        error.reason === "request_size" ? 413 : error.reason === "response" ? 502 : 400,
       );
     if (
       !textPath.test(c.req.path) ||
@@ -144,22 +145,47 @@ export function outboundPrivacyMiddleware(
       return reject();
     let privacy: ReturnType<typeof createOutboundPrivacy>;
     try {
-      const value: unknown = JSON.parse(
-        await boundedBody(c.req.raw.body, c.get("request_timeout")?.signal ?? c.req.raw.signal),
+      const input = c.get("messagesInput");
+      const value: unknown = input
+        ? input.native
+        : JSON.parse(
+            await boundedBody(c.req.raw.body, c.get("request_timeout")?.signal ?? c.req.raw.signal),
+          );
+      privacy = createOutboundPrivacy(
+        mode,
+        {
+          images: policy?.images,
+          signedHistory: policy?.signedHistory,
+          contacts: policy?.contacts,
+          projects: policy?.projects,
+          terms: policy?.terms,
+          scope: aliasScope(c.req.raw.headers, value, serverKey),
+        },
+        serverKey,
       );
-      privacy = createOutboundPrivacy(mode, {
-        contacts: policy?.contacts,
-        projects: policy?.projects,
-        terms: policy?.terms,
-        scope: aliasScope(c.req.raw.headers, value, serverKey),
-      });
-      const masked = privacy.mask(value);
-      const headers = new Headers(c.req.raw.headers);
-      headers.delete("content-length");
-      c.req.raw = new Request(c.req.raw, { body: JSON.stringify(masked), headers });
-      c.req.bodyCache = {};
-    } catch {
-      return reject();
+      // Reserve the second copy before scanning, then charge actual expansion.
+      if (input) input.reserveRewrite?.(Buffer.byteLength(input.requestJson));
+      const masked = input ? privacy.maskMessages(value) : privacy.mask(value);
+      const json = JSON.stringify(masked);
+      if (input) {
+        input.reserveRewrite?.(Buffer.byteLength(json));
+        input.requestJson = json;
+        input.native = masked;
+      } else {
+        const headers = new Headers(c.req.raw.headers);
+        headers.delete("content-length");
+        c.req.raw = new Request(c.req.raw, { body: json, headers });
+        c.req.bodyCache = {};
+      }
+    } catch (error) {
+      if (error instanceof RequestAdmissionError) {
+        c.header("retry-after", "1");
+        return c.json(
+          { type: "error", error: { type: "overloaded_error", message: error.message } },
+          503,
+        );
+      }
+      return reject(error instanceof OutboundPrivacyError ? error : undefined);
     }
     // Includes classification and memory admission. The route masks again after
     // memory injection, using this same request's restoration authority.
@@ -205,7 +231,7 @@ export function outboundPrivacyMiddleware(
           headers,
         });
       } catch {
-        c.res = reject();
+        c.res = reject(new OutboundPrivacyError("response"));
       }
     }
   };

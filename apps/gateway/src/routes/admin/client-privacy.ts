@@ -15,6 +15,8 @@ const key = "privacy.messages.v1";
 const controls = z.strictObject({
   revision: z.string().uuid().nullable(),
   mode: z.enum(["off", "mask", "block"]),
+  images: PrivacyOptionsSchema.shape.images,
+  signedHistory: PrivacyOptionsSchema.shape.signedHistory,
   contacts: z.boolean(),
   projects: z.boolean(),
 });
@@ -53,10 +55,18 @@ export async function createClientPrivacy(
   }
   const effective = (mode: OutboundPrivacyMode): OutboundPrivacyMode =>
     minimum === "block" || mode === "block" ? "block" : minimum === "mask" ? "mask" : mode;
+  function historyOptions(settings: z.infer<typeof stored>) {
+    const enabled = settings.mode === "mask" && minimum === "off";
+    return {
+      images: enabled ? (settings.images ?? "reject") : "reject",
+      signedHistory: enabled ? (settings.signedHistory ?? "reject") : "reject",
+    } as const;
+  }
   async function current() {
     const { settings, terms } = await snapshot();
     return {
       mode: effective(settings.mode),
+      ...historyOptions(settings),
       contacts: settings.contacts,
       projects: settings.projects,
       terms,
@@ -67,6 +77,7 @@ export async function createClientPrivacy(
     return {
       revision: settings.revision,
       mode: settings.mode,
+      ...historyOptions(settings),
       contacts: settings.contacts,
       projects: settings.projects,
       minimum,
@@ -86,6 +97,12 @@ export async function createClientPrivacy(
     const updated = {
       revision: randomUUID(),
       mode: next.mode,
+      ...(next.mode === "mask" && minimum === "off"
+        ? {
+            images: next.images === "reject" ? undefined : next.images,
+            signedHistory: next.signedHistory === "reject" ? undefined : next.signedHistory,
+          }
+        : {}),
       contacts: next.contacts,
       projects: next.projects,
       encryptedTerms:

@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { claudeHistory } from "./claude-history.js";
 import {
   aliasLength,
   aliasStart,
@@ -53,7 +54,11 @@ const identifiers = new Set([
 ]);
 const schemas = new Set(["parameters", "input_schema", "response_format", "json_schema"]);
 
-export function createOutboundPrivacy(mode: OutboundPrivacyMode, options: PrivacyOptions = {}) {
+export function createOutboundPrivacy(
+  mode: OutboundPrivacyMode,
+  options: PrivacyOptions = {},
+  serverKey?: Buffer,
+) {
   const {
     mask: replace,
     restore: restoreText,
@@ -61,11 +66,20 @@ export function createOutboundPrivacy(mode: OutboundPrivacyMode, options: Privac
     put,
     categories,
     cleanSignedText,
+    forDevice,
   } = environmentMask(options, mode === "block");
-  function maskNode(value: unknown, key = "", schema = false): unknown {
+  const history = claudeHistory(options);
+  function maskNode(
+    value: unknown,
+    key = "",
+    schema = false,
+    bind?: (text: string) => string,
+  ): unknown {
     if (opaque.has(key) && value !== null && value !== undefined && value !== "")
-      throw new OutboundPrivacyError();
+      throw new OutboundPrivacyError(key === "image_url" ? "image" : "opaque");
     if (typeof value === "string") {
+      // A configured term may occur inside a gateway-generated reference.
+      if (key === "text" && history.isReference(value)) return value;
       const masked =
         value && /^(password|passwd|api[_-]?key|access[_-]?token|hostname|username)$/i.test(key)
           ? put(
@@ -77,10 +91,12 @@ export function createOutboundPrivacy(mode: OutboundPrivacyMode, options: Privac
                   : "secret",
             )
           : replace(value);
-      if (masked !== value && (schema || identifiers.has(key))) throw new OutboundPrivacyError();
-      return masked;
+      const output = bind ? bind(masked) : masked;
+      if (output !== value && (schema || identifiers.has(key)))
+        throw new OutboundPrivacyError("protected_field");
+      return output;
     }
-    if (Array.isArray(value)) return value.map((item) => maskNode(item, key, schema));
+    if (Array.isArray(value)) return value.map((item) => maskNode(item, key, schema, bind));
     if (!value || typeof value !== "object") return value;
     const record = value as Record<string, unknown>;
     const type = record.type;
@@ -96,28 +112,21 @@ export function createOutboundPrivacy(mode: OutboundPrivacyMode, options: Privac
         !cleanSignedText(record.thinking) ||
         Object.keys(record).some((k) => !["type", "thinking", "signature"].includes(k))
       )
-        throw new OutboundPrivacyError();
+        throw new OutboundPrivacyError("signed_history");
       return value;
     }
+    if (type === "redacted_thinking") throw new OutboundPrivacyError("signed_history");
+    if (type === "image" || type === "image_url" || type === "input_image")
+      throw new OutboundPrivacyError("image");
     if (
       typeof type === "string" &&
-      [
-        "redacted_thinking",
-        "document",
-        "image",
-        "image_url",
-        "input_image",
-        "input_file",
-        "input_audio",
-        "image_generation",
-        "file_search",
-      ].includes(type)
+      ["document", "input_file", "input_audio", "image_generation", "file_search"].includes(type)
     )
-      throw new OutboundPrivacyError();
+      throw new OutboundPrivacyError("opaque");
     return Object.fromEntries(
       Object.entries(value).map(([name, child]) => {
-        if (replace(name) !== name) throw new OutboundPrivacyError();
-        return [name, maskNode(child, name, schema || schemas.has(name))];
+        if (replace(name) !== name) throw new OutboundPrivacyError("protected_field");
+        return [name, maskNode(child, name, schema || schemas.has(name), bind)];
       }),
     );
   }
@@ -137,8 +146,20 @@ export function createOutboundPrivacy(mode: OutboundPrivacyMode, options: Privac
     );
   }
   return {
-    mask<T>(value: T): T {
-      return mode === "off" ? value : (maskNode(value) as T);
+    history,
+    // Only the Claude ingress can authorize retention, never a provider,
+    // late memory injection, generic chat input or arbitrary tool argument.
+    maskMessages(value: unknown) {
+      if (mode === "off") return value;
+      return maskNode(mode === "mask" ? history.prepare(value) : value);
+    },
+    mask<T>(value: T, device?: { ownerId: string; deviceId: string }): T {
+      if (mode === "off") return value;
+      const bind =
+        serverKey && device?.ownerId && device.deviceId
+          ? forDevice(serverKey, device.ownerId, device.deviceId)
+          : undefined;
+      return maskNode(value, "", false, bind) as T;
     },
     count: () => values.size,
     categories,

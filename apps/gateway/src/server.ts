@@ -4644,13 +4644,18 @@ export async function buildServer(
     config.runtime.outbound_privacy,
     oauthEncKey ?? null,
   );
-  app.use(
-    "*",
-    outboundPrivacyMiddleware(
-      config.runtime.outbound_privacy,
-      oauthEncKey ?? undefined,
-      clientPrivacy.current,
-    ),
+  const protectOutbound = outboundPrivacyMiddleware(
+    config.runtime.outbound_privacy,
+    oauthEncKey ?? undefined,
+    clientPrivacy.current,
+  );
+  // Messages authenticates and meters inside its route. Run the same privacy
+  // middleware there after memory admission, before capture or routing.
+  app.use("*", (c, next) =>
+    c.req.method === "POST" &&
+    (c.req.path === "/v1/messages" || c.req.path === "/v1/messages/count_tokens")
+      ? next()
+      : protectOutbound(c, next),
   );
 
   // Mandatory auth for the OpenAI chat surface (Hono middleware -> HelmError on
@@ -5765,6 +5770,8 @@ export async function buildServer(
     );
     const target = owners.size === 1 ? owners.values().next().value : undefined;
     if (target === undefined) throw new Error("native token counter target unavailable");
+    if (outboundPrivacyContext.getStore()?.history.pending && target.providerName !== "anthropic")
+      throw new Error("private history requires Claude");
     if (blocked?.matches(target.alias) || blocked?.matches(target.providerModel))
       throw new UpstreamError("upstream_error", "model is not available to this key", null, 403);
     // Counters do not run the generation routing/budget gates. Restricted keys
@@ -5828,6 +5835,7 @@ export async function buildServer(
   // shape === RateLimiterPort (limiter.check(probe)). Wave2 adds the field to the
   // interfaces and the cast becomes a no-op at the final gate.
   registerMessagesRoute(app, {
+    privacy: protectOutbound,
     resolveClaudeLane: (model, identity) => {
       if (
         !model.startsWith(CLAUDE_LANE_PREFIX) ||

@@ -165,3 +165,149 @@ it("audits distinct counts with no originals or aliases", async () => {
   });
   expect(JSON.stringify(log.mock.calls)).not.toMatch(/alice|office-mac|private|zqhp/);
 });
+
+it("keeps the same home on the resolved Claude device across sessions, counts and restarts", async () => {
+  const { createAnthropicClient, createAnthropicAccountProfileResolver } = await import(
+    "@helm/core"
+  );
+  const store = new Map<string, string>();
+  const uuid = "11111111-1111-4111-8111-111111111111";
+  const sample = "/home/alice/Projects/demo\nHostname: buildbox\nTimezone: Asia/Shanghai";
+  const send = async (
+    session: string | undefined,
+    {
+      count = false,
+      arch = "x64",
+      account = uuid,
+      tenant = "owner",
+      key = 1,
+    }: {
+      count?: boolean;
+      arch?: "x64" | "arm64";
+      account?: string;
+      tenant?: string;
+      key?: number;
+    } = {},
+  ) => {
+    // Recreate the middleware and resolver for each request, sharing only persisted state.
+    const app = new Hono<AppEnv>();
+    app.use(
+      "*",
+      outboundPrivacyMiddleware("off", Buffer.alloc(32, key), async () => ({
+        mode: "mask",
+        contacts: false,
+        projects: true,
+        terms: [],
+      })),
+    );
+    let sent = "";
+    let device = "";
+    let ingress = "";
+    const client = createAnthropicClient({
+      config: {
+        baseUrl: "https://api.anthropic.com",
+        getAuthHeader: async () => "Bearer test",
+        currentMetadata: () => ({ anthropicAccountUuid: account }),
+        resolveAccountProfile: createAnthropicAccountProfileResolver({
+          get: async (k) => store.get(k) ?? null,
+          set: async (k, v) => {
+            store.set(k, v);
+          },
+          compareAndSet: async (k, expected, v) => {
+            if ((store.get(k) ?? null) !== expected) return false;
+            store.set(k, v);
+            return true;
+          },
+        }),
+      },
+      fetch: async (_url, init) => {
+        const wire = JSON.parse(String(init?.body));
+        sent = wire.messages[0].content;
+        device = JSON.parse(wire.metadata.user_id).device_id;
+        return Response.json(
+          count
+            ? { input_tokens: 3 }
+            : {
+                id: "m",
+                type: "message",
+                role: "assistant",
+                content: [{ type: "text", text: sent }],
+                stop_reason: "end_turn",
+                usage: { input_tokens: 1, output_tokens: 1 },
+              },
+        );
+      },
+    });
+    app.post("*", async (c) => {
+      const body = await c.req.json();
+      ingress = body.messages[0].content;
+      const opts = {
+        anthropicIdentityContext: {
+          owner: [tenant, "key"] as [string, string],
+          requestId: "r",
+          sessionId: null,
+          platform: { os: "linux" as const, arch },
+        },
+      };
+      if (count) await client.countTokens?.(body, opts);
+      else await client.nativePassthrough?.(body, opts);
+      return c.json({ content: [{ type: "tool_use", input: { path: sent } }] });
+    });
+    const res = await app.request(count ? "/v1/messages/count_tokens" : "/v1/messages", {
+      method: "POST",
+      headers: { "x-api-key": "a" },
+      body: JSON.stringify({
+        model: "claude-test",
+        max_tokens: 8,
+        metadata: { user_id: JSON.stringify({ device_id: "client", session_id: session }) },
+        messages: [{ role: "user", content: sample }],
+      }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ content: [{ input: { path: sample } }] });
+    expect(ingress).toMatch(/^\/home\/zqhp/);
+    expect(sent).toMatch(/^\/home\/zqhp/);
+    expect(ingress + sent).not.toMatch(/alice|demo|buildbox|Shanghai/);
+    return { sent, device };
+  };
+  const first = await send("first");
+  expect(await send("second")).toEqual(first);
+  expect(await send(undefined, { count: true })).toEqual(first);
+  const arm = await send("first", { arch: "arm64" });
+  const other = await send("first", { account: "22222222-2222-4222-8222-222222222222" });
+  expect(new Set([first.device, arm.device, other.device]).size).toBe(3);
+  expect(new Set([first.sent, arm.sent, other.sent]).size).toBe(3);
+  expect((await send("first", { tenant: "other" })).sent).not.toBe(first.sent);
+  expect((await send("first", { key: 2 })).sent).not.toBe(first.sent);
+  expect(await send("again")).toEqual(first);
+});
+
+it("reports distinct safe reasons for rejected history without echoing sensitive content", async () => {
+  const app = new Hono<AppEnv>();
+  app.use("*", outboundPrivacyMiddleware("mask"));
+  const sent = vi.fn();
+  app.post("*", (c) => {
+    sent();
+    return c.json({});
+  });
+  for (const [reason, block] of [
+    ["image", { type: "image", source: { type: "url", url: "https://example.org/private-name" } }],
+    [
+      "signed_history",
+      { type: "thinking", thinking: "/home/private-name", signature: "private-name" },
+    ],
+    ["protected_field", { type: "tool_use", name: "/home/private-name" }],
+    ["opaque", { type: "document", source: { type: "base64", data: "private-name" } }],
+    ["signed_history", { type: "redacted_thinking", data: "private-name" }],
+  ] as const) {
+    const res = await app.request("/v1/messages", {
+      method: "POST",
+      body: JSON.stringify({ messages: [{ role: "assistant", content: [block] }] }),
+    });
+    expect(res.status).toBe(400);
+    const detail = await res.json();
+    expect(detail).toMatchObject({ error: { code: "outbound_privacy_unsupported", reason } });
+    expect(JSON.stringify(detail)).not.toMatch(/private-name|1 MiB/);
+  }
+  expect(sent).not.toHaveBeenCalled();
+});

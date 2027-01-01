@@ -107,26 +107,73 @@ startup or block new Messages requests until repaired.
   for storage. Save an empty list to clear them before replacing the key,
   then supply them again. GET returns only their count.
 - Blocking rejects detected values. Both active modes reject unsupported
-  content, including media, opaque continuations and protected fields requiring
+  content such as documents, opaque continuations and protected fields requiring
   edits. Plain signed Claude thinking with the expected fields and no detected
-  cleartext is passed through unchanged. The gateway cannot validate upstream
+  sensitive text is passed through unchanged. The gateway cannot validate upstream
   signatures. Global privacy also blocks unsupported inference APIs, WebSockets,
   admin replay and provider tests. A Messages-only policy does not cover them.
 
-The gateway limits request and non-streaming JSON response bodies to 1 MiB.
-It masks the request before routing and protects injected memory and the final
+### Long Claude conversations and screenshots
+
+For `/v1/messages` and `/v1/messages/count_tokens`, the gateway authenticates
+first and admits the request against the shared memory budget. This includes
+chunked uploads and the cost of masking. Requests larger than 1 MiB can proceed.
+A busy gateway can return 503 with `Retry-After` before sending. Provider limits
+still apply. Other protected request paths and non-streaming JSON responses
+retain the 1 MiB limit. SSE restoration also limits buffered events.
+
+With **Mask and restore** and a server minimum of **Off**, administrators can
+choose two independent policies. Both default to **Reject request** on upgrade.
+The choices apply to all callers covered by this Messages policy.
+
+- **Images** covers the current message and earlier user and tool-result images.
+  **Replace with a text placeholder** tells Claude that the image was omitted.
+  **Send originals to Claude** preserves inline base64 PNG, JPEG, GIF and WebP
+  blocks, including unmasked pixels and metadata. Helm does not fetch remote URLs.
+- **Sensitive thinking history** covers signed thinking with sensitive text and
+  opaque `redacted_thinking`. **Omit from completed turns** removes whole
+  blocks only before a later independent user prompt. Tool calls and results
+  stay paired. An active tool round or an otherwise empty message still blocks
+  the request. **Send originals to Claude** can transmit sensitive paths and
+  credentials. Editing signed text would invalidate its signature.
+
+Retained originals stay in request memory. Routing and request capture see
+temporary references. Only native Claude subscription dispatch to the official
+Messages or token-count endpoint can restore them. Redirects are disabled.
+These exceptions do not apply to other providers or to the global minimum.
+The **Test** tab previews text only.
+
+The gateway masks text before routing and protects injected memory and the final
 Anthropic body. The privacy log records a trace ID and distinct counts per
 category. Ordinary response text and tool inputs are restored only at the
 caller HTTP boundary. SSE processing tracks each text or tool channel across
 fragments. Incomplete placeholders or malformed streams can interrupt the
 response. Signed content and recognized remote image destinations keep aliases.
 
-Stable aliases use a keyed digest scoped to the presented credential,
-installation ID when supplied, and session. Without a credential or session
-they are specific to a single request. Without a configured server key,
-stability is limited to a single process lifetime. Changing the key changes
-aliases. Each request can restore only values it saw itself. No reverse map is
-persisted. A prior alias without its original in the current input stays masked.
+At ingress, aliases are scoped to the presented credential, installation ID
+when supplied, and session. Missing credentials or session IDs give the
+request a fresh scope. The admin preview always uses a fresh scope.
+
+For Claude subscriptions, Helm binds home usernames, hostnames, declared
+environment time zones and enabled project folder names to the resolved
+logical device just before dispatch. Within one Helm account, the same value
+on the same device gets the same alias across sessions and token counts,
+even without a session ID. Changing subscriptions or platforms selects the
+corresponding device. Returning to the original device restores its aliases.
+This makes repeated environment text linkable within that scope. Passwords,
+contact matches and custom terms keep their ingress scope.
+
+Changing the server key changes aliases. Without a configured key they last
+at most until process restart. Each request can restore only values it saw
+itself. No reverse map is persisted. A prior alias without its original in
+the current input stays masked.
+
+If a follow-up returns `outbound_privacy_unsupported`, inspect `error.reason`.
+For `image` or `signed_history` check earlier turns and tool results as well
+as the latest message. `protected_field` indicates an identifier or schema
+that cannot safely change. `opaque` indicates unsupported content or state.
+A response restoration failure (502) can occur after a tool action has run.
+Check its outcome before retrying.
 
 Pattern matching can miss arbitrary home layouts, encoded data or unlabelled
 values. It can also mask ordinary text resembling a label. No model is downloaded.
