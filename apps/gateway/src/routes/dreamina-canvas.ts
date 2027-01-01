@@ -1,5 +1,6 @@
-import { DreaminaError } from "@helm/core";
+import { createBlockedModelMatcher, DreaminaError } from "@helm/core";
 import type { Hono } from "hono";
+import { z } from "zod";
 import type { AppEnv } from "../app.js";
 import { canvasCommands, canvasReceipt, runCanvasCommand } from "../dreamina-canvas.js";
 import { ConnectionError, type DreaminaConnection } from "../dreamina-connection.js";
@@ -13,6 +14,21 @@ import {
   readAdmittedRequestBody,
 } from "../runtime/memory-admission.js";
 import { admitMedia, type VideosRouteDeps } from "./videos.js";
+
+const discovery = z.strictObject({
+  command: z.literal("model ls"),
+  options: z.strictObject({ type: z.enum(["image", "video"]) }),
+});
+const discoveryCommands = [
+  {
+    command: "model ls",
+    write: false,
+    min: 0,
+    max: 0,
+    options: { type: "string" },
+    required: ["type"],
+  },
+];
 
 type CanvasDeps = Pick<
   VideosRouteDeps,
@@ -36,11 +52,13 @@ export function registerDreaminaCanvas(
     const denied = clientPolicyRejection(c, identity);
     if (denied) return denied;
     // Account-wide canvas access is never granted by an ordinary generation lane.
-    if (!isUnrestrictedRoot(identity)) return error("unrestricted_root_required", 403);
+    const privileged = isUnrestrictedRoot(identity);
+    if (!privileged && c.req.path !== root + "/commands" && c.req.path !== root + "/execute")
+      return error("unrestricted_root_required", 403);
     const admission = await admitMedia(c, deps, identity);
     if (admission) return admission;
     if (c.req.method === "GET" && c.req.path === root + "/commands")
-      return c.json({ commands: canvasCommands });
+      return c.json({ commands: privileged ? canvasCommands : discoveryCommands });
     if (c.req.method === "GET" && c.req.path.startsWith(root + "/operations/")) {
       try {
         const value = await canvasReceipt(
@@ -60,7 +78,7 @@ export function registerDreaminaCanvas(
     let command: string | undefined;
     let write = false;
     try {
-      const max = 34 * 1024 * 1024;
+      const max = privileged ? 34 * 1024 * 1024 : 4096;
       if (Number(c.req.header("content-length")) > max) return error("body_too_large", 413);
       if (c.req.header("content-type")?.split(";")[0]?.trim() !== "application/json")
         return error("json_required", 400);
@@ -77,6 +95,28 @@ export function registerDreaminaCanvas(
         return error("invalid_request", 400);
       }
       read?.materialized();
+      if (!privileged) {
+        const parsed = discovery.safeParse(body);
+        if (!parsed.success) return error("unrestricted_root_required", 403);
+        command = parsed.data.command;
+        const kind = parsed.data.options.type;
+        const lane = `dreamina-${kind}`;
+        const lanes = identity.caps?.allowedLanes;
+        if (lanes != null && !lanes.includes(lane)) return error("lane_not_allowed", 403);
+        const provider = await connection.provider();
+        if (!provider) return error("provider_unavailable", 503);
+        await connection.verify(provider, requestSignal(c));
+        const alias = `dreamina/${kind}`;
+        const models =
+          "accountOnly" in provider
+            ? await connection.models(kind, requestSignal(c))
+            : provider.models.filter((m) => m.alias === alias).map((m) => m.provider_model);
+        const blocked = createBlockedModelMatcher(identity.caps?.blockedModels);
+        const items = models
+          .filter((model) => ![lane, alias, model].some((name) => blocked?.matches(name)))
+          .map((model) => ({ model }));
+        return c.json({ data: { items } });
+      }
       const result = await runCanvasCommand(
         connection,
         body,

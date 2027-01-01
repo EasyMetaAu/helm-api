@@ -413,7 +413,7 @@ export function registerImagesRoute(app: Hono<AppEnv>, deps: ImagesRouteDeps): v
           selected.code,
         );
       generationBody = selected.body;
-      chain = dreaminaImageChain(selected.provider);
+      chain = dreaminaImageChain(selected.provider, selected.prepareCanvas);
     } else
       chain =
         optimize && typeof optimize === "object" && "mode" in optimize && optimize.mode === "fast"

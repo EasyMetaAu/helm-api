@@ -121,7 +121,6 @@ describe("OpenAPI docs", () => {
         schemas: {
           [name]: {
             required: expect.arrayContaining([
-              "project_id",
               "dreamina_model",
               "credit_ceiling",
               "prompt",
@@ -131,10 +130,18 @@ describe("OpenAPI docs", () => {
           },
         },
       });
+      expect(components).not.toMatchObject({
+        schemas: { [name]: { required: expect.arrayContaining(["project_id"]) } },
+      });
+      if (kind === "Video")
+        expect(components).toMatchObject({
+          schemas: { [name]: { properties: { first_frame_png_base64: expect.anything() } } },
+        });
       expect(paths).toMatchObject({
         [`/v1/${resource}/generations`]: {
           post: {
             ...secured,
+            responses: { "403": expect.anything() },
             parameters: header,
             requestBody: {
               content: {

@@ -45,7 +45,10 @@ export interface NativeMediaTaskProfile {
   dreaminaProjectId?: string;
   endpointIdentity: string;
   queryTtlMs: number;
-  validate(body: Record<string, unknown>, model: string): Record<string, unknown>;
+  validate(
+    body: Record<string, unknown>,
+    model: string,
+  ): Record<string, unknown> | Promise<Record<string, unknown>>;
   parseCreated(body: Record<string, unknown>): string | null;
   normalize(
     body: Record<string, unknown>,
@@ -150,7 +153,7 @@ export function callerTranscriptionOperationId(id: string, identity: MessagesIde
 export const dreaminaOperationPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export function scopedOperationId(
-  scope: "transcription-job" | "dreamina-image" | "dreamina-video",
+  scope: "transcription-job" | "dreamina-image" | "dreamina-video" | "dreamina-project",
   id: string,
   identity: MessagesIdentity,
 ) {

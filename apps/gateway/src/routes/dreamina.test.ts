@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { CircuitBreaker, ResponsesRegistryRecord } from "@helm/core";
 import { ProviderConfigSchema } from "@helm/shared";
@@ -54,6 +54,11 @@ fs.appendFileSync(__dirname+"/calls",JSON.stringify(a)+"\\n");
 if (process.env.HELM_ADMIN_PASSWORD||arg("profile")!=="helm"||arg("format")!=="json"||!a.includes("--non-interactive")||a.includes("--yes"))process.exit(2);
 let data;
 if(a[0]==="space")data={kind:"personal",userId:mode==="other"?"888":"999999999999999999"};
+else if(a[0]==="resource"&&a[1]==="upload"){
+ const bytes=fs.readFileSync(arg("file"));
+ if(bytes.readUInt32BE(0)!==0x89504e47||!arg("project-id")||!arg("resource-id"))process.exit(2);
+ data={resourceId:mode==="bad-upload"?"wrong":arg("resource-id"),mediaType:"image"};
+}
 else if(a[0]==="node"){
  if(mode==="approval" || mode==="lost"){console.error(JSON.stringify({schemaVersion:"2",ok:false,error:{code:mode==="approval"?40018:20089,message:"secret-in-cli"},creditConfirmation:{minimumCreditCeiling:51}}));process.exit(mode==="approval"?10:20)}
  data={submission:{submitId:mode==="wrong"? "bad":arg("submit-id"),state:"ACCEPTED",resources:[]}};
@@ -501,4 +506,143 @@ it("routes new account-only media per request and polls using the original canva
   ).toContain(other);
   await conn.save(null);
   expect((await get(id)).status).toBeGreaterThanOrEqual(400);
+});
+
+function cliArg(args: string[] | undefined, name: string) {
+  const index = args?.indexOf(`--${name}`) ?? -1;
+  const value = args?.[index + 1];
+  if (index < 0 || !value) throw Error(`missing --${name}`);
+  return value;
+}
+async function privateMedia() {
+  const store = new Map<string, string>();
+  const cli = vi.fn(async (args: string[]) => {
+    if (args[0] === "auth") return { loggedIn: true };
+    if (args[0] === "space") return { kind: "personal", userId: config.media_account_id };
+    if (args[0] === "model")
+      return { items: [{ model: args.includes("video") ? "seedance_2.6_flash" : "seedream_5.5" }] };
+    if (args[0] === "canvas" && args[1] === "create")
+      return { project: { projectId: args[args.indexOf("--project-id") + 1] } };
+    throw Error("unexpected account command");
+  });
+  const conn = new DreaminaConnection(
+    {
+      get: async (k) => store.get(k) ?? null,
+      set: async (k, v) => {
+        store.set(k, v);
+      },
+      compareAndSet: async (k, prev, v) => {
+        if ((store.get(k) ?? null) !== prev) return false;
+        store.set(k, v);
+        return true;
+      },
+    },
+    Buffer.alloc(32, 1),
+    undefined,
+    cli,
+  );
+  await conn.save({ accountId: config.media_account_id, maxCredits: 35 });
+  const f = fixture(conn);
+  f.identity.role = "user";
+  const frame = {
+    first_frame_png_base64:
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4n8EAAAPRAWj0T7bHAAAAAElFTkSuQmCC",
+    dreamina_model: "seedance_2.6_flash",
+    duration: 5,
+    resolution: "720P",
+    aspect_ratio: "16:9",
+    credit_ceiling: 35,
+  };
+  return {
+    ...f,
+    frame,
+    created: () => cli.mock.calls.filter(([args]) => args[0] === "canvas" && args[1] === "create"),
+  };
+}
+it("submits a first frame from an ordinary key once, recovers and downloads only for its owner", async () => {
+  const { post, get, frame, identity, created, enqueuePayload, rows } = await privateMedia();
+  const result = await post(video, frame);
+  expect(result.status).toBe(200);
+  const { request_id: id } = (await result.json()) as { request_id: string };
+  const upload = lines().find((a) => a[1] === "upload");
+  const first = writes()[0];
+  const canvas = cliArg(first, "project-id");
+  expect(cliArg(upload, "project-id")).toBe(canvas);
+  expect(cliArg(created()[0]?.[0], "project-id")).toBe(canvas);
+  expect(existsSync(cliArg(upload, "file"))).toBe(false);
+  expect(cliArg(first, "ref")).toBe(`res:${cliArg(upload, "resource-id")}`);
+  expect(cliArg(first, "mode")).toBe("first_last_frame");
+  expect(cliArg(first, "model")).toBe(frame.dreamina_model);
+  expect(cliArg(first, "credit-ceiling")).toBe("35");
+  expect((await post(video, frame)).status).toBe(409);
+  expect((await get(`operations/${receipt}`)).status).toBe(200);
+  expect(await (await get(id)).json()).toMatchObject({
+    status: "done",
+    video: { url: expect.stringMatching(/^https:/) },
+  });
+  expect(lines().filter((a) => a[1] === "upload")).toHaveLength(1);
+  expect(writes()).toHaveLength(1);
+  expect(JSON.stringify([lines(), [...rows.values()]])).not.toContain(frame.first_frame_png_base64);
+  expect(enqueuePayload).not.toHaveBeenCalled();
+  expect((await post(image, { dreamina_model: "seedream_5.5" }, randomUUID())).status).toBe(200);
+  expect(cliArg(writes()[1], "project-id")).toBe(canvas);
+  expect(created()).toHaveLength(1);
+  identity.keyId = "key-B";
+  expect((await get(id)).status).toBe(404);
+  expect((await get(`operations/${receipt}`)).status).toBe(404);
+  expect((await post(video, { ...frame, project_id: canvas })).status).toBe(403);
+  expect((await post(video, { dreamina_model: frame.dreamina_model })).status).toBe(200);
+  expect(cliArg(writes()[2], "project-id")).not.toBe(canvas);
+  expect(cliArg(writes()[2], "mode")).toBe("t2v");
+  expect(created()).toHaveLength(2);
+});
+it("enforces media policies and validates inputs before creating a key canvas or uploading", async () => {
+  const { post, frame, identity, created } = await privateMedia();
+  identity.caps = { allowedLanes: ["other"] };
+  expect((await post(video, frame)).status).toBe(403);
+  identity.caps = { blockedModels: ["seedance*"] };
+  expect((await post(video, frame)).status).toBe(400);
+  identity.caps = {};
+  for (const invalid of [
+    { credit_ceiling: 36 },
+    { first_frame_png_base64: "YWJjZA==" },
+    { first_frame_png_base64: "" },
+    { ref: "res:" + randomUUID() },
+    { prompt: "{{node:node_foo}}" },
+  ])
+    expect((await post(video, { ...frame, ...invalid })).status).toBe(400);
+  expect(created()).toHaveLength(0);
+  expect(lines()).toHaveLength(0);
+  setMode("bad-upload");
+  expect((await post(video, frame)).status).toBe(503);
+  expect(writes()).toHaveLength(0);
+  const upload = lines().find((a) => a[1] === "upload");
+  expect(existsSync(cliArg(upload, "file"))).toBe(false);
+});
+
+it("rejects a truncated first frame before recording any operation or reserving budget", async () => {
+  const { identity, post, frame, created, rows, reserveRequest } = await privateMedia();
+  identity.caps = {
+    budget: {
+      requests: 1,
+      tokens: null,
+      spendUsd: null,
+      windowSeconds: null,
+      behavior: "reject",
+      degradeLane: null,
+    },
+  };
+  const corrupt = Buffer.from(frame.first_frame_png_base64, "base64");
+  corrupt.fill(0, 41, 50);
+  for (const data of [
+    corrupt.toString("base64"),
+    "iVBORw0KGgoAAAANSUhEUg==",
+    Buffer.from(frame.first_frame_png_base64, "base64").subarray(0, 45).toString("base64"),
+  ]) {
+    expect((await post(video, { ...frame, first_frame_png_base64: data })).status).toBe(400);
+  }
+  expect(rows.size).toBe(0);
+  expect(reserveRequest).not.toHaveBeenCalled();
+  expect(created()).toHaveLength(0);
+  expect(lines()).toHaveLength(0);
 });

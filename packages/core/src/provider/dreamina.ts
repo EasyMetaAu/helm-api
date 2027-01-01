@@ -1,6 +1,10 @@
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { ProviderConfig } from "@helm/shared";
+import sharp from "sharp";
 import { z } from "zod";
 import type { ProviderCallOptions, ProviderClient } from "./openai.js";
 
@@ -25,6 +29,11 @@ export const dreaminaImageRequest = z.strictObject({
 });
 export const dreaminaVideoRequest = z.strictObject({
   ...common,
+  first_frame_png_base64: z
+    .base64()
+    .max(8 * 1024 * 1024)
+    .startsWith("iVBORw0KGgo")
+    .optional(),
   duration: z.int().positive().max(60).optional(),
   resolution: z.enum(["480P", "720P", "1080P"]).optional(),
 });
@@ -95,6 +104,22 @@ export function validateDreaminaRequest(
   if (!parsed.success || parsed.data.credit_ceiling > maxCredits)
     throw new DreaminaError("invalid_request", "not_sent");
   return parsed.data;
+}
+
+// Decode before reserving a paid operation. A PNG signature or metadata alone
+// cannot distinguish a full frame from an interrupted upload.
+export async function validateDreaminaVideo(body: Record<string, unknown>, maxCredits: number) {
+  const input = validateDreaminaRequest("video", body, maxCredits);
+  if ("first_frame_png_base64" in input && input.first_frame_png_base64) {
+    const png = Buffer.from(input.first_frame_png_base64, "base64");
+    if (!png.subarray(-12).equals(Buffer.from("0000000049454e44ae426082", "hex")))
+      throw new DreaminaError("invalid_request", "not_sent");
+    await sharp(png, { failOn: "warning", limitInputPixels: 16_000_000 })
+      .resize(1, 1)
+      .raw()
+      .toBuffer();
+  }
+  return input;
 }
 
 export function dreaminaIdentity(
@@ -182,7 +207,10 @@ export function dreaminaCli(profile: string) {
     );
 }
 
-export function createDreaminaClient(p: ProviderConfig): ProviderClient {
+export function createDreaminaClient(
+  p: ProviderConfig,
+  prepareCanvas?: (signal?: AbortSignal) => Promise<void>,
+): ProviderClient {
   if (!p.dreamina || !p.media_account_id || p.type !== "dreamina")
     throw new Error("missing Dreamina configuration");
   const cfg = p.dreamina;
@@ -204,6 +232,27 @@ export function createDreaminaClient(p: ProviderConfig): ProviderClient {
     }
     throw new DreaminaError("provider_unavailable", "not_sent");
   }
+  async function uploadFrame(base64: string, opts: ProviderCallOptions) {
+    const rid = randomUUID();
+    const folder = await mkdtemp(join(tmpdir(), "helm-dreamina-"));
+    try {
+      const file = join(folder, "frame.png");
+      await writeFile(file, Buffer.from(base64, "base64"), { mode: 0o600 });
+      const uploaded = await run(
+        ["resource", "upload", ...project, "--file", file, "--resource-id", rid],
+        opts,
+        90000,
+      );
+      z.object({
+        resourceId: z.literal(rid),
+        mediaType: z.string().toLowerCase().pipe(z.literal("image")),
+        sourceProjectId: z.literal(cfg.project_id).optional(),
+      }).parse(uploaded);
+      return rid;
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  }
   async function submit(
     kind: "image" | "video",
     body: Record<string, unknown>,
@@ -218,13 +267,28 @@ export function createDreaminaClient(p: ProviderConfig): ProviderClient {
     )
       throw new DreaminaError("invalid_request", "not_sent");
     await checkAccount(opts);
+    let frame: string | undefined;
+    try {
+      if (prepareCanvas) {
+        await prepareCanvas(opts.signal);
+        await checkAccount(opts);
+      }
+      if ("first_frame_png_base64" in input && input.first_frame_png_base64) {
+        frame = await uploadFrame(input.first_frame_png_base64, opts);
+        await checkAccount(opts);
+      }
+    } catch {
+      // No generation command has been sent, even if a canvas or upload now exists.
+      throw new DreaminaError("provider_unavailable", "not_sent");
+    }
     const args = [
       "node",
       "create",
       kind,
       ...project,
       "--mode",
-      kind === "image" ? "t2i" : "t2v",
+      kind === "image" ? "t2i" : frame ? "first_last_frame" : "t2v",
+      ...(frame ? ["--ref", `res:${frame}`] : []),
       "--model",
       input.model,
       "--count",
@@ -239,7 +303,8 @@ export function createDreaminaClient(p: ProviderConfig): ProviderClient {
     ];
     if (input.aspect_ratio) args.push("--ratio", input.aspect_ratio);
     if ("size" in input && input.size) args.push("--resolution", input.size);
-    if ("resolution" in input && input.resolution) args.push("--resolution", input.resolution);
+    if ("resolution" in input && input.resolution)
+      args.push("--resolution", input.resolution.toLowerCase());
     if ("duration" in input && input.duration) args.push("--duration", String(input.duration));
     const result = submitted.safeParse(await run(args, opts, 90000));
     if (
@@ -275,7 +340,8 @@ export function createDreaminaClient(p: ProviderConfig): ProviderClient {
       resources.some((r) => ["failed", "cancelled", "canceled"].includes(r.state))
     )
       return { status: "failed" } as const;
-    if (["pending", "running"].includes(state)) return { status: "in_progress" } as const;
+    if (["pending", "running", "queued", "processing"].includes(state))
+      return { status: "in_progress" } as const;
     const [res] = resources;
     if (
       !["succeeded", "success"].includes(state) ||

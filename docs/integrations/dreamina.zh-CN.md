@@ -1,18 +1,43 @@
 # 即梦 API 接入指南
 
-**Helm 后台只绑定一次即梦个人账号。每个业务项目可以新建自己的画布，也可以选用已有画布。** Helm 不会在首次生成时自动建画布。项目后端要保存选中的画布 ID，以后每次生成都传这个 ID。只想换模型时，继续使用原画布即可。
+管理员在[提供商后台绑定即梦个人账号](../dreamina-cli-docker.md)后，普通 Helm Key 可以直接生成图片和视频。网关从首次获准的生成请求开始为每把 Key 建立并复用独立画布。不同 Key 使用同一个即梦账号的积分，管理员仍可访问账号内的画布。应用如果共用一把 Key，就会共用该画布。
 
-例如，「商品主图」第一次调用时创建画布 A，「广告短片」选用已有画布 B。第二天再做主图，后端取出 A 的 ID，就能接着在 A 上创作。两个项目都不用回 Helm 后台切换画布。
+旧固定画布或 YAML 配置继续使用[固定画布调用方式](../dreamina-cli-docker.md#4-调用标准媒体-api)。旧版仅绑定账号的网关若仍返回 `unrestricted_root_required`，请先升级网关。不要将管理员密钥放进客户端。
 
-本文适用于 Helm v0.30.180 起的「仅绑定账号」模式。使用旧固定画布或 YAML 配置时，请看[固定画布调用方式](../dreamina-cli-docker.md#4-调用标准媒体-api)。
+## 普通 Key 直接生成
 
-## 调用前准备
+所有请求带 `Authorization: Bearer <你的 Helm Key>`，POST 使用 `Content-Type: application/json`。有通道白名单时，图片需要 `dreamina-image`，视频需要 `dreamina-video`。模型禁用规则、请求额度和客户端策略继续生效。即梦积分无法换算成美元，设置了美元硬额度的 Key 无法生成。
+
+1. 只读查型号。向 `POST /v1/dreamina/execute` 发送 `{"command":"model ls","options":{"type":"video"}}`，从 `data.items[].model` 选择型号。图片改用 `image`。普通 Key 无需查询、新建或指定画布。
+2. 提交前保存小写 UUID v4 作为 `Idempotency-Key` 请求头。每次新生成单独使用一个。**下例会提交视频任务并授权最多消耗 35 积分**。指定支持首帧的型号，将占位符换成原画 PNG 文件的纯 Base64，不带数据 URL 前缀。编码后最多 8 MiB，图片最多 1600 万像素。网关会将原画上传至即梦。
+3. 用原 Key 查询 `GET /v1/videos/{request_id}`。状态为 `done` 时下载 `video.url`。若提交后断线，先查 `GET /v1/videos/operations/{原幂等键}` 找回任务。结果不明时不要换键重复生成。
+
+向 `POST /v1/videos/generations` 提交以下 JSON，省略 `first_frame_png_base64` 则为文生视频。
+
+```json
+{
+  "model": "dreamina-video",
+  "dreamina_model": "seedance_2.6_flash",
+  "first_frame_png_base64": "<PNG Base64>",
+  "prompt": "画里的纸船轻轻摇晃，水面泛起一圈涟漪。",
+  "duration": 5,
+  "resolution": "720P",
+  "aspect_ratio": "16:9",
+  "credit_ceiling": 35
+}
+```
+
+文生图用 `POST /v1/images/generations`，例如 `{"model":"dreamina-image","dreamina_model":"seedream_5.5","prompt":"蓝色陶瓷杯","credit_ceiling":0}`。成功后从 `data[0].url` 取图。积分设为 0 也可能创建画布、节点或运行免费任务。
+
+## 可信后端指定已有画布
+
+以下是需要自行管理多个画布的可选方式。只有不受限的 root Key 能指定 `project_id` 和执行账号级命令。
 
 - 在[提供商后台完成即梦授权和绑定](../dreamina-cli-docker.md)。在可信后端设置 `HELM_URL`（网关地址，不含 `/v1`）和 `HELM_ROOT_KEY`（不受限的 Helm root key）。
 - 该密钥可访问绑定账号下的多个画布。**后端要先校验用户对业务项目的权限，再取出该项目保存的画布 ID。** 不要直接信任前端提交的 ID，也不要把 root key 交给前端。不同画布不会自动隔离用户权限或积分余额。
 - 所有请求都带 `Authorization: Bearer <HELM_ROOT_KEY>`。POST 使用 `Content-Type: application/json`。新建画布、生成图片和生成视频分别使用独立的 `Idempotency-Key`（小写 UUID v4）。发送前保存这个键和对应请求，方便超时后核对结果。
 
-## 第一次使用，选择或新建画布
+## 管理员选择或新建画布
 
 两种方式任选一种。下列账号级命令都不传 `project_id`。
 
@@ -116,8 +141,8 @@ curl --fail-with-body -sS "$HELM_URL/v1/dreamina/execute" \
 
 | 现象 | 怎么处理 |
 | --- | --- |
-| 400，提示缺少画布或模型 | 检查顶层 `project_id` 和 `dreamina_model`。画布 ID 在返回值里叫 `projectId`，在请求里叫 `project_id`。 |
-| 403，权限不足或画布不可见 | 检查后端使用的 Helm key 权限，并通过 `canvas ls` 确认当前账号能访问目标画布。 |
+| 400，缺少模型或首帧无效 | 检查 `dreamina_model`、PNG 完整性和大小。画布 ID 在返回值里叫 `projectId`，在请求里叫 `project_id`。 |
+| 403，权限不足或画布不可见 | 普通 Key 检查通道权限并省略 `project_id`。管理员可通过 `canvas ls` 确认目标画布可见。 |
 | 422，`credit_approval_required` | 报价超过本次授权。先确认报价和允许使用的积分，再决定是否发起新任务。 |
 | 生成响应丢失或重复提交 | 图片用原 key、原幂等键和原请求体找回结果。视频先查 `GET /v1/videos/operations/{原幂等键}`。详见[错误恢复说明](../dreamina-cli-docker.md#5-遇到错误时安全恢复)。 |
 
