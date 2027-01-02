@@ -5,9 +5,10 @@ import {
   type MediaSpeechUsage,
 } from "@helm/shared";
 import { z } from "zod";
-import { MediaHttpError } from "./media-http.js";
+import { createMediaHttpTransport, MediaHttpError } from "./media-http.js";
 import {
   accumulateSpeechUsage,
+  decodeSpeechHex,
   type SpeechClient,
   SpeechParameterError,
   type SpeechSocketConnector,
@@ -15,6 +16,18 @@ import {
 } from "./media-speech.js";
 import { runSpeechSession } from "./media-speech-session.js";
 import { type OpenAIClientDeps, providerErrorScrubber } from "./openai.js";
+
+export const BAILIAN_MINIMAX_HD = "MiniMax/speech-2.8-hd";
+// Only verified system voices. A cloned voice can incur a separate first-use fee.
+export const bailianMiniMaxVoice = z.enum(["male-qn-jingying", "Chinese (Mandarin)_Warm_Bestie"]);
+const MiniMaxResult = z.object({
+  output: z.object({
+    base_resp: z.object({ status_code: z.literal(0) }),
+    data: z.object({ status: z.literal(2), audio: z.string().transform(decodeSpeechHex) }),
+    extra_info: z.object({ audio_length: z.int().nonnegative().optional() }).optional(),
+  }),
+  usage: z.object({ characters: z.int().positive(), count: z.int().nonnegative().optional() }),
+});
 
 const Control = z.object({
   header: z.object({
@@ -65,6 +78,8 @@ export function createBailianSpeechClient(
   const client: SpeechClient & Required<Pick<SpeechClient, "openSpeechSession">> = {
     async openSpeechSession(request, opts) {
       const req = MediaSpeechRequestSchema.parse({ ...request, input: "session" });
+      if (req.model === BAILIAN_MINIMAX_HD)
+        throw new SpeechParameterError("DashScope MiniMax supports synchronous speech only");
       if (!["mp3", "wav", "pcm"].includes(req.response_format))
         throw new SpeechParameterError("unsupported Bailian speech format");
       if (![8000, 16000, 22050, 24000, 44100, 48000].includes(req.sample_rate))
@@ -189,6 +204,45 @@ export function createBailianSpeechClient(
     },
     async ttsSpeech(raw, opts) {
       const req = MediaSpeechRequestSchema.parse(raw);
+      if (req.model === BAILIAN_MINIMAX_HD) {
+        if (
+          req.stream ||
+          req.timestamps ||
+          req.input.length >= 10000 ||
+          !bailianMiniMaxVoice.safeParse(req.voice).success ||
+          req.response_format === "opus" ||
+          ![8000, 16000, 22050, 24000, 32000, 44100].includes(req.sample_rate)
+        )
+          throw new SpeechParameterError("unsupported DashScope MiniMax speech parameters");
+        const call = createMediaHttpTransport(deps, "bailian");
+        const raw = await call(
+          {
+            path: "/services/aigc/multimodal-generation/generation",
+            body: {
+              model: req.model,
+              input: {
+                text: req.input,
+                voice_setting: { voice_id: req.voice, speed: req.speed },
+                audio_setting: {
+                  sample_rate: req.sample_rate,
+                  format: req.response_format,
+                  channel: 1,
+                },
+                output_format: "hex",
+              },
+            },
+            parse: (value) => MiniMaxResult.parse(value),
+          },
+          opts,
+        );
+        const { output, usage } = raw as z.infer<typeof MiniMaxResult>;
+        return {
+          audio: output.data.audio,
+          contentType: speechMime(req.response_format),
+          durationMs: output.extra_info?.audio_length,
+          usage: { usage_characters: usage.characters, usage_voice_count: usage.count ?? 0 },
+        };
+      }
       const chunks: Uint8Array[] = [];
       let size = 0;
       const timestamps: MediaSpeechTimestamp[] = [];

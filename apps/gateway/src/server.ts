@@ -9,7 +9,9 @@ import {
   AUTO_VACUUM_CHECK_INTERVAL_MS,
   type anthropicPlatform,
   anthropicTransformer,
+  BAILIAN_MINIMAX_HD,
   type BudgetCaps,
+  bailianMiniMaxVoice,
   bootstrapRootKey,
   buildOpenAICodexUserAgent,
   COPILOT_HEADERS,
@@ -2591,7 +2593,9 @@ export function speechLaneCandidates(lane: string, aliases: string[], voice?: st
   const flash = "bailian/qwen-audio-3.0-tts-flash";
   if (voice === "longanlufeng") return aliases.filter((a) => a === plus);
   if (voice === "longanhuan_v3.6") return aliases.filter((a) => a === flash);
-  return aliases.filter((a) => a !== plus && a !== flash);
+  const miniMax = "bailian/minimax-speech-2.8-hd";
+  if (bailianMiniMaxVoice.safeParse(voice).success) return aliases.filter((a) => a === miniMax);
+  return aliases.filter((a) => a !== plus && a !== flash && a !== miniMax);
 }
 
 // Full wiring: config -> store -> bootstrap key -> provider -> routing pipeline.
@@ -6904,10 +6908,16 @@ export async function buildServer(
         return {
           client: {
             ttsSpeech: client.ttsSpeech,
-            streamSpeech: client.streamSpeech,
-            openSpeechSession: client.openSpeechSession,
+            ...(target.value.providerModel === BAILIAN_MINIMAX_HD
+              ? {}
+              : {
+                  streamSpeech: client.streamSpeech,
+                  openSpeechSession: client.openSpeechSession,
+                }),
           },
-          ...(p.type === "bailian-media" ? { defaultSampleRate: 22050 } : {}),
+          ...(p.type === "bailian-media" && target.value.providerModel !== BAILIAN_MINIMAX_HD
+            ? { defaultSampleRate: 22050 }
+            : {}),
           ...(target.value.providerModel === "doubao-seed-tts-3.0"
             ? { defaultSampleRate: format === "opus" ? 48000 : 24000 }
             : {}),

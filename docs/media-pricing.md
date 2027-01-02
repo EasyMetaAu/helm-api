@@ -45,6 +45,7 @@ Seed3D 的 Token 换算与每文件价格是同一笔费用的两种表示，不
 | qwen-audio-3.1-realtime-flash | 文本输入/输出 ¥1.50 / ¥4.50，音频输入/输出 ¥6 / ¥12，均按百万 Token |
 | qwen-audio-3.1-asr-flash、qwen-audio-3.1-asr-flash-filetrans | 输入 ¥0.80/百万 Token，输出 ¥2.70/百万 Token |
 | qwen-audio-3.1-tts-flash | 输入 ¥1.50/百万 Token，输出 ¥12/百万 Token |
+| [MiniMax/speech-2.8-hd](https://help.aliyun.com/zh/model-studio/speech-2-8-hd) | ¥3.50/万计费字符，仅系统音色 |
 | qwen-audio-3.0-tts-flash | ¥1.00/万计费字符 |
 | qwen-audio-3.0-tts-plus | ¥1.40/万计费字符 |
 | cosyvoice-v3.5-plus / flash | 分别 ¥1.50 / ¥0.80 每万计费字符 |

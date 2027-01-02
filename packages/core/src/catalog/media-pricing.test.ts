@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { PricingOverrideSchema, PricingSchema } from "@helm/shared";
 import { describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
+import { priceSpeech, quoteSpeech } from "../budget/speech-accounting.js";
 import { parseLanesConfig } from "../lanes/schema.js";
 import { loadRuntimeCatalog } from "./load.js";
 import { buildModelsList } from "./models-list.js";
@@ -36,6 +37,7 @@ const expected = {
   "bailian/qwen-audio-3.1-tts-flash": [1.5, 12],
   "bailian/qwen-audio-3.0-tts-plus": [1.4],
   "bailian/qwen-audio-3.0-tts-flash": [1],
+  "bailian/minimax-speech-2.8-hd": [3.5],
   "bailian/cosyvoice-v3.5-plus": [1.5],
   "bailian/cosyvoice-v3.5-flash": [0.8],
   "minimax/MiniMax-H3-Image": [2.3, 1.5, 3.8],
@@ -99,28 +101,27 @@ describe("native media model pricing configuration", () => {
       expect(pricing?.media, model.alias).toMatchObject({
         providerModel: model.provider_model,
         currency: model.alias.startsWith("minimax/") ? "USD" : "CNY",
-        verifiedOn:
-          model.provider_model === "qwen-audio-3.0-tts-flash"
-            ? "2027-01-02"
-            : ["qwen3-asr-flash-realtime", "qwen-audio-3.1-realtime-flash"].includes(
-                  model.provider_model,
+        verifiedOn: ["qwen-audio-3.0-tts-flash", "MiniMax/speech-2.8-hd"].includes(
+          model.provider_model,
+        )
+          ? "2027-01-02"
+          : ["qwen3-asr-flash-realtime", "qwen-audio-3.1-realtime-flash"].includes(
+                model.provider_model,
+              )
+            ? "2026-12-17"
+            : ["ark/seedream-5.5", "bailian/happywan", "bailian/qwen-audio-3.1-asr-flash"].includes(
+                  model.alias,
                 )
-              ? "2026-12-17"
-              : [
-                    "ark/seedream-5.5",
-                    "bailian/happywan",
-                    "bailian/qwen-audio-3.1-asr-flash",
-                  ].includes(model.alias)
-                ? "2026-12-12"
-                : model.provider_model.startsWith("MiniMax-H3-Image")
-                  ? "2026-12-01"
-                  : model.alias === "ark/seedance-2.5-flash"
-                    ? "2026-11-27"
-                    : updatedCards.has(model.alias)
-                      ? "2026-11-20"
-                      : model.alias === "bailian/paraformer-v2"
-                        ? "2026-11-16"
-                        : "2026-10-14",
+              ? "2026-12-12"
+              : model.provider_model.startsWith("MiniMax-H3-Image")
+                ? "2026-12-01"
+                : model.alias === "ark/seedance-2.5-flash"
+                  ? "2026-11-27"
+                  : updatedCards.has(model.alias)
+                    ? "2026-11-20"
+                    : model.alias === "bailian/paraformer-v2"
+                      ? "2026-11-16"
+                      : "2026-10-14",
         basis: "official_list_price",
       });
       expect(
@@ -130,6 +131,14 @@ describe("native media model pricing configuration", () => {
       expect(pricing?.inputPerMTokUsd).toBeNull();
       expect(pricing?.outputPerMTokUsd).toBeNull();
     }
+  });
+
+  it("settles DashScope system voices in CNY without inventing a prepaid character bound", () => {
+    const card = loadRuntimeCatalog({ configDir: "config" }).get("bailian/minimax-speech-2.8-hd")
+      ?.pricing.media;
+    expect(quoteSpeech(card, "Test")).toBeNull();
+    expect(priceSpeech(card, { usage_characters: 10000 })).toBeCloseTo(3.5 * 0.1489915510209763);
+    expect(priceSpeech(card, { usage_characters: 4, usage_voice_count: 1 })).toBeNull();
   });
 
   it("retains tier boundaries, free quantities, token/character units and temporary discounts", () => {

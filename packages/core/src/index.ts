@@ -556,7 +556,11 @@ export { ArkMediaError, type ArkMediaOutcome, createArkMediaClient } from "./pro
 export * from "./provider/audio-transcription.js";
 export * from "./provider/bailian-asr.js";
 export * from "./provider/bailian-media.js";
-export { createBailianSpeechClient } from "./provider/bailian-speech.js";
+export {
+  BAILIAN_MINIMAX_HD,
+  bailianMiniMaxVoice,
+  createBailianSpeechClient,
+} from "./provider/bailian-speech.js";
 export { CodexCapacityRetryExhaustedError } from "./provider/codex-capacity.js";
 export { type NativeDecisionsPayload, postDecisions } from "./provider/decisions-transport.js";
 export * from "./provider/doubao-asr.js";
