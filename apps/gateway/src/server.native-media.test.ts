@@ -1,6 +1,11 @@
 import { ProviderConfigSchema } from "@helm/shared";
 import { afterEach, expect, it, vi } from "vitest";
-import { buildCredential, buildProviderClients, testStaticProviderKey } from "./server.js";
+import {
+  buildCredential,
+  buildProviderClients,
+  speechLaneCandidates,
+  testStaticProviderKey,
+} from "./server.js";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -165,4 +170,21 @@ it("never drops an explicitly configured missing local credential", () => {
   });
   vi.stubEnv("MISSING_INTERNAL_KEY", "");
   expect(buildCredential(config)).toBeNull();
+});
+
+const primary = "bailian/qwen-audio-3.1-tts-flash";
+const plus = "bailian/qwen-audio-3.0-tts-plus";
+const flash = "bailian/qwen-audio-3.0-tts-flash";
+it.each([
+  ["longanlufeng", plus],
+  ["longanhuan_v3.6", flash],
+  ["longanhuan_v3.1", primary],
+  ["custom", primary],
+])("pins only a configured compatible speech candidate for %s", (voice, expected) => {
+  expect(speechLaneCandidates("bailian-speech", [primary, plus, flash], voice)).toEqual([expected]);
+  expect(speechLaneCandidates(primary, [primary], voice)).toEqual([primary]);
+  expect(speechLaneCandidates("private-lane", [primary, plus], voice)).toEqual([primary, plus]);
+});
+it("never falls back to an incompatible or unconfigured model", () => {
+  expect(speechLaneCandidates("bailian-speech", [primary, plus], "longanhuan_v3.6")).toEqual([]);
 });

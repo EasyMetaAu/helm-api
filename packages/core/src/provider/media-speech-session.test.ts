@@ -46,6 +46,50 @@ describe("speech sessions", () => {
     ).rejects.toThrow("unsupported Bailian sample_rate");
     expect(connects).toBe(0);
   });
+  it.each([
+    "before",
+    "audio",
+    "usage",
+    "different failure",
+  ] as const)("only tags a pre-output voice mismatch as rejected (%s)", async (mode) => {
+    const s = socket();
+    const pending = createBailianSpeechClient(
+      { config: { baseUrl: "https://example.test" } },
+      { url: "wss://example.test/inference", connect: async () => s.transport },
+    ).openSpeechSession(config);
+    await new Promise((r) => setTimeout(r, 0));
+    const task_id = (s.sent[0]?.header as { task_id: string }).task_id;
+    s.input.push(JSON.stringify({ header: { event: "task-started", task_id } }));
+    const session = await pending;
+    await session.append("Hello");
+    if (mode === "audio") s.input.push(new Uint8Array([1]));
+    if (mode === "usage")
+      s.input.push(
+        JSON.stringify({
+          header: { event: "result-generated", task_id },
+          payload: { usage: { characters: 1 } },
+        }),
+      );
+    s.input.push(
+      JSON.stringify({
+        header: {
+          event: "task-failed",
+          task_id,
+          error_code: "InvalidParameter",
+          error_message:
+            mode === "different failure"
+              ? "other"
+              : "[cosyvoice:]Engine error [411]: TTS speak operation failed",
+        },
+      }),
+    );
+    await expect(
+      (async () => {
+        for await (const e of session.events)
+          if (e.type === "completed") throw Error("unexpected completion");
+      })(),
+    ).rejects.toMatchObject({ outcome: mode === "before" ? "rejected" : "unknown" });
+  });
   it("uses current Ali inference events, emits audio before task finish, rejects flush", async () => {
     const s = socket();
     const pending = createBailianSpeechClient(

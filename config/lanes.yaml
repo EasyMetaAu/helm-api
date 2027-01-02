@@ -135,7 +135,10 @@ vision:
     require_json: false
 bailian-speech:
   primary: bailian/qwen-audio-3.1-tts-flash
-  fallback: []
+  # Voice-specific candidates selected before sending any text.
+  fallback:
+    - bailian/qwen-audio-3.0-tts-plus
+    - bailian/qwen-audio-3.0-tts-flash
 
 # Claude Fable 5.1 — the Mythos-class Claude (autonomous knowledge work + coding),
 # 1M context. Mirrors claude-opus: LEADS with the native Anthropic OAuth alias (an

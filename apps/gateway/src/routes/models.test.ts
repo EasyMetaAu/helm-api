@@ -136,11 +136,12 @@ describe("GET /v1/models", () => {
     expect(response.status).toBe(200);
     const body = (await response.json()) as ModelsList;
     const models = body.data.filter((item) => item.type === "model");
-    expect(models).toHaveLength(41);
+    expect(models).toHaveLength(42);
     expect(mediaAliases).toEqual(
       expect.arrayContaining([
         "ark/seedream-5.5",
         "bailian/happywan",
+        "bailian/qwen-audio-3.0-tts-flash",
         "bailian/qwen-audio-3.1-asr-flash",
         "bailian/qwen-audio-3.1-realtime-flash",
         "doubao-voice/seed-tts-3.0",

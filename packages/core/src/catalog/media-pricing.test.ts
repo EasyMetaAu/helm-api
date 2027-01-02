@@ -35,6 +35,7 @@ const expected = {
   "bailian/qwen-audio-3.1-asr-flash-filetrans": [0.8, 2.7],
   "bailian/qwen-audio-3.1-tts-flash": [1.5, 12],
   "bailian/qwen-audio-3.0-tts-plus": [1.4],
+  "bailian/qwen-audio-3.0-tts-flash": [1],
   "bailian/cosyvoice-v3.5-plus": [1.5],
   "bailian/cosyvoice-v3.5-flash": [0.8],
   "minimax/MiniMax-H3-Image": [2.3, 1.5, 3.8],
@@ -98,23 +99,28 @@ describe("native media model pricing configuration", () => {
       expect(pricing?.media, model.alias).toMatchObject({
         providerModel: model.provider_model,
         currency: model.alias.startsWith("minimax/") ? "USD" : "CNY",
-        verifiedOn: ["qwen3-asr-flash-realtime", "qwen-audio-3.1-realtime-flash"].includes(
-          model.provider_model,
-        )
-          ? "2026-12-17"
-          : ["ark/seedream-5.5", "bailian/happywan", "bailian/qwen-audio-3.1-asr-flash"].includes(
-                model.alias,
-              )
-            ? "2026-12-12"
-            : model.provider_model.startsWith("MiniMax-H3-Image")
-              ? "2026-12-01"
-              : model.alias === "ark/seedance-2.5-flash"
-                ? "2026-11-27"
-                : updatedCards.has(model.alias)
-                  ? "2026-11-20"
-                  : model.alias === "bailian/paraformer-v2"
-                    ? "2026-11-16"
-                    : "2026-10-14",
+        verifiedOn:
+          model.provider_model === "qwen-audio-3.0-tts-flash"
+            ? "2027-01-02"
+            : ["qwen3-asr-flash-realtime", "qwen-audio-3.1-realtime-flash"].includes(
+                  model.provider_model,
+                )
+              ? "2026-12-17"
+              : [
+                    "ark/seedream-5.5",
+                    "bailian/happywan",
+                    "bailian/qwen-audio-3.1-asr-flash",
+                  ].includes(model.alias)
+                ? "2026-12-12"
+                : model.provider_model.startsWith("MiniMax-H3-Image")
+                  ? "2026-12-01"
+                  : model.alias === "ark/seedance-2.5-flash"
+                    ? "2026-11-27"
+                    : updatedCards.has(model.alias)
+                      ? "2026-11-20"
+                      : model.alias === "bailian/paraformer-v2"
+                        ? "2026-11-16"
+                        : "2026-10-14",
         basis: "official_list_price",
       });
       expect(

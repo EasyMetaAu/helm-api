@@ -2582,6 +2582,18 @@ export function resolveXaiTtsClient(
   return client?.ttsSpeech && client.ttsVoices ? client : null;
 }
 
+// Only the stock lane opts into these version-specific system voices.
+// Choose before calling a provider. Never try an incompatible fallback.
+export function speechLaneCandidates(lane: string, aliases: string[], voice?: string): string[] {
+  const primary = "bailian/qwen-audio-3.1-tts-flash";
+  if (lane !== "bailian-speech" || aliases[0] !== primary) return aliases;
+  const plus = "bailian/qwen-audio-3.0-tts-plus";
+  const flash = "bailian/qwen-audio-3.0-tts-flash";
+  if (voice === "longanlufeng") return aliases.filter((a) => a === plus);
+  if (voice === "longanhuan_v3.6") return aliases.filter((a) => a === flash);
+  return aliases.filter((a) => a !== plus && a !== flash);
+}
+
 // Full wiring: config -> store -> bootstrap key -> provider -> routing pipeline.
 // Fail-closed: an invalid config throws (caller exits non-zero). The HTTP listen
 // is performed by the caller (index.ts) so this stays testable. Async because the
@@ -6861,7 +6873,9 @@ export async function buildServer(
     resolve: (model, _identity, voice, format) => {
       const selection = resolveMediaSelection(model);
       const isLane = Object.hasOwn(lanes, selection);
-      const aliases = isLane ? expandLaneChain(selection, lanes) : [selection];
+      const aliases = isLane
+        ? speechLaneCandidates(selection, expandLaneChain(selection, lanes), voice)
+        : [selection];
       for (const alias of aliases) {
         if (
           aliases.includes("doubao-voice/seed-tts-3.0") &&
