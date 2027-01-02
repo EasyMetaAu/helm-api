@@ -176,15 +176,24 @@ const primary = "bailian/qwen-audio-3.1-tts-flash";
 const plus = "bailian/qwen-audio-3.0-tts-plus";
 const flash = "bailian/qwen-audio-3.0-tts-flash";
 it.each([
+  ["male-qn-jingying", "bailian/minimax-speech-2.8-hd"],
+  ["Chinese (Mandarin)_Warm_Bestie", "bailian/minimax-speech-2.8-hd"],
   ["longanlufeng", plus],
   ["longanhuan_v3.6", flash],
   ["longanhuan_v3.1", primary],
   ["custom", primary],
 ])("pins only a configured compatible speech candidate for %s", (voice, expected) => {
-  expect(speechLaneCandidates("bailian-speech", [primary, plus, flash], voice)).toEqual([expected]);
+  expect(
+    speechLaneCandidates(
+      "bailian-speech",
+      [primary, plus, flash, "bailian/minimax-speech-2.8-hd"],
+      voice,
+    ),
+  ).toEqual([expected]);
   expect(speechLaneCandidates(primary, [primary], voice)).toEqual([primary]);
   expect(speechLaneCandidates("private-lane", [primary, plus], voice)).toEqual([primary, plus]);
 });
 it("never falls back to an incompatible or unconfigured model", () => {
+  expect(speechLaneCandidates("bailian-speech", [primary], "male-qn-jingying")).toEqual([]);
   expect(speechLaneCandidates("bailian-speech", [primary, plus], "longanhuan_v3.6")).toEqual([]);
 });

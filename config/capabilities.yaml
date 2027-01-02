@@ -1400,6 +1400,15 @@ bailian/qwen-audio-3.1-tts-flash:
   maxOutputTokens: null
   outputAudio: true
 
+bailian/minimax-speech-2.8-hd:
+  supportsTools: false
+  jsonOutput: none
+  supportsVision: false
+  supportsStreaming: false
+  maxContextTokens: 0
+  maxOutputTokens: null
+  outputAudio: true
+
 bailian/qwen-audio-3.0-tts-flash:
   supportsTools: false
   jsonOutput: none

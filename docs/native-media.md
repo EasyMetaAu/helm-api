@@ -27,7 +27,9 @@ MiniMax 的文本 lane 默认使用 `MiniMax-M4`，上下文窗口为 100 万 to
 
 Fun-ASR 与 Paraformer 的[接口说明、完整请求及词级时间戳示例](recorded-file-asr.md)包含当前官方限制、状态映射和计费口径。
 
-模型清单由配置显式维护。千问图片支持 3.0/3.0-pro/2.1-pro/2.1-turbo；万相支持 3.0-video/video-prime；MiniMax 视频支持 H3/H3-Max；TTS 包括配置中的千问 Audio、CosyVoice 和 speech-2.8。每个模型的地域、音色和账户权限仍由上游确认。按[百炼官方音色表](https://help.aliyun.com/zh/model-studio/qwen-audio-tts-voice-list)，默认 `bailian-speech` 通道将 `longanlufeng` 发给 3.0 Plus，将 `longanhuan_v3.6` 发给 3.0 Flash。其他音色沿用 3.1 Flash。显式指定型号时不改写。已有部署需在通道候选和已接管的提供商中分别登记这两个 3.0 型号，缺少对应型号时请求在发送前失败。
+模型清单由配置显式维护。千问图片支持 3.0/3.0-pro/2.1-pro/2.1-turbo；万相支持 3.0-video/video-prime；MiniMax 视频支持 H3/H3-Max；TTS 包括配置中的千问 Audio、CosyVoice 和 speech-2.8。每个模型的地域、音色和账户权限仍由上游确认。按[百炼官方音色表](https://help.aliyun.com/zh/model-studio/qwen-audio-tts-voice-list)，默认 `bailian-speech` 通道将 `longanlufeng` 发给 3.0 Plus，将 `longanhuan_v3.6` 发给 3.0 Flash。系统音色 `male-qn-jingying` 和 `Chinese (Mandarin)_Warm_Bestie` 选用 [MiniMax/speech-2.8-hd](https://help.aliyun.com/zh/model-studio/minimax-synchronous-speech-synthesis-api)，只支持同步合成，不接受复刻音色。其他音色沿用 3.1 Flash。显式指定型号时不改写。已有部署需在通道候选和已接管的提供商中分别登记这两个 3.0 型号和 `bailian/minimax-speech-2.8-hd`，缺少对应型号时请求在发送前失败。
+
+调用方可在直连 `minimax-speech` 明确未合成且允许后备时，用相同系统音色请求 `bailian-speech`。两个通道分别检查权限和预算，各自计费。遇到超时、断流或结果未知时不要重复提交。
 
 语音合成只发送一次。指定套餐额度耗尽、语音资源未授权或音色与型号不匹配时，只有能确认没有合成的请求才返回 `error.code=upstream_rejected`，调用方可按原有策略选择后备通道。若已产生音频、用量或结果不明，禁止自动重发。原 `operation_id` 的重复提交保护继续生效。
 

@@ -566,6 +566,8 @@ providers:
         provider_model: paraformer-8k-v2
       - alias: bailian/qwen-audio-3.1-tts-flash
         provider_model: qwen-audio-3.1-tts-flash
+      - alias: bailian/minimax-speech-2.8-hd
+        provider_model: MiniMax/speech-2.8-hd
       - alias: bailian/qwen-audio-3.0-tts-flash
         provider_model: qwen-audio-3.0-tts-flash
       - alias: bailian/qwen-audio-3.0-tts-plus

@@ -139,6 +139,7 @@ bailian-speech:
   fallback:
     - bailian/qwen-audio-3.0-tts-plus
     - bailian/qwen-audio-3.0-tts-flash
+    - bailian/minimax-speech-2.8-hd
 
 # Claude Fable 5.1 — the Mythos-class Claude (autonomous knowledge work + coding),
 # 1M context. Mirrors claude-opus: LEADS with the native Anthropic OAuth alias (an
