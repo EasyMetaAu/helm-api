@@ -88,6 +88,20 @@ export class SpeechAdmissionError extends Error {
     super(message);
   }
 }
+// A zero-cost failure alone does not authorize trying the same text elsewhere.
+// In particular, policy denials must not be mistaken for a missing resource grant.
+function canRetryRejectedSpeech(error: unknown): boolean {
+  if (!(error instanceof MediaHttpError) || error.outcome !== "rejected") return false;
+  if (error.upstreamStatus === null) return true;
+  return error.upstreamStatus === 403 && missingVoiceGrant.safeParse(error.providerRaw).success;
+}
+const missingVoiceGrant = z.object({
+  error: z.object({
+    code: z.literal("forbidden"),
+    message: z.string().regex(/resource.*volc\.seedtts3\.default.*not granted/i),
+  }),
+});
+
 export function isUnbilledSpeechFailure(error: unknown): boolean {
   if (error instanceof MediaHttpError) return error.outcome !== "unknown";
   return (
@@ -598,7 +612,13 @@ export function registerAudioSpeechRoute(app: Hono<AppEnv>, deps: AudioSpeechRou
             trace_id: c.get("trace_id"),
             ...(spend ? { operation_id: operationId ?? spend.id } : {}),
             type: known ? "invalid_request_error" : "upstream_error",
-            code: known ? error.code : spend ? "outcome_unknown" : "upstream_error",
+            code: known
+              ? error.code
+              : canRetryRejectedSpeech(error)
+                ? "upstream_rejected"
+                : spend
+                  ? "outcome_unknown"
+                  : "upstream_error",
             param: null,
           },
         },

@@ -5,6 +5,7 @@ import {
   type MediaSpeechUsage,
 } from "@helm/shared";
 import { z } from "zod";
+import { MediaHttpError } from "./media-http.js";
 import {
   accumulateSpeechUsage,
   type SpeechClient,
@@ -13,10 +14,15 @@ import {
   speechMime,
 } from "./media-speech.js";
 import { runSpeechSession } from "./media-speech-session.js";
-import { type OpenAIClientDeps, providerErrorScrubber, UpstreamError } from "./openai.js";
+import { type OpenAIClientDeps, providerErrorScrubber } from "./openai.js";
 
 const Control = z.object({
-  header: z.object({ event: z.string(), task_id: z.string().optional() }),
+  header: z.object({
+    event: z.string(),
+    task_id: z.string().optional(),
+    error_code: z.string().optional(),
+    error_message: z.string().optional(),
+  }),
   payload: z
     .object({
       output: z
@@ -77,6 +83,7 @@ export function createBailianSpeechClient(
         signal,
       });
       let started = false;
+      let produced = false;
       let billedCharacters = 0;
       const send = (action: string, payload: Record<string, unknown>) =>
         socket.send(
@@ -110,14 +117,22 @@ export function createBailianSpeechClient(
         async receive(data, emit) {
           if (data instanceof Uint8Array) {
             if (!started) throw new Error("speech audio before task-started");
+            produced = true;
             emit({ type: "audio", audio: data });
             return;
           }
           const rawPacket: unknown = JSON.parse(data);
           const { header, payload } = Control.parse(rawPacket);
           if (header.task_id !== taskId) throw new Error("speech task identity mismatch");
+          if (payload?.usage || payload?.output || header.event === "result-generated")
+            produced = true;
           if (header.event === "task-failed")
-            throw new UpstreamError(
+            throw new MediaHttpError(
+              !produced &&
+                header.error_code === "InvalidParameter" &&
+                header.error_message?.includes("[cosyvoice:]Engine error [411]")
+                ? "rejected"
+                : "unknown",
               "upstream_error",
               "Bailian speech task failed",
               providerErrorScrubber(deps.config, auth)(rawPacket),

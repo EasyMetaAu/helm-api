@@ -1,4 +1,4 @@
-import { UpstreamError } from "@helm/core";
+import { createMiniMaxSpeechClient, MediaHttpError, UpstreamError } from "@helm/core";
 import { Hono } from "hono";
 import { describe, expect, it, vi } from "vitest";
 import type { AppEnv } from "../app.js";
@@ -328,6 +328,41 @@ describe("replayable speech", () => {
     };
     return { ...x, rows, spends };
   }
+  it.each([
+    [2067, undefined, "upstream_rejected"],
+    [1000, undefined, "outcome_unknown"],
+    [2067, { audio: "ff" }, "outcome_unknown"],
+  ] as const)("distinguishes a refused synthesis from an uncertain result (%s, %j)", async (status_code, data, code) => {
+    const x = await harness();
+    const fetch = vi.fn().mockResolvedValue(Response.json({ base_resp: { status_code }, data }));
+    const client = createMiniMaxSpeechClient({
+      config: { baseUrl: "https://example.test" },
+      fetch,
+    });
+    x.resolve.mockReturnValue({ ...x.resolve(), client });
+    if (!x.deps.accounting) throw Error("missing accounting fixture");
+    const settle = vi.spyOn(x.deps.accounting, "settle");
+    const result = await x.call(request);
+    expect(await result.json()).toMatchObject({ error: { code, operation_id } });
+    expect(settle.mock.calls[0]?.[4]).toBe(code === "upstream_rejected");
+    expect((await x.call(request)).status).toBe(409);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+  it.each([
+    ["rejected", "forbidden", "resource volc.seedtts3.default not granted", "upstream_rejected"],
+    ["unknown", "forbidden", "resource volc.seedtts3.default not granted", "outcome_unknown"],
+    ["rejected", "safety", "content blocked", "outcome_unknown"],
+  ] as const)("only allows fallback for a confirmed missing speech grant (%s, %s)", async (outcome, code, message, expected) => {
+    const x = await harness();
+    x.resolve.mockReturnValue({ ...x.resolve(), model: "doubao-seed-tts-3.0" });
+    x.speech.mockRejectedValue(
+      new MediaHttpError(outcome, "upstream_error", "refusal", { error: { code, message } }, 403),
+    );
+    expect(await (await x.call(request)).json()).toMatchObject({
+      error: { code: expected, operation_id },
+    });
+    expect(x.speech).toHaveBeenCalledOnce();
+  });
   it("replays only identical authorized audio without another spend", async () => {
     const x = await harness();
     const first = await x.call(request);

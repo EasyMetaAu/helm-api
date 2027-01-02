@@ -141,3 +141,28 @@ it("retains the MiniMax business error message and request id", async () => {
     }).ttsSpeech(request),
   ).rejects.toMatchObject({ providerRaw: body });
 });
+
+it.each([
+  "audio",
+  "usage",
+  "none",
+])("keeps 2067 uncertain after %s in a timestamped request", async (kind) => {
+  const prefix =
+    kind === "audio"
+      ? { data: { status: 1, audio: "01" } }
+      : kind === "usage"
+        ? { extra_info: { usage_characters: 1 } }
+        : {};
+  const frames = [
+    { base_resp: { status_code: 0 }, ...prefix },
+    { base_resp: { status_code: 2067 } },
+  ];
+  const fetch = vi
+    .fn()
+    .mockResolvedValue(new Response(frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join("")));
+  const client = createMiniMaxSpeechClient({ config: { baseUrl: "https://example.test" }, fetch });
+  const error = await client.ttsSpeech({ ...request, timestamps: "word" }).catch((e) => e);
+  expect(error).toBeInstanceOf(Error);
+  expect(error.outcome === "rejected").toBe(kind === "none");
+  expect(fetch).toHaveBeenCalledOnce();
+});

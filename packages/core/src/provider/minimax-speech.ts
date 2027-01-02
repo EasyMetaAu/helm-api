@@ -6,6 +6,7 @@ import {
 } from "@helm/shared";
 import { z } from "zod";
 import { readSSE } from "../protocol/streaming.js";
+import { MediaHttpError } from "./media-http.js";
 import {
   accumulateSpeechUsage,
   decodeSpeechHex,
@@ -29,6 +30,15 @@ import {
   UpstreamError,
 } from "./openai.js";
 
+// A plan refusal can arrive inside HTTP 200. Never mark output as safe to replay.
+const planRefusal = z.object({
+  base_resp: z.object({ status_code: z.literal(2067) }),
+  data: z
+    .object({ audio: z.literal("").nullish() })
+    .strict()
+    .nullish(),
+  extra_info: z.object({}).strict().nullish(),
+});
 const Packet = z.object({
   base_resp: z.object({ status_code: z.number() }),
   data: z
@@ -100,7 +110,14 @@ export function createMiniMaxSpeechClient(
     }
     return { req, response, scrub: providerErrorScrubber(deps.config, auth) };
   }
-  function packet(raw: unknown, scrub: (value: unknown) => unknown) {
+  function packet(raw: unknown, scrub: (value: unknown) => unknown, produced = false) {
+    if (!produced && planRefusal.safeParse(raw).success)
+      throw new MediaHttpError(
+        "rejected",
+        "upstream_error",
+        "speech upstream business error 2067",
+        scrub(raw),
+      );
     const parsed = Packet.safeParse(raw);
     if (!parsed.success)
       throw new UpstreamError("upstream_error", "invalid speech response", scrub(raw));
@@ -190,7 +207,11 @@ export function createMiniMaxSpeechClient(
           deps.responseWorkAdmission,
         )) {
           if (!frame.data || frame.data === "[DONE]") continue;
-          const result = packet(JSON.parse(frame.data), scrub);
+          const result = packet(
+            JSON.parse(frame.data),
+            scrub,
+            sawAudio || Object.keys(cumulativeUsage).length > 0,
+          );
           // The documented final status=2 audio is a complete aggregate. Never replay it.
           if (result.data?.audio && !(result.data.status === 2 && sawAudio)) {
             const audio = decodeSpeechHex(result.data.audio);
