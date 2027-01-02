@@ -348,6 +348,42 @@ describe("replayable speech", () => {
     expect((await x.call(request)).status).toBe(409);
     expect(fetch).toHaveBeenCalledOnce();
   });
+  const activation = {
+    code: "InvalidParameter",
+    message:
+      "The product is not activated, please confirm that you have activated products and try again after activation.",
+    request_id: "upstream-request",
+  };
+  it.each([
+    ["MiniMax/speech-2.8-hd", 400, activation, "upstream_rejected"],
+    ["MiniMax/speech-2.8-hd", 400, { ...activation, output: {} }, "outcome_unknown"],
+    ["MiniMax/speech-2.8-hd", 400, { ...activation, usage: { characters: 1 } }, "outcome_unknown"],
+    [
+      "MiniMax/speech-2.8-hd",
+      400,
+      { ...activation, message: "content blocked" },
+      "outcome_unknown",
+    ],
+    ["MiniMax/speech-2.8-hd", 500, activation, "outcome_unknown"],
+    ["speech-2.8-hd", 400, activation, "outcome_unknown"],
+  ] as const)("classifies only a confirmed DashScope product refusal (%s, %i, %j)", async (model, status, raw, expected) => {
+    const x = await harness();
+    x.resolve.mockReturnValue({ ...x.resolve(), model });
+    x.speech.mockRejectedValue(
+      new MediaHttpError(
+        status === 400 ? "rejected" : "unknown",
+        "upstream_error",
+        "refusal",
+        raw,
+        status,
+      ),
+    );
+    expect(await (await x.call(request)).json()).toMatchObject({
+      error: { code: expected, operation_id },
+    });
+    expect((await x.call(request)).status).toBe(409);
+    expect(x.speech).toHaveBeenCalledOnce();
+  });
   it.each([
     ["rejected", "forbidden", "resource volc.seedtts3.default not granted", "upstream_rejected"],
     ["unknown", "forbidden", "resource volc.seedtts3.default not granted", "outcome_unknown"],

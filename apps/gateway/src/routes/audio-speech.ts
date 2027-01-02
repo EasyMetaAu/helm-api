@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   accumulateSpeechUsage,
+  BAILIAN_MINIMAX_HD,
   type BudgetCaps,
   type BudgetCheckResult,
   type BudgetProbe,
@@ -90,11 +91,20 @@ export class SpeechAdmissionError extends Error {
 }
 // A zero-cost failure alone does not authorize trying the same text elsewhere.
 // In particular, policy denials must not be mistaken for a missing resource grant.
-function canRetryRejectedSpeech(error: unknown): boolean {
+function canRetryRejectedSpeech(error: unknown, model?: string): boolean {
   if (!(error instanceof MediaHttpError) || error.outcome !== "rejected") return false;
   if (error.upstreamStatus === null) return true;
+  if (error.upstreamStatus === 400 && model === BAILIAN_MINIMAX_HD)
+    return inactiveMiniMaxProduct.safeParse(error.providerRaw).success;
   return error.upstreamStatus === 403 && missingVoiceGrant.safeParse(error.providerRaw).success;
 }
+const inactiveMiniMaxProduct = z.strictObject({
+  code: z.literal("InvalidParameter"),
+  message: z.literal(
+    "The product is not activated, please confirm that you have activated products and try again after activation.",
+  ),
+  request_id: z.string().optional(),
+});
 const missingVoiceGrant = z.object({
   error: z.object({
     code: z.literal("forbidden"),
@@ -614,7 +624,7 @@ export function registerAudioSpeechRoute(app: Hono<AppEnv>, deps: AudioSpeechRou
             type: known ? "invalid_request_error" : "upstream_error",
             code: known
               ? error.code
-              : canRetryRejectedSpeech(error)
+              : canRetryRejectedSpeech(error, spend?.providerModel)
                 ? "upstream_rejected"
                 : spend
                   ? "outcome_unknown"
